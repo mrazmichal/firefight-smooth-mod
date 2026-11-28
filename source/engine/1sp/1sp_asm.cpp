@@ -419,7 +419,90 @@ void walk (Op &op)
   } while (--rle.sy!=0);
 }
 
+
+// Mods: scale. The same definitions drawn on a screen with k*k pixels for each sprite pixel
+// (Screen::k). rle holds the scaled position and size (uniput); rows is the definition's row
+// count. Clipping is done per run, so it has none of the original walker's edge cases; only the
+// drawing modes come here (never the collision scan). Each pixel or run goes through op.fill
+// with its colour, which is what every drawing mode does with a literal pixel too.
+template <class Op>
+void walk_scaled (Op &op, int k, int rows)
+{
+  const ptrdiff_t llen=rle.scr_llen;
+  const int sx=rle.scr_sx, sy=rle.scr_sy;
+  const bool vmirror=(rle.mirror&2)!=0;
+  const unsigned char *row=rle.def;
+  for (int r=0; (r<rows)&&!at_end(row); r++)
+  {
+    const unsigned char *s=row;
+    int len=getcount(s);
+    const unsigned char *next=s+len;
+    int ya=rle.y+(vmirror ?rows-1-r :r)*k;
+    int yb=ya+k;
+    if (ya<0) ya=0;
+    if (yb>sy) yb=sy;
+    if ((len!=0)&&(ya<yb))
+    {
+      unsigned char *line=rle.scr_adr+(ptrdiff_t)ya*llen;
+      int runs=getcount(s);
+      int pos=rle.x;  // in screen pixels
+      do
+      {
+        pos+=getcount(s)*k;
+        int n=getcount(s);
+        if (n>0)
+        {
+          for (int i=0; i<n; i++, pos+=k)
+          {
+            int xa=pos, xb=pos+k;
+            if (xa<0) xa=0;
+            if (xb>sx) xb=sx;
+            if (xa<xb)
+            {
+              unsigned char c=s[i];
+              unsigned char *d=line+xa;
+              for (int y=ya; y<yb; y++, d+=llen)
+                op.fill(d,c,xb-xa);
+            }
+          }
+          s+=n;
+        }
+        else
+        {
+          n=-n;
+          unsigned char c=*s++;
+          int xa=pos, xb=pos+n*k;
+          pos=xb;
+          if (xa<0) xa=0;
+          if (xb>sx) xb=sx;
+          if (xa<xb)
+          {
+            unsigned char *d=line+xa;
+            for (int y=ya; y<yb; y++, d+=llen)
+              op.fill(d,c,xb-xa);
+          }
+        }
+      } while (--runs>0);
+    }
+    row=next;
+  }
+}
+
 } // namespace
+
+extern "C" void _uniput_scaled (int doit, intptr_t uses, int k, int rows)
+{
+  switch (doit)
+  {
+    case 0: { Op_sprite op; walk_scaled(op,k,rows); break; }
+    case 1: { Op_shape op={*(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+    case 2: { Op_tool op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+    case 3: { Op_shtool op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+    case 4: { Op_shcopy op={(const unsigned char*)uses-rle.scr_adr}; walk_scaled(op,k,rows); break; }
+    case 5: { Op_tr70 op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+    case 6: { Op_tr30 op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+  }
+}
 
 extern "C" void _uniput (int doit, intptr_t uses)
 {

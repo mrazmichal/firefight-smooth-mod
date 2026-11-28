@@ -92,6 +92,51 @@ int vd_sdl_auto_wide_sx (void)
   return (int)(rows*desktop_mode.w/desktop_mode.h+0.5);
 }
 
+int vd_sdl_fill (void)
+{
+  if(fill_screen<0)
+  {
+    fill_screen=(int)Registry::get_int("Mods","fill",1);  // mods: fill
+    Registry::set_int("Mods","fill",(unsigned)fill_screen);
+    fill_screen=(int)Cmd_line::get_int("fill",fill_screen);  // this run only, not saved
+  }
+  return fill_screen;
+}
+
+// Mods: scale. The whole multiple of the picture that fits the window or the screen: so many
+// pixels of the framebuffer for each pixel of the 640x400 picture. At most 3 (2 in a browser);
+// without fill only a factor of the multiple, so the picture still shows at a whole multiple.
+int vd_sdl_auto_scale (void)
+{
+  if(!sdl_window||!sdl_renderer)
+    return 1;
+  int pw=screen_sx*2, ph=Video::stretch_43 ?480 :400;
+  int w=0,h=0;
+  SDL_GetRendererOutputSize(sdl_renderer,&w,&h);
+  if(Video::fullscreen&&(desktop_mode.w>0))
+  {
+    // The window may not have gone full screen yet; the desktop in the renderer's pixels.
+    int ww,wh;
+    SDL_GetWindowSize(sdl_window,&ww,&wh);
+    double dpi=(ww>0) ?(double)w/ww :1.0;
+    w=(int)(desktop_mode.w*dpi);
+    h=(int)(desktop_mode.h*dpi);
+  }
+  int f=SDL_min(w/pw,h/ph);
+#ifdef __EMSCRIPTEN__
+  int kmax=2;
+#else
+  int kmax=3;
+#endif
+  if(f<1)
+    return 1;
+  int k=SDL_min(f,kmax);
+  if(!vd_sdl_fill())
+    while((k>1)&&(f%k!=0))
+      k--;
+  return k;
+}
+
 void vd_sdl_fit_window (void)
 {
 #ifdef __EMSCRIPTEN__
@@ -259,13 +304,7 @@ void    VD_sdl::present (void)
   SDL_GetRendererOutputSize(sdl_renderer,&out_w,&out_h);
   double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
   double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
-  if(fill_screen<0)
-  {
-    fill_screen=(int)Registry::get_int("Mods","fill",1);  // mods: fill
-    Registry::set_int("Mods","fill",(unsigned)fill_screen);
-    fill_screen=(int)Cmd_line::get_int("fill",fill_screen);  // this run only, not saved
-  }
-  if((scale>=1.0)&&!fill_screen)
+  if((scale>=1.0)&&!vd_sdl_fill())
     scale=SDL_floor(scale);
   SDL_Rect dst;
   dst.w=(int)(width*scale);
@@ -350,15 +389,32 @@ void    VD_sdl::dump_frame (void)
       return;
     next_shot=now+Video::shot_interval;
   }
-  SDL_Surface *shot=SDL_CreateRGBSurfaceWithFormat(0,width,height,32,SDL_PIXELFORMAT_ARGB8888);
+  // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
+  // block, and only if every block is one colour (the scale invariance tests compare it with a
+  // frame drawn at k=1).
+  int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
+  int sw=width/k, sh=height/k;
+  if(k>1)
+    for (int y=0; y<height; y++)
+    {
+      const unsigned char *row=screen_buf+y*width, *top=screen_buf+(y/k*k)*width;
+      for (int x=0; x<width; x++)
+        if(row[x]!=top[x/k*k])
+        {
+          MESSAGE("frame %d not saved: the %dx%d block at %d,%d isn't one colour",
+                  Video::frames,k,k,x/k*k,y/k*k);
+          return;
+        }
+    }
+  SDL_Surface *shot=SDL_CreateRGBSurfaceWithFormat(0,sw,sh,32,SDL_PIXELFORMAT_ARGB8888);
   if(!shot)
     return;
-  for (int y=0; y<height; y++)
+  for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=screen_buf+y*width;
+    const unsigned char *src=screen_buf+(y*k)*width;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
-    for (int x=0; x<width; x++)
-      dst[x]=argb[src[x]];
+    for (int x=0; x<sw; x++)
+      dst[x]=argb[src[x*k]];
   }
   char name[_MAX_PATH+32];
   if(Video::shot_every>0)

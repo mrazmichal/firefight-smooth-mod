@@ -42,6 +42,25 @@ static void choose_wide (void)
     Video::fullscreen=1;
 #endif
   vd_sdl_fit_window();
+  // Mods: scale. Settings [Mods] scale: 0 = what fits the window or the screen (default), or
+  // 1-4 framebuffer pixels for each pixel of the 640x400 picture: sprites are drawn as blocks,
+  // and smooth scrolling places things to a framebuffer pixel. Headless runs use 1, unless the
+  // engine switch scale=<n> asks (it overrides the setting and isn't saved). Fixed for the run:
+  // screens keep their memory.
+  int k=(int)Registry::get_int("Mods","scale",0);
+  Registry::set_int("Mods","scale",(unsigned)k);
+  if(Comm::headless)
+    k=1;
+  k=(int)Cmd_line::get_int("scale",k);
+  if(k<=0)
+    k=vd_sdl_auto_scale();
+  if(k>4)
+    k=4;
+  if((k>1)&&(Spr::hires_scale!=1))
+    k=1;  // scaled screens assume hires sprites at 1x1
+  Screen::k=k;
+  Video::shot_downscale=(int)Cmd_line::get_int("shot_downscale",0);
+  SYSINFO("mods: scale %d (framebuffer %dx%d)",k,screen_sx*2*k,screen_sy*2*k);
 }
 
 //----- komunikaty -----------------------------------------------------------

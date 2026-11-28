@@ -15,6 +15,7 @@ unsigned char *cc_result;
 enum {UPsprite, UPshape, UPtool, UPshtool, UPshcopy, UPtr70, UPtr30, UPcoll};
 
 extern "C" void _uniput (int doit, intptr_t uses);
+extern "C" void _uniput_scaled (int doit, intptr_t uses, int k, int rows);  // mods: scale
 
 struct RLE
 {
@@ -60,10 +61,12 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     break;
   }
 
-  rle.x=t->real_l+scr.convert(x)+scr.real_ox;
-  rle.y=t->real_u+scr.convert(y)+scr.real_oy;
-  rle.sx=t->real_r-t->real_l;
-  rle.sy=t->real_d-t->real_u;
+  // Mods: scale. On a scaled hires screen each sprite pixel is a k*k block.
+  int k=(scr.type==Spr::hires) ?Screen::k :1;
+  rle.x=t->real_l*k+scr.convert(x)+scr.real_ox;
+  rle.y=t->real_u*k+scr.convert(y)+scr.real_oy;
+  rle.sx=(t->real_r-t->real_l)*k;
+  rle.sy=(t->real_d-t->real_u)*k;
   rle.def=t->def[m&1];
 
   rle.mirror=m;
@@ -92,7 +95,14 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   rle.scr_llen=scr.real_llen;
   rle.scr_adr=scr.adr;
 
-  _uniput(doit,uses); // modyfikuje pola rle!
+  if(k>1)
+  {
+    if(doit==UPcoll)
+      FAILURE("collision scan on a scaled screen");
+    _uniput_scaled(doit,uses,k,t->real_d-t->real_u);  // mods: scale
+  }
+  else
+    _uniput(doit,uses); // modyfikuje pola rle!
 }
 
 void Screen::put (int x, int y, Sprite &s, int p, int function, void *with)
@@ -148,8 +158,15 @@ void Screen::plot (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   if ((x<0)||(x>=real_sx)||(y<0)||(y>=real_sy))
     return;
-  if ((type==Spr::hires)&&((x>=real_sx-1)||(y>=real_sy-1)))
+  if ((type==Spr::hires)&&((x>real_sx-convert(1))||(y>real_sy-convert(1))))
     return;  // mods: smooth scrolling, an odd position (the 2x2 dot would pass the edge)
+  if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
+  {
+    int b=convert(1);
+    for (int i=0; i<b; i++)
+      memset(adr+(y+i)*real_llen+x,color,b);
+    return;
+  }
   if(type==Spr::hires)
   {
     short c=(short)(color|color<<8);
@@ -167,6 +184,13 @@ void Screen::plotnc (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
+  if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
+  {
+    int b=convert(1);
+    for (int i=0; i<b; i++)
+      memset(adr+(y+i)*real_llen+x,color,b);
+    return;
+  }
   if(type==Spr::hires)
   {
     short c=(short)(color|color<<8);

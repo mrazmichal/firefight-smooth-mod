@@ -251,6 +251,20 @@ add_test(NAME golden_title
           -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
 set_tests_properties(golden_title PROPERTIES TIMEOUT 300)
 
+# Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the
+# smooth scrolling off the title frames, each saved as one pixel of every block (and only when
+# every block is one colour), must match the same golden hashes.
+foreach(k IN ITEMS 2 3)
+  add_test(NAME scale${k}_title
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+            -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
+            -DPREF=${FF_TEST_BIN}/scale${k}_title
+            -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/title_frames.sha256
+            "-DARGS=--shot-every 20 --quit-frames 200 scale=${k} smooth=0 shot_downscale=1"
+            -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
+  set_tests_properties(scale${k}_title PROPERTIES TIMEOUT 300)
+endforeach()
+
 # Sprite build check: check mode loads the level of every mission. The phase bounds, pixel data
 # and palette tables of everything it builds must match the golden files, which match the
 # original's prebuilt caches. The phase bounds decide which level objects look_at sees and builds,
@@ -297,6 +311,22 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
     COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
             --headless --fast --demo "${demo}" widescreen=1200)
   set_tests_properties(wide_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "in sync to the end"
+    FAIL_REGULAR_EXPRESSION "without object_deleted"
+    TIMEOUT 300)
+endforeach()
+
+# Mods: scale. Drawing at 3 times 640x400 with the fine positions (and the widescreen strips)
+# must not touch the simulation either.
+foreach(demo IN ITEMS level1 level4C !net3 !green3)
+  string(REPLACE "!" "" name ${demo})
+  if(demo MATCHES "^!")
+    set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+  endif()
+  add_test(NAME scale3_${name}
+    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/scale3_${name}"
+            --headless --fast --demo "${demo}" scale=3 smooth=1 widescreen=1200)
+  set_tests_properties(scale3_${name} PROPERTIES
     PASS_REGULAR_EXPRESSION "in sync to the end"
     FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)

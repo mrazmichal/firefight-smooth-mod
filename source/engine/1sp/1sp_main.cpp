@@ -25,6 +25,7 @@ HWND Spr::create_window (Spr::work_modes work_mode, HINSTANCE hinstance, char *c
 }
 
 int Screen::convert_accelerator[5]={0,0,1,0,2};
+int Screen::k=1;  // mods: scale
 static int rot_tab[9]={0,0,1,0,2,0,0,0,3};
 
 void Spr::init (Spr::work_modes work_mode, int use_320x200, int use_640x400)

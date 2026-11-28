@@ -215,8 +215,13 @@ public:
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje
-  static inline int convert (int v, int t) { return((v<<1)>>convert_accelerator[t>>8]); }
-  static inline int unconvert (int v, int t) { return((v<<convert_accelerator[t>>8])>>1); }
+  // Mods: scale. A hires screen has k*k pixels for each pixel of the 640x400 picture (k = 1 as
+  // before); the sprites are the same, drawn as k*k blocks. Collision screens are never scaled.
+  static int k;  // set once by Video before the first hires screen
+  static inline int convert (int v, int t)
+    { return((k>1)&&(t==Spr::hires) ?v*2*k :((v<<1)>>convert_accelerator[t>>8])); }
+  static inline int unconvert (int v, int t)
+    { return((k>1)&&(t==Spr::hires) ?v/(2*k) :((v<<convert_accelerator[t>>8])>>1)); }
   inline int convert (int value) { return(convert(value,type));};
   static int mem_required (int llen, int sy, int type);
 
@@ -311,6 +316,7 @@ public:
   static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off
+  static int shot_downscale;// mods: scale, frame dumps at 640x400 (one pixel of each k*k block; tests)
   static int quit_frames;   // port: request quit (as if the window were closed) after this many frames
   static int frames;        // port: frames shown so far
   static void (*frame_proc) (int frame);  // port: called after each shown frame (input scripts)

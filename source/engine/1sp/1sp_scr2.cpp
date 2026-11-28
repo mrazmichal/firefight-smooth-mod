@@ -125,10 +125,15 @@ void** Cmanager::check (int x, int y, Sprite &s, int p, int m)
 
 //----- print na ekranie -----------------------------------------------------
 
+extern "C" void _font_put_char_scaled (void *font, int c, unsigned char *p, int llen, int color, int k);
+
 static void put_char (void *f, int c, unsigned char *p, int llen, int color)
 {
   // Was x86 asm calling the glyph routine f[c] of the compiled TASM font (asm/font_*.asm).
-  _font_put_char(f,c,p,llen,color);
+  if (Screen::k>1)  // mods: scale (only hires screens get text)
+    _font_put_char_scaled(f,c,p,llen,color,Screen::k);
+  else
+    _font_put_char(f,c,p,llen,color);
 }
 
 static int color_name (unsigned char *&c, char *name)
