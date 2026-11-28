@@ -286,13 +286,7 @@ int Smooth::frame_due(void)
     return 0;
   // At most one frame a display refresh. With vsync the last present has already waited for it;
   // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
-  // In a browser the present already waits for the next animation frame, and a short SDL_Delay
-  // (a timer, 4 ms at least) would only make the game miss it.
-#ifdef __EMSCRIPTEN__
-  double wait=0;
-#else
   double wait=refresh_gap*0.85-(now_seconds()-last_frame);
-#endif
   if (wait>0)
   {
     unsigned ms=(unsigned)(wait*1000)+1;
