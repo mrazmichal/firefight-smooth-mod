@@ -36,11 +36,14 @@ struct Step
   int frame;            // KbdStat::local_frame() of that step, -1 when empty
   Spot camera[IDS];
   int camera_set[IDS];
+  Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
+  int ship_set[IDS];
   Entry table[TABLE_SIZE];
 };
 
 Step steps[2];          // the last two steps, by frame parity
 Spot live_camera[IDS];
+Spot live_ship[IDS];
 int live_camera_frame[IDS];
 
 double tick_time=0;     // when the last step should have happened, seconds
@@ -53,7 +56,10 @@ double alpha=1;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 double cam_x=0,cam_y=0; // the drawing camera, units
-int shift_x=0,shift_y=0;// its pixels minus the simulation camera's
+Spot cam={0,0};         // the same, 16.16
+int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
+Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
+Spot ship_fine={0,0};
 
 double now_seconds(void)
 {
@@ -78,7 +84,7 @@ void clear_step(Step &s)
 {
   s.frame=-1;
   for (int i=0;i<IDS;i++)
-    s.camera_set[i]=0;
+    s.camera_set[i]=s.ship_set[i]=0;
   for (int i=0;i<TABLE_SIZE;i++)
     s.table[i].v=NULL;
 }
@@ -126,9 +132,34 @@ long long floor_div(long long a,long long b)
   return q;
 }
 
-int to_pixels(long long fine)  // 16.16 units to whole pixels of the 640x400 picture
+int scale(void)  // pixels of the picture per unit: 2 at 640x400, 2K at K times that
 {
-  return (int)floor_div(fine*2,ONE);
+  return Screen::convert(1,Spr::hires);
+}
+
+int to_pixels(long long fine)  // 16.16 units to whole pixels of the picture (floor)
+{
+  return (int)floor_div(fine*scale(),ONE);
+}
+
+int to_pixels_up(long long fine)  // the same, rounded up
+{
+  return -(int)floor_div(-fine*scale(),ONE);
+}
+
+int ifloor_d(double v) {return Smooth::ifloor(v);}
+int iceil_d(double v) {return -Smooth::ifloor(-v);}
+
+// Where an object at p (16.16) shows, in pixels from the picture's top left, for the drawing
+// camera cam. Every world object and the level planes with a multiplier of 1 use this one formula
+// (an object at a whole unit then sits exactly on the ground): floor((p - cam) * scale). A
+// standing object can instead keep to the ground's grid (floor(p*scale) - ceil(cam*scale)), so a
+// fraction left in its position doesn't make it shimmer against the ground while the view scrolls.
+int screen_pixels(long long p,long long c,int standing)
+{
+  if (standing)
+    return to_pixels(p)-to_pixels_up(c);
+  return to_pixels(p-c);
 }
 
 long long blended(long long prev,long long cur,long long max_step)
@@ -190,12 +221,14 @@ void Smooth::mission_start(void)
   in_main_loop=0;
 }
 
-void Smooth::set_camera(int id,long long fx,long long fy)
+void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy)
 {
   if (smooth_mode==OFF||id<0||id>=IDS)
     return;
   live_camera[id].x=fx;
   live_camera[id].y=fy;
+  live_ship[id].x=sx;
+  live_ship[id].y=sy;
   live_camera_frame[id]=KbdStat::local_frame();
 }
 
@@ -220,7 +253,11 @@ void Smooth::tick_done(void)
       long long dx=floor_div(live_camera[ID].x,ONE)-world->get_x(ID);
       long long dy=floor_div(live_camera[ID].y,ONE)-world->get_y(ID);
       if (dx>=-2&&dx<=2&&dy>=-2&&dy<=2)
+      {
         c=live_camera[ID];
+        s.ship[ID]=live_ship[ID];
+        s.ship_set[ID]=1;
+      }
     }
     s.camera[ID]=c;
     s.camera_set[ID]=1;
@@ -283,26 +320,82 @@ void Smooth::begin_frame(int after_step)
     if (alpha>1) alpha=1;
   }
   int id=world->get_current_displayed();
-  Spot c={(long long)world->get_x()*ONE,(long long)world->get_y()*ONE};
+  sim_cam_x=world->get_x();
+  sim_cam_y=world->get_y();
+  Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
+  ship_v=NULL;
   if ((id>=0)&&(id<IDS)&&steps[cur_step].camera_set[id])
   {
-    c=steps[cur_step].camera[id];
-    if (blend&&steps[prev_step].camera_set[id])
+    const Step &n=steps[cur_step],&o=steps[prev_step];
+    c=n.camera[id];
+    int has_ship=n.ship_set[id];
+    Spot sh=n.ship[id];
+    if (blend&&o.camera_set[id]&&(!has_ship||o.ship_set[id]))
     {
-      const Spot &p=steps[prev_step].camera[id];
-      c.x=blended(p.x,c.x,MAX_CAMERA_STEP);
-      c.y=blended(p.y,c.y,MAX_CAMERA_STEP);
+      // The camera and the ship blend together or not at all (a jump of either: teleport,
+      // respawn, ScrCatch::reset), so the ship keeps its place on the screen.
+      long long d[4]={n.camera[id].x-o.camera[id].x,n.camera[id].y-o.camera[id].y,
+                      has_ship?n.ship[id].x-o.ship[id].x:0,has_ship?n.ship[id].y-o.ship[id].y:0};
+      int jump=0;
+      for (int i=0;i<4;i++)
+        if (d[i]>MAX_CAMERA_STEP||d[i]<-MAX_CAMERA_STEP)
+          jump=1;
+      if (!jump)
+      {
+        c.x=blended(o.camera[id].x,c.x,MAX_CAMERA_STEP);
+        c.y=blended(o.camera[id].y,c.y,MAX_CAMERA_STEP);
+        if (has_ship)
+        {
+          sh.x=blended(o.ship[id].x,sh.x,MAX_CAMERA_STEP);
+          sh.y=blended(o.ship[id].y,sh.y,MAX_CAMERA_STEP);
+        }
+      }
+    }
+    if (has_ship)
+    {
+      Myship *ship=NoNet::get_ship(id);
+      ship_v=ship?(Visible*)ship:NULL;
+      ship_fine=sh;
     }
   }
+  cam=c;
   cam_x=(double)c.x/ONE;
   cam_y=(double)c.y/ONE;
-  shift_x=to_pixels(c.x)-2*world->get_x();
-  shift_y=to_pixels(c.y)-2*world->get_y();
 }
 
 void Smooth::end_frame(void)
 {
   frame_active=0;
+}
+
+// The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
+// position model wants it (screen_pixels); View::run's origin is the simulation's camera.
+static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  long long x=v->get_fine_x();
+  long long y=v->get_fine_y();
+  int standing=0;
+  if (v==ship_v)
+  {
+    x=ship_fine.x;
+    y=ship_fine.y;
+  }
+  else
+  {
+    const Entry *e=find_object(steps[prev_step],v);
+    if (e&&((e->type!=&typeid(*v))||(steps[prev_step].frame!=steps[cur_step].frame-1)))
+      e=NULL;
+    if (e&&(e->p.x==x)&&(e->p.y==y))
+      standing=1;
+    else if (e&&blend)
+    {
+      x=blended(e->p.x,x,MAX_OBJECT_STEP);
+      y=blended(e->p.y,y,MAX_OBJECT_STEP);
+    }
+  }
+  int s=scale();
+  fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
+  fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);
 }
 
 void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
@@ -314,44 +407,62 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     screen.clear_fine();
     return;
   }
-  long long x=v->get_fine_x();
-  long long y=v->get_fine_y();
-  if (blend)
-  {
-    const Entry *e=find_object(steps[prev_step],v);
-    if (e&&(e->type==&typeid(*v)))
-    {
-      x=blended(e->p.x,x,MAX_OBJECT_STEP);
-      y=blended(e->p.y,y,MAX_OBJECT_STEP);
-    }
-  }
-  int fx=to_pixels(x)-2*v->get_x()-shift_x;
-  int fy=to_pixels(y)-2*v->get_y()-shift_y;
+  int fx,fy;
+  object_shift(v,v->get_x(),v->get_y(),fx,fy);
   screen.set_fine(refx,refy,fx,fy);
+}
+
+void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
+{
+  if (!frame_active||!v)
+    return;
+  int fx,fy;
+  object_shift(v,ax,ay,fx,fy);
+  screen.set_fine(screen.ox,screen.oy,fx,fy);
+}
+
+Visible *Smooth::followed_ship(void)
+{
+  return frame_active?ship_v:NULL;
+}
+
+// Plane units for the top left corner and the shift in pixels, for a plane with the multiplier
+// (mulx, muly): the tiles (whole units) then show at floor((t - mul*cam) * scale), which at a
+// multiplier of 1 is exactly where screen_pixels puts objects.
+static int plane_pixels(float mul,long long c)
+{
+  if (mul==1.0f)
+    return to_pixels_up(c);
+  return iceil_d((double)scale()*(double)mul*((double)c/ONE));
 }
 
 void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)
 {
-  int px=ifloor(2.0*(double)mulx*cam_x);
-  int py=ifloor(2.0*(double)muly*cam_y);
-  lmin[0]=(int)floor_div(px,2);
-  lmin[1]=(int)floor_div(py,2);
-  fx=2*lmin[0]-px;
-  fy=2*lmin[1]-py;
+  int s=scale();
+  int px=plane_pixels(mulx,cam.x);
+  int py=plane_pixels(muly,cam.y);
+  lmin[0]=(int)floor_div(px,s);
+  lmin[1]=(int)floor_div(py,s);
+  fx=s*lmin[0]-px;
+  fy=s*lmin[1]-py;
 }
 
 int Smooth::parallax_fine(double mul,int w,int vertical)
 {
   if (!frame_active)
     return 0;
-  double cam=vertical?cam_y:cam_x;
-  return -(ifloor(2.0*mul*cam)-2*w);
+  return -(plane_pixels((float)mul,vertical?cam.y:cam.x)-scale()*w);
 }
 
 double Smooth::parallax_delta(double mul,int w,int vertical)
 {
   if (!frame_active)
     return 0;
-  double cam=vertical?cam_y:cam_x;
-  return mul*cam-w;
+  double c=vertical?cam_y:cam_x;
+  return mul*c-w;
+}
+
+int Smooth::pixels_per_unit(void)
+{
+  return scale();
 }

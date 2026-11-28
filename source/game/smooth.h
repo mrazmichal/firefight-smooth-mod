@@ -33,7 +33,8 @@ class Smooth
    static int  mode(void) {return smooth_mode;}
 
    // The simulation side (writes only Smooth's own state)
-   static void set_camera(int id,long long fx,long long fy);  // Myship: the camera, 16.16 units
+   // Myship: the camera and the ship where it set it, 16.16 units
+   static void set_camera(int id,long long fx,long long fy,long long sx,long long sy);
    static void tick_done(void);            // after each simulation step of Game::main_loop
 
    // Game::main_loop
@@ -45,6 +46,11 @@ class Smooth
    // The drawing
    static int  active(void) {return frame_active;}
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
+   // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
+   // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
+   static void fine_at(Screen& screen,Visible *v,int ax,int ay);
+   static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
+   static int  pixels_per_unit(void);    // pixels of the picture per unit
    static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
    static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded

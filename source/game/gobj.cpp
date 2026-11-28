@@ -1758,6 +1758,7 @@ void Radar::login(void)
 void Radar::login(Screen& screen)
 {
   int prc=life_percent();
+  Smooth::fine_at(screen,dynamic_cast<Visible*>(this),x,y);  // mods: smooth scrolling, on the target
   if (targeting)
   {
     if (prc>0)
@@ -1774,6 +1775,7 @@ void Radar::login(Screen& screen)
   int t=Turn::get_dangle(x-X+dx,y-Y+dy)/R;
   int s=(Tools::max_radartools-1)-road/(2*range);
   if (s<0) s=0;
+  Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, on the ship
   screen.shape(X,Y,Mysprites::radar_target,t,Spr::with_tool,(void*)&Tools::radar_tool[s]);
 }
 
@@ -1845,12 +1847,14 @@ void Radar::draw(Screen& screen)
   for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
     if (temp) (*temp)->login();
 
+  Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, the ring on the ship
   for (int i=0;i<32;i++)
   {
     put(screen,i,points[i]);
     points[i]=0;
   }
   if (current)  current->login(screen);
+  screen.clear_fine();  // mods: smooth scrolling
 }
 
 void Radar::get_target(int* tx,int* ty)

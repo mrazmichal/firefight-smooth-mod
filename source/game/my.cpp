@@ -1155,7 +1155,8 @@ void Myship::update_position(void)
   long long half_sx=(long long)(world->get_sx()>>1)<<16;
   long long half_sy=(long long)(world->get_sy()>>1)<<16;
   Smooth::set_camera(id,((long long)wx<<16)+fractx-half_sx+scrcatch->dx,
-                        ((long long)wy<<16)+fracty-half_sy+scrcatch->dy);
+                        ((long long)wy<<16)+fracty-half_sy+scrcatch->dy,
+                        get_fine_x(),get_fine_y());
 }
 
 void Myship::landing_service(void)

@@ -697,8 +697,9 @@ void Background::draw_object(Screen& screen,int plane)
 int Background::smooth_fine(double mul,int w,int vertical)
 {
   int f=Smooth::parallax_fine(mul,w,vertical);
-  if (f>2*smooth_margin) f=2*smooth_margin;
-  if (f<-2*smooth_margin) f=-2*smooth_margin;
+  int lim=Smooth::pixels_per_unit()*smooth_margin;
+  if (f>lim) f=lim;
+  if (f<-lim) f=-lim;
   return f;
 }
 
@@ -807,10 +808,11 @@ void Fog::draw_object(Screen& screen,int plane)
   {
     int fx=Smooth::parallax_fine(mx,wx,0);
     int fy=Smooth::parallax_fine(my,wy,1);
-    if (2*x+fx>=2*xsize) x-=xsize;
-    if (2*x+fx<0) x+=xsize;
-    if (2*y+fy>=2*ysize) y-=ysize;
-    if (2*y+fy<0) y+=ysize;
+    int s=Smooth::pixels_per_unit();
+    if (s*x+fx>=s*xsize) x-=xsize;
+    if (s*x+fx<0) x+=xsize;
+    if (s*y+fy>=s*ysize) y-=ysize;
+    if (s*y+fy<0) y+=ysize;
     screen.set_fine(0,0,fx,fy);
   }
   for(int i=0;i<get_phases_num();i++)
@@ -1466,7 +1468,8 @@ void Cloud::draw_object(Screen& screen,int plane)
   {
     Elm* t=&cloud[i];
     if (Smooth::active())
-      screen.set_fine(0,0,-Smooth::ifloor(2.0*t->vx*dx+0.5),-Smooth::ifloor(2.0*t->vy*dy+0.5));
+      screen.set_fine(0,0,-Smooth::ifloor(Smooth::pixels_per_unit()*t->vx*dx+0.5),
+                      -Smooth::ifloor(Smooth::pixels_per_unit()*t->vy*dy+0.5));
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();
