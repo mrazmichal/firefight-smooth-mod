@@ -200,6 +200,7 @@ public:
 
   Screen *onscreen;
   int onx,ony;
+  int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
 
   //----- inicjalizacje
   Screen () {}
@@ -300,6 +301,7 @@ public:
   static int vpalette_num;
   static int fullscreen;    // port: desktop full screen instead of a window
   static int stretch_43;    // port: show 640x400 at 4:3 like a CRT instead of square pixels
+  static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off
   static int quit_frames;   // port: request quit (as if the window were closed) after this many frames
@@ -513,17 +515,19 @@ public:
   char palette_name[max_sprname+1];
 
   void look_at (int x, int y, int sx, int sy, char *gplanes="1123456789",
-    int byes=1, int oyes=1);
+    int byes=1, int oyes=1, int wide=0);  // mods: was (..., byes, oyes)
   //
   // pierwszy znak planes to numer poziomu, nastepne to numery planow
   // jesli w stringu wystapi '*' to nastepny znak to znowu numer poziomu
   // jesli bedzie spacja (' ') to ten plan w lbuf nie bedzie wypelniony
   // domyslnie funkcja daje wszystkie plany poziomu pierwszego
   // 'byes' decyduje czy wolac buildery, 'oyes' czy pobierac do bufora
+  // mods: 'wide' widens the area by that many columns on each side (screen units, every plane);
+  // widescreen drawing only, so pass it without builders (byes=0)
 
   void look_atnb (int x, int y, int sx, int sy, char *gplanes="1123456789")
     { look_at(x,y,sx,sy,gplanes,0,1); } // daje obiekty, nie wywoluje builderow
-  
+
 
   void look_atno (int x, int y, int sx, int sy, char *gplanes="1123456789")
     { look_at(x,y,sx,sy,gplanes,1,0); } // nie daje obiektow, jedynie wola buildery

@@ -673,11 +673,15 @@ void Background::draw_object(Screen& screen,int plane)
   }
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
-  screen.origin(0,0);
-  look_at(screen,x,y,Mp::SX,Mp::SY);
-  look_at(screen,x-xsize,y,Mp::SX,Mp::SY);
-  look_at(screen,x,y-ysize,Mp::SX,Mp::SY);
-  look_at(screen,x-xsize,y-ysize,Mp::SX,Mp::SY);
+  // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
+  int e=Video::wide_extra;
+  int x=this->x-e;
+  if (x<0) x+=xsize;
+  screen.origin(-e,0);
+  look_at(screen,x,y,Mp::SX+2*e,Mp::SY);
+  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY);
+  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY);
+  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY);
   screen.origin(scr_orgx,scr_orgy);
 }
 
@@ -852,6 +856,27 @@ void Night::draw_object(Screen& screen,int plane)
   for(int i=0;i<get_phases_num()-status;i++)
   {
     screen.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+  }
+  // Mods: widescreen. The darkness picture is the stock 320 columns wide; each side strip
+  // repeats the picture's edge columns, one strip column at a time through a 1-column window:
+  // the column at the join, then back and forth over the next three (the picture is dithered,
+  // so repeating one column would turn its dots into lines).
+  int e=Video::wide_extra;
+  if (e)
+  {
+    for (int k=0;k<e;k++)
+    {
+      int d=k;  // strip column's distance from the join
+      int t=(d-1)%6;
+      int j=(d==0)?0:1+((t<=3)?t:6-t);
+      Screen left(screen,e-1-k,0,1,Mp::SY);
+      Screen right(screen,e+Mp::SX+k,0,1,Mp::SY);
+      for(int i=0;i<get_phases_num()-status;i++)
+      {
+        left.shape(Mp::SX/2-j,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+        right.shape(j-(Mp::SX/2-1),Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+      }
+    }
   }
   screen.origin(ox,oy);
 }
@@ -1051,12 +1076,12 @@ void Rain::draw_object(Screen& screen,int plane)
   {
     if (ltime>75)
     {
-      screen.rectangle(*tool[0],0,0,Mp::SX,Mp::SY);
+      screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
       lflag=1;
     }
     else
     {
-      screen.rectangle(*tool[1],0,0,Mp::SX,Mp::SY);
+      screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
       lflag=0;
     }
     counter=0;
@@ -1196,21 +1221,26 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   DBG_CHECK(initialized);
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
-  screen.origin(0,0);
+  // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
+  int e=Video::wide_extra;
+  int SX=Mp::SX+2*e;
+  x-=e;
+  if (x<0) x+=back->xsize;
+  screen.origin(-e,0);
   if (tool_level<=0)
   {
-    back->look_at(screen,x,y,Mp::SX,Mp::SY);
-    back->look_at(screen,x-back->xsize,y,Mp::SX,Mp::SY);
-    back->look_at(screen,x,y-back->ysize,Mp::SX,Mp::SY);
-    back->look_at(screen,x-back->xsize,y-back->ysize,Mp::SX,Mp::SY);
+    back->look_at(screen,x,y,SX,Mp::SY);
+    back->look_at(screen,x-back->xsize,y,SX,Mp::SY);
+    back->look_at(screen,x,y-back->ysize,SX,Mp::SY);
+    back->look_at(screen,x-back->xsize,y-back->ysize,SX,Mp::SY);
   }
   else
   {
     DBG_CHECK(tool_level>=0);
-    back->look_at(screen,x,y,Mp::SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x-back->xsize,y,Mp::SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x,y-back->ysize,Mp::SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x-back->xsize,y-back->ysize,Mp::SX,Mp::SY,tool[tool_level]);
+    back->look_at(screen,x,y,SX,Mp::SY,tool[tool_level]);
+    back->look_at(screen,x-back->xsize,y,SX,Mp::SY,tool[tool_level]);
+    back->look_at(screen,x,y-back->ysize,SX,Mp::SY,tool[tool_level]);
+    back->look_at(screen,x-back->xsize,y-back->ysize,SX,Mp::SY,tool[tool_level]);
   }
   screen.origin(scr_orgx,scr_orgy);
 }

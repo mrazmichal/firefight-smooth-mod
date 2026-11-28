@@ -677,7 +677,7 @@ void Level::build (int num, int l, int p)
 #endif
 }
 
-void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int oyes)
+void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int oyes, int wide)
 {
   int i,l,aplane,lminx,lminy,lmaxx,lmaxy;
   char *gplanes=gp;
@@ -707,9 +707,9 @@ void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int o
       p=(*(gplanes++))-'0';
       Reginfo *reginfo=plane[l][p].reginfo;
 
-      lminx=(int)(wx*plane[l][p].mulx);
+      lminx=(int)(wx*plane[l][p].mulx)-wide;  // mods: was without -wide
       lminy=(int)(wy*plane[l][p].muly);
-      lmaxx=lminx+wsx;
+      lmaxx=lminx+wsx+2*wide;                 // mods: was lminx+wsx
       lmaxy=lminy+wsy;
 
       buf[aplane].object=&buffer[lsize];

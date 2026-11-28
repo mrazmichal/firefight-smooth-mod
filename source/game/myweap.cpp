@@ -461,7 +461,7 @@ void MyBomb::draw_object(Screen& screen,int plane)
         int orgx=screen.ox;
         int orgy=screen.oy;
         screen.origin(0,0);
-        screen.rectangle(Tools::tool[phs],0,0,Mp::SX,Mp::SY);
+        screen.rectangle(Tools::tool[phs],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
         screen.origin(orgx,orgy);
       }
     }

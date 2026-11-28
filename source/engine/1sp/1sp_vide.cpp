@@ -1,5 +1,40 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include <1ba.h>
+#include <1rg.h>
+
+int screen_sx=320;  // mods: was enum, 320
+
+// Mods: widescreen. Settings [Mods] widescreen: 1 = match the desktop aspect (default), 0 = off
+// (stock 640x400), or a width in pixels (e.g. 712 for 16:9). Display only: the simulation keeps the
+// stock 320x200 view, so demos and network games stay in sync. Off for headless runs (tests), unless
+// the engine switch widescreen=<width> asks for it (it overrides the setting and isn't saved).
+static void choose_wide (void)
+{
+  static int chosen=0;
+  if(chosen)
+    return;
+  chosen=1;
+  int req=(int)Registry::get_int("Mods","widescreen",1);
+  Registry::set_int("Mods","widescreen",(unsigned)req);
+  if(Comm::headless)
+    req=0;
+  req=(int)Cmd_line::get_int("widescreen",req);
+  int sx=320;
+  if(req==1)
+    sx=vd_sdl_auto_wide_sx();
+  else if(req>=640)
+    sx=req/2;
+  if(sx<320)
+    sx=320;
+  if(sx>320+2*140)
+    sx=320+2*140;   // objects show up to 150 columns past the stock view
+  sx&=~1;
+  screen_sx=sx;
+  Video::wide_extra=(sx-320)/2;
+  SYSINFO("mods: widescreen %dx400 (%d columns each side)",sx*2,Video::wide_extra*2);
+  vd_sdl_fit_window();
+}
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -217,6 +252,7 @@ Screen *Video::get_screen (void)
       default: FAILURE(F_invvmod,mode_flag);
     }
 
+    choose_wide();  // mods
     int real_sx=Screen::convert(screen_sx,mode_flag);
     int real_sy=Screen::convert(screen_sy,mode_flag);
     screen_rsx=real_sx; screen_rsy=real_sy;
@@ -228,11 +264,11 @@ Screen *Video::get_screen (void)
     // over the display: in its default 640x480 mode that was 480 lines for the 400 drawn.
     {
       RECT rc;
-      rc.left  =0;
-      rc.right =screen_rsx;
+      rc.left  =Screen::convert(Video::wide_extra,mode_flag);              // mods: the stock 320 in the middle
+      rc.right =Screen::convert(Video::wide_extra+320,mode_flag);          // was 0, screen_rsx
       rc.top   =0;
       rc.bottom=screen_rsy;  // was use_640x400 ?400 :480 (hires), use_320x200 ?200 :240 (lores)
-      Comm::reinit_mouse(&rc,screen_sx,screen_sy);
+      Comm::reinit_mouse(&rc,320,screen_sy);  // mods: was screen_sx
     }
 
     video_device->init(real_sx,real_sy);

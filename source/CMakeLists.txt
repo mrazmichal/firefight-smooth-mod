@@ -284,6 +284,23 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
     TIMEOUT 300)
 endforeach()
 
+# Mods: the widescreen mod only widens what is drawn, so the demos must stay in sync with it on
+# (engine switch widescreen=<width>; headless runs are otherwise stock 320 wide).
+foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C
+                     !gray1 !net3 !green3 !gray2)
+  string(REPLACE "!" "" name ${demo})
+  if(demo MATCHES "^!")
+    set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+  endif()
+  add_test(NAME wide_${name}
+    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
+            --headless --fast --demo "${demo}" widescreen=1200)
+  set_tests_properties(wide_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "in sync to the end"
+    FAIL_REGULAR_EXPRESSION "without object_deleted"
+    TIMEOUT 300)
+endforeach()
+
 # Golden demos recorded with the port (tests/demos, made by tests/record_demo.cmake from the
 # input scripts next to them): missions and skills the original demos don't cover. They must
 # replay in sync to the end on every platform, the cross-platform determinism gate.

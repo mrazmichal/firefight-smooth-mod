@@ -332,7 +332,7 @@ int Screen::mem_required (int _llen, int _sy, int t)
 void Screen::origin (int _ox,int _oy)
 {
   ox=_ox; oy=_oy;
-  real_ox=convert(ox);
+  real_ox=convert(ox+base_ox);  // mods: was convert(ox)
   real_oy=convert(oy);
 }
 
@@ -361,6 +361,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->real_llen=s->convert(s->llen);
 
   s->crsx=s->crsy=0;
+  s->base_ox=0;  // mods
   s->origin(0,0);
 
   if(os==NULL)
