@@ -25,6 +25,7 @@
 //   --fast            no clock: one simulation step per frame, as fast as possible (fast=1)
 //   --shot-every <n>  save every n-th frame as frame_<frame>.bmp (shot_every=<n>)
 //   --smooth <n>      mods: smooth scrolling 0, 1 or 2 for this run (smooth=<n>; in the browser ?smooth=0)
+//   --fill <n>        mods: 1 fills the screen, 0 whole multiples only, for this run (fill=<n>)
 //   --quit-frames <n> act as if the window were closed after n frames (quit_frames=<n>)
 //   --demo <name>     play one recorded demo (level1 ... level4C, or ! and the path of a demo
 //                     file) instead of the title loop, then quit
@@ -175,6 +176,8 @@ int main(int argc, char *argv[])
       line += " shot_every=" + std::string(argv[++i]);
     else if (arg == "--smooth" && i + 1 < argc)  // mods: smooth scrolling (smooth.h)
       line += " smooth=" + std::string(argv[++i]);
+    else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
+      line += " fill=" + std::string(argv[++i]);
     else if (arg == "--quit-frames" && i + 1 < argc)
       line += " quit_frames=" + std::string(argv[++i]);
     else if (arg == "--demo" && i + 1 < argc)

@@ -263,6 +263,7 @@ void    VD_sdl::present (void)
   {
     fill_screen=(int)Registry::get_int("Mods","fill",1);  // mods: fill
     Registry::set_int("Mods","fill",(unsigned)fill_screen);
+    fill_screen=(int)Cmd_line::get_int("fill",fill_screen);  // this run only, not saved
   }
   if((scale>=1.0)&&!fill_screen)
     scale=SDL_floor(scale);
