@@ -296,7 +296,17 @@ void    VD_sdl::present (void)
   {
     const unsigned char *src=screen_buf+y*width;
     unsigned *dst=(unsigned*)((char*)pixels+y*pitch);
-    for (int x=0; x<width; x++)
+    int x=0;
+    for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
+    {
+      unsigned int four;
+      memcpy(&four,src+x,4);
+      dst[x]=argb[four&255];
+      dst[x+1]=argb[(four>>8)&255];
+      dst[x+2]=argb[(four>>16)&255];
+      dst[x+3]=argb[four>>24];
+    }
+    for (; x<width; x++)
       dst[x]=argb[src[x]];
   }
   SDL_UnlockTexture(sdl_texture);

@@ -531,13 +531,35 @@ void walk_scaled_copy (const Map &map, int k, int rows)
           if (a0<b0)
           {
             unsigned char *d=line+a0;
-            // the first pixel that shows, and where inside its block the clip starts
-            int first=(a0-xa)/k, skip=(a0-xa)%k;
-            for (int x=a0, i=first, j=skip; x<b0; i++, j=0)
+            if ((k==2)&&(a0==xa)&&(b0==xb))
             {
-              unsigned char c=map(s[i]);
-              for (; (j<k)&&(x<b0); j++, x++)
-                *d++=c;
+              // the whole run shows: one 16-bit store for each pixel
+              for (int i=0; i<n; i++)
+              {
+                unsigned short v=(unsigned short)(map(s[i])*0x0101u);
+                memcpy(d,&v,2);
+                d+=2;
+              }
+            }
+            else if ((k==3)&&(a0==xa)&&(b0==xb))
+            {
+              for (int i=0; i<n; i++)
+              {
+                unsigned char c=map(s[i]);
+                d[0]=c; d[1]=c; d[2]=c;
+                d+=3;
+              }
+            }
+            else
+            // the first pixel that shows, and where inside its block the clip starts
+            {
+              int first=(a0-xa)/k, skip=(a0-xa)%k;
+              for (int x=a0, i=first, j=skip; x<b0; i++, j=0)
+              {
+                unsigned char c=map(s[i]);
+                for (; (j<k)&&(x<b0); j++, x++)
+                  *d++=c;
+              }
             }
             for (int y=ya+1; y<yb; y++)
               memcpy(line+(y-ya)*llen+a0,line+a0,(size_t)(b0-a0));
