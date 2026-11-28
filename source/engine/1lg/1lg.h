@@ -111,7 +111,7 @@ public:
   // Port: the message pump runs on SDL. It polls SDL events, runs the tick service (the
   // timers, now on the main thread) and turns SDL_QUIT into Closed. wait_messages blocks
   // until an event arrives or ms elapse.
-  static void      process_messages (void);
+  static void      process_messages (unsigned browser_poll_ms=50);
   static void      wait_messages (unsigned ms);
   static void      (*tick_service) (void);
   // Port: every SDL event goes here too, after the window procedure chain: 1ee's keyboard,

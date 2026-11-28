@@ -191,9 +191,9 @@ static void dispatch_sdl_event (SDL_Event &event)
     Comm::input_proc(event);
 }
 
-void Comm::process_messages (void)
+void Comm::process_messages (unsigned browser_poll_ms)
 {
-  browser_poll();  // port: a browser delivers input and network messages only while the game waits
+  browser_poll(browser_poll_ms);  // port: a browser delivers input and network messages only while the game waits
   SDL_Event event;
   if((!standby)||closed)
   {
@@ -239,7 +239,7 @@ void Comm::wait_messages (unsigned ms)
 {
   if(ms>0)
     SDL_WaitEventTimeout(NULL,(int)ms);
-  process_messages();
+  process_messages(5);  // port: a wait for something: the browser gets to run often
 }
 
 void Comm::debug_break (void)

@@ -8,19 +8,40 @@
 
 // The next animation frame. A hidden tab gets none, so a timer stands in (the browser slows it
 // down to about once a second there).
+// One animation-frame callback for the whole run, not a promise, a timer and a callback each frame.
 EM_ASYNC_JS(void, wait_for_frame, (), {
+  if (document.hidden) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    return;
+  }
   await new Promise(resolve => {
-    const timer = setTimeout(resolve, 100);
-    requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+    Module.ffFrameWaiter = resolve;
+    if (!Module.ffFrameRequested) {
+      Module.ffFrameRequested = true;
+      requestAnimationFrame(() => {
+        Module.ffFrameRequested = false;
+        const waiter = Module.ffFrameWaiter;
+        Module.ffFrameWaiter = null;
+        if (waiter) waiter();
+      });
+    }
   });
 });
 
 // A short wait: a message to itself, which browsers don't hold back the way they do timers.
+// The channel is made once and reused.
 EM_ASYNC_JS(void, yield_to_browser, (), {
+  if (!Module.ffChannel) {
+    Module.ffChannel = new MessageChannel();
+    Module.ffChannel.port1.onmessage = () => {
+      const resolve = Module.ffYieldResolve;
+      Module.ffYieldResolve = null;
+      if (resolve) resolve();
+    };
+  }
   await new Promise(resolve => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = resolve;
-    channel.port2.postMessage(0);
+    Module.ffYieldResolve = resolve;
+    Module.ffChannel.port2.postMessage(0);
   });
 });
 
@@ -58,9 +79,9 @@ void browser_next_frame()
   last_wait = emscripten_get_now();
 }
 
-void browser_poll()
+void browser_poll(unsigned min_ms)
 {
-  if (exiting || emscripten_get_now() - last_wait < 10)
+  if (exiting || emscripten_get_now() - last_wait < min_ms)
     return;
   yield_to_browser();
   last_wait = emscripten_get_now();
@@ -94,7 +115,7 @@ void browser_next_frame()
 {
 }
 
-void browser_poll()
+void browser_poll(unsigned)
 {
 }
 

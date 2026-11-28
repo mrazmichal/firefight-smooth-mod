@@ -452,7 +452,7 @@ int Eem::read (unsigned user_sync_data, unsigned char user_flags)
     do
     {
       receive_states();
-      Comm::process_messages();
+      Comm::process_messages(status.is(eem_NetWait) ?5 :50);  // port: browser: wait for the other players
       Mouse::flush();  // port: see Mouse::sdl_event
       if (untimed)
         Joy::callback_joy();  // port: no timer to poll it (callback_timer)

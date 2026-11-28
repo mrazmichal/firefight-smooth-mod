@@ -11,7 +11,10 @@ void browser_next_frame();
 // From the message pump (Comm::process_messages): lets the browser run when the game hasn't waited
 // for a while, so a loop that polls for the other players still gets their messages (the browser
 // delivers them only while the game waits). Frames and idle time wait anyway.
-void browser_poll();
+// min_ms is how long the game may run without waiting before this yields: the default keeps the
+// yield out of a normal frame (which waits for the next animation frame anyway); loops that wait
+// for the other players ask for less.
+void browser_poll(unsigned min_ms = 50);
 
 // A startup stage: the page shows it and repaints.
 void browser_status(const char *text);

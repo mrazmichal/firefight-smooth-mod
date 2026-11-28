@@ -71,7 +71,7 @@ void Net::wait (unsigned timeout, int (*done)(void), int error, const char *what
     if (timeGetTime()-start > timeout)
       FAILURE2(error, "network game: %s", what);
     Comm::wait_messages(10);
-    Comm::process_messages();
+    Comm::process_messages(5);
   }
 }
 //-----------------------------------------------------------------------------
@@ -137,7 +137,7 @@ static void find_lan_game (unsigned short port, unsigned timeout, enet_transport
     }
     if (timeGetTime()-start > timeout)
       FAILURE2(Eem_error::net_game_not_found, "network game: no open game found on the LAN");
-    Comm::process_messages();
+    Comm::process_messages(5);
   }
 }
 //-----------------------------------------------------------------------------
