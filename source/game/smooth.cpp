@@ -466,3 +466,45 @@ int Smooth::pixels_per_unit(void)
 {
   return scale();
 }
+
+// Mods: fps. F12 toggles the frame counter (as Ctrl+Alt+F does); `[Mods] fps` = 1 (or the engine
+// switch fps=1) starts with it on. It also counts simulation steps a second. Drawing only: it
+// reads nothing the simulation uses.
+static int fps_ticks=0, fps_shown=0, fps_f12_down=0, fps_init=0;
+static unsigned fps_tick_time=0;
+
+void Smooth::fps_note_tick(void)
+{
+  fps_ticks++;
+  unsigned now=SDL_GetTicks();
+  if (now-fps_tick_time>=1000)
+  {
+    fps_shown=(int)(fps_ticks*1000.0/(now-fps_tick_time)+0.5);
+    fps_ticks=0;
+    fps_tick_time=now;
+  }
+}
+
+int Smooth::fps_steps(void)
+{
+  return fps_shown;
+}
+
+int Smooth::fps_poll_key(void)
+{
+  if (Comm::headless)
+    return 0;
+  int toggle=0;
+  if (!fps_init)
+  {
+    fps_init=1;
+    int on=(int)Registry::get_int("Mods","fps",0);
+    Registry::set_int("Mods","fps",(unsigned)on);
+    toggle=(int)Cmd_line::get_int("fps",on)?1:0;
+  }
+  int down=SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F12]?1:0;
+  if (down&&!fps_f12_down)
+    toggle=1;
+  fps_f12_down=down;
+  return toggle;
+}

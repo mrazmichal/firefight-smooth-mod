@@ -439,7 +439,10 @@ void Game::main_loop(void)
       run_service();
       Smooth::tick_done();
       stepped=1;
+      Smooth::fps_note_tick();
     }
+    if (Smooth::fps_poll_key())
+      display_fps=!display_fps;
     Smooth::begin_frame(stepped);
     display_service(Display::screen(),stepped);
     Display::copy2vga();
@@ -816,8 +819,8 @@ void Game::draw_fps(Screen &screen)
   int orgy=screen.oy;
   screen.origin(0,0);
   char fps[1024];
-  sprintf(fps,"%3d FPS",Video::frame_rate);
-  int fpssx=41;
+  sprintf(fps,"%d FPS  %d STEPS",Video::frame_rate,Smooth::fps_steps());  // mods: fps (steps a second)
+  int fpssx=Print::get_dx(Print::TFONT,fps)+12;
   int fpssy=Op::DISPINFOINVSY;
   int fpsx=Mp::SX-fpssx-Op::DISPINFOWEAPX+1;
   int fpsy=Op::DISPINFOINVY+Op::DISPINFOINVSY+2;
@@ -1015,7 +1018,7 @@ void Game::_clear_flags(void)
   Game::sfu=0;
   Game::sfu_timer=0;
   Game::display_sfu=0;
-  Game::display_fps=0;
+  // mods: fps. The counter stays on between missions (was Game::display_fps=0;)
   Game::display_org=0;
   Game::played_track=-1;
   Game::timer=0;
