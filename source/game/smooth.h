@@ -45,6 +45,7 @@ class Smooth
    static int  fps_poll_key(void);    // 1 when the counter should toggle (F12, or [Mods] fps=1 at the start)
    static double now(void);
    static int  fps_steps(void);
+   static void fps_step(double seconds);        // one simulation step took this long
    static void fps_frame(double draw_seconds);  // one frame drawn: draw_seconds in display_service
    static const char *fps_timing(void);         // "draw 9.1 conv 1.2 pres 8.0 ms" averages over the last second       // steps a second, for the counter
    static void end_frame(void);

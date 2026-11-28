@@ -286,7 +286,13 @@ int Smooth::frame_due(void)
     return 0;
   // At most one frame a display refresh. With vsync the last present has already waited for it;
   // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
+  // In a browser the present already waits for the next animation frame, and a short SDL_Delay
+  // (a timer, 4 ms at least) would only make the game miss it.
+#ifdef __EMSCRIPTEN__
+  double wait=0;
+#else
   double wait=refresh_gap*0.85-(now_seconds()-last_frame);
+#endif
   if (wait>0)
   {
     unsigned ms=(unsigned)(wait*1000)+1;
@@ -512,8 +518,14 @@ int Smooth::fps_poll_key(void)
 // Mods: fps. Where a frame goes, averaged over a second: display_service (drawing into the
 // framebuffer), the palette conversion and texture upload, and render + present (which also waits
 // for vsync). Timing only; nothing the simulation reads.
-static double tm_draw=0, tm_n=0, tm_t0=0;
+static double tm_draw=0, tm_n=0, tm_t0=0, tm_step=0, tm_steps=0;
 static char tm_text[64]="";
+
+void Smooth::fps_step(double seconds)
+{
+  tm_step+=seconds;
+  tm_steps++;
+}
 
 void Smooth::fps_frame(double draw_seconds)
 {
@@ -523,9 +535,9 @@ void Smooth::fps_frame(double draw_seconds)
   if (tm_t0==0) tm_t0=now;
   if (now-tm_t0>=1.0)
   {
-    snprintf(tm_text,sizeof tm_text,"DRAW %.1f CONV %.1f PRES %.1f MS",
-             tm_draw*1000/tm_n,Video::t_convert*1000/tm_n,Video::t_present*1000/tm_n);
-    tm_draw=tm_n=0;
+    snprintf(tm_text,sizeof tm_text,"STEP %.1f DRAW %.1f CONV %.1f PRES %.1f MS",
+             tm_steps>0 ?tm_step*1000/tm_steps :0.0,tm_draw*1000/tm_n,Video::t_convert*1000/tm_n,Video::t_present*1000/tm_n);
+    tm_draw=tm_n=tm_step=tm_steps=0;
     Video::t_convert=Video::t_present=0;
     tm_t0=now;
   }

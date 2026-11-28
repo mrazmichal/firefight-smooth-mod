@@ -436,7 +436,9 @@ void Game::main_loop(void)
       Smooth::in_main_loop=0;
       if (!step)
         break;
+      double step_t0=Smooth::now();
       run_service();
+      Smooth::fps_step(Smooth::now()-step_t0);
       Smooth::tick_done();
       stepped=1;
       Smooth::fps_note_tick();
