@@ -148,6 +148,8 @@ void Screen::plot (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   if ((x<0)||(x>=real_sx)||(y<0)||(y>=real_sy))
     return;
+  if ((type==Spr::hires)&&((x>=real_sx-1)||(y>=real_sy-1)))
+    return;  // mods: smooth scrolling, an odd position (the 2x2 dot would pass the edge)
   if(type==Spr::hires)
   {
     short c=(short)(color|color<<8);
@@ -334,6 +336,29 @@ void Screen::origin (int _ox,int _oy)
   ox=_ox; oy=_oy;
   real_ox=convert(ox+base_ox);  // mods: was convert(ox)
   real_oy=convert(oy);
+  if (fine_on&&(ox==fine_refx)&&(oy==fine_refy))  // mods: smooth scrolling
+  {
+    real_ox+=fine_x;
+    real_oy+=fine_y;
+  }
+}
+
+// Mods: smooth scrolling. Shifts what is drawn at the origin (refx, refy) by (fx, fy) real
+// pixels, also after the origin was changed and set back; other origins aren't shifted.
+void Screen::set_fine (int refx, int refy, int fx, int fy)
+{
+  fine_on=1;
+  fine_refx=refx;
+  fine_refy=refy;
+  fine_x=fx;
+  fine_y=fy;
+  origin(ox,oy);
+}
+
+void Screen::clear_fine (void)
+{
+  fine_on=0;
+  origin(ox,oy);
 }
 
 static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
@@ -362,6 +387,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
 
   s->crsx=s->crsy=0;
   s->base_ox=0;  // mods
+  s->fine_on=0;  // mods: smooth scrolling
   s->origin(0,0);
 
   if(os==NULL)

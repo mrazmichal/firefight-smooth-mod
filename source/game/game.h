@@ -100,7 +100,7 @@ class Game
   static int  header_single(void);
   static int  last_sync(void) {return sync;}
   static void run_service(void);
-  static void display_service(Screen& screen);
+  static void display_service(Screen& screen,int after_step=1);  // mods: was (Screen&)
  public:
   static void play_song(void);
   static void play_CD(int track=-1,int repeat=1);

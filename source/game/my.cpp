@@ -1151,6 +1151,11 @@ void Myship::update_position(void)
     }
   }
   world->update_my_xy(id,wx,wy,get_offset_x(),get_offset_y());
+  // Mods: smooth scrolling. The same camera with the fractions (the drawing only)
+  long long half_sx=(long long)(world->get_sx()>>1)<<16;
+  long long half_sy=(long long)(world->get_sy()>>1)<<16;
+  Smooth::set_camera(id,((long long)wx<<16)+fractx-half_sx+scrcatch->dx,
+                        ((long long)wy<<16)+fracty-half_sy+scrcatch->dy);
 }
 
 void Myship::landing_service(void)

@@ -73,7 +73,19 @@ void World::display(Screen& screen,int call_builders,int nine_plane)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
     int e=Video::wide_extra;  // mods: widescreen, 0 when off
-    if (call_builders&&!e)
+    int fx=0,fy=0;
+    if (Smooth::active())
+    {
+      // Mods: smooth scrolling. The builders see the simulation's camera; the drawing gathers
+      // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
+      int lmin[2];
+      Smooth::plane_origin(level.plane[gamemanager->get_sublevel()][plane].mulx,
+                           level.plane[gamemanager->get_sublevel()][plane].muly,lmin,fx,fy);
+      if (call_builders)
+        level.look_atno(get_x(),get_y(),sx,sy,planes_str);
+      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
+    }
+    else if (call_builders&&!e)
     {
 
       level.look_at(get_x(),get_y(),sx,sy,planes_str);
@@ -88,6 +100,8 @@ void World::display(Screen& screen,int call_builders,int nine_plane)
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
+    if (Smooth::active())
+      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
@@ -121,6 +135,7 @@ void World::display(Screen& screen,int call_builders,int nine_plane)
   {
     View::run(screen,plane);
   }
+  screen.clear_fine();  // mods: smooth scrolling
 }
 
 void World::check_id(int id)

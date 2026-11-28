@@ -104,6 +104,7 @@ add_library(firefight_game OBJECT
   game/pilots.cpp
   game/print.cpp
   game/queue.cpp
+  game/smooth.cpp
   game/stale.cpp
   game/stale_gen.cpp
   game/sysset.cpp

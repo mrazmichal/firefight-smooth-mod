@@ -619,6 +619,7 @@ public:
   // Port: run without the clock (--fast): one tick per read, as fast as possible, while the
   // game still counts 1/frequency seconds per tick.
   static int   untimed;
+  static int   queued (void) { return(queue_size-queue_free); }  // mods: smooth scrolling
   static int   dump;     // port: input_dump=1, see dump_state
 private:
   static int   queue_tail;

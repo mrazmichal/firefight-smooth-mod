@@ -1,0 +1,57 @@
+#ifndef _SMOOTH_H_INCLUDED
+#define _SMOOTH_H_INCLUDED
+
+// Mods: smooth scrolling, for the drawing only. The simulation keeps its 320x200 units, its 30 Hz
+// steps and its integer camera (World's posit_table), so demos and network play are unchanged.
+//
+// - Fine positions: the camera, the level planes, the backdrop, the fog, the clouds and the
+//   objects are drawn at whole pixels of the 640x400 picture (half a unit), from the fractions
+//   the simulation already keeps (Posit's 16.16 position, ScrCatch's look-ahead). Each parallax
+//   plane is rounded once, from the camera, instead of from the already rounded camera.
+// - In-between frames: while the game waits for its next step, the display draws more frames,
+//   at the positions between the last two steps (so the picture is one step late). A 60 Hz
+//   display then shows 60 different frames a second.
+//
+// Settings [Mods] smooth: 2 = both (default), 1 = fine positions only, 0 = off (as before).
+// The engine switch smooth=<n> overrides it without saving. In-between frames need the clock:
+// headless and --fast runs only get the fine positions.
+
+class Visible;
+
+class Smooth
+{
+  public:
+   enum Mode
+   {
+     OFF    =0,
+     FINE   =1,
+     FRAMES =2
+   };
+   static void init(void);
+   static void mission_start(void);        // Game::loop_init: forget the last mission
+   static void mission_end(void);          // Game::loop_quit: logs the frame counts
+   static int  mode(void) {return smooth_mode;}
+
+   // The simulation side (writes only Smooth's own state)
+   static void set_camera(int id,long long fx,long long fy);  // Myship: the camera, 16.16 units
+   static void tick_done(void);            // after each simulation step of Game::main_loop
+
+   // Game::main_loop
+   static int  in_main_loop;               // KbdStat::run may then end for an in-between frame
+   static int  frame_due(void);            // KbdStat::run: time for an in-between frame
+   static void begin_frame(int after_step);
+   static void end_frame(void);
+
+   // The drawing
+   static int  active(void) {return frame_active;}
+   static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
+   static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
+   static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
+   static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
+   static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)
+  private:
+   static int smooth_mode;
+   static int frame_active;
+};
+
+#endif

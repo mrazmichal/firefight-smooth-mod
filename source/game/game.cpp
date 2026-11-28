@@ -271,6 +271,7 @@ void Game::keyboard_service(void)
 void Game::loop_init(void)
 {                                           
   Game::work_mode=OTHER;
+  Smooth::mission_start();  // mods: smooth scrolling
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -372,6 +373,7 @@ void Game::loop_init(void)
 
 void Game::loop_quit(void)
 {
+  Smooth::mission_end();  // mods: smooth scrolling
   Game::work_mode=OTHER;
   Comm::end_run_section();
   if (Mp::MEMORYDEBUG)
@@ -424,12 +426,24 @@ void Game::main_loop(void)
 {
   do
   {
-    while (KbdStat::run((unsigned)last_sync()))
+    // Mods: smooth scrolling. KbdStat::run may also end without a step for an in-between frame
+    // (Smooth::frame_due), but only here: not in the loops that run_service starts.
+    int stepped=0;
+    for (;;)
     {
+      Smooth::in_main_loop=1;
+      int step=KbdStat::run((unsigned)last_sync());
+      Smooth::in_main_loop=0;
+      if (!step)
+        break;
       run_service();
+      Smooth::tick_done();
+      stepped=1;
     }
-    display_service(Display::screen());
+    Smooth::begin_frame(stepped);
+    display_service(Display::screen(),stepped);
     Display::copy2vga();
+    Smooth::end_frame();
   } while (1);
 }
 
@@ -476,6 +490,7 @@ int Game::play_mission(void)
 void Game::play(void)
 {
   int ended=play_mission();
+  Smooth::in_main_loop=0;  // mods: smooth scrolling (an exception can leave KbdStat::run)
   if (ended==by_net_sync)
   {
     MESSAGE("NETWORK: Eem network synchronization failure caught.");
@@ -733,7 +748,7 @@ void Game::run_service(void)
   Game::work_mode=OTHER;
 }
 
-void Game::display_service(Screen& screen)
+void Game::display_service(Screen& screen,int after_step)
 {
   Game::work_mode=DISPLAYING;
   screen.debug_origins=display_org;
@@ -741,6 +756,8 @@ void Game::display_service(Screen& screen)
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   int call_builders=(NoNet::is_network_mode())?(!paused):(!paused&&!Menu::in_use());
+  if (!after_step)
+    call_builders=0;  // mods: smooth scrolling, an in-between frame (the builders once a step)
   world->display(screen,call_builders,display_nine);
   if (display_nine)
   {

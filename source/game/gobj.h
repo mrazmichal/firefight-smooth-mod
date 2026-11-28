@@ -134,6 +134,9 @@ class Posit
    };
    int get_x(void) {return x;}
    int get_y(void) {return y;}
+   // mods: smooth scrolling. The position with its fraction, 16.16 (the drawing only)
+   long long get_fine_x(void) {return ((long long)x<<16)+fractx;}
+   long long get_fine_y(void) {return ((long long)y<<16)+fracty;}
    static void init(void);
    static void quit(void);
    static int is_in(int range,int _x,int _y,int id=-1);

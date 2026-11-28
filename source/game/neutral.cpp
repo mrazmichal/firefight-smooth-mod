@@ -674,15 +674,32 @@ void Background::draw_object(Screen& screen,int plane)
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
-  int e=Video::wide_extra;
+  // Mods: smooth scrolling - drawn at the drawing camera, over a margin m for the shift.
+  int m=Smooth::active()?Background::smooth_margin:0;
+  int e=Video::wide_extra+m;
   int x=this->x-e;
   if (x<0) x+=xsize;
-  screen.origin(-e,0);
-  look_at(screen,x,y,Mp::SX+2*e,Mp::SY);
-  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY);
-  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY);
-  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY);
+  int y=this->y-m;
+  if (y<0) y+=ysize;
+  screen.origin(-e,-m);
+  if (m)
+    screen.set_fine(-e,-m,smooth_fine(mx,wx,0),smooth_fine(my,wy,1));
+  look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
+  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
+  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+  screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
+}
+
+// Mods: smooth scrolling. The shift in pixels for a parallax of mul whose simulation offset is
+// w, kept within the drawing margin.
+int Background::smooth_fine(double mul,int w,int vertical)
+{
+  int f=Smooth::parallax_fine(mul,w,vertical);
+  if (f>2*smooth_margin) f=2*smooth_margin;
+  if (f<-2*smooth_margin) f=-2*smooth_margin;
+  return f;
 }
 
 //KLASA FOG
@@ -783,6 +800,19 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
+  // Mods: smooth scrolling. Shifted to the drawing camera; the copies move over by a size where
+  // the shift would uncover an edge.
+  int x=this->x,y=this->y;
+  if (Smooth::active())
+  {
+    int fx=Smooth::parallax_fine(mx,wx,0);
+    int fy=Smooth::parallax_fine(my,wy,1);
+    if (2*x+fx>=2*xsize) x-=xsize;
+    if (2*x+fx<0) x+=xsize;
+    if (2*y+fy>=2*ysize) y-=ysize;
+    if (2*y+fy<0) y+=ysize;
+    screen.set_fine(0,0,fx,fy);
+  }
   for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -790,6 +820,7 @@ void Fog::draw_object(Screen& screen,int plane)
     screen.shape(x,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x-xsize,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
   }
+  screen.clear_fine();
   screen.origin(ox,oy);
 }
 
@@ -1222,26 +1253,34 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
-  int e=Video::wide_extra;
+  // Mods: smooth scrolling - as in Background::draw_object.
+  int m=Smooth::active()?Background::smooth_margin:0;
+  int e=Video::wide_extra+m;
   int SX=Mp::SX+2*e;
+  int SY=Mp::SY+2*m;
   x-=e;
   if (x<0) x+=back->xsize;
-  screen.origin(-e,0);
+  y-=m;
+  if (y<0) y+=back->ysize;
+  screen.origin(-e,-m);
+  if (m)
+    screen.set_fine(-e,-m,back->smooth_fine(back->mx,back->wx,0),back->smooth_fine(back->my,back->wy,1));
   if (tool_level<=0)
   {
-    back->look_at(screen,x,y,SX,Mp::SY);
-    back->look_at(screen,x-back->xsize,y,SX,Mp::SY);
-    back->look_at(screen,x,y-back->ysize,SX,Mp::SY);
-    back->look_at(screen,x-back->xsize,y-back->ysize,SX,Mp::SY);
+    back->look_at(screen,x,y,SX,SY);
+    back->look_at(screen,x-back->xsize,y,SX,SY);
+    back->look_at(screen,x,y-back->ysize,SX,SY);
+    back->look_at(screen,x-back->xsize,y-back->ysize,SX,SY);
   }
   else
   {
     DBG_CHECK(tool_level>=0);
-    back->look_at(screen,x,y,SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x-back->xsize,y,SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x,y-back->ysize,SX,Mp::SY,tool[tool_level]);
-    back->look_at(screen,x-back->xsize,y-back->ysize,SX,Mp::SY,tool[tool_level]);
+    back->look_at(screen,x,y,SX,SY,tool[tool_level]);
+    back->look_at(screen,x-back->xsize,y,SX,SY,tool[tool_level]);
+    back->look_at(screen,x,y-back->ysize,SX,SY,tool[tool_level]);
+    back->look_at(screen,x-back->xsize,y-back->ysize,SX,SY,tool[tool_level]);
   }
+  screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
 
@@ -1420,11 +1459,17 @@ void Cloud::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
+  // Mods: smooth scrolling. Each cloud moves by its own share of the parallax (Cloud::run).
+  double dx=Smooth::parallax_delta(mx,wx,0);
+  double dy=Smooth::parallax_delta(my,wy,1);
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
+    if (Smooth::active())
+      screen.set_fine(0,0,-Smooth::ifloor(2.0*t->vx*dx+0.5),-Smooth::ifloor(2.0*t->vy*dy+0.5));
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
+  screen.clear_fine();
   screen.origin(ox,oy);
 }
 

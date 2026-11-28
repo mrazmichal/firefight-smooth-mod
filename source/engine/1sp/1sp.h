@@ -201,6 +201,9 @@ public:
   Screen *onscreen;
   int onx,ony;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
+  // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
+  // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
+  int fine_on,fine_refx,fine_refy,fine_x,fine_y;
 
   //----- inicjalizacje
   Screen () {}
@@ -219,6 +222,8 @@ public:
 
   //----- metody modyfikacji wlasciwosci ekranu
   void origin (int ox, int oy);
+  void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
   void copy (Screen &dst, int x=0, int y=0);
@@ -275,6 +280,8 @@ public:
   void **check (int x, int y, Sprite &s, int p, int m);
   //----- metody pozostale
   void origin (int ox, int oy);
+  void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  void clear_fine (void);                               // mods: smooth scrolling
   void reset (void);
 
 private:
@@ -515,7 +522,7 @@ public:
   char palette_name[max_sprname+1];
 
   void look_at (int x, int y, int sx, int sy, char *gplanes="1123456789",
-    int byes=1, int oyes=1, int wide=0);  // mods: was (..., byes, oyes)
+    int byes=1, int oyes=1, int wide=0, const int *lmin=0);  // mods: was (..., byes, oyes)
   //
   // pierwszy znak planes to numer poziomu, nastepne to numery planow
   // jesli w stringu wystapi '*' to nastepny znak to znowu numer poziomu
@@ -524,6 +531,8 @@ public:
   // 'byes' decyduje czy wolac buildery, 'oyes' czy pobierac do bufora
   // mods: 'wide' widens the area by that many columns on each side (screen units, every plane);
   // widescreen drawing only, so pass it without builders (byes=0)
+  // mods: 'lmin', when given, is the plane's top left corner {x, y} in plane units, used instead
+  // of x*mulx and y*muly (smooth scrolling's drawing camera; drawing only, so byes=0)
 
   void look_atnb (int x, int y, int sx, int sy, char *gplanes="1123456789")
     { look_at(x,y,sx,sy,gplanes,0,1); } // daje obiekty, nie wywoluje builderow

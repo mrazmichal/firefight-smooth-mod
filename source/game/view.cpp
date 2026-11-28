@@ -48,11 +48,13 @@ void View::add(Visible* ptr,int plane,View::Vprty prty)
 void View::run(Screen& screen,int plane)
 {
   DBG_CHECK(initialized);
-  screen.origin(-world->get_x(),-world->get_y());
+  int rx=-world->get_x(),ry=-world->get_y();
+  screen.origin(rx,ry);
   int i,j;
   j=begin[plane][View::BEFORESHD];
   while (j!=NIL)
   {
+    Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
     ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
     j=space[j].next;
   }
@@ -61,6 +63,7 @@ void View::run(Screen& screen,int plane)
     j=begin[plane][i];
     while (j!=NIL)
     {
+      Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
       space[j].ptr->draw_object(screen,plane);
       j=space[j].next;
     }
@@ -68,9 +71,21 @@ void View::run(Screen& screen,int plane)
   j=begin[plane][View::AFTERSHD];
   while (j!=NIL)
   {
+    Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
     ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
     j=space[j].next;
   }
+  screen.clear_fine();  // mods: smooth scrolling
+}
+
+// Mods: smooth scrolling. Every object in the view (Smooth notes their positions after a step).
+void View::for_each(void (*f)(Visible*))
+{
+  DBG_CHECK(initialized);
+  for (int plane=0;plane<planes_numb;plane++)
+    for (int i=0;i<=View::AFTERSHD;i++)
+      for (int j=begin[plane][i];j!=NIL;j=space[j].next)
+        f(space[j].ptr);
 }
 
 void View::flush(void)

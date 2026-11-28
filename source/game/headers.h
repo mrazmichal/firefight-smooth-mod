@@ -58,6 +58,7 @@ extern GameManager *gamemanager;
 #include "my.h"
 #include "myweap.h"
 #include "neutral.h"
+#include "smooth.h"
 #include "alien.h"
 #include "alienwea.h"
 #include "resource.h"

@@ -414,6 +414,8 @@ int KbdStat::run(unsigned sync)
 
   for(;;)
   {
+    if (!display&&Smooth::frame_due())
+      return 0;  // mods: smooth scrolling, time for an in-between frame
     if (Eem::read(sync,make_user_flags()))
     {
       demo_check();
