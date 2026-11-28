@@ -97,8 +97,14 @@ void vd_sdl_fit_window (void)
 #ifdef __EMSCRIPTEN__
   return;  // the page sizes the canvas
 #endif
-  if(!sdl_window||Video::fullscreen)
+  if(!sdl_window)
     return;
+  if(Video::fullscreen)  // mods: [Mods] fullscreen, set after the window was made
+  {
+    if(!(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP))
+      SDL_SetWindowFullscreen(sdl_window,SDL_WINDOW_FULLSCREEN_DESKTOP);
+    return;
+  }
   int w,h;
   SDL_GetWindowSize(sdl_window,&w,&h);
   int base_h=Video::stretch_43 ?480 :400;

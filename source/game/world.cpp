@@ -2553,7 +2553,7 @@ int Header::header_run(void)
              break;
 
   }
-  if (KbdStat::header_anykey()&&((level>=3||SysSet::get(SysSet::CHEATING))||!first))
+  if (KbdStat::header_anykey())  // mods: any key skips the intro; was &&((level>=3||SysSet::get(SysSet::CHEATING))||!first)
   {
     first=0;
     return 0;
