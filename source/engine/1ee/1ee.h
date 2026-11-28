@@ -414,6 +414,7 @@ private:
     unsigned char scan;
     char *name;
     unsigned char parallel_scan;  // port: a second keyboard key with the same meaning, or 0
+    unsigned char parallel_scan2; // port: a third one, or 0
   };
   static Bitflag status;
   static Array<Item> *array;
@@ -421,11 +422,12 @@ private:
   static void next_read (void);
   static void clear (void);
   static void complete (void);
+  static void parallel_keys (const void *kbd, void *vkey, int i);  // port: Eem::St_kbd, Eem::St_vkey
 public:
   static void init ();
   static void quit (void);
   static void reset_content(void);
-  static int  set(int device, unsigned char scan, char *name, unsigned char parallel_scan=0);
+  static int  set(int device, unsigned char scan, char *name, unsigned char parallel_scan=0, unsigned char parallel_scan2=0);
   static int  is (int code);
   static int  struck (int code);
   static int  press  (int code);

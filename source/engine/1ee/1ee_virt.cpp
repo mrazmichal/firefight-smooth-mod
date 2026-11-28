@@ -35,12 +35,13 @@ void Vkey::quit (void)
   status.reset(vkey_Initialized);
 }
 //-----------------------------------------------------------------------------
-int  Vkey::set(int device, unsigned char scan, char *name, unsigned char parallel_scan)
+int  Vkey::set(int device, unsigned char scan, char *name, unsigned char parallel_scan, unsigned char parallel_scan2)
 {
   (*array)[quantity].device = device;
   (*array)[quantity].scan   = scan;
   (*array)[quantity].name   = name;
   (*array)[quantity].parallel_scan = parallel_scan;  // port
+  (*array)[quantity].parallel_scan2 = parallel_scan2;
   quantity++;
   return (quantity-1);
 }
@@ -123,6 +124,24 @@ void Vkey::clear(void)
 void Vkey::next_read (void)                                                                           
 {                                                                                                    
 }                                                                                                    
+//---------------------------------------------------------------------------
+// Port: the second and third keyboard keys of a virtual key (RegData: the cursor keys and WASD).
+void Vkey::parallel_keys (const void *kbd, void *vkey, int i)
+{
+  Eem::St_kbd *stk = (Eem::St_kbd*)kbd;
+  Eem::St_vkey *stv = (Eem::St_vkey*)vkey;
+  unsigned char keys[2]={(*array)[i].parallel_scan,(*array)[i].parallel_scan2};
+  for (int k=0; k<2; k++)
+    if (keys[k])
+    {
+      if (Bit::is(stk->arr_state, keys[k]))
+        Bit::set(stv->arr_state, i);
+      if (Bit::is(stk->arr_struck, keys[k]))
+        Bit::set(stv->arr_struck, i);
+      if (Bit::is(stk->arr_release, keys[k]))
+        Bit::set(stv->arr_release, i);
+    }
+}
 //---------------------------------------------------------------------------                        
 void Vkey::complete (void)
 {       
@@ -159,15 +178,7 @@ void Vkey::complete (void)
           if (Bit::is(stk->arr_release, (*array)[i].scan+128))
             Bit::set(stv->arr_release, i);
         }
-        if ((*array)[i].parallel_scan)  // port: the second key (RegData: WASD for the cursor keys)
-        {
-          if (Bit::is(stk->arr_state, (*array)[i].parallel_scan))
-            Bit::set(stv->arr_state, i);
-          if (Bit::is(stk->arr_struck, (*array)[i].parallel_scan))
-            Bit::set(stv->arr_struck, i);
-          if (Bit::is(stk->arr_release, (*array)[i].parallel_scan))
-            Bit::set(stv->arr_release, i);
-        }
+        parallel_keys(stk,stv,i);  // port
         break;
       }
       case dev_Mouse: 
@@ -193,6 +204,7 @@ void Vkey::complete (void)
           if (Bit::is(stj->prev_arr_state, (*array)[i].scan))
             Bit::set(stv->arr_release, i);
         }
+        parallel_keys(stk,stv,i);  // port: the keyboard still steers in joystick mode
         break;
       }
       default:

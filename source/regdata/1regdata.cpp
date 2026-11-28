@@ -422,7 +422,9 @@ void RegData::FromRegistry(int loader_load)
     else if (((Controls.Controls[Controls.CurrentSet][i])&scan_Joy)!=0)
       Controls.VKeys[i] = Vkey::set(Vkey::dev_Joy,
 				       (unsigned char)(Controls.Controls[Controls.CurrentSet][i]),
-				       (char*)ControlsStr[i]);
+				       (char*)ControlsStr[i],
+				       JoyKeyboardKey(i),
+				       ParallelKey(JoyKeyboardKey(i)));  // port: the keyboard still steers
   }
 }
 //-----------------------------------------------------------------------------
@@ -642,6 +644,21 @@ unsigned char RegData::ParallelKey(unsigned char scan)
   return 0;
 }
 //-----------------------------------------------------------------------------
+// Port: a movement control bound to the joystick also takes its cursor key (and so WASD), as in
+// the keyboard set. The original had none, so with the joystick set and no joystick (F11 twice,
+// or Controls - Joystick in the menu) the ship only fired.
+unsigned char RegData::JoyKeyboardKey(int control)
+{
+  switch (control)
+  {
+    case ctl_MoveLeft:    return Kbd::get_scan(Kbd::left)|0x80;  // the gray (E0) cursor keys
+    case ctl_MoveRight:   return Kbd::get_scan(Kbd::right)|0x80;
+    case ctl_MoveForward: return Kbd::get_scan(Kbd::up)|0x80;
+    case ctl_MoveBack:    return Kbd::get_scan(Kbd::down)|0x80;
+  }
+  return 0;
+}
+//-----------------------------------------------------------------------------
 void RegData::SetCurrentControlSet(int cset)
 {
   Controls.CurrentSet = cset;
@@ -660,7 +677,9 @@ void RegData::SetCurrentControlSet(int cset)
     else if (((Controls.Controls[Controls.CurrentSet][i])&scan_Joy)!=0)
       Controls.VKeys[i] = Vkey::set(Vkey::dev_Joy,
 				       (unsigned char)(Controls.Controls[Controls.CurrentSet][i]),
-				       (char*)ControlsStr[i]);
+				       (char*)ControlsStr[i],
+				       JoyKeyboardKey(i),
+				       ParallelKey(JoyKeyboardKey(i)));  // port: the keyboard still steers
   }
 }
 //=============================================================================
