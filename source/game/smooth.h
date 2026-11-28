@@ -42,7 +42,7 @@ class Smooth
    static int  frame_due(void);            // KbdStat::run: time for an in-between frame
    static void begin_frame(int after_step);
    static void fps_note_tick(void);   // mods: fps, a simulation step ran
-   static int  fps_poll_key(void);    // 1 when the counter should toggle (F12, or [Mods] fps=1 at the start)
+   static int  fps_poll_key(void);    // 1 when the counter should toggle (` key, or [Mods] fps=1 at the start)
    static double now(void);
    static int  fps_steps(void);
    static void fps_step(double seconds);        // one simulation step took this long
