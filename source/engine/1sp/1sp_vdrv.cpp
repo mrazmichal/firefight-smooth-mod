@@ -287,6 +287,7 @@ void    VD_sdl::present (void)
 {
   if(!sdl_texture||!screen_buf)
     return;
+  Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
   void *pixels;
   int pitch;
   if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
@@ -299,6 +300,8 @@ void    VD_sdl::present (void)
       dst[x]=argb[src[x]];
   }
   SDL_UnlockTexture(sdl_texture);
+  Uint64 pc1=SDL_GetPerformanceCounter();
+  Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
 
   int out_w,out_h;
   SDL_GetRendererOutputSize(sdl_renderer,&out_w,&out_h);
@@ -341,6 +344,7 @@ void    VD_sdl::present (void)
     SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
   }
   SDL_RenderPresent(sdl_renderer);
+  Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
 
   // The mouse works in window coordinates, which differ from the renderer's pixels on high-DPI
   // displays. Its clip rectangle is the picture (the original's was the full screen display).

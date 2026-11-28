@@ -490,13 +490,86 @@ void walk_scaled (Op &op, int k, int rows)
 
 } // namespace
 
+// The modes whose result is one colour per sprite pixel, whatever is underneath (sprite, shape and
+// tool): each run is drawn once on the first of its k rows, then copied to the other rows.
+struct Map_sprite { unsigned char operator()(unsigned char c) const { return c; } };
+struct Map_shape  { unsigned char color; unsigned char operator()(unsigned char) const { return color; } };
+struct Map_tool   { const unsigned char *tool; unsigned char operator()(unsigned char c) const { return tool[c]; } };
+
+template <class Map>
+void walk_scaled_copy (const Map &map, int k, int rows)
+{
+  const ptrdiff_t llen=rle.scr_llen;
+  const int sx=rle.scr_sx, sy=rle.scr_sy;
+  const bool vmirror=(rle.mirror&2)!=0;
+  const unsigned char *row=rle.def;
+  for (int r=0; (r<rows)&&!at_end(row); r++)
+  {
+    const unsigned char *s=row;
+    int len=getcount(s);
+    const unsigned char *next=s+len;
+    int ya=rle.y+(vmirror ?rows-1-r :r)*k;
+    int yb=ya+k;
+    if (ya<0) ya=0;
+    if (yb>sy) yb=sy;
+    if ((len!=0)&&(ya<yb))
+    {
+      unsigned char *line=rle.scr_adr+(ptrdiff_t)ya*llen;
+      int runs=getcount(s);
+      int pos=rle.x;
+      do
+      {
+        pos+=getcount(s)*k;
+        int n=getcount(s);
+        int xa,xb;
+        if (n>0)
+        {
+          xa=pos;
+          xb=pos+n*k;
+          pos=xb;
+          int a0=xa<0 ?0 :xa, b0=xb>sx ?sx :xb;
+          if (a0<b0)
+          {
+            unsigned char *d=line+a0;
+            // the first pixel that shows, and where inside its block the clip starts
+            int first=(a0-xa)/k, skip=(a0-xa)%k;
+            for (int x=a0, i=first, j=skip; x<b0; i++, j=0)
+            {
+              unsigned char c=map(s[i]);
+              for (; (j<k)&&(x<b0); j++, x++)
+                *d++=c;
+            }
+            for (int y=ya+1; y<yb; y++)
+              memcpy(line+(y-ya)*llen+a0,line+a0,(size_t)(b0-a0));
+          }
+          s+=n;
+        }
+        else
+        {
+          n=-n;
+          unsigned char c=map(*s++);
+          xa=pos;
+          xb=pos+n*k;
+          pos=xb;
+          if (xa<0) xa=0;
+          if (xb>sx) xb=sx;
+          if (xa<xb)
+            for (int y=ya; y<yb; y++)
+              memset(line+(y-ya)*llen+xa,c,(size_t)(xb-xa));
+        }
+      } while (--runs>0);
+    }
+    row=next;
+  }
+}
+
 extern "C" void _uniput_scaled (int doit, intptr_t uses, int k, int rows)
 {
   switch (doit)
   {
-    case 0: { Op_sprite op; walk_scaled(op,k,rows); break; }
-    case 1: { Op_shape op={*(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
-    case 2: { Op_tool op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
+    case 0: { Map_sprite m; walk_scaled_copy(m,k,rows); break; }
+    case 1: { Map_shape m={*(const unsigned char*)uses}; walk_scaled_copy(m,k,rows); break; }
+    case 2: { Map_tool m={(const unsigned char*)uses}; walk_scaled_copy(m,k,rows); break; }
     case 3: { Op_shtool op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }
     case 4: { Op_shcopy op={(const unsigned char*)uses-rle.scr_adr}; walk_scaled(op,k,rows); break; }
     case 5: { Op_tr70 op={(const unsigned char*)uses}; walk_scaled(op,k,rows); break; }

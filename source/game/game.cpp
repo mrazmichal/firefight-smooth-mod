@@ -444,8 +444,11 @@ void Game::main_loop(void)
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
     Smooth::begin_frame(stepped);
+    double draw_t0=Smooth::now();
     display_service(Display::screen(),stepped);
+    double draw_t1=Smooth::now();
     Display::copy2vga();
+    Smooth::fps_frame(draw_t1-draw_t0);
     Smooth::end_frame();
   } while (1);
 }
@@ -827,9 +830,19 @@ void Game::draw_fps(Screen &screen)
   int fpsinx=fpssx/2;
   int fpsiny=Op::DISPINFOINVINRECTY;
   Tool& tool=Tools::tool[Tools::DISPINFO];
-  screen.rectangle(tool,fpsx,fpsy,fpssx,fpssy);
+  const char *tm=Smooth::fps_timing();  // mods: fps, a second line with where the frame goes
+  int w2=Print::get_dx(Print::TFONT,(char*)tm)+12;
+  if (w2>fpssx)
+  {
+    fpssx=w2;
+    fpsx=Mp::SX-fpssx-Op::DISPINFOWEAPX+1;
+    fpsinx=fpssx/2;
+  }
+  screen.rectangle(tool,fpsx,fpsy,fpssx,fpssy*2);
   Print::print(screen,Print::TFONT,Print::_FLAST,1+fpsx+fpsinx-Print::get_dx(Print::TFONT,fps)/2,fpsy+fpsiny,fps);
   Print::print(screen,Print::TFONT,Print::FINVOVR,fpsx+fpsinx-Print::get_dx(Print::TFONT,fps)/2,fpsy+fpsiny,fps);
+  Print::print(screen,Print::TFONT,Print::_FLAST,1+fpsx+fpsinx-Print::get_dx(Print::TFONT,(char*)tm)/2,fpsy+fpssy+fpsiny,(char*)tm);
+  Print::print(screen,Print::TFONT,Print::FINVOVR,fpsx+fpsinx-Print::get_dx(Print::TFONT,(char*)tm)/2,fpsy+fpssy+fpsiny,(char*)tm);
   screen.origin(orgx,orgy);
 }
 

@@ -508,3 +508,35 @@ int Smooth::fps_poll_key(void)
   fps_f12_down=down;
   return toggle;
 }
+
+// Mods: fps. Where a frame goes, averaged over a second: display_service (drawing into the
+// framebuffer), the palette conversion and texture upload, and render + present (which also waits
+// for vsync). Timing only; nothing the simulation reads.
+static double tm_draw=0, tm_n=0, tm_t0=0;
+static char tm_text[64]="";
+
+void Smooth::fps_frame(double draw_seconds)
+{
+  tm_draw+=draw_seconds;
+  tm_n++;
+  double now=now_seconds();
+  if (tm_t0==0) tm_t0=now;
+  if (now-tm_t0>=1.0)
+  {
+    snprintf(tm_text,sizeof tm_text,"DRAW %.1f CONV %.1f PRES %.1f MS",
+             tm_draw*1000/tm_n,Video::t_convert*1000/tm_n,Video::t_present*1000/tm_n);
+    tm_draw=tm_n=0;
+    Video::t_convert=Video::t_present=0;
+    tm_t0=now;
+  }
+}
+
+const char *Smooth::fps_timing(void)
+{
+  return tm_text;
+}
+
+double Smooth::now(void)
+{
+  return now_seconds();
+}

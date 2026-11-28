@@ -316,6 +316,7 @@ public:
   static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off
+  static double t_convert, t_present;// mods: fps, seconds spent in present(): palette to texture, and render + vsync wait (summed; the game averages them)
   static int shot_downscale;// mods: scale, frame dumps at 640x400 (one pixel of each k*k block; tests)
   static int quit_frames;   // port: request quit (as if the window were closed) after this many frames
   static int frames;        // port: frames shown so far
