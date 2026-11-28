@@ -290,7 +290,6 @@ public:
   static int  GetCurrentControlSet(void);
   static void SetCurrentControlSet(int cset);
   static unsigned char ParallelKey(unsigned char scan);  // port: WASD for the cursor keys
-  static unsigned char JoyKeyboardKey(int control);     // port: the cursor key of a joystick movement control
 };
 
 #endif
