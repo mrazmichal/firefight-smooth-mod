@@ -2,6 +2,8 @@
 #include "1sp_vide.h"
 #include <compat/browser.h>
 #include <SDL.h>
+#include <1ba.h>
+#include <1rg.h>
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -57,6 +59,13 @@ static SDL_Window   *sdl_window;
 static SDL_Renderer *sdl_renderer;
 static SDL_Texture  *sdl_texture;
 static RECT          mouse_rect;   // the picture's area in the window, as last given to the mouse
+// Mods: fill. Settings [Mods] fill: 1 = the picture fills the window or screen (default), 0 = whole
+// multiples only, with black borders (as before). Filling scales the picture up by whole pixels to
+// a size over the window's and then smoothly down to it ("sharp bilinear"), so the pixels stay
+// sharp and even; only their edges get a one-pixel blend.
+static int           fill_screen=-1;
+static SDL_Texture  *fill_texture;  // the whole multiple, scaled down to the window
+static int           fill_w, fill_h;
 
 // The 20 colours Windows reserved in an 8-bit palette. The DirectDraw device kept them at
 // indices 0-9 and 246-255 (GetSystemPaletteEntries), so those indices always showed these
@@ -159,6 +168,11 @@ void    VD_sdl::quit(int changemode)
     SDL_DestroyTexture(sdl_texture);
     sdl_texture=NULL;
   }
+  if(fill_texture)  // mods: fill
+  {
+    SDL_DestroyTexture(fill_texture);
+    fill_texture=NULL;
+  }
   if(!changemode)
   {
     if(sdl_renderer)
@@ -239,7 +253,12 @@ void    VD_sdl::present (void)
   SDL_GetRendererOutputSize(sdl_renderer,&out_w,&out_h);
   double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
   double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
-  if(scale>=1.0)
+  if(fill_screen<0)
+  {
+    fill_screen=(int)Registry::get_int("Mods","fill",1);  // mods: fill
+    Registry::set_int("Mods","fill",(unsigned)fill_screen);
+  }
+  if((scale>=1.0)&&!fill_screen)
     scale=SDL_floor(scale);
   SDL_Rect dst;
   dst.w=(int)(width*scale);
@@ -247,8 +266,34 @@ void    VD_sdl::present (void)
   dst.x=(out_w-dst.w)/2;
   dst.y=(out_h-dst.h)/2;
   SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
-  SDL_RenderClear(sdl_renderer);
-  SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+  // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+  int k=(int)SDL_ceil(SDL_max(scale,aspect_h*scale/height));
+  int sharp=fill_screen&&(k>=2)&&((dst.w!=width*k)||(dst.h!=height*k));
+  if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
+  {
+    if(fill_texture)
+      SDL_DestroyTexture(fill_texture);
+    fill_w=width*k;
+    fill_h=height*k;
+    fill_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,fill_w,fill_h);
+    if(fill_texture)
+    {
+      SDL_SetTextureScaleMode(fill_texture,SDL_ScaleModeLinear);
+      SDL_SetTextureScaleMode(sdl_texture,SDL_ScaleModeNearest);
+    }
+  }
+  if(sharp&&fill_texture&&(SDL_SetRenderTarget(sdl_renderer,fill_texture)==0))
+  {
+    SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,NULL);
+    SDL_SetRenderTarget(sdl_renderer,NULL);
+    SDL_RenderClear(sdl_renderer);
+    SDL_RenderCopy(sdl_renderer,fill_texture,NULL,&dst);
+  }
+  else
+  {
+    SDL_RenderClear(sdl_renderer);
+    SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+  }
   SDL_RenderPresent(sdl_renderer);
 
   // The mouse works in window coordinates, which differ from the renderer's pixels on high-DPI
