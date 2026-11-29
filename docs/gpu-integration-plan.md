@@ -151,6 +151,8 @@ Phase 2 CI repair and LRU evidence: 534d4be workflow run 46311708852 failed befo
 
 Independent Phase 3 preparation: port R5 gpuConversion5 native indexed raster oracle to current drawable_view/project_quad and portable desktop/GLES readback. Exercise actual 1920x1080, 2560x1440 and 3840x2160 R8UI targets, covered zero, transparent texel, fractional displacement, stationary repeat and camera-relative invariance against full-target pixel-center oracle. No production activation or simulation changes. Current parity 46311821649 pending at inspection; this fixture not built or executed. Explicit full-target readbacks are test-only.
 
+Phase 1/5 lifecycle regression: add three complete GL/GLES context destruction/recreation cycles with an active canonical pass, cached asset and stale view. Verify generation change, fail-closed old backend, invalid old authority/view, fresh pass and re-upload of same asset ID/revision with different bytes after context teardown. Prior diagnostic 46311570284 confirms net3 in sync to the end (1897 blocks), inferior exited normally; full parity still pending. Current 732e8f1 parity run 46312076909 in progress at inspection. New lifecycle fixture not built or executed. No production activation or simulation changes.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -175,8 +177,8 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
-| 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 sprite failure under investigation |
-| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; 13/14 real-game cases pass; net3 aborts |
+| 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 completes normally with LRU; lifecycle regression pending |
+| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; 13/14 real-game cases pass; net3 normal exit verified, full parity pending |
 | 3. Native drawable rendering | C | P0 | Not integrated |
 | 4. Fractional movement and terrain | C | P0 | Not integrated |
 | 5. UI, configuration and lifecycle | D | P0 | Partial |

@@ -713,6 +713,44 @@ static int run(SDL_Window* window)
   }
   return 0;
 }
+// Recreate the entire context, not just its framebuffer. A surviving
+// backend and its old views must not acquire authority in the new context.
+static int context_recreation(SDL_Window* window)
+{
+  using namespace ff_render;
+  const unsigned char def[]={7,0,1,0,0,0,1,0,17,255,255};
+  for(int cycle=0;cycle<3;++cycle) {
+    auto old=std::make_shared<SurfaceStorage>(7,5,7,Role::visual);
+    GpuBackend backend;
+    backend.begin(SurfaceView(old),29);
+    const auto stale=SurfaceView(old);
+    const auto generation=vd_gl_scene_generation();
+    auto texture=vd_gl_asset_texture(0x7ffff000,1,def,sizeof(def),1,1);
+    if(!texture || !vd_gl_scene_sprite(texture,0,0,1,1)) return 101;
+    vd_gl_quit();
+    const char* reason=nullptr;
+    if(!vd_gl_init(window,&reason)) {
+      std::cerr<<(reason?reason:"context recreation failed")<<"\n";
+      return 102;
+    }
+    if(vd_gl_scene_generation()==generation || vd_gl_scene_active()) return 103;
+    try { backend.capture(); return 104; } catch(const std::logic_error&) {}
+    if(old->authority()!=Authority::invalid) return 105;
+    try { stale.validate(); return 106; } catch(const std::logic_error&) {}
+    auto fresh=std::make_shared<SurfaceStorage>(9,7,9,Role::visual);
+    backend.begin(SurfaceView(fresh),31);
+    const unsigned char next[]={7,0,1,0,0,0,1,0,42,255,255};
+    texture=vd_gl_asset_texture(0x7ffff000,1,next,sizeof(next),1,1);
+    if(!texture || !vd_gl_scene_sprite(texture,0,0,1,1)) return 107;
+    const auto raw=backend.capture();
+    if(raw.size()!=63 || raw[0]!=42 ||
+       !std::all_of(raw.begin()+1,raw.end(),[](unsigned char v){return v==31;})) return 108;
+    backend.end();
+    vd_gl_asset_invalidate(0x7ffff000,1);
+  }
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
@@ -757,6 +795,7 @@ int main(int argc, char** argv)
     if (!result) result=glyph_commands();
     if (!result) result=sampled_effect_commands();
     if (!result) result=capture_commands();
+    if (!result) result=context_recreation(window);
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";
