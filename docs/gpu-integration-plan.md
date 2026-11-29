@@ -553,6 +553,8 @@ Use original generated LUT bytes (including palette/gamma-dependent versions if 
 
 See [render/gameplay extraction checklist](render-gameplay-extraction.md) for builder, lightning, fog, radar, weapon flash, RNG and direct-write audit. Keep those details as reference; do not revive an independent mission scheduler.
 
+CI repair: 6699a88 workflow failed before build (run 46324114097): malformed replacement expanded regex dollar/apostrophe into duplicated workflow tail. Restore workflow from f6ac5c2 and reapply optimization matrix using literal replacements. Verify single analysis/artifact step and complete regex quoting by source inspection. Actual CI execution remains pending; prediction integration deferred until verification path is restored.
+
 ## Configuration (target, not all implemented)
 
 renderer=cpu|gpu|auto; strict mode requires actual GPU rasterization (gl=0, headless and Node cannot satisfy it). Preserve existing smooth=0|1|2 and input semantics. presentation=0 interpolation / 1 extrapolation / 2 active prediction. sampling=native|subpixel is proposed; zoom=100..150 denotes world extent percentage. CLI/browser precedence per R8; do not advertise unimplemented flags. CPU fallback only at a safe boundary with authoritative state or complete rebuild, never in strict mode. Keep simulation scheduler single-threaded initially. Browser RAF patch only after checking current Eem queue guard; timed single-player, no pause/menu/network. Hidden-tab wait must have safe cancellation if ffRafLoop ever enabled.
