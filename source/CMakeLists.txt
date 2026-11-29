@@ -319,6 +319,11 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
       -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_title_parity
       -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_title.cmake)
   set_tests_properties(gpu_title_parity PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  add_test(NAME gpu_demo_level1_parity
+    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_parity
+      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
+  set_tests_properties(gpu_demo_level1_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
 endif()
 
 # Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the
