@@ -1,3 +1,4 @@
+#include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_gpu_terrain_math.h"
 #include <cmath>
@@ -181,5 +182,32 @@ int main()
      physical_fixed16(NAN,fixed)) return 60;
   if(native_sprite_geometry(viewport,0,0,0,0,0,0,0,6,0,0,320,200,same) ||
      same.clip.w!=11) return 61;
+  // Compare native integer-scale traversal against the legacy ordered span
+  // walker, for literal and fill runs, mirror and clipped roots.
+  const unsigned char shadow[]={8,0,1,0,0,0,2,0,3,8,
+                                7,0,1,0,0,0,254,255,9,255,255};
+  for(int k=1;k<=4;++k) for(bool mirror : {false,true}) {
+    std::vector<CopySpan> legacy,projected;
+    if(!shcopy_spans(shadow,sizeof(shadow),2,2,3,4,k,mirror,
+       24,24,4,5,15,15,-1,legacy) ||
+       !native_shcopy_spans(shadow,sizeof(shadow),2,2,3,4,2*k,2*k,mirror,
+       24,24,4,5,15,15,-1,0,projected)) return 62;
+    if(legacy.size()!=projected.size()) return 63;
+    for(std::size_t i=0;i<legacy.size();++i)
+      if(legacy[i].x!=projected[i].x||legacy[i].y!=projected[i].y||
+         legacy[i].count!=projected[i].count) return 64;
+  }
+  std::vector<CopySpan> spans;
+  if(!native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+     16,16,0,0,16,16,-1,0,spans)) return 65;
+  std::vector<int> coverage(256);
+  for(const auto& span:spans) for(int i=0;i<span.count;++i)
+    ++coverage[span.y*16+span.x+i];
+  for(int y=0;y<16;++y) for(int x=0;x<16;++x)
+    if(coverage[y*16+x]!=(x+0.5>=2.25&&x+0.5<7.25&&
+                           y+0.5>=3.25&&y+0.5<6.75?1:0)) return 66;
+  const auto count=spans.size();
+  if(native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+     16,16,0,0,16,16,-10,0,spans)||spans.size()!=count) return 67;
   return 0;
 }

@@ -175,6 +175,8 @@ Phase 3 sampled-effect slice: project_native_sampled_effect maps a logical sampl
 
 Phase 3 native copy slice: project_native_copy maps same-root logical copies to integral physical translations, clips source and destination together and preserves snapshot/legacyRows and transparency semantics. Fractional physical translations and independent source scaling are intentionally unsupported; reject before mutation. GL/GLES fixture tests clipped overlapping keyed snapshot and no implicit frame transfers. Run 46313516740 at bf138481 passed build, synthetic/desktop/GLES and net3; remaining suite running. New code not built or executed; no production activation.
 
+Phase 3/4 shadow preparation: native_shcopy_spans projects original RLE fill/literal traversal onto physical pixel-center bounds with explicit x/y source translation. Validate entire definition and all source coordinates before publishing ordered spans; no GL calls or production activation. Geometry fixture compares integer-scale span ordering with legacy walker and fractional coverage/invalid-source rejection. New code not built or executed; bf13848 parity remaining suite still running.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
