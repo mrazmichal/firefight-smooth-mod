@@ -76,3 +76,9 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
 // coverage is ignored). Caller guarantees declared dimensions and lifetime.
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
                              int sx,int sy,int x,int y,int w,int h,int transparent=-1);
+
+// Canonical R2 asset IDs reserve six slots per phase (type and definition mirror).
+unsigned vd_gl_asset_texture(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,
+                             std::size_t size,int w,int h);
+void vd_gl_asset_invalidate(std::uint64_t first,std::uint64_t count);
+void vd_gl_asset_abandon();

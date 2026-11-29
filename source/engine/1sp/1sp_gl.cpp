@@ -2,6 +2,7 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_gpu_cache.h"
 #include "1sp_gpu_effects.h"
 #include <vector>
 #include <SDL.h>
@@ -373,10 +374,35 @@ int vd_gl_init (SDL_Window *window, const char **error)
   return 1;
 }
 
+static ff_gpu::SpriteCache &asset_cache()
+{
+  static ff_gpu::SpriteCache cache(64u*1024u*1024u, vd_gl_sprite_create, vd_gl_sprite_free);
+  return cache;
+}
+
+unsigned vd_gl_asset_texture(uint64_t id, uint64_t revision, const unsigned char *bytes,
+                             size_t size, int w, int h)
+{
+  if (!context || w<=0 || h<=0) return 0;
+  return asset_cache().get(id,revision,bytes,size,w,h);
+}
+
+void vd_gl_asset_invalidate(uint64_t first, uint64_t count)
+{
+  if (!context) return;
+  for (uint64_t i=0; i<count; ++i) asset_cache().invalidate(first+i);
+}
+
+void vd_gl_asset_abandon()
+{
+  asset_cache().abandon();
+}
+
 void vd_gl_quit (void)
 {
   if (context)
   {
+    asset_cache().clear();
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
     if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);

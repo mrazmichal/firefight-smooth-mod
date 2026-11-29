@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include "1sp_gl.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -60,15 +61,26 @@ uint64_t Sprite::next_render_id=0;
 uint64_t Sprite::render_asset() const { return data->render_id; }
 uint64_t Sprite::render_revision() const { return data->revision; }
 size_t Sprite::definition_extent(int type,const unsigned char* def) const {
+  if(!data || !def || (type!=Spr::hires && type!=Spr::lores && type!=Spr::collis)) return 0;
   int i=type==Spr::hires?0:type==Spr::lores?1:2;
   auto base=reinterpret_cast<uintptr_t>(rledata[i]);
   auto p=reinterpret_cast<uintptr_t>(def);
   if(!base || p<base || p-base>=data->rle_size[i]) return 0;
-  return data->rle_size[i]-(p-base);
+  // Stop at the next definition in this allocation, not merely its end.
+  size_t end=data->rle_size[i];
+  for(int j=0;j<data->phases;++j) {
+    const auto& t=i==0?phase[j].hires:i==1?phase[j].lores:phase[j].collis;
+    for(int k=0;k<2;++k) {
+      auto q=reinterpret_cast<uintptr_t>(t.def[k]);
+      if(q>p && q-base<end) end=q-base;
+    }
+  }
+  return end-(p-base);
 }
 
 void Sprite::convert (Tool &t)
 {
+  vd_gl_asset_invalidate(data->render_id,uint64_t(data->phases)*6);
   ++data->revision;
   for (int i=0; i<phases; i++)
   {
@@ -126,6 +138,7 @@ void Sprite::free (void)
     data->owners--;
     if(data->owners==0)
     {
+      vd_gl_asset_invalidate(data->render_id,uint64_t(data->phases)*6);
       data->next->prev=data->prev;
       data->prev->next=data->next;
 
