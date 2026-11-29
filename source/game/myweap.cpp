@@ -747,7 +747,7 @@ void ChGun::draw_object(Screen& screen,int plane)
   {
     if (body[i].time>0)
     {
-      screen.plot(Tools::tool[Tools::LIGHT16][screen.check(body[i].x>>8,body[i].y>>8)],body[i].x>>8,body[i].y>>8);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
     }
   }
 }

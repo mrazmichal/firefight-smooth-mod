@@ -119,7 +119,7 @@ struct SurfaceView {
   bool aliases(const SurfaceView& other) const { return storage==other.storage; }
 };
 enum class Coordinates { parity, fractional16 };
-enum class Operation { clear, rectangle, copy, sprite, effect, present, glyph };
+enum class Operation { clear, rectangle, copy, sprite, effect, present, glyph, sampledEffect };
 enum class CopyOrder { snapshot, legacyRows };
 struct Command {
   Operation op;
@@ -210,6 +210,16 @@ public:
     if(c.op==Operation::clear || c.op==Operation::rectangle) {
       auto p=d.storage->cpuWrite()+(d.rect.y+a.y)*size_t(d.storage->stride())+d.rect.x+a.x;
       fillRows(p,d.storage->stride(),a.w,a.h,c.color); return;
+    }
+    if(c.op==Operation::sampledEffect) {
+      const auto b=c.sourceArea;
+      if(c.lut.size()!=256 || !s.aliases(d) || b.w!=1 || b.h!=1 ||
+         !contains({0,0,s.rect.w,s.rect.h},b))
+        throw std::logic_error("invalid sampled LUT command");
+      const auto value=c.lut[s.cpuRead()[size_t(b.y)*s.storage->stride()+b.x]];
+      auto* dst=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
+      fillRows(dst,d.storage->stride(),a.w,a.h,value);
+      return;
     }
     if(c.op==Operation::effect) {
       if(c.lut.size()!=256) throw std::logic_error("rectangle LUT size");

@@ -204,13 +204,20 @@ public:
       if(!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))
         throw std::logic_error("unresolved GPU command");
       if(c.op!=Operation::clear && c.op!=Operation::rectangle &&
-         c.op!=Operation::effect && c.op!=Operation::copy)
+         c.op!=Operation::effect && c.op!=Operation::sampledEffect && c.op!=Operation::copy)
         throw std::logic_error("GPU operation not migrated");
       if(!a.w || !a.h) return;
       const int x=d.rect.x+a.x,y=d.rect.y+a.y;
       int ok=0;
       if(c.op==Operation::clear || c.op==Operation::rectangle) {
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,c.color,nullptr);
+      } else if(c.op==Operation::sampledEffect) {
+        const auto& s=c.source;
+        const auto b=c.sourceArea;
+        if(c.lut.size()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
+           !contains({0,0,s.rect.w,s.rect.h},b))
+          throw std::logic_error("invalid GPU sampled LUT command");
+        ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lut.data());
       } else if(c.op==Operation::effect) {
         if(c.lut.size()!=256) throw std::logic_error("GPU rectangle LUT size");
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lut.data());

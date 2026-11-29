@@ -75,6 +75,7 @@ int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
                        int cx,int cy,int cw,int ch);
 int vd_gl_scene_clear(unsigned color);
 int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool);
+int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut);
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked);
 int vd_gl_scene_shcopy(unsigned mask,int x,int y,int w,int h,int sx,int sy);
 int vd_gl_scene_copy_snapshot(int sx,int sy,int x,int y,int w,int h,int transparent=-1);

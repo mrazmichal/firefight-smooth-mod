@@ -234,6 +234,7 @@ const char *scene_effect_fragment =
   "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
   "  if (mode == 2) { index_out = texelFetch(lut, ivec2(s,0),0).r; return; }\n"
   "  if (mode == 4) { index_out = texelFetch(previous, ivec2(gl_FragCoord.xy)+ivec2(copy_delta),0).r; if (int(index_out)==transparent_index) discard; return; }\n"
+  "  if (mode == 9) { int d = int(texelFetch(previous, ivec2(copy_delta),0).r); index_out = texelFetch(lut,ivec2(d,0),0).r; return; }\n"
   "  int d = int(texelFetch(previous, ivec2(gl_FragCoord.xy),0).r);\n"
   "  ivec2 q = mode == 3 ? ivec2(d,0) : (mode == 5 ? ivec2(d,s) : ivec2(s,d));\n"
   "  index_out = texelFetch(lut,q,0).r;\n"
@@ -829,9 +830,9 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
                        int dx, int dy, int transparent, int ex=0, int ey=0)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
-      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8))
+      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9))
     return 0;
-  const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 ? 256 : 65536);
+  const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 || mode==9 ? 256 : 65536);
   if (lut_size!=required || (required && !lut)) return 0;
   if (!scene_effect_program)
     scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
@@ -840,7 +841,10 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2);
   if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
-  if (mode==3 || mode==4 || mode==5 || mode==6) {
+  if (mode==9) {
+    // Snapshot exactly the sampled texel, at its original GL coordinates.
+    gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,dx,dy,dx,dy,1,1);
+  } else if (mode==3 || mode==4 || mode==5 || mode==6) {
     const auto region=ff_gpu::effectCopyBounds(scene_w,scene_h,x,y,w,h,
                                                mode==4?dx:0,mode==4?dy:0);
     if(region.w && region.h)
@@ -901,7 +905,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
   if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
-  if (mode==4 || mode==8) return 0; // requires explicit backing coordinates
+  if (mode==4 || mode==8 || mode==9) return 0; // requires explicit backing coordinates
   return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1);
 }
 
@@ -949,6 +953,16 @@ int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned 
   int ok=vd_gl_scene_effect(mask,float(x),float(y),float(w),float(h),
                             tool?3:1,color,tool,tool?256:0);
   return ok;
+}
+
+int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut)
+{
+  if(!scene_active || !lut || x<0 || y<0 || w<=0 || h<=0 ||
+     w>scene_w || h>scene_h || x>scene_w-w || y>scene_h-h ||
+     sx<0 || sy<0 || sx>=scene_w || sy>=scene_h) return 0;
+  const unsigned mask=solid_mask();
+  return mask && scene_effect(mask,float(x),float(y),float(w),float(h),
+                             9,0,lut,256,sx,scene_h-1-sy,-1);
 }
 
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked)

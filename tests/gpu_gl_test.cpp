@@ -274,6 +274,42 @@ static int glyph_commands()
   return 0;
 }
 
+static int sampled_effect_commands()
+{
+  using namespace ff_render;
+  SurfaceView cpuRoot(std::make_shared<SurfaceStorage>(13,11,17));
+  SurfaceView gpuRoot(std::make_shared<SurfaceStorage>(13,11,13,Role::visual));
+  CpuBackend cpu;
+  GpuBackend gpu;
+  gpu.begin(gpuRoot,19);
+  Command clear(Operation::clear,cpuRoot); clear.color=19; cpu.execute(clear);
+  auto cv=cpuRoot.subview({3,2,7,6}), gv=gpuRoot.subview({3,2,7,6});
+  auto both=[&](Command c) {
+    cpu.execute(c);
+    c.destination=gv; c.source=gv;
+    gpu.execute(c);
+  };
+  Command rect(Operation::rectangle,cv);
+  rect.area={2,2,1,1}; rect.color=7; both(rect);
+  rect.area={3,3,1,1}; rect.color=41; both(rect);
+  Command effect(Operation::sampledEffect,cv);
+  effect.area={2,2,2,2}; effect.sourceArea={3,3,1,1};
+  effect.lut.resize(256);
+  for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+11);
+  const auto before=vd_gl_frame_transfers();
+  both(effect);
+  effect.sourceArea={2,2,1,1}; both(effect);
+  const auto after=vd_gl_frame_transfers();
+  if(after.scene_readbacks!=before.scene_readbacks || after.uploaded_pixels!=before.uploaded_pixels) return 83;
+  const auto out=gpu.capture();
+  for(int y=0;y<11;++y) for(int x=0;x<13;++x) {
+    const uint8_t expected=x>=5 && x<7 && y>=4 && y<6?63:19;
+    if(out[y*13+x]!=expected || cpuRoot.cpuRead()[y*17+x]!=expected) return 84;
+  }
+  gpu.end();
+  return 0;
+}
+
 static int capture_commands()
 {
   using namespace ff_render;
@@ -643,6 +679,7 @@ int main(int argc, char** argv)
     if (!result) result=ownership_commands();
     if (!result) result=external_copy_commands();
     if (!result) result=glyph_commands();
+    if (!result) result=sampled_effect_commands();
     if (!result) result=capture_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();

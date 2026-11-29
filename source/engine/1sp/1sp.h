@@ -257,6 +257,7 @@ public:
     int p=0, int function=Spr::nomirror, int mask=0xff);
   //----- metody rysowania na ekranie
   void plot (int color, int x, int y);
+  void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
   int  checknc (int x, int y, int mask=0xff);

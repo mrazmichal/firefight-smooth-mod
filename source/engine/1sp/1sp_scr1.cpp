@@ -253,6 +253,25 @@ void Screen::plot (int color, int x, int y)
     cpu_write()[y*real_llen+x]=(unsigned char)color;
 }
 
+void Screen::plot_sampled(Tool &tool,int x,int y)
+{
+  // Preserve the original check/plot pair for CPU surfaces.
+  if(!ff_render::ScopedRenderTarget::owns(render_view())) {
+    plot(tool[check(x,y)],x,y);
+    return;
+  }
+  const int block=type==Spr::hires?convert(1):1;
+  const int px=convert(x)+real_ox;
+  const int py=Video::upside_down?real_sy-convert(y)-real_oy-block:convert(y)+real_oy;
+  if(px<0 || py<0 || px>real_sx-block || py>real_sy-block) return;
+  // check() samples the bottom row of the logical dot when upside down.
+  const int sy=Video::upside_down?py+block-1:py;
+  ff_render::Command c(ff_render::Operation::sampledEffect,render_view());
+  c.area={px,py,block,block}; c.sourceArea={px,sy,1,1};
+  c.lut.assign(tool.conv,tool.conv+256);
+  ff_render::executeScreenCommand(c);
+}
+
 void Screen::plotnc (int color, int x, int y)
 {
   x=convert(x)+real_ox;
