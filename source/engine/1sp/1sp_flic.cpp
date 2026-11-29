@@ -97,105 +97,83 @@ static word read_flic_word(byte *&buf)
   return value;
 }
 
-static void decode_palette_64 (byte *buf, void *palette)
-{
-  word cnt, num, i;
-  byte *pal;
+// Validate compressed input before reading or writing each packet.
+struct FlicReader {
+  const byte* p;
+  size_t left;
+  byte next() {
+    if(!left) FAILURE("truncated FLC packet");
+    --left;
+    return *p++;
+  }
+  word next_word() {
+    const unsigned lo=next();
+    return word(lo | (unsigned(next())<<8));
+  }
+};
 
-  pal=(byte*)palette;
-  cnt=read_flic_word(buf);
-  while (cnt>0)
-  {
-    pal+=*buf++*3;
-    if ((num=*buf++)==0) num = 256;
-    for  (i=0; i<num*3; i++)
-      *pal++=*buf++;
-    cnt--;
+static void decode_palette(byte* buf,size_t size,void* palette,bool full)
+{
+  FlicReader in{buf,size};
+  byte* pal=(byte*)palette;
+  unsigned pos=0;
+  const unsigned packets=in.next_word();
+  for(unsigned i=0;i<packets;++i) {
+    pos+=in.next();
+    unsigned count=in.next();
+    if(!count) count=256;
+    if(pos>256 || count>256-pos || in.left<count*3)
+      FAILURE("invalid FLC palette packet");
+    for(unsigned j=0;j<count*3;++j) {
+      const byte value=in.next();
+      pal[pos*3+j]=full?byte(value>>2):value;
+    }
+    pos+=count;
   }
 }
 
-static void decode_palette_256 (byte *buf, void *palette)
+static void decode_brun(byte* buf,size_t size,void* screen,unsigned row_cnt)
 {
-  word cnt, num, i;
-  byte *pal;
-
-  pal=(byte*)palette;
-  cnt=read_flic_word(buf);
-  while (cnt>0)
-  {
-    pal+=*buf++*3;
-    if ((num=*buf++)==0) num = 256;
-    for  (i=0; i<num*3; i++)
-      *pal++=(byte)((*buf++)>>2);
-    cnt--;
-  }
-}
-
-static void decode_brun (byte *buf, void *screen, unsigned row_cnt)
-{
-  word row;
-  byte *scr, len, op_cnt, color, i;
-
-  for (row=0; row<row_cnt; row++)
-  {
-    scr=(byte*)screen;
-    scr+=flic_desc.x_size*row;
-    op_cnt=*buf++;
-    {
-      int sss=flic_desc.x_size;
-      do
-      {
-        if ((len=*buf++)&0x80)
-        {
-          for (i=0; i<256-len; i++)
-          {
-            *scr++=*buf++;
-            sss--;
-          }
-        }
-        else
-        {
-          color=*buf++;
-          for (i=0; i<len; i++)
-          {
-            *scr++=color;
-            sss--;
-          }
-        }
+  FlicReader in{buf,size};
+  const unsigned width=flic_desc.x_size;
+  for(unsigned row=0;row<row_cnt;++row) {
+    byte* dst=(byte*)screen+size_t(row)*width;
+    in.next(); // original decoder uses row width, not packet count
+    unsigned x=0;
+    while(x<width) {
+      const unsigned len=in.next();
+      const unsigned count=len&128?256-len:len;
+      if(count>width-x) FAILURE("FLC BRUN exceeds row");
+      if(len&128) {
+        for(unsigned i=0;i<count;++i) dst[x++]=in.next();
+      } else {
+        const byte color=in.next();
+        for(unsigned i=0;i<count;++i) dst[x++]=color;
       }
-      while(sss);
     }
   }
 }
 
-static void decode_delta_fli (byte *buf, void *screen)
+static void decode_delta_fli(byte* buf,size_t size,void* screen)
 {
-  word  row, row_cnt, tmp;
-  byte *scr, cnt, len, op_cnt, color, i, *scr_org;
-
-  tmp=read_flic_word(buf);
-  scr_org=(byte*)screen;
-  scr_org+=(tmp*flic_desc.x_size);
-  row_cnt=read_flic_word(buf);
-
-  for (row=0; row<row_cnt; row++)
-  {
-    scr=scr_org;
-    scr+=flic_desc.x_size*row;
-    op_cnt=*buf++;
-    for (cnt=0; cnt<op_cnt; cnt++)
-    {
-      scr+=*buf++;        /* pixels to skip */
-      if ((len=*buf++)&0x80)
-      {
-        color=*buf++;
-        for (i=0; i<256-len; i++)
-          *scr++=color;
-      }
-      else
-      {
-        for (i=0; i<len; i++)
-          *scr++=*buf++;
+  FlicReader in{buf,size};
+  const unsigned width=flic_desc.x_size,height=flic_desc.y_size;
+  const unsigned first=in.next_word(),rows=in.next_word();
+  if(first>height || rows>height-first) FAILURE("FLI delta exceeds height");
+  for(unsigned row=0;row<rows;++row) {
+    byte* dst=(byte*)screen+size_t(first+row)*width;
+    unsigned x=0;
+    const unsigned packets=in.next();
+    for(unsigned j=0;j<packets;++j) {
+      x+=in.next();
+      const unsigned len=in.next();
+      const unsigned count=len&128?256-len:len;
+      if(x>width || count>width-x) FAILURE("FLI delta exceeds row");
+      if(len&128) {
+        const byte color=in.next();
+        for(unsigned i=0;i<count;++i) dst[x++]=color;
+      } else {
+        for(unsigned i=0;i<count;++i) dst[x++]=in.next();
       }
     }
   }
@@ -347,19 +325,19 @@ void get_frame (void *frame_buffer, void *palette)
         case PSTAMP:
           break;
         case COLOR_256:
-          decode_palette_256 (buf, palette);
+          decode_palette(buf,payload,palette,true);
           break;
         case COLOR_64:
-          decode_palette_64 (buf, palette);
+          decode_palette(buf,payload,palette,false);
           break;
         case DELTA_FLI:
-          decode_delta_fli (buf, frame_buffer);
+          decode_delta_fli(buf,payload,frame_buffer);
           break;
         case BLACK:
           memset(frame_buffer, 0, flic_desc.x_size*flic_desc.y_size);
           break;
         case BYTE_RUN:
-          decode_brun (buf, frame_buffer, flic_desc.y_size);
+          decode_brun(buf,payload,frame_buffer,flic_desc.y_size);
           break;
         case LITERAL:
           memcpy(frame_buffer, buf, flic_desc.x_size*flic_desc.y_size);
