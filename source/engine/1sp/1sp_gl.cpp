@@ -11,6 +11,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <algorithm>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5_webgl.h>
+#endif
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -305,6 +308,8 @@ void vd_gl_attributes (void)
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 }
 
+int vd_gl_rebuild_presentation();
+
 int vd_gl_init (SDL_Window *window, const char **error)
 {
   error_text[0] = 0;
@@ -319,6 +324,12 @@ int vd_gl_init (SDL_Window *window, const char **error)
   if (!gl.name) { snprintf(error_text, sizeof(error_text), "no gl" #name); return fail(NULL); }
   FF_GL_FUNCTIONS(FF_GL_LOAD)
 #undef FF_GL_LOAD
+  return vd_gl_rebuild_presentation();
+}
+
+int vd_gl_rebuild_presentation()
+{
+  if (!context) return 0;
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
   header = version && strstr(version, "OpenGL ES") ?
@@ -525,6 +536,17 @@ void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_
   gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
   gl.Uniform1i(u_sharp, sharp);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+// A browser context may remain allocated while its GL resources are lost.
+bool vd_gl_context_lost()
+{
+#ifdef __EMSCRIPTEN__
+  const auto handle=emscripten_webgl_get_current_context();
+  return !handle || emscripten_is_webgl_context_lost(handle);
+#else
+  return !context;
+#endif
 }
 
 // Checked CPU presentation only. Do not poll GL errors in the legacy hot path.
