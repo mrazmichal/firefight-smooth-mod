@@ -20,6 +20,15 @@ inline double background_residual(double delta,int scale,int rounded,int margin)
   const double limit=double(scale)*margin;
   return std::max(-limit,std::min(limit,-delta*scale))-rounded;
 }
+// Preserve the native terrain emitter's legacy fixed-point quantization:
+// truncate the exact camera in fixed units BEFORE subtracting the gather
+// origin. Using round(residual*65536) instead can shift coverage by one LSB.
+// The camera and gather origin are bounded game coordinates.
+inline std::int64_t terrain_origin_fixed(std::int64_t camera,int scale,
+                                         double multiplier,int gather_origin) {
+  return std::int64_t(scale)*std::int64_t(gather_origin)*65536-
+         static_cast<std::int64_t>(exact_plane_camera(camera,scale,multiplier)*65536.0);
+}
 // Convert a bounded geometry residual to signed 16.16 picture pixels.
 inline std::int64_t residual_fixed(double residual) {
   return static_cast<std::int64_t>(std::round(residual*65536.0));

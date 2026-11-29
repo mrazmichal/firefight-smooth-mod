@@ -3,6 +3,7 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
+#include <1sp_visual_phase.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
@@ -401,11 +402,9 @@ void Smooth::begin_frame(int after_step)
     plane_origin(plane.mulx,plane.muly,p.origin,p.fx,p.fy);
     // Keep the legacy gather origin, but retain the exact residual relative
     // to that origin. Quantize once to signed 16.16 picture pixels.
-    const long long s=scale();
-    p.fx16=s*(static_cast<long long>(p.origin[0])*ONE)-
-      static_cast<long long>(s*double(plane.mulx)*cam.x);
-    p.fy16=s*(static_cast<long long>(p.origin[1])*ONE)-
-      static_cast<long long>(s*double(plane.muly)*cam.y);
+    const int s=scale();
+    p.fx16=ff_render::terrain_origin_fixed(cam.x,s,plane.mulx,p.origin[0]);
+    p.fy16=ff_render::terrain_origin_fixed(cam.y,s,plane.muly,p.origin[1]);
   }
 }
 

@@ -282,6 +282,19 @@ int main()
   const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);
   if(left.x+left.w!=right.x || left.x>=0 || left.w<=0) return 133;
   if(ff_render::project_edge(640LL*65536,640,1728)!=1728LL*65536) return 134;
+  // Preserve the previous native gather-origin truncation, including
+  // negative coordinates and fractional multipliers not representable in binary.
+  for(int k : {1,2,3,4}) for(float m : {0.f,0.1f,0.25f,0.7f,1.f,1.5f})
+    for(int i=-1025;i<=1025;++i) {
+      const std::int64_t camera=std::int64_t(i)*4097;
+      const int origin=int(std::floor(double(m)*camera/65536.0));
+      const auto legacy=std::int64_t(k)*origin*65536-
+          static_cast<std::int64_t>(k*double(m)*camera);
+      if(ff_render::terrain_origin_fixed(camera,k,m,origin)!=legacy) return 138;
+    }
+  // Both namespace spellings must resolve to the same implementation.
+  if(&ff_gpu::background_residual!=&ff_render::background_residual ||
+     &ff_gpu::clip_copy!=&ff_render::clip_copy) return 139;
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);
