@@ -549,6 +549,23 @@ bool vd_gl_context_lost()
 #endif
 }
 
+// Called only after WebGL reports restoration. Old object names are invalid;
+// abandon them without issuing deletes against the restored context.
+bool vd_gl_restore_cpu_presentation()
+{
+  if (!context || vd_gl_context_lost() || scene_active) return false;
+  const auto saved=context;
+  context=nullptr;
+  vd_gl_asset_abandon();
+  vd_gl_scene_free();
+  context=saved;
+  scene_draw_program=scene_present_program=scene_effect_program=0;
+  palette=vao=program=image=sprite_program=0;
+  tex_w=tex_h=0;
+  palette_valid=0;
+  return vd_gl_rebuild_presentation()!=0;
+}
+
 // Checked CPU presentation only. Do not poll GL errors in the legacy hot path.
 bool vd_gl_cpu_submission_ok()
 {
