@@ -203,6 +203,12 @@ int main(int argc, char *argv[])
       line += " fullscreen=1";
     else if (arg == "--stretch")
       line += " stretch=1";
+    else if ((arg == "--simulation_trace" || arg == "--frame_trace" ||
+              arg == "--restart_trace" || arg == "--restart_test_tick" ||
+              arg == "--hud_scale" || arg == "--zoom" || arg == "--presentation" ||
+              arg == "--prediction_stats" || arg == "--mission_render_every" ||
+              arg == "--simulation_state_trace") && i + 1 < argc)
+      line += " " + arg.substr(2) + "=" + argv[++i];
     else
       line += " " + arg;
   }

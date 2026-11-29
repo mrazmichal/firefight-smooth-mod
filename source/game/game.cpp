@@ -24,6 +24,44 @@ static bool screenshot_complete=false;
 // Opt-in diagnostic only; counts existing checksum publications per mission.
 static unsigned long simulation_trace_tick=0;
 static bool simulation_trace_enabled=false;
+static bool simulation_state_trace_enabled=false;
+static unsigned long simulation_state_tick=0;
+
+// Diagnostic hash of explicitly selected scalar fields, never pointers,
+// object padding or platform-dependent raw struct representations.
+static void trace_authoritative_state()
+{
+  uint32_t hash=2166136261u;
+  auto add=[&](uint32_t v) {
+    for(unsigned i=0;i<4;++i) { hash^=(v>>(i*8))&255u; hash*=16777619u; }
+  };
+  add(Rand::curr_indx());
+  FOR_ALL_USERS(ID)
+  {
+    Myship* ship=NoNet::get_ship(ID);
+    add(ID);
+    add(ship!=NULL);
+    if(!ship) continue;
+    add(ship->get_fine_x()); add(ship->get_fine_y());
+    add(ship->get_angle()); add(ship->get_life());
+    add(world->get_x(ID)); add(world->get_y(ID));
+    User* user=ship->get_user();
+    add(user->get_weap_in_use());
+    for(int i=0;i<User::weap_num;++i) add(user->get_weap_ammo(i));
+    for(int i=User::MEDIKIT;i<User::_LAST;++i) add(user->item_numb(User::Invent(i)));
+  }
+  Level& level=world->get_level();
+  add(level.size);
+  unsigned active=0;
+  for(int i=1;i<level.size;++i) {
+    const Lobject& o=level[i];
+    add(o.active);
+    if(!o.active) continue;
+    ++active;
+    add(o.status); add(o.x); add(o.y); add(o.type); add(o.phase); add(o.sprite);
+  }
+  MESSAGE("STATETRACE %lu %u %u",++simulation_state_tick,(unsigned)hash,active);
+}
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -284,6 +322,8 @@ void Game::loop_init(void)
   Smooth::mission_start();  // mods: smooth scrolling
   simulation_trace_tick=0;
   simulation_trace_enabled=Cmd_line::get_int("simulation_trace",0)!=0;
+  simulation_state_trace_enabled=Cmd_line::get_int("simulation_state_trace",0)!=0;
+  simulation_state_tick=0;
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -501,6 +541,8 @@ void Game::simulation_step(void)
     world->activate_display_layers();
     work_mode=OTHER;
   }
+  if(simulation_state_trace_enabled && (NoNet::is_network_mode()||KbdStat::is_demo()))
+    trace_authoritative_state();
   Smooth::tick_done();
 }
 

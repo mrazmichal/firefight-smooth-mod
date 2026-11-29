@@ -163,6 +163,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1 regression harness hardening: reject malformed SIMTRACE records rather than silently accepting numeric prefixes, normalize numeric fields, reject empty comparisons, and unit-test missing/duplicate/reordered publications and first checksum/RNG divergence. Wire Python tests into standalone fixtures workflow without Playwright dependency. Browser diagnostic build at 2fa3095 passed (46318713977); JSPI/Asyncify replay jobs queued at inspection. No engine changes or gate changes.
 
+- CPU-1/0: browser diagnostics 46318713977 built successfully but both runtime jobs failed with missing SIMTRACE after successful replay. Browser URL arguments were converted to --simulation_trace 1 but main.cpp did not translate that option to engine key=value; explicitly translate diagnostic and feature options (including restart and zoom). Add optional simulation_state_trace=1 after activation: scalar hash of ship fine position, angle/health, camera, ammo/inventory, active level-object fields and RNG, excluding pointers/padding. Compare STATETRACE across fast cadence matrix alongside original SIMTRACE; not a complete simulation-state or builder-event trace. Full compilation, runtime and rerun pending; original sync protocol unchanged. Previous fixtures and Pages passed ceccfca (46318848224, 46318848145).
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

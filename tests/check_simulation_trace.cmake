@@ -9,7 +9,7 @@ endif()
 foreach(cadence IN LISTS CADENCES)
   execute_process(
     COMMAND ${EMULATOR} "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${cadence}"
-      --headless --fast --demo "${DEMO}" smooth=2 simulation_trace=1 mission_render_every=${cadence}
+      --headless --fast --demo "${DEMO}" smooth=2 simulation_trace=1 simulation_state_trace=1 mission_render_every=${cadence}
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
     ERROR_VARIABLE output
@@ -31,5 +31,17 @@ foreach(cadence IN LISTS CADENCES)
   elseif(NOT "${trace}" STREQUAL "${reference}")
     message(FATAL_ERROR "checksum/RNG trace differs at cadence ${cadence}; see ${PREF}")
   endif()
-  message(STATUS "cadence ${cadence}: ${count} checksum publications")
+  string(REGEX MATCHALL "STATETRACE [0-9]+ [0-9]+ [0-9]+" state "${output}")
+  list(LENGTH state state_count)
+  if(state_count LESS 2)
+    message(FATAL_ERROR "missing expanded state trace at cadence ${cadence}")
+  endif()
+  string(REPLACE ";" "\n" state_text "${state}")
+  file(WRITE "${PREF}/cadence_${cadence}.state" "${state_text}\n")
+  if(cadence EQUAL 1)
+    set(state_reference "${state}")
+  elseif(NOT "${state}" STREQUAL "${state_reference}")
+    message(FATAL_ERROR "expanded state differs at cadence ${cadence}; see ${PREF}")
+  endif()
+  message(STATUS "cadence ${cadence}: ${count} checksum and ${state_count} state publications")
 endforeach()
