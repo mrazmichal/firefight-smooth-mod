@@ -78,6 +78,15 @@ void View::run(Screen& screen,int plane)
   screen.clear_fine();  // mods: smooth scrolling
 }
 
+// Draw only registered ship panels on the unzoomed composited frame.
+void View::run_hud(Screen& screen)
+{
+  for(int i=1;i<View::AFTERSHD;i++)
+    for(int j=begin[9][i];j!=NIL;j=space[j].next)
+      if(Myship *ship=dynamic_cast<Myship*>(space[j].ptr))
+        ship->draw_hud(screen);
+}
+
 // Mods: smooth scrolling. Every object in the view (Smooth notes their positions after a step).
 void View::for_each(void (*f)(Visible*))
 {

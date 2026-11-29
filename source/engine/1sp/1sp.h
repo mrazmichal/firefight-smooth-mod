@@ -334,6 +334,8 @@ public:
   static int  closest (int r, int g, int b) {return closest(Color(r,g,b));}
   //----- metody wspolpracy z ekranami
   static Screen *get_screen (void);
+  static Screen &zoom_world_screen(Screen &output);
+  static void compose_zoom_world(Screen &output, Screen &scene, int world_mouse);
   static void release_screen (void);
   static void set_mode (int mode_flag);
   static void show_screen (void);

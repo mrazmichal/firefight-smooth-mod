@@ -2664,8 +2664,13 @@ void Myship::draw_object(Screen& screen,int plane)
         screen.origin(orgx,orgy);
       }
     }
-    dispinfo->draw_object(screen,plane);
+    if(!Video::tall_extra) dispinfo->draw_object(screen,plane);
   }
+}
+
+void Myship::draw_hud(Screen& screen)
+{
+  if(id==world->get_current_displayed()) dispinfo->draw_object(screen,9);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)

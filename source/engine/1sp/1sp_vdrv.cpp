@@ -13,6 +13,9 @@ static char F_vdnotinit[] = "unable to %s: none video mode mode set";
 //----- stale i zmienne ------------------------------------------------------
 
 static Screen last_screen;
+static Screen zoom_scene;
+static unsigned char *zoom_buf;
+static int zoom_mouse_world;
 int Video_device::active;
 
 //----- none device ----------------------------------------------------------
@@ -257,6 +260,9 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
+  if(Video::tall_extra)
+    zoom_buf=(unsigned char*)Heap::alloc(Screen::mem_required(320+2*Video::wide_extra,
+                             200+2*Video::tall_extra,Video::mode_flag),"zoom world screen");
   open_window();
   if(gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
@@ -272,6 +278,8 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  if(zoom_buf) { Heap::free(zoom_buf); zoom_buf=NULL; }
+  zoom_mouse_world=0;
   if(screen_buf)
   {
     Heap::free(screen_buf);
@@ -335,27 +343,51 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 Screen *VD_sdl::get_screen (int mode)
 {
   last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
-  if(Video::wide_extra||Video::tall_extra)
+  zoom_mouse_world=0;  // non-mission screens use the unzoomed UI rectangle
+  int extra=(screen_sx-320)/2;
+  if(extra)
   {
-    // Mods: widescreen. Everything is drawn shifted by wide_extra (the stock layout centred); the
-    // world fills the side strips itself. Clear them for screens that don't (title, menus).
-    int e=Screen::convert(Video::wide_extra,mode), w=Screen::convert(screen_sx,mode);
-    for (int y=0; y<height; y++)
+    int e=Screen::convert(extra,mode), w=Screen::convert(screen_sx,mode);
+    for(int y=0;y<height;y++)
     {
       memset(screen_buf+y*w,0,e);
       memset(screen_buf+y*w+w-e,0,e);
     }
-    int t=Screen::convert(Video::tall_extra,mode);
-    if(t)
-    {
-      memset(screen_buf,0,t*w);
-      memset(screen_buf+(height-t)*w,0,t*w);
-    }
-    last_screen.base_oy=Video::tall_extra;
-    last_screen.base_ox=Video::wide_extra;
+    last_screen.base_ox=extra;
     last_screen.origin(0,0);
   }
-  return(&last_screen);
+  return &last_screen;
+}
+
+Screen &Video::zoom_world_screen(Screen &output)
+{
+  if(!tall_extra) return output;
+  int w=320+2*wide_extra, h=200+2*tall_extra;
+  zoom_scene.init(zoom_buf,w,h,w,output.type);
+  zoom_scene.base_ox=wide_extra;
+  zoom_scene.base_oy=tall_extra;
+  zoom_scene.debug_origins=output.debug_origins;
+  zoom_scene.origin(0,0);
+  zoom_scene.cls();
+  return zoom_scene;
+}
+
+void Video::compose_zoom_world(Screen &output, Screen &scene, int world_mouse)
+{
+  if(&output==&scene) return;
+  // Resample palette indices, not RGB: destination-dependent HUD tools must see
+  // the composited world in the original palette. Nearest sampling is intentional.
+  for(int y=0;y<output.real_sy;y++)
+  {
+    int sy=(int)(((long long)y*2+1)*scene.real_sy/(2*output.real_sy));
+    const unsigned char *src=scene.adr+sy*scene.real_llen;
+    unsigned char *dst=output.adr+y*output.real_llen;
+    for(int x=0;x<output.real_sx;x++)
+      dst[x]=src[((long long)x*2+1)*scene.real_sx/(2*output.real_sx)];
+  }
+  output.clear_fine();
+  output.origin(scene.ox,scene.oy);
+  zoom_mouse_world=world_mouse;
 }
 
 void    VD_sdl::release_screen (void)
@@ -471,12 +503,15 @@ void    VD_sdl::present (void)
   {
     RECT rc;
     // Mods: the mouse covers the stock 320 columns in the middle of a wide picture.
-    int mx0=dst.x+(int)((long long)dst.w*Video::wide_extra/screen_sx);
-    int mx1=dst.x+(int)((long long)dst.w*(Video::wide_extra+320)/screen_sx);
+    int wx=zoom_mouse_world?320+2*Video::wide_extra:screen_sx;
+    int wy=zoom_mouse_world?200+2*Video::tall_extra:screen_sy;
+    int ex=(wx-320)/2, ey=(wy-200)/2;
+    int mx0=dst.x+(int)((long long)dst.w*ex/wx);
+    int mx1=dst.x+(int)((long long)dst.w*(ex+320)/wx);
     rc.left  =(LONG)((long long)mx0*win_w/out_w);   // was dst.x
     rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
-    int my0=dst.y+(int)((long long)dst.h*Video::tall_extra/screen_sy);
-    int my1=dst.y+(int)((long long)dst.h*(Video::tall_extra+200)/screen_sy);
+    int my0=dst.y+(int)((long long)dst.h*ey/wy);
+    int my1=dst.y+(int)((long long)dst.h*(ey+200)/wy);
     rc.top   =(LONG)((long long)my0*win_h/out_h);
     rc.bottom=(LONG)((long long)my1*win_h/out_h);
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))

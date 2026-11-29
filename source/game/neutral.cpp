@@ -2788,9 +2788,9 @@ void Fade::_draw(Screen& screen,int id)
     int sy=world->get_sy();
     int bsx=sx;
     int bsy=(int)((sy*fade_time[id])/(Op::FADEFADETIME+(Op::FADEFADETIME/2)));
-    int e=Video::wide_extra;  // mods: widescreen, the bars cover the side strips too
-    screen.rectangle(Color::black,-e,-Video::tall_extra,bsx+2*e,bsy+Video::tall_extra);      // was 0,0,bsx
-    screen.rectangle(Color::black,-e,sy-bsy,bsx+2*e,bsy+Video::tall_extra); // was 0,sy-bsy,bsx
+    int e=screen.base_ox;  // fade runs on the unzoomed output surface
+    screen.rectangle(Color::black,-e,0,bsx+2*e,bsy);
+    screen.rectangle(Color::black,-e,sy-bsy,bsx+2*e,bsy); // was 0,sy-bsy,bsx
     if (id==0||fade_time[0]<=0)
     {
       int textx=(sx/2)-(Print::get_dx(Print::TSPRITE,text_buf[id])/2);

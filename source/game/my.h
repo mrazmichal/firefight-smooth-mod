@@ -430,6 +430,7 @@ public Sound
    void beaming_attract(int _x,int _y);
    void kill(int killer_id);
    virtual void draw_object(Screen& screen,int plane);
+   void draw_hud(Screen& screen);
    virtual void draw_shadow(Screen& screen,int plane);
 };
 //KLASA TELEPORT

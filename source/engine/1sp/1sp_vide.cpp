@@ -38,11 +38,13 @@ static void choose_wide (void)
   if(Comm::headless) zoom=100;
   zoom=(int)Cmd_line::get_int("zoom",zoom);
   zoom=zoom<100?100:(zoom>150?150:zoom);
-  screen_sx=(sx*zoom/100)&~1;
-  screen_sy=(200*zoom/100)&~1;
-  Video::wide_extra=(screen_sx-320)/2;
-  Video::tall_extra=(screen_sy-200)/2;
-  SYSINFO("mods: viewport %dx%d (zoom %d%%)",screen_sx*2,screen_sy*2,zoom);
+  // Output and screen-space UI keep the original aspect and pixel scale.
+  // Only the mission world scratch surface grows with zoom.
+  screen_sx=sx;
+  screen_sy=200;
+  Video::wide_extra=(((sx*zoom/100)&~1)-320)/2;
+  Video::tall_extra=(((200*zoom/100)&~1)-200)/2;
+  SYSINFO("mods: viewport %dx%d (zoom %d%%)",(320+2*Video::wide_extra)*2,(200+2*Video::tall_extra)*2,zoom);
   // Mods: [Mods] fullscreen=1 (default) starts in desktop full screen like the 1996 game, as in
   // Ma77i7yahu/fire-fight-port-mods; 0 starts in a window. --fullscreen always asks for it.
   int fs=(int)Registry::get_int("Mods","fullscreen",1);
@@ -301,10 +303,10 @@ Screen *Video::get_screen (void)
     // over the display: in its default 640x480 mode that was 480 lines for the 400 drawn.
     {
       RECT rc;
-      rc.left  =Screen::convert(Video::wide_extra,mode_flag);              // mods: the stock 320 in the middle
-      rc.right =Screen::convert(Video::wide_extra+320,mode_flag);          // was 0, screen_rsx
-      rc.top   =Screen::convert(Video::tall_extra,mode_flag);
-      rc.bottom=Screen::convert(Video::tall_extra+200,mode_flag);  // was use_640x400 ?400 :480 (hires), use_320x200 ?200 :240 (lores)
+      rc.left  =Screen::convert((screen_sx-320)/2,mode_flag);              // mods: the stock 320 in the middle
+      rc.right =Screen::convert((screen_sx+320)/2,mode_flag);          // was 0, screen_rsx
+      rc.top   =0;
+      rc.bottom=screen_rsy;  // was use_640x400 ?400 :480 (hires), use_320x200 ?200 :240 (lores)
       Comm::reinit_mouse(&rc,320,200);  // mods: was screen_sx
     }
 

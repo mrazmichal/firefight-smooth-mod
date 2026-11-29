@@ -802,7 +802,11 @@ void Game::display_service(Screen& screen)
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
-  world->display(screen,display_nine);
+  Screen &scene=Video::zoom_world_screen(screen);
+  world->display(scene,display_nine);
+  Video::compose_zoom_world(screen,scene,!Menu::in_use());
+  if(display_nine && &scene!=&screen)
+    View::run_hud(screen);
   if (display_nine)
   {
     Debuginfo::draw(screen);

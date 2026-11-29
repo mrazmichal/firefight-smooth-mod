@@ -42,6 +42,7 @@ class View
    static void init(void);
    static void quit(void);
    static void run(Screen& screen,int plane);
+   static void run_hud(Screen& screen);
    static void add(Visible* ptr,int plane,View::Vprty prty);
    static void flush(void);
    static void for_each(void (*f)(Visible*));  // mods: smooth scrolling
