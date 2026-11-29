@@ -67,3 +67,8 @@ int vd_gl_scene_read_indices(unsigned char* output,std::size_t size);
 int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
                           int width,int height,int x,int y,int k,bool mirror,
                           int clip_x,int clip_y,int clip_w,int clip_h,std::int64_t offset);
+
+// Copy from an independent top-left indexed sprite texture (R channel;
+// coverage is ignored). Caller guarantees declared dimensions and lifetime.
+int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
+                             int sx,int sy,int x,int y,int w,int h,int transparent=-1);

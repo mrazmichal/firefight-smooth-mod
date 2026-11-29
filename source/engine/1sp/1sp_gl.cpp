@@ -219,12 +219,14 @@ const char *scene_effect_fragment =
   "uniform usampler2D sprite, previous, lut;\n"
   "uniform int mode, constant_color;\n"
   "uniform vec2 copy_delta;\n"
+  "uniform vec2 external_origin;\n"
   "uniform int transparent_index;\n"
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
   "  ivec2 n = textureSize(sprite, 0);\n"
   "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  if (mode == 8) { ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = ivec2(p.x, int(copy_delta.y)-1-p.y)+ivec2(external_origin); index_out=texelFetch(sprite,q,0).r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
   "  int s = int(t.r);\n"
   "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
@@ -668,12 +670,12 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 
 static int scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
-                       int dx, int dy, int transparent)
+                       int dx, int dy, int transparent, int ex=0, int ey=0)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
-      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6))
+      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8))
     return 0;
-  const unsigned required = (mode==1 || mode==4) ? 0 : (mode<=3 ? 256 : 65536);
+  const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 ? 256 : 65536);
   if (lut_size!=required || (required && !lut)) return 0;
   if (!scene_effect_program)
     scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
@@ -699,6 +701,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"mode"),mode);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"transparent_index"),transparent);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"copy_delta"),float(dx),float(dy));
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"external_origin"),float(ex),float(ey));
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"constant_color"),int(color));
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"origin"),x,y);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
@@ -717,7 +720,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
   if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
-  if (mode==4) return 0; // requires explicit backing coordinates
+  if (mode==4 || mode==8) return 0; // requires explicit backing coordinates
   return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1);
 }
 
@@ -804,12 +807,19 @@ int vd_gl_scene_read_indices(unsigned char* output,std::size_t size)
   if (!scene_active || !output || size!=std::size_t(scene_w)*scene_h) return 0;
   // RGBA_INTEGER/UNSIGNED_INT is portable for unsigned integer attachments
   // on ES as well as desktop. Only R is meaningful on R8UI.
+  #ifdef __EMSCRIPTEN__
   std::vector<GLuint> row(std::size_t(scene_w)*4);
+  #endif
   gl.PixelStorei(GL_PACK_ALIGNMENT,1);
   for (int y=0;y<scene_h;++y) {
+    #ifdef __EMSCRIPTEN__
     gl.ReadPixels(0,scene_h-1-y,scene_w,1,GL_RGBA_INTEGER,GL_UNSIGNED_INT,row.data());
     if (gl.GetError()!=GL_NO_ERROR) return 0;
     for (int x=0;x<scene_w;++x) output[std::size_t(y)*scene_w+x]=static_cast<unsigned char>(row[4*x]);
+    #else
+    gl.ReadPixels(0,scene_h-1-y,scene_w,1,GL_RED_INTEGER,GL_UNSIGNED_BYTE,output+std::size_t(y)*scene_w);
+    if (gl.GetError()!=GL_NO_ERROR) return 0;
+    #endif
   }
   return 1;
 }
@@ -838,4 +848,21 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   }
   vd_gl_sprite_free(mask);
   return ok;
+}
+
+int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
+                             int sx,int sy,int x,int y,int w,int h,int transparent)
+{
+  if (!scene_active || !source || source==scene_image || source==scene_scratch ||
+      source_w<=0 || source_h<=0 || transparent < -1 || transparent > 255) return 0;
+  if (w<=0 || h<=0) return 1;
+  if (sx<0 || sy<0 || w>source_w || h>source_h ||
+      sx>source_w-w || sy>source_h-h) return 0;
+  if (x<=-w || y<=-h || x>=scene_w || y>=scene_h) return 1;
+  if (x<0) { sx-=x; w+=x; x=0; }
+  if (y<0) { sy-=y; h+=y; y=0; }
+  if (w>scene_w-x) w=scene_w-x;
+  if (h>scene_h-y) h=scene_h-y;
+  return scene_effect(source,float(x),float(y),float(w),float(h),8,0,nullptr,0,
+                      0,scene_h,transparent,sx-x,sy-y);
 }

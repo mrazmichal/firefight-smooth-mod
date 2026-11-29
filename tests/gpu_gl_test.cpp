@@ -9,6 +9,7 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <cstring>
 
 // Same ABI as the legacy walker, linked from cwengine (not a reimplementation).
 struct RLE {
@@ -204,6 +205,38 @@ static int run(SDL_Window* window)
           return 29;
         }
       }
+  // Distinct immutable texture and keyed clipping, including zero indices.
+  if (!vd_gl_scene_begin(99) ||
+      !vd_gl_scene_copy_texture(background,root,root,0,0,-2,1,5,2,3) ||
+      !vd_gl_scene_read_indices(actual.data(),actual.size())) return 30;
+  vd_gl_scene_end();
+  for (int yy=0;yy<root;++yy) for (int xx=0;xx<root;++xx) {
+    unsigned char expected=99;
+    if (yy>=1 && yy<3 && xx<3) {
+      unsigned char s=initial[(yy-1)*root+xx+2];
+      if (s!=3) expected=s;
+    }
+    if (actual[yy*root+xx]!=expected) return 31;
+  }
+  // Same-root copy reference follows Screen::copy's exact row/pixel order.
+  for (int key : {-1,0,17}) for (int dx : {-2,0,1,5}) for (int dy : {-2,0,1,5}) {
+    int sx=3,sy=3,x=3+dx,y=3+dy,w=5,h=4;
+    if (key==-1 && dy==0 && dx!=0 && dx>-w && dx<w) continue;
+    auto expected=initial;
+    if (dx || dy) for (int j=0;j<h;++j) {
+      if (key==-1) {
+        std::memcpy(expected.data()+(y+j)*root+x,expected.data()+(sy+j)*root+sx,w);
+      } else for (int i=0;i<w;++i) {
+        unsigned char s=expected[(sy+j)*root+sx+i];
+        if (s!=key) expected[(y+j)*root+x+i]=s;
+      }
+    }
+    if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(background,0,0,root,root) ||
+        !vd_gl_scene_copy(sx,sy,x,y,w,h,key) ||
+        !vd_gl_scene_read_indices(actual.data(),actual.size())) return 32;
+    vd_gl_scene_end();
+    if (actual!=expected) return 33;
+  }
   vd_gl_sprite_free(background);
   return 0;
 }
