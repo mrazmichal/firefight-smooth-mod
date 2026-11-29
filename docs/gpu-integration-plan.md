@@ -225,6 +225,8 @@ Phase 4 relative motion fixture: two distinct RLE markers represent terrain and 
 
 Native acceptance diagnostics: run 46317560473 on 7e690d7 passed release build, synthetic desktop GL/GLES and strict net3; experimental native replay and resolution matrix failed. Job log API returned 404 BlobNotFound, so exact failure is unknown. Extend native adapter projection and GPU execution logic-error messages with command geometry, mode, asset, shadow, source and root metadata; no fallback or render behavior changes. New code unbuilt/unexecuted; native acceptance remains blocked.
 
+Native replay isolation: add a bounded GDB level1 native replay step to the independent crash diagnostics workflow, immediately after the release-with-symbols build and before legacy mission diagnostics. Capture exception backtrace, child result, activation and replay completion; preserve native log/captures with existing artifact step. Extend path triggers to smooth/neutral and native acceptance script. Existing strict indexed checks retained. Workflow not executed yet; this diagnoses rather than fixes native acceptance failures.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
