@@ -161,6 +161,64 @@ static int native_sprite_commands()
 }
 
 // Native rectangle coverage shares pixel-center rules with sprite clips.
+// Exercise the fractional scratch optimization with real dependent LUT
+// draws. A patterned scene makes stale scratch texels visible, and the
+// noncommutative modes must observe the preceding draw in submission order.
+static int native_fractional_effect_commands()
+{
+  using namespace ff_render;
+  constexpr int w=19,h=13;
+  auto storage=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
+  const SurfaceView root(storage);
+  GpuBackend backend;
+  backend.begin(root,0);
+  std::vector<unsigned char> expected(w*h);
+  for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+    Command seed(Operation::rectangle,root);
+    seed.area={x,y,1,1}; seed.color=static_cast<unsigned char>((x*13+y*29)&255);
+    backend.execute(seed); expected[y*w+x]=seed.color;
+  }
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,w,h,viewport)) return 180;
+  for(int pass=0;pass<6;++pass) {
+    Command c(Operation::sprite,root);
+    c.asset=0x6ffff300; c.revision=1; c.artworkType=0x100;
+    c.rows=2; c.scale=1; c.area={0,0,2,2};
+    c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+    c.mode=pass%3==0?3:pass%3==1?5:6;
+    c.mirror=pass%2?2:0;
+    c.lut.resize(c.mode==3?256:65536);
+    for(size_t i=0;i<c.lut.size();++i)
+      c.lut[i]=static_cast<unsigned char>((3*(i/256)+5*(i%256)+17)&255);
+    const double x=pass<3?-0.3125:12.1875;
+    const double y=pass%2?8.3125:1.1875;
+    const double qw=7.0,qh=5.0;
+    ff_gpu::NativeSpriteGeometry g{};
+    if(!ff_gpu::physical_fixed16(x,g.x16)||!ff_gpu::physical_fixed16(y,g.y16)) return 181;
+    g.w=qw; g.h=qh; g.clip={1,1,w-2,h-2};
+    if(!apply_native_sprite_geometry(c,viewport,g)) return 182;
+    backend.execute(c);
+    for(int py=1;py<h-1;++py) for(int px=1;px<w-1;++px) {
+      const double sx=(px+0.5-x)*2/qw;
+      const double sy=(c.mirror?y+qh-py-0.5:py+0.5-y)*2/qh;
+      if(sx<0||sx>=2||sy<0||sy>=2) continue;
+      if(sy>=1&&sx<1) continue;
+      const unsigned src=sy<1?(sx<1?0:7):9;
+      auto& dst=expected[py*w+px];
+      const unsigned index=c.mode==3?dst:c.mode==5?src*256+dst:dst*256+src;
+      dst=c.lut[index];
+    }
+    const auto raw=backend.capture();
+    if(raw!=expected) {
+      std::cerr<<"fractional dependent LUT mismatch pass="<<pass<<" mode="<<c.mode<<"\n";
+      return 183;
+    }
+  }
+  backend.end();
+  vd_gl_asset_invalidate(0x6ffff300,6);
+  return 0;
+}
+
 static int native_terrain_seams()
 {
   using namespace ff_render;
@@ -1347,6 +1405,7 @@ int main(int argc, char** argv)
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
     if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
     if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
