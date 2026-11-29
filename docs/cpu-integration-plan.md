@@ -208,6 +208,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 transition hygiene follow-up: invalidate completed native snapshot when driver rejects native acquisition or presentation exits early because resources are missing ([06056ce](https://github.com/mrazmichal/firefight-smooth-mod/commit/06056ce53770139c05c2c0968897f8dddd8b3742)). Re-ran local GCC and Clang FLC packet fixtures with ASan/UBSan, leak detection and no sanitizer recovery: both passed. Verified local source blobs 54ec8ed8183116ccc3be345a0adce7603602f6e5 and 033f07ffc78b1e604a7b8954fa3b4e9a793e67e9. Git ls-remote still fails DNS; full driver compilation and renderer fixtures not verified. No scheduler or native activation change.
 
+- CPU-0/3 WebGL lifecycle build hygiene: explicitly include Emscripten html5_webgl.h in the video driver for context-loss callbacks ([b5ed5a7](https://github.com/mrazmichal/firefight-smooth-mod/commit/b5ed5a71b91597c5ea9b5bca18306912ef0b951c)). Actual local container verification: git ls-remote fails DNS (exit 128); GCC and Clang rebuilt FLC fixtures and both returned "FLC packet fixtures passed" under ASan/UBSan with leak detection and no sanitizer recovery; git hash-object matched header 54ec8ed8183116ccc3be345a0adce7603602f6e5 and fixture 033f07ffc78b1e604a7b8954fa3b4e9a793e67e9. Workflow lookup for 7bc2d64 returned no PR runs; full engine and browser builds remain unverified. No gate or pacing change.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
