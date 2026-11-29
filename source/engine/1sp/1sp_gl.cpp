@@ -3,6 +3,8 @@
 
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
+#include "1sp_gpu_atlas.h"
+#include <memory>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include <vector>
@@ -19,6 +21,7 @@
 #define FF_GL_FUNCTIONS(X) \
   X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(GLenum, GetError, (void)) \
+  X(void, GetIntegerv, (GLenum, GLint*)) \
   X(const GLubyte*, GetString, (GLenum)) \
   X(GLuint, CreateShader, (GLenum)) \
   X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const*, const GLint*)) \
@@ -73,6 +76,7 @@ GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
+std::unique_ptr<ff_gpu::PackedSpriteCache> packed_assets;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
 GLuint scene_copy_source, scene_solid_mask;
@@ -208,11 +212,13 @@ bool init_sprite_program()
 
 const char *scene_fragment =
   "uniform usampler2D sprite;\n"
+  "uniform vec2 atlas_origin, atlas_extent;\n"
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
-  "  ivec2 n = textureSize(sprite, 0);\n"
-  "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
+  "  ivec2 p = ivec2(atlas_origin) + clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1);\n"
+  "  uvec2 t = texelFetch(sprite, p, 0).rg;\n"
   "  if (t.g == 0u) discard;\n"
   "  index_out = t.r;\n"
   "}\n";
@@ -419,7 +425,10 @@ const char* vd_gl_asset_error()
 void vd_gl_asset_invalidate(uint64_t first, uint64_t count)
 {
   if (!context) return;
-  for (uint64_t i=0; i<count; ++i) asset_cache().invalidate(first+i);
+  for (uint64_t i=0; i<count; ++i) {
+    asset_cache().invalidate(first+i);
+    if(packed_assets) packed_assets->invalidate(first+i);
+  }
 }
 
 void vd_gl_asset_abandon()
@@ -431,6 +440,7 @@ void vd_gl_quit (void)
 {
   if (context)
   {
+    packed_assets.reset();
     asset_cache().clear();
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
@@ -463,6 +473,8 @@ void vd_gl_quit_lost()
   if (!context) return;
   const auto lost=context;
   context=NULL;
+  if(packed_assets) packed_assets->abandon();
+  packed_assets.reset();
   asset_cache().abandon();
   vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
@@ -767,7 +779,8 @@ int vd_gl_scene_begin(unsigned color)
   return 1;
 }
 
-int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
+static int scene_sprite_region(unsigned texture, float x, float y, float w, float h,
+                               int ax,int ay,int aw,int ah)
 {
   if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0 || h < 0)) return 0;
   gl.UseProgram(scene_draw_program);
@@ -775,6 +788,8 @@ int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, texture);
   gl.Uniform1i(gl.GetUniformLocation(scene_draw_program, "sprite"), 0);
+  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program,"atlas_origin"),float(ax),float(ay));
+  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program,"atlas_extent"),float(aw),float(ah));
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "origin"), x, y);
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "extent"), w, h);
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "view"), float(scene_w), float(scene_h));
@@ -782,6 +797,61 @@ int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
   return gl.GetError() == GL_NO_ERROR;
+}
+
+int vd_gl_scene_sprite(unsigned texture,float x,float y,float w,float h)
+{
+  return scene_sprite_region(texture,x,y,w,h,0,0,0,0);
+}
+
+static unsigned atlas_create(int w,int h)
+{
+  if(!context||w<=0||h<=0) return 0;
+  GLuint texture=0;
+  gl.GenTextures(1,&texture);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  gl.TexImage2D(GL_TEXTURE_2D,0,GL_RG8UI,w,h,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  if(gl.GetError()!=GL_NO_ERROR) {
+    if(texture) gl.DeleteTextures(1,&texture);
+    return 0;
+  }
+  return texture;
+}
+static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned char* bytes)
+{
+  if(!context||!texture||!bytes||w<=0||h<=0) return false;
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,x,y,w,h,GL_RG_INTEGER,GL_UNSIGNED_BYTE,bytes);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+// Immediate submission: the handle is consumed before any subsequent cache
+// lookup can recycle its page. GL orders later texture writes after this draw.
+int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    float x,float y,float w,float h)
+{
+  if(!scene_active) return 0;
+  if(!packed_assets) {
+    GLint limit=0;
+    gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
+    if(gl.GetError()!=GL_NO_ERROR||limit<=0) return 0;
+    packed_assets=std::make_unique<ff_gpu::PackedSpriteCache>(
+      1024,limit,16u*1024u*1024u,atlas_create,atlas_upload,vd_gl_sprite_free);
+  }
+  ff_gpu::PackedSpriteCache::Handle handle;
+  if(!packed_assets->get(id,revision,bytes,size,sw,sh,handle)) return 0;
+  const auto texture=packed_assets->texture(handle);
+  return scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
 }
 
 void vd_gl_scene_end()

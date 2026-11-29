@@ -275,6 +275,8 @@ Phase 5 headless configuration: resolve saved GPU preference to CPU for headless
 
 Phase 6/R9 performance prerequisite: port pinned 5003c5b shelf allocator, packed sprite cache, contiguous batch planner and optimization fixture. Add terminal cache abandonment for lost context and mock upload tests for covered zero, cache hit, page reuse, pin exhaustion, stale generations and no stale deletes. Register context-free CTest. Production GL still uses individual textures; shader atlas coordinates, upload callbacks and actual batching remain to integrate. CI 46323045024/parity 46323045064 pending on 0c555ba; new fixture not executed.
 
+R9 atlas GL prerequisite: add lazy 1024-side RG8UI pages bounded to 16 MiB and GL_MAX_TEXTURE_SIZE, subregion uploads, immediate opaque atlas draw and explicit per-draw origin/extent clamp. Standalone draw resets atlas uniforms. Shared asset invalidation and normal/lost context cleanup cover both caches. Synthetic GL/GLES fixture interleaves packed and standalone draws, coverage zero/hole and revision change. Production canonical dispatch and LUT atlas sampling not enabled yet. CI 46323158898/parity 46323158889 pending on 78369b1; new code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

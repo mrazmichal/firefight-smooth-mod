@@ -117,3 +117,10 @@ unsigned vd_gl_asset_texture(std::uint64_t id,std::uint64_t revision,const unsig
 const char* vd_gl_asset_error();
 void vd_gl_asset_invalidate(std::uint64_t first,std::uint64_t count);
 void vd_gl_asset_abandon();
+
+// Experimental immediate opaque atlas draw. No CPU fallback; returns 0 on
+// allocation/upload failure. Asset IDs/revisions share invalidation with the
+// standalone cache. Atlas pages persist across scene resize, not context loss.
+int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    float x,float y,float w,float h);

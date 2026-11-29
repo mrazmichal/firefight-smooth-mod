@@ -66,6 +66,36 @@ static int cache_eviction_commands()
 
 // R5 native-target oracle: actual indexed rasterization, no enlarged legacy
 // buffer. Readback normalizes desktop GL and GLES integer formats.
+static int atlas_sprite_commands()
+{
+  const unsigned char a[]={7,0,1,0,0,0,1,0,0,255,255};
+  const unsigned char b[]={7,0,1,0,1,0,1,0,37,255,255};
+  const unsigned char replacement[]={7,0,1,0,0,0,1,0,91,255,255};
+  const unsigned char standalone[]={53,1};
+  const auto tex=vd_gl_sprite_create(1,1,standalone);
+  if(!tex||!vd_gl_scene_resize(9,7)||!vd_gl_scene_begin(11)) return 195;
+  if(!vd_gl_scene_atlas_sprite(0x6fff4000,1,a,sizeof(a),1,1,0,0,2,2)||
+     !vd_gl_scene_atlas_sprite(0x6fff4001,1,b,sizeof(b),2,1,2,0,4,2)||
+     !vd_gl_scene_sprite(tex,6,0,2,2)||
+     !vd_gl_scene_atlas_sprite(0x6fff4000,1,a,sizeof(a),1,1,0,4,2,-2)||
+     !vd_gl_scene_atlas_sprite(0x6fff4000,2,replacement,sizeof(replacement),1,1,6,2,2,2))
+    return 196;
+  std::vector<unsigned char> raw(63);
+  if(!vd_gl_scene_read_indices(raw.data(),raw.size())) return 197;
+  vd_gl_scene_end();
+  vd_gl_sprite_free(tex);
+  for(int y=0;y<7;++y) for(int x=0;x<9;++x) {
+    unsigned expected=11;
+    if(x<2&&y<4) expected=0;
+    if(x>=4&&x<6&&y<2) expected=37;
+    if(x>=6&&x<8&&y<2) expected=53;
+    if(x>=6&&x<8&&y>=2&&y<4) expected=91;
+    if(raw[y*9+x]!=expected) return 198;
+  }
+  vd_gl_asset_invalidate(0x6fff4000,2);
+  return 0;
+}
+
 static int native_target_commands()
 {
   const unsigned char art[]={0,1,7,1,0,0,9,1};
@@ -1465,6 +1495,7 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
+    if (!result) { result=atlas_sprite_commands(); if(result) std::cerr<<"atlas_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
