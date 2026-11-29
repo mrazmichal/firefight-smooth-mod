@@ -3,7 +3,8 @@
 ## Start here
 
 - [AGENTS.md](../AGENTS.md) — current agent workflow and invariants.
-- [GPU integration plan](gpu-integration-plan.md) — **only active GPU implementation roadmap**, including branch audit, extraction decisions, status and acceptance criteria.
+- [CPU integration plan](cpu-integration-plan.md) — **sole active roadmap on cpuIntegration**.
+- [GPU integration plan](gpu-integration-plan.md) — deferred GPU roadmap and source extraction reference.
 - [CLAUDE.md](../CLAUDE.md) — detailed engine, build and repository rules.
 - [Render/gameplay extraction checklist](render-gameplay-extraction.md) — reference inventory of gameplay mutations and render paths; not a competing roadmap.
 
