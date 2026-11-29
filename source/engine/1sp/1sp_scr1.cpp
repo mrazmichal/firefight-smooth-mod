@@ -1,5 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_render.h"
+#include <1ba.h>
+#include <1rg.h>
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -128,7 +130,8 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       if(ff_render::tryGpuSprite(c,gpu==2)) {
         static bool reported=false;
         if(!reported) {
-          MESSAGE(gpu==2?"R3 strict indexed sprite parity passed":"R3 GPU sprite transaction passed");
+          if(gpu==2) MESSAGE("R3 strict indexed sprite parity passed");
+          else MESSAGE("R3 GPU sprite transaction passed");
           reported=true;
         }
         return;
