@@ -1161,7 +1161,7 @@ static bool draw_native_weather(Screen& screen,int color,const Particle* particl
   if(!ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
   const bool expanded=ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
   const bool fine=Smooth::subpixel_active();
-  if(!fine && !expanded) return false;
+  if(!fine && !expanded && !Video::wide_extra) return false;
   int zx,zy; Video::native_world_margins(screen,zx,zy);
   const int ex=Video::wide_extra+zx;
   {
@@ -1183,7 +1183,7 @@ static bool draw_native_weather(Screen& screen,int color,const Particle* particl
       c.w16=c.h16=int64_t(scale)*65536;
       ff_render::executeScreenCommand(c);
       };
-      if(expanded) {
+      if(expanded || ex) {
         ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
           ff_render::weather_repeats(y,Mp::SY,-zy-1,Mp::SY+zy,[&](double py) { draw(px,py); });
         });
@@ -1224,7 +1224,13 @@ void Rain::draw_object(Screen& screen,int plane)
   else
   {
     if(!draw_native_weather(screen,color,dott,tsize))
-      for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
+      for (int i=0;i<tsize;i++)
+      {
+        const int ex=Video::wide_extra;
+        ff_render::weather_repeats(dott[i].x,Mp::SX,-ex,Mp::SX+ex,[&](double px) {
+          screen.plot(color,int(px),dott[i].y);
+        });
+      }
   }
   screen.origin(ox,oy);
 }
@@ -1490,7 +1496,13 @@ void Snow::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
   if(!draw_native_weather(screen,color,dott,tsize))
-    for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
+    for (int i=0;i<tsize;i++)
+      {
+        const int ex=Video::wide_extra;
+        ff_render::weather_repeats(dott[i].x,Mp::SX,-ex,Mp::SX+ex,[&](double px) {
+          screen.plot(color,int(px),dott[i].y);
+        });
+      }
   screen.origin(ox,oy);
 }
 
