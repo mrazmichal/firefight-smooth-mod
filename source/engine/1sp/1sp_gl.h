@@ -23,3 +23,12 @@ void vd_gl_upload (const unsigned char *buf, const unsigned *argb);
 // dst; otherwise nearest.
 void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_h, int sharp);
 void vd_gl_swap (SDL_Window *window);
+
+// Experimental sprite primitives. Handles belong to the current GL context; free
+// before context destruction. Draw after palette upload, in the active viewport.
+// This draws opaque indexed texels to RGB output; dependent LUT effects and the
+// indexed scene framebuffer are not implemented by this prototype.
+unsigned vd_gl_sprite_create(int w, int h, const unsigned char *index_coverage);
+void vd_gl_sprite_free(unsigned texture);
+int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
+                      int view_w, int view_h);
