@@ -8,7 +8,35 @@ Render the complete original Fire Fight scene at native drawable resolution usin
 
 Original v1.1 simulation remains authoritative: 33 ms ticks, physics, AI, collisions, RNG, builder activation, input/event order, demos, checksums and multiplayer protocol. Rendering/prediction/zoom may not mutate gameplay or change which input is assigned to a tick. CPU remains default; Node/headless CPU. GL 3.3 / GLES 3.0 / WebGL 2. No silent fallback in strict GPU mode. No recurring whole CPU framebuffer upload/readback in GPU gameplay (explicit capture, changed dynamic assets and safe transitions are exceptions). Do not change goldens to hide regressions. No merge into main or modification of source branches without explicit direction.
 
-## Current checkpoint (source baseline 291be2f)
+## Current integration checkpoint — CPU sibling audit (2026-11-30)
+
+Pinned donor: [cpuIntegration @ 7bc2d64](https://github.com/mrazmichal/firefight-smooth-mod/tree/7bc2d64d79754b626705bddf34f34a253b50042b), recipient 17e498f, common ancestor df3491aa78289d7e94566373f70f447635e88ffe. GitHub comparison reports 155 donor-only and 93 recipient-only commits. Reviewed all donor commit subjects, changed-path inventory, [CPU plan at pinned tip](https://github.com/mrazmichal/firefight-smooth-mod/blob/7bc2d64d79754b626705bddf34f34a253b50042b/docs/cpu-integration-plan.md), and selected live implementation gates. This is a source inventory and selective code audit, not a complete conflict resolution or runtime verification.
+
+**Source precedence:** use the CPU sibling as primary donor for shared presentation, prediction, zoom, lifecycle and test improvements; older R5/R6/prediction/zoom branches are provenance and fallback references only. Keep GPU branch's authoritative persistent indexed scene, native GPU adapter, strict ownership, atlas/batch/cache and transfer constraints. Do not merge/rebase the CPU branch wholesale: it explicitly disables GPU rasterization and has incompatible CPU-specific command projection and presentation ownership. No change to cpuIntegration, main, Pages deployment or source branches.
+
+### Reuse map and revised execution order
+
+| Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
+|---|---|---|
+| P0-1 / 1–2 | Shared packed RLE alignment 9257497; optional ordered run metadata 29c0025; bounded FLC decoder 6b874ae/f8d71cf, caller capacity 98fcb85, tests fd65a2f/e52185a | Audit existing fixes first, port missing bounded decoder and independent fixtures; keep FLC CPU-authoritative, compare unchanged title/sprite/golden demos and sanitizer results. Preserve GPU-specific RLE modes/coverage. |
+| P0-2 / 1–6 | CPU fixtures and trace tooling (81612dc, 7d565bc, 5d970af, ceccfca, f1998b7, 1fc8deb), browser diagnostics, frame_trace.py | Repair/compile current GPU head before further feature activation; import independent fixtures and irregular cadence/state tracing, reconcile FF_SYNC vs SIMTRACE/STATETRACE. Keep separate stdout traces; require strict actual GPU activity and transfer budgets. Do not replace GPU CI with CPU-only workflow. |
+| P0-3 / 3–4 | 1sp_viewport.h (a59b989), 1sp_visual_phase.h (e976b26), shared fractional geometry and CPU pixel-center raster oracle (c3015dd, 4156d4a, 218ba53, 41e9e56), weather interpolation and wrap (e3d9653, 0734e64, 86868ec, 84b3b21) | Reconcile existing RenderViewport/project_native_legacy_command with donor fixed-point rules; one shared world/physical layout, no double scale/residual. Port tests as independent CPU oracle for GL/GLES, including ordered shadow/copy, nested point samples, odd sizes and seams. Review Smooth/Screen/neutral/world paths, do not replace native GPU with NativeCpuTarget or upload its entire output. |
+| P0-4 / 5 | Restart invalidation and camera rebinding 3557928/56b0f7e; actual gameplay submission marker 5e78b45; death/restart harness a62716b/30926ff/0386607; checked presentation and stale snapshot fixes a4ecf8c/93d01e8/0a6ccef/06056ce | Port common View/Smooth invalidation and local player rebinding, verify native GPU scopes and persistent framebuffer across fade/restart/menu/mode changes. Adapt test markers to actual strict GPU submission; CPU snapshot restoration is not a GPU ownership model. No recurring full-frame readback/upload. |
+| P0-5 / 5 | WebGL recovery dc35585/023c189/0672425, forced-loss browser fixture 0a4fe5f/e232ade | Reuse browser context detection and forced-loss test, preserve single browser wait. CPU recovery can re-upload authoritative CPU pixels; GPU must invalidate scene/cache/queued resources and reconstruct from full render at safe boundary (including palette/LUT/assets), or fail explicitly. Never treat stale CPU bytes as authority. |
+| P1-6 / 6 | Timing telemetry be267f2, frame_trace.py and browser diagnostics cc49a1a/2fa3095 | Retain GPU atlas/batch/perf counters and four-way optimization replay; add frame/tick/render/present timings, native matrix and comparable browser/hardware data. No timing rewrite or new rAF loop. |
+| P1-7 / 7 | Detached forecast/live input f1b3a9c/3d60117, bounded policy 91d54c5, Smooth integration 3b684ee, heading 8ce12c9, endpoint telemetry 2edd068 | Port shared game/input/Smooth logic by semantic diff, keep original tick assignment and existing GPU position provider. Preserve compile-time validation gate initially. Enable only after independent policy fixtures and actual local gameplay tests show no mutation/RNG/input consumption, coherent ship/camera and bounded error. |
+| P1-8 / 8 | Zoom geometry cadadd73, read-only gather 0274b74/553943c, world/HUD scope fb478d4/d910987, sprite/rect expansion 7450c80, fog/lightning/night/weather 8a93e24/34357ef/f5bf775, input mapping d6c3756/e9c88fd, centered zoom HUD 091f8fe/9804580 | Port shared gather, projection, aim mapping, HUD traversal and environmental coverage; implement GPU world/HUD scope in existing NativeCommandBackend. Keep target physical size; 150% expands 320x200 to 480x300. HUD scales 100/zoom, centered, not double-scaled; overlays remain stock. Preserve read-only gather and document dormant object pop-in. Native zoom stays gated until tests pass. |
+| P2 / 9; P0/P1 / 10 | CPU standalone sanitizer and JSPI/Asyncify diagnostic infrastructure | Optional RGB reconstruction only after core acceptance; final cross-platform goldens, network, strict GPU and hardware benchmarks remain required. |
+
+### Current evidence and gates
+
+- Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
+- Donor standalone Native CPU renderer fixtures succeeded on 9dd279c (46324258352) and fec68d1 (46324240937); 06056ce fixture 46324327829 in progress, latest 7bc2d64 fixture 46324346016 queued. CPU plan records local GCC/Clang ASan/UBSan bounded FLC fixture success with exact source/test blobs; not full original asset or game acceptance. Full CI/browser diagnostics at 06056ce pending; no full CPU runtime acceptance inferred.
+- Recipient strict full legacy parity historically passed on 732e8f1 (46312076909); subsequent native/atlas/batch work is not accepted on current head. Workflow syntax failure at 6699a88 (46324114097) repaired in 17e498f; obtain actual current build and test outcomes before continuing production features. Many intervening jobs were cancelled. Fix compile/fixture issues first; no more unverified production feature stacking.
+- Immediate next patch: inspect current CI jobs and reconcile shared FLC/RLE correctness with donor, then port independent geometry/cadence fixtures. Follow with common lifecycle and shared projection extraction; prediction and zoom use pinned CPU donor rather than restarting from old prototypes. Keep per-patch tests and evidence in this plan.
+- User-visible goals from CPU plan also apply: rain/snow coverage of both widescreen strips and zoom margins, black-screen death/restart regression, centered HUD following world zoom; treat as acceptance items, not confirmed fixes. Maintain existing independent display FPS and 33 ms simulation; historical browser rAF regressions in CPU plan are guardrails, not changes to import.
+
+## Historical implementation checkpoints (source baseline 291be2f)
 
 | Area | State / next action |
 |---|---|
@@ -309,18 +337,18 @@ Coordinates: signed 16.16 world positions; subtract camera before float conversi
 
 ## Work queue — implement in order
 
-This is the remaining implementation checklist, updated against head `8dde594` and verified CI evidence on 2026-11-29. The ten phases below refine the original A–I gates, not a competing roadmap. A checked item means the stated evidence exists; a partially implemented feature is not an accepted gate. P0 is mandatory correctness/core functionality, P1 required presentation/performance work, P2 optional.
+The checklist below retains original phase exits; the current CPU sibling audit above supersedes historical task ordering and stale status labels. Implement in the revised order above. Historical checked items retain their original evidence, not current-head acceptance. The ten phases below refine the original A–I gates, not a competing roadmap. A checked item means the stated evidence exists; a partially implemented feature is not an accepted gate. P0 is mandatory correctness/core functionality, P1 required presentation/performance work, P2 optional.
 
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
 | 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 completes normally with LRU; lifecycle regression pending |
 | 2. Complete indexed GPU parity | A/B | P0 | Complete strict GPU parity workflow passed on 732e8f1 (46312076909); newer commits pending |
-| 3. Native drawable rendering | C | P0 | Native oracle passed; read-only Smooth position API extracted; dispatch pending |
-| 4. Fractional movement and terrain | C | P0 | Not integrated |
-| 5. UI, configuration and lifecycle | D | P0 | Partial |
-| 6. Performance | E | P1 | Partial caches and transfer counters |
-| 7. Active prediction | F | P1 | Not integrated |
-| 8. Zoom-out | G | P1 | Not integrated |
+| 3. Native drawable rendering | C | P0 | Experimental native GPU dispatch implemented; reconcile CPU donor geometry/oracle; acceptance open |
+| 4. Fractional movement and terrain | C | P0 | Partial GPU implementation; CPU donor phases/weather/copy fixtures to reconcile |
+| 5. UI, configuration and lifecycle | D | P0 | Config and loss fail-closed implemented; donor restart/recovery adaptations pending |
+| 6. Performance | E | P1 | Opt-in atlas, mixed-asset instancing, counters and replay matrix implemented; current build/performance unverified |
+| 7. Active prediction | F | P1 | CPU donor gated implementation available; shared extraction and acceptance pending |
+| 8. Zoom-out | G | P1 | CPU donor gated implementation available; shared extraction and GPU world/HUD scope pending |
 | 9. Optional RGB reconstruction | H | P2 | Not integrated; not a release blocker |
 | 10. Final acceptance | I | P0/P1 | Not acceptance-ready |
 
@@ -405,7 +433,7 @@ Exit: exact parity under optimization, bounded memory and measured real hardware
 
 ### Phase 7 — Active prediction (F, P1)
 
-Source: feature/active-prediction.
+Primary donor: cpuIntegration @ 7bc2d64 (see current reuse map); feature/active-prediction is historical provenance.
 
 - [ ] Integrate detached Myship::predict_visual movement state and non-consuming Vkey live input into existing Smooth.
 - [ ] Preserve interpolation/extrapolation/active prediction modes and at most one-tick forecast horizon.
@@ -417,7 +445,7 @@ Exit: improved visual response with unchanged authoritative simulation.
 
 ### Phase 8 — Zoom-out 100–150% (G, P1)
 
-Source: docs/zoom-out-plan.
+Primary donor: cpuIntegration @ 7bc2d64 (see current reuse map); docs/zoom-out-plan is historical provenance.
 
 - [ ] Extend RenderViewport with zoom; 100% reference parity, 150% world extent in both axes (480x300 vs 320x200).
 - [ ] Implement read-only expanded gather and terrain rendering, fog/night coverage and map-edge handling.
@@ -449,7 +477,7 @@ Exit: mandatory acceptance matrix passes, zero hidden strict fallback, no concea
 
 ### Immediate execution rules
 
-Start with phase 1: obtain ASan/UBSan/GDB evidence, fix each actual crash with a regression fixture, then close phase 2. Do not create parallel renderers or more isolated production diagnostics. While CI runs, prepare independent pure viewport math, prediction fixtures or atlas allocator work if it does not disturb the parity path; production activation follows gate order. Each implementation change must be small, committed to this branch, accompanied by relevant test evidence (or explicitly unverified), and recorded in the current checkpoint. CI polling alone is not implementation progress.
+Start with P0-1/P0-2 in the current CPU sibling audit: obtain current build and regression evidence, fix actual failures, then port missing shared correctness changes and fixtures before further production activation. Do not create parallel renderers or more isolated production diagnostics. While CI runs, prepare independent pure viewport math, prediction fixtures or atlas allocator work if it does not disturb the parity path; production activation follows gate order. Each implementation change must be small, committed to this branch, accompanied by relevant test evidence (or explicitly unverified), and recorded in the current checkpoint. CI polling alone is not implementation progress.
 
 ## Source selection and overlap
 
