@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include "1sp_gl.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -110,7 +111,10 @@ bool Sprite::gpu_definition_span(int p, int type, int mirror,
 
 void Sprite::convert (Tool &t)
 {
-  if (data) ++data->gpu_revision;
+  if (data) {
+    vd_gl_asset_invalidate(data->gpu_first_id,uint64_t(data->phases)*6);
+    ++data->gpu_revision;
+  }
   for (int i=0; i<phases; i++)
   {
     if (phase[i].hires.def[0]) {
@@ -167,6 +171,7 @@ void Sprite::free (void)
     data->owners--;
     if(data->owners==0)
     {
+      vd_gl_asset_invalidate(data->gpu_first_id,uint64_t(data->phases)*6);
       data->next->prev=data->prev;
       data->prev->next=data->next;
 

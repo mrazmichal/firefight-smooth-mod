@@ -212,6 +212,7 @@ void Sprite::load (char *_filename)
   char filename[_MAX_PATH];
   strcpy(filename,_filename);
   strupr(filename);
+  free(); // release the old shared asset before installing a new one
 
   File::area(filename);
   try

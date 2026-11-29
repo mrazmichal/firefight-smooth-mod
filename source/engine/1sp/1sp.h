@@ -1,5 +1,7 @@
 #ifndef _1SP_H_INCLUDED
 #define _1SP_H_INCLUDED
+#include <stddef.h>
+#include <stdint.h>
 
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
@@ -158,7 +160,7 @@ public:
   Phase &operator[] (int ph) {return (phase[ph]);}
 #endif
   Sprite (const Sprite &s) { clone(this,&s); };
-  Sprite &operator= (const Sprite &s) { clone(this,&s); return(*this); }
+  Sprite &operator= (const Sprite &s) { if (this!=&s) { free(); clone(this,&s); } return(*this); }
 
   //----- metody
   void load (char *file_name);

@@ -1,4 +1,12 @@
 #pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+// Cache ownership is confined to the GL thread. Call abandon before replacing a lost context.
+unsigned vd_gl_asset_texture(uint64_t id, uint64_t revision, const unsigned char *bytes,
+                             size_t size, int w, int h);
+void vd_gl_asset_invalidate(uint64_t first, uint64_t count);
+void vd_gl_asset_abandon();
 
 // Mods: gl. The picture through OpenGL: the 8-bit framebuffer goes up as a one-channel texture
 // and the palette as a 256x1 one; a fragment shader looks the colours up and scales the picture
