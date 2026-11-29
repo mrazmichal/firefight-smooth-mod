@@ -113,6 +113,8 @@ Phase 2 extended replay preparation: parameterize the strict replay harness and 
 
 Independent Phase 3 preparation while level1 parity runs: extract the R5 drawable_view math into the existing geometry helper, with explicit invalid-dimension rejection. Add pure fixtures for 1080p/1440p/4K, sub-texel positions, a letterbox-excluded rectangle and expanded world extent. No production rendering path or gate order changes. Local build/runtime verification pending; phase 2 still blocks native rendering activation.
 
+Independent Phase 6 preparation: extract only the GL-independent R9 AtlasAllocator from gpuConversion9 (not PackedSpriteCache or production dispatch). Extend gpu_cache fixture for page limits, shelf placement, pinned exhaustion, generation invalidation, stale releases and byte budget. No GL texture allocation or renderer activation changes; local execution pending. Level1 parity run 46306907863 still executing.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
