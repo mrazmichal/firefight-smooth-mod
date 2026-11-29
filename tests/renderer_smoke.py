@@ -179,6 +179,19 @@ def restart_completed(logs, reason):
     return False
 
 
+def test_restart_completed():
+    fade = "RESTARTTRACE fade-start 100 reason 2"
+    begin = "RESTARTTRACE begin 110 reason 2"
+    restored = "RESTARTTRACE restored 110"
+    present = "RESTARTTRACE gameplay-present 130"
+    assert restart_completed([fade, begin, restored, present], 2)
+    assert not restart_completed([begin, restored, present], 2)
+    assert not restart_completed([fade, begin, present, restored], 2)
+    assert not restart_completed([fade, begin, restored, present], 1)
+    assert not restart_completed([fade, begin.replace("reason 2", "reason 20"), restored, present], 2)
+    assert not restart_completed([fade, begin, restored, fade, present], 2)
+
+
 def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
     """Exercise the real in-place restoration, not a page reload.
     Start a single-player mission using the normal game menus. The default
