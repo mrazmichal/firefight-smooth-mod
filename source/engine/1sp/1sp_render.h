@@ -308,6 +308,9 @@ public:
   // A transient GL diagnostic must not resize or seed the persistent scene,
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
+  static bool nativeOwns(const SurfaceView& view) {
+    return current_ && current_->physical_.storage && view.aliases(current_->root_);
+  }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }

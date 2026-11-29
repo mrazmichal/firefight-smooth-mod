@@ -209,6 +209,8 @@ Phase 3 fractional native shadow projection: use the same pixel-center nearest-i
 
 Phase 4 preparation: optional signed 16.16 destination-view-local legacy picture sprite origin in Command, consumed only by the native adapter and cleared after physical projection. Existing parity rectangle and decode dimensions retained; non-sprite metadata rejected. Projection fixture covers negative local origin, subview offset, nonuniform scale, clipping and default integer behavior. No production emitter activated yet; previous shader/copy regression verification pending. New code not built or executed.
 
+Phase 4 experimental world-object emitter: Screen stores exact visual shift alongside unchanged legacy fine shift; Smooth::view_object obtains interpolated object/camera 16.16 positions only for native-owned Screen; uniput attaches exact local origin and uses exact coverage culling, with inverted Y correction when upside down. Integer fine setters, clear and initialization reset exact metadata; radar fine_at remains legacy. Native-only activation, no simulation changes. New code not built or executed; production motion, terrain/parallax and earlier parity regression remain unverified.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

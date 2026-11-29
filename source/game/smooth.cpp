@@ -481,8 +481,18 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     return;
   }
   int fx,fy;
-  object_shift(v,v->get_x(),v->get_y(),fx,fy);
-  screen.set_fine(refx,refy,fx,fy);
+  const int ax=v->get_x(),ay=v->get_y();
+  object_shift(v,ax,ay,fx,fy);
+  // Preserve the original integer shift for all legacy paths. The exact
+  // shift is relative to the same simulation camera and object anchor.
+  long long x,y,cx,cy;
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
+     visual_position(v,x,y,cx,cy)) {
+    const long long s=scale();
+    screen.set_fine_exact(refx,refy,fx,fy,
+      s*(x-cx-(static_cast<long long>(ax)-sim_cam_x)*ONE),
+      s*(y-cy-(static_cast<long long>(ay)-sim_cam_y)*ONE));
+  } else screen.set_fine(refx,refy,fx,fy);
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)

@@ -79,8 +79,24 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     rle.mirror^=Spr::vmirror;
   }
 
+  // Exact positions are used only by the bound native target. Preserve
+  // the integer legacy walker and do not cull native sprites using its edges.
+  const bool exact=scr.type==Spr::hires && doit!=UPcoll &&
+    (doit!=UPshcopy || shadow_source) &&
+    scr.fine_on && scr.fine_exact && scr.ox==scr.fine_refx &&
+    scr.oy==scr.fine_refy && ff_render::ScopedRenderTarget::nativeOwns(scr.render_view());
+  const int64_t unit=65536;
+  int64_t x16=0,y16=0;
+  if(exact) {
+    x16=int64_t(rle.x)*unit+scr.fine_x16-int64_t(scr.fine_x)*unit;
+    const int64_t correction=scr.fine_y16-int64_t(scr.fine_y)*unit;
+    y16=int64_t(rle.y)*unit+(Video::upside_down?-correction:correction);
+    if(x16>=int64_t(scr.real_sx)*unit||y16>=int64_t(scr.real_sy)*unit||
+       x16+int64_t(rle.sx)*unit<=0||y16+int64_t(rle.sy)*unit<=0) return;
+  }
   rle.eos=0;
 
+  if(!exact) {
   if (rle.x>=scr.real_sx) return;
   if (rle.x>=0) rle.eos++;
   if (rle.y>=scr.real_sy) return;
@@ -90,6 +106,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   if (rle.x+rle.sx<=0) return;
   if (rle.y+rle.sy<=scr.real_sy) rle.eos++;
   if (rle.y+rle.sy<=0) return;
+  }
 
   rle.scr_sx=scr.real_sx;
   rle.scr_sy=scr.real_sy;
@@ -106,6 +123,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   {
     ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
     c.area={rle.x,rle.y,rle.sx,rle.sy};
+    if(exact) {
+      c.logicalSpriteOrigin=true;
+      c.logicalX16=x16; c.logicalY16=y16;
+    }
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
     c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
@@ -457,6 +478,7 @@ void Screen::origin (int _ox,int _oy)
 void Screen::set_fine (int refx, int refy, int fx, int fy)
 {
   fine_on=1;
+  fine_exact=false;
   fine_refx=refx;
   fine_refy=refy;
   fine_x=fx;
@@ -464,9 +486,17 @@ void Screen::set_fine (int refx, int refy, int fx, int fy)
   origin(ox,oy);
 }
 
+void Screen::set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16)
+{
+  set_fine(refx,refy,fx,fy);
+  fine_exact=true;
+  fine_x16=fx16; fine_y16=fy16;
+}
+
 void Screen::clear_fine (void)
 {
   fine_on=0;
+  fine_exact=false;
   origin(ox,oy);
 }
 
@@ -497,6 +527,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->crsx=s->crsy=0;
   s->base_ox=0;  // mods
   s->fine_on=0;  // mods: smooth scrolling
+  s->fine_exact=false;
   s->origin(0,0);
 
   if(os==NULL)

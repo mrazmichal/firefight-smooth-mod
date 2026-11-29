@@ -218,6 +218,9 @@ public:
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
+  // Optional exact visual shift in real picture pixels, signed 16.16.
+  bool fine_exact=false;
+  int64_t fine_x16=0,fine_y16=0;
 
   //----- inicjalizacje
   Screen () {}
@@ -243,6 +246,7 @@ public:
   //----- metody modyfikacji wlasciwosci ekranu
   void origin (int ox, int oy);
   void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
