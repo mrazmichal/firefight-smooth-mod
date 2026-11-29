@@ -45,17 +45,50 @@ jobs:
           path: /opt/emsdk
           key: emsdk-native-v1-ubuntu24-x64-6.0.11
 
-      - name: Install missing build tools
+      - name: Restore Ubuntu build tools
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: /opt/ff-build-tools
+          key: ff-tools-ubuntu24-x64-v1
+
+      - name: Prepare build tools on cache miss
+        if: steps.tools.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          missing=()
-          for pair in cmake:cmake ninja:ninja-build oggenc:vorbis-tools ccache:ccache; do
-            command -v "${pair%%:*}" >/dev/null || missing+=("${pair#*:}")
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/ff-build-tools
+          packages=(ccache vorbis-tools libao-common libao4 libflac12t64 libhiredis1.1.0 libspeex1 libvorbisenc2)
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          apt-get download "${packages[@]}" ||
+            { sudo apt-get update -o Acquire::Retries=3 && apt-get download "${packages[@]}"; }
+          for deb in ./*.deb; do
+            dpkg-deb -x "$deb" /opt/ff-build-tools
           done
-          if (( ${#missing[@]} )); then
-            sudo apt-get install -y --no-install-recommends "${missing[@]}" ||
-              { sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends "${missing[@]}"; }
+          cd /
+          rm -rf "$tmp"
+
+      - name: Activate and verify cached tools
+        shell: bash
+        run: |
+          root=/opt/ff-build-tools
+          libs="$root/usr/lib/x86_64-linux-gnu"
+          if ! env LD_LIBRARY_PATH="$libs" "$root/usr/bin/ccache" --version ||
+             ! env LD_LIBRARY_PATH="$libs" "$root/usr/bin/oggenc" --version; then
+            echo "::warning::Cached tools unavailable; falling back to APT"
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends ccache vorbis-tools
+          else
+            # Limit the private library search path to these two tools.
+            mkdir -p "$RUNNER_TEMP/ff-tool-bin"
+            for tool in ccache oggenc; do
+              printf '#!/bin/sh\nexport LD_LIBRARY_PATH="%s"\nexec "%s" "$@"\n' "$libs" "$root/usr/bin/$tool" > "$RUNNER_TEMP/ff-tool-bin/$tool"
+              chmod +x "$RUNNER_TEMP/ff-tool-bin/$tool"
+            done
+            echo "$RUNNER_TEMP/ff-tool-bin" >> "$GITHUB_PATH"
           fi
+          cmake --version
+          ninja --version
 
       - name: Install SDK on cache miss
         if: steps.sdk.outputs.cache-hit != 'true'
