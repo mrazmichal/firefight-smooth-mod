@@ -23,6 +23,7 @@ class SurfaceStorage {
   Authority authority_;
   uint64_t generation_=1;
   std::vector<uint8_t> bytes_;
+  uint8_t* borrowed_=nullptr;
   static size_t size(int w,int h,int stride) {
     if(w<=0 || h<=0 || stride<w || size_t(h)>std::numeric_limits<size_t>::max()/size_t(stride))
       throw std::invalid_argument("surface dimensions");
@@ -33,6 +34,19 @@ public:
     w_(w),h_(h),stride_(stride),role_(role),
     authority_(role==Role::visual?Authority::invalid:Authority::cpu),
     bytes_(role==Role::visual?0:size(w,h,stride)) { size(w,h,stride); }
+  // Transitional wrapper: external owner must invalidate before freeing memory.
+  SurfaceStorage(uint8_t* memory,int w,int h,int stride):
+    w_(w),h_(h),stride_(stride),role_(Role::cpu),authority_(Authority::cpu),borrowed_(memory) {
+    size(w,h,stride);
+    if(!memory) throw std::invalid_argument("null external surface");
+  }
+  void invalidateExternal() {
+    if(!borrowed_) return;
+    borrowed_=nullptr; authority_=Authority::invalid; ++generation_;
+  }
+  bool wraps(const uint8_t* memory,int w,int h,int stride) const {
+    return borrowed_ && borrowed_==memory && w_==w && h_==h && stride_==stride;
+  }
   SurfaceStorage(const SurfaceStorage&)=delete;
   SurfaceStorage& operator=(const SurfaceStorage&)=delete;
   Rect bounds() const { return {0,0,w_,h_}; }
@@ -44,10 +58,10 @@ public:
   const uint8_t* cpuRead() const {
     if(authority_!=Authority::cpu && authority_!=Authority::both)
       throw std::logic_error("CPU surface not authoritative");
-    return bytes_.data();
+    return borrowed_?borrowed_:bytes_.data();
   }
   uint8_t* cpuWrite() {
-    cpuRead(); authority_=Authority::cpu; return bytes_.data();
+    auto p=cpuRead(); authority_=Authority::cpu; return const_cast<uint8_t*>(p);
   }
   void uploaded() {
     if(role_!=Role::synchronized) throw std::logic_error("not synchronized");
@@ -74,6 +88,7 @@ struct SurfaceView {
   std::shared_ptr<SurfaceStorage> storage;
   Rect rect;
   uint64_t generation=0;
+  SurfaceView()=default;
   explicit SurfaceView(std::shared_ptr<SurfaceStorage> s):storage(std::move(s)) {
     if(!storage) throw std::invalid_argument("null surface");
     rect=storage->bounds(); generation=storage->generation();
@@ -86,6 +101,12 @@ struct SurfaceView {
     validate();
     if(!contains({0,0,rect.w,rect.h},local)) throw std::out_of_range("view");
     auto v=*this; v.rect={rect.x+local.x,rect.y+local.y,local.w,local.h}; return v;
+  }
+  const uint8_t* cpuRead() const {
+    validate(); return storage->cpuRead()+size_t(rect.y)*storage->stride()+rect.x;
+  }
+  uint8_t* cpuWrite() const {
+    validate(); return storage->cpuWrite()+size_t(rect.y)*storage->stride()+rect.x;
   }
   bool aliases(const SurfaceView& other) const { return storage==other.storage; }
 };

@@ -163,7 +163,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
   y+=oy;
   int ll=Video::upside_down ?(-real_llen) :(real_llen);
 
-  unsigned char *p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+  unsigned char *p=cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
 
   while (*c)
   {
@@ -171,7 +171,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
       x=ox;
       y+=Spr::font_sy;
-      p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+      p=cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
       c++;
     }
     else if (*c=='<')
@@ -309,7 +309,7 @@ void Screen::capture (void)
         {
           unsigned char buf [1024*8];
           for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
+            buf [lpos] = *(cpu_read()+lnum*real_llen+lpos);
           fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
         }
       }
@@ -319,7 +319,7 @@ void Screen::capture (void)
         {
           unsigned char buf [1024*8];
           for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
+            buf [lpos] = *(cpu_read()+lnum*real_llen+lpos);
           fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
         }
       }

@@ -274,6 +274,7 @@ void    VD_sdl::quit(int changemode)
 {
   if(screen_buf)
   {
+    last_screen.invalidate_storage();
     Heap::free(screen_buf);
     screen_buf=NULL;
   }
