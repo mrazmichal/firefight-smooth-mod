@@ -384,6 +384,15 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
         -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
     set_tests_properties(gpu_demo_${name}_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
   endforeach()
+  option(FF_GPU_OPTIMIZATION_REPLAY_TEST "Register atlas and batching replay matrix" OFF)
+  if(FF_GPU_OPTIMIZATION_REPLAY_TEST)
+    add_test(NAME gpu_demo_level1_optimization_parity
+      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_optimization_parity
+        -DDEMO=level1 -DOPTIMIZATION_MATRIX=ON
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
+    set_tests_properties(gpu_demo_level1_optimization_parity PROPERTIES TIMEOUT 1020 RUN_SERIAL TRUE)
+  endif()
   # Representative sparse real-render replay, compared with the full-cadence trace.
   add_test(NAME gpu_demo_level1_sparse_parity
     COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>

@@ -32,11 +32,11 @@ jobs:
       - name: Build release with strict GPU tests
         id: build
         run: |
-          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON -DFF_GPU_OPTIMIZATION_REPLAY_TEST=ON
           cmake --build --preset linux-gcc-release
       - name: Synthetic, desktop GL and GLES tests
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|gpu_optimization|renderer_config|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
       - name: Strict net3 parity (current blocker)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -52,7 +52,115 @@ jobs:
       - name: Strict title and remaining mission parity
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_.*)_parity$' -E '^gpu_demo_net3_parity$' --no-tests=error --output-on-failure
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_.*)_parity$' -E '^gpu_demo_(net3|level1_optimization)_parity --no-tests=error --output-on-failure
+      - name: Atlas and batching replay matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_level1_optimization_parity
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for root in Path("build/linux-gcc").rglob("gpu_demo_*_parity"):
+              rows=[]
+              for cpu in sorted((root/"cpu").glob("frame_*.idx")):
+                  gpu=root/"gpu"/cpu.name
+                  if not gpu.exists(): continue
+                  a,b=cpu.read_bytes(),gpu.read_bytes()
+                  if len(a)!=256000 or len(b)!=256000: continue
+                  diff=[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+                  if not diff: continue
+                  xs=[i%640 for i in diff]; ys=[i//640 for i in diff]
+                  rows.append(dict(frame=cpu.name,pixels=len(diff),bounds=[min(xs),min(ys),max(xs),max(ys)],first=[dict(x=i%640,y=i//640,cpu=a[i],gpu=b[i]) for i in diff[:12]]))
+                  if len(rows)==1:
+                      # Portable grayscale difference image; no third-party dependencies.
+                      (root/"first-difference.pgm").write_bytes(b"P5\n640 400\n255\n"+bytes(255 if x!=y else 0 for x,y in zip(a,b)))
+              (root/"index-differences.json").write_text(json.dumps(rows,indent=2))
+              print(root.name,"Differing indexed frames:",len(rows),"first:",rows[0] if rows else None)
+          PY
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-parity-evidence
+          path: |
+            build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_native_level1*/
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_*_parity/
+          if-no-files-found: warn
+ --no-tests=error --output-on-failure
+      - name: Analyze indexed frame differences
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for root in Path("build/linux-gcc").rglob("gpu_demo_*_parity"):
+              rows=[]
+              for cpu in sorted((root/"cpu").glob("frame_*.idx")):
+                  gpu=root/"gpu"/cpu.name
+                  if not gpu.exists(): continue
+                  a,b=cpu.read_bytes(),gpu.read_bytes()
+                  if len(a)!=256000 or len(b)!=256000: continue
+                  diff=[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+                  if not diff: continue
+                  xs=[i%640 for i in diff]; ys=[i//640 for i in diff]
+                  rows.append(dict(frame=cpu.name,pixels=len(diff),bounds=[min(xs),min(ys),max(xs),max(ys)],first=[dict(x=i%640,y=i//640,cpu=a[i],gpu=b[i]) for i in diff[:12]]))
+                  if len(rows)==1:
+                      # Portable grayscale difference image; no third-party dependencies.
+                      (root/"first-difference.pgm").write_bytes(b"P5\n640 400\n255\n"+bytes(255 if x!=y else 0 for x,y in zip(a,b)))
+              (root/"index-differences.json").write_text(json.dumps(rows,indent=2))
+              print(root.name,"Differing indexed frames:",len(rows),"first:",rows[0] if rows else None)
+          PY
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-parity-evidence
+          path: |
+            build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_native_level1*/
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_*_parity/
+          if-no-files-found: warn
+ --no-tests=error --output-on-failure
+      - name: Analyze indexed frame differences
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for root in Path("build/linux-gcc").rglob("gpu_demo_*_parity"):
+              rows=[]
+              for cpu in sorted((root/"cpu").glob("frame_*.idx")):
+                  gpu=root/"gpu"/cpu.name
+                  if not gpu.exists(): continue
+                  a,b=cpu.read_bytes(),gpu.read_bytes()
+                  if len(a)!=256000 or len(b)!=256000: continue
+                  diff=[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+                  if not diff: continue
+                  xs=[i%640 for i in diff]; ys=[i//640 for i in diff]
+                  rows.append(dict(frame=cpu.name,pixels=len(diff),bounds=[min(xs),min(ys),max(xs),max(ys)],first=[dict(x=i%640,y=i//640,cpu=a[i],gpu=b[i]) for i in diff[:12]]))
+                  if len(rows)==1:
+                      # Portable grayscale difference image; no third-party dependencies.
+                      (root/"first-difference.pgm").write_bytes(b"P5\n640 400\n255\n"+bytes(255 if x!=y else 0 for x,y in zip(a,b)))
+              (root/"index-differences.json").write_text(json.dumps(rows,indent=2))
+              print(root.name,"Differing indexed frames:",len(rows),"first:",rows[0] if rows else None)
+          PY
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-parity-evidence
+          path: |
+            build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_native_level1*/
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_*_parity/
+          if-no-files-found: warn
+ --no-tests=error --output-on-failure
       - name: Analyze indexed frame differences
         if: always()
         run: |

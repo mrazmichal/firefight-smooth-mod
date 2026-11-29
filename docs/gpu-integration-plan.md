@@ -287,6 +287,8 @@ R9 mixed-asset instancing: per-instance atlas regions in vertex/fragment shader,
 
 R9 telemetry: cumulative attempted indexed scene/presentation draws, instanced draws/instances, atlas hits/misses, RG8UI upload bytes (atlas and standalone), R8UI scratch copy bytes, current/peak reserved atlas bytes. gpu_perf_stats=1 logs at strict video teardown, existing transfer report unchanged. Dedicated mixed-asset batch fixture checks counter deltas including LUT scratch copy. These are logical submission/byte counters, not GPU timings or driver allocation. CI 46323836836/parity 46323836867 pending on 6543c06; new code not built or executed.
 
+R9 verification: add opt-in FF_GPU_OPTIMIZATION_REPLAY_TEST / gpu_demo_level1_optimization_parity, reusing the strict CPU oracle for standalone GPU, atlas and batch configurations. Require full contiguous equal tick/RNG/checksum traces, exact sparse IDX/BMP hashes, no framebuffer seed/upload, capture-only readbacks, explicit feature activation and nonzero atlas/instancing telemetry. Retain per-backend reports. Independent GPU parity workflow includes this matrix and context-free optimization/config tests. CI 46323957040/parity 46323956930 pending on f6ac5c2; matrix not executed, native optimization replay and actual hardware benchmarking remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
