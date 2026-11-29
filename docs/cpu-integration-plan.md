@@ -27,6 +27,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - Web Pages run [46307007246](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46307007246) failed compiling smooth.cpp on Emscripten: 1sp_visual_phase.h was inadvertently included inside the MSVC-only preprocessor guard. Fixed in [b845de4](https://github.com/mrazmichal/firefight-smooth-mod/commit/b845de426f589bd046a6e5b1d03daaf6236655ca), keeping the standard header before legacy headers on all platforms. Rebuild pending.
 
+- [x] CPU-4 fractional primitives [4156d4a](https://github.com/mrazmichal/firefight-smooth-mod/commit/4156d4a4e0c21452d5f75570791683184c1a568d): shared half-open pixel-center clipping for sprite, solid rectangle, destination LUT rectangle and glyph coverage; mixed ordered nested-view test with padding and invalid geometry/mask rejection. Fractional copy, sampledEffect, mode 4 shadow-copy and live scene dispatch still outstanding. Preserve legacy dispatch and web scheduling. No default change. Test results pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
