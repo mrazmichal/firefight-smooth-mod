@@ -57,6 +57,12 @@ int frames_after_step=0,frames_between=0;  // for the log
 
 // The frame being drawn
 double alpha=1;
+int presentation=0;
+int forecast_heading=-1, forecast_frame=-1;
+Spot forecast_endpoint={0,0};
+Visible *forecast_ship=NULL;
+unsigned forecast_count=0;
+double forecast_sum=0,forecast_max=0;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 double cam_x=0,cam_y=0; // the drawing camera, units
@@ -178,7 +184,7 @@ long long blended(long long prev,long long cur,long long max_step)
   long long d=cur-prev;
   if (d>max_step||d<-max_step)
     return cur;
-  return prev+(long long)Smooth::ifloor((double)d*alpha+0.5);
+  return (presentation==1?cur:prev)+(long long)Smooth::ifloor((double)d*alpha+0.5);
 }
 
 int is_screen_space(Visible *v)
@@ -203,6 +209,8 @@ void Smooth::init(void)
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
+  presentation=(int)Cmd_line::get_int("presentation",0);
+  if (presentation<0||presentation>2) presentation=0;
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
     refresh_gap=1.0/m.refresh_rate;
@@ -213,6 +221,7 @@ void Smooth::init(void)
 
 void Smooth::mission_end(void)
 {
+  if (forecast_count) MESSAGE("mods: prediction endpoint L1 error mean %.3f max %.3f units (%u samples)",forecast_sum/forecast_count,forecast_max,forecast_count);
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
@@ -228,6 +237,8 @@ void Smooth::mission_start(void)
   for (int i=0;i<IDS;i++)
     live_camera_frame[i]=-1;
   tick_time=0;
+  forecast_frame=-1; forecast_ship=NULL; forecast_heading=-1;
+  forecast_count=0; forecast_sum=forecast_max=0;
   frame_active=0;
   in_main_loop=0;
 }
@@ -273,6 +284,19 @@ void Smooth::tick_done(void)
     s.camera[ID]=c;
     s.camera_set[ID]=1;
   }
+  if (forecast_frame==frame-1&&!NoNet::is_network_mode()&&!Game::get_paused()&&!Menu::in_use())
+  {
+    int id=NoNet::get_this_id();
+    Myship *ship=NoNet::get_ship(id);
+    if (id>=0&&id<IDS&&ship&&(Visible*)ship==forecast_ship&&s.ship_set[id])
+    {
+      double dx=(double)(s.ship[id].x-forecast_endpoint.x)/ONE;
+      double dy=(double)(s.ship[id].y-forecast_endpoint.y)/ONE;
+      double error=dx<0?-dx:dx; error+=dy<0?-dy:dy;
+      forecast_sum+=error; if(error>forecast_max) forecast_max=error; ++forecast_count;
+    }
+  }
+  forecast_frame=-1;
   filling=&s;
   View::for_each(note_object);
   filling=NULL;
@@ -335,6 +359,7 @@ void Smooth::begin_frame(int after_step)
   sim_cam_y=world->get_y();
   Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
   ship_v=NULL;
+  forecast_heading=-1;
   if ((id>=0)&&(id<IDS)&&steps[cur_step].camera_set[id])
   {
     const Step &n=steps[cur_step],&o=steps[prev_step];
@@ -367,6 +392,22 @@ void Smooth::begin_frame(int after_step)
       Myship *ship=NoNet::get_ship(id);
       ship_v=ship?(Visible*)ship:NULL;
       ship_fine=sh;
+      if (presentation==2&&blend&&ship&&id==NoNet::get_this_id()&&
+          !NoNet::is_network_mode()&&!KbdStat::is_demo()&&!Game::get_paused()&&
+          !Menu::in_use()&&SDL_GetKeyboardFocus()&&now_seconds()-tick_time<=tick_seconds())
+      {
+        Spot target, camera; int heading;
+        if (ship->predict_visual(target.x,target.y,camera.x,camera.y,heading))
+        {
+          sh=n.ship[id]; c=n.camera[id];
+          sh.x+=(long long)((target.x-sh.x)*alpha); sh.y+=(long long)((target.y-sh.y)*alpha);
+          c.x+=(long long)((camera.x-c.x)*alpha); c.y+=(long long)((camera.y-c.y)*alpha);
+          ship_fine=sh;
+          int delta=Turn::sub_angle(ship->get_angle(),heading);
+          forecast_heading=(ship->get_angle()+(int)(delta*alpha)+Mp::TURNQUALITY)%Mp::TURNQUALITY;
+          forecast_frame=frame; forecast_endpoint=target; forecast_ship=ship_v;
+        }
+      }
     }
   }
   cam=c;
@@ -606,4 +647,11 @@ const char *Smooth::fps_timing(void)
 double Smooth::now(void)
 {
   return now_seconds();
+}
+
+int Smooth::ship_phase(Visible *ship,int original,int first,int dirs)
+{
+  if (!frame_active||ship!=ship_v||forecast_heading<0||dirs<=0) return original;
+  int a=(forecast_heading+Mp::TURNQUALITY/dirs/2)%Mp::TURNQUALITY;
+  return first+((a*((dirs<<16)/Mp::TURNQUALITY))>>16);
 }
