@@ -29,6 +29,7 @@ class Smooth
    };
    static void init(void);
    static void mission_start(void);        // Game::loop_init: forget the last mission
+   static void restart_visual(void);       // invalidate snapshots before in-place world replacement
    static void mission_end(void);          // Game::loop_quit: logs the frame counts
    static int  mode(void) {return smooth_mode;}
 

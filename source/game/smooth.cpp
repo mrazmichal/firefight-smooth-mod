@@ -249,6 +249,22 @@ void Smooth::mission_end(void)
   in_main_loop=0;
 }
 
+void Smooth::restart_visual(void)
+{
+  clear_step(steps[0]);
+  clear_step(steps[1]);
+  for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
+  for(auto &entry:visual) entry.v=nullptr;
+  filling=nullptr;
+  ship_v=nullptr;
+  forecast_sample=ForecastSample{};
+  forecast_heading=-1;
+  blend=0;
+  alpha=1;
+  tick_time=0;
+  frame_active=0;
+}
+
 void Smooth::mission_start(void)
 {
   init();
@@ -259,12 +275,7 @@ void Smooth::mission_start(void)
   forecast_count=0; forecast_sum=forecast_max=0;
   frame_trace_seq=frame_trace_ticks=0;
   frame_trace_step=frame_trace_prev=frame_trace_interval=0;
-  clear_step(steps[0]);
-  clear_step(steps[1]);
-  for (int i=0;i<IDS;i++)
-    live_camera_frame[i]=-1;
-  tick_time=0;
-  frame_active=0;
+  restart_visual();
   in_main_loop=0;
 }
 

@@ -286,6 +286,12 @@ void Update::realase(World* world,GameManager* gm)
   {
     throw TerminateMission();
   }
+  const bool trace=Cmd_line::get_int("restart_trace",0)!=0;
+  if(trace) MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
+  // The view list and interpolation history borrow gameplay object pointers.
+  // Invalidate both before destroying the old mission objects in place.
+  View::flush();
+  Smooth::restart_visual();
   Display::clear_vga(gamemanager->get_sublevel());
   Rand::unlock();
   KbdStat::done();
@@ -317,9 +323,11 @@ void Update::realase(World* world,GameManager* gm)
   Fade::start(Fade::ONLYOUT);
   Game::play_song();
   KbdStat::init();
+  // Constructors may register new objects; keep their registrations intact.
   SManager::unlock();
   Rand::lock();
   Display::clear_vga(gamemanager->get_sublevel());
+  if(trace) MESSAGE("RESTARTTRACE restored %d",KbdStat::local_frame());
 }
 
 void Update::quit(void)
