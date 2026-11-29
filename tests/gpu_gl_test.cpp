@@ -253,6 +253,41 @@ static int native_sampled_commands()
   return 0;
 }
 
+// Overlapping, keyed native snapshot copy with a clipped source.
+static int native_copy_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,6,viewport)) return 130;
+  for(int x=0;x<20;++x) {
+    Command stripe(Operation::rectangle,SurfaceView(gpu));
+    stripe.area={x,0,1,12}; stripe.color=x; backend.execute(stripe);
+  }
+  Command c(Operation::copy,SurfaceView(gpu));
+  c.copyOrder=CopyOrder::snapshot; c.transparent=0; c.keyedCopy=true;
+  if(!project_native_copy(c,viewport,-1,0,1,1,7,4)) return 131;
+  if(c.area.x!=4||c.area.y!=2||c.area.w!=12||c.area.h!=8||
+     c.sourceArea.x!=0||c.sourceArea.y!=0) return 132;
+  if(project_native_copy(c,viewport,0.25,0,1,1,7,4)||
+     c.area.x!=4||c.sourceArea.x!=0) return 133;
+  const auto before=vd_gl_frame_transfers();
+  backend.execute(c);
+  const auto after=vd_gl_frame_transfers();
+  if(before.scene_readbacks!=after.scene_readbacks ||
+     before.scene_seeds!=after.scene_seeds ||
+     before.legacy_uploads!=after.legacy_uploads) return 134;
+  const auto raw=backend.capture();
+  for(int y=0;y<12;++y) for(int x=0;x<20;++x) {
+    const unsigned expected=y>=2&&y<10&&x>4&&x<16?x-4:x;
+    if(raw[size_t(y)*20+x]!=expected) return 135;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -939,6 +974,7 @@ int main(int argc, char** argv)
     if (!result) result=native_rectangle_commands();
     if (!result) result=native_glyph_commands();
     if (!result) result=native_sampled_commands();
+    if (!result) result=native_copy_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

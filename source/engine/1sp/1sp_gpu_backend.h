@@ -75,6 +75,45 @@ inline bool project_native_sampled_effect(Command& c,const ff_gpu::RenderViewpor
   return true;
 }
 
+// Same-root copies in native pixels retain the original snapshot/row
+// ordering. Only integral physical translations are supported here: a
+// fractional translation needs a different sampling contract.
+inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewport,
+       double sx,double sy,double dx,double dy,double w,double h)
+{
+  if(c.op!=Operation::copy || c.coordinates!=Coordinates::parity ||
+     !c.destination.storage || !c.source.aliases(c.destination) ||
+     c.source.rect.x || c.source.rect.y ||
+     c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
+     c.transparent < -1 || c.transparent > 255 ||
+     !std::isfinite(w)||!std::isfinite(h)||w<0||h<0) return false;
+  c.source.validate();
+  ff_gpu::ViewTransform view{};
+  if(!viewport.transform(0,0,view)) return false;
+  const double tx=(sx-dx)*view.pixels_per_unit_x;
+  const double ty=(sy-dy)*view.pixels_per_unit_y;
+  const double ix=std::round(tx),iy=std::round(ty);
+  if(!std::isfinite(tx)||!std::isfinite(ty)||
+     std::abs(tx-ix)>1e-9||std::abs(ty-iy)>1e-9||
+     std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
+  Command projected(Operation::rectangle,c.destination);
+  if(!project_native_rectangle(projected,viewport,dx,dy,dx+w,dy+h)) return false;
+  // Clip destination and source together without changing translation.
+  const auto a=projected.area;
+  const int64_t l=std::max<int64_t>(a.x,-int64_t(ix));
+  const int64_t t=std::max<int64_t>(a.y,-int64_t(iy));
+  const int64_t r=std::min<int64_t>(int64_t(a.x)+a.w,int64_t(viewport.w)-int64_t(ix));
+  const int64_t b=std::min<int64_t>(int64_t(a.y)+a.h,int64_t(viewport.h)-int64_t(iy));
+  if(r<=l||b<=t) {
+    c.area={0,0,0,0}; c.sourceArea=c.area;
+  } else {
+    c.area={int(l),int(t),int(r-l),int(b-t)};
+    c.sourceArea={int(l+int64_t(ix)),int(t+int64_t(iy)),int(r-l),int(b-t)};
+  }
+  c.clip=projected.clip;
+  return true;
+}
+
 // Single indexed scene, one owning render thread/context. The caller must end
 // the pass before resizing/destroying the GL context or using legacy GL paths.
 // A new pass clears the scene; capture is explicit, never per command.

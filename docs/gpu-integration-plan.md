@@ -173,6 +173,8 @@ Phase 2 evidence: full GPU parity run 46312076909 on 732e8f1 completed successfu
 
 Phase 3 sampled-effect slice: project_native_sampled_effect maps a logical sample point to a containing physical pixel and projects the destination rectangle using existing pixel-center rules. Full same-root source required; reject invalid samples without mutating command. GL/GLES test samples inside destination, checks ordered snapshot semantics and zero implicit frame transfers. Native production emitter still disabled; new code not built or executed. Full parity evidence remains 732e8f1; bf13848 parity running at inspection.
 
+Phase 3 native copy slice: project_native_copy maps same-root logical copies to integral physical translations, clips source and destination together and preserves snapshot/legacyRows and transparency semantics. Fractional physical translations and independent source scaling are intentionally unsupported; reject before mutation. GL/GLES fixture tests clipped overlapping keyed snapshot and no implicit frame transfers. Run 46313516740 at bf138481 passed build, synthetic/desktop/GLES and net3; remaining suite running. New code not built or executed; no production activation.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
