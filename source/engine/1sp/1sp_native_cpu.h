@@ -46,6 +46,28 @@ public:
                          (int64_t(view.rect.y)+y)*65536+32768,0,0);
     return root_.cpuRead()[size_t(p.y/65536)*root_.storage->stride()+size_t(p.x/65536)];
   }
+  // Existing Screen::capture and diagnostic consumers expect picture-sized
+  // tightly packed rows. Resolve from the authoritative native surface,
+  // never from stale legacy storage. Full physical captures use view().
+  std::vector<uint8_t> captureView(const SurfaceView& view) override {
+    picture_.validate(); view.validate();
+    if(!view.aliases(picture_) || !contains(picture_.rect,view.rect))
+      throw std::logic_error("invalid native capture view");
+    std::vector<uint8_t> out(size_t(view.rect.w)*view.rect.h);
+    const auto* pixels=root_.cpuRead();
+    const int stride=root_.storage->stride();
+    std::vector<int> columns(view.rect.w);
+    for(int x=0;x<view.rect.w;++x)
+      columns[x]=int(project_edge((int64_t(view.rect.x)+x)*65536+32768,
+                                   picture_.rect.w,root_.rect.w)/65536);
+    for(int y=0;y<view.rect.h;++y) {
+      const int sy=int(project_edge((int64_t(view.rect.y)+y)*65536+32768,
+                                    picture_.rect.h,root_.rect.h)/65536);
+      for(int x=0;x<view.rect.w;++x)
+        out[size_t(y)*view.rect.w+x]=pixels[size_t(sy)*stride+columns[x]];
+    }
+    return out;
+  }
   void execute(const Command& input) override {
     picture_.validate();
     input.destination.validate();

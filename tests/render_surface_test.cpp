@@ -223,6 +223,12 @@ int main() {
       require(ScopedRenderTarget::sample(picture,1,0)==7);
       require(ScopedRenderTarget::sample(picture.subview({1,0,2,2}),1,1)==7);
       require(ScopedRenderTarget::sample(picture,0,0)==0);
+      require(ScopedRenderTarget::capture(picture)==
+              std::vector<uint8_t>({0,7,7,0,0,7,7,0}));
+      require(ScopedRenderTarget::capture(picture.subview({1,0,2,2}))==
+              std::vector<uint8_t>({7,7,7,7}));
+      require(ScopedRenderTarget::capture(native.view()).size()==32);
+      rejects([&]{native.captureView(independent);});
       rejects([&]{ScopedRenderTarget::sample(picture,4,0);});
       Command clear(Operation::clear,independent); clear.color=4;
       ScopedRenderTarget::execute(clear,cpu);
@@ -237,6 +243,24 @@ int main() {
     Command clear(Operation::clear,picture); clear.color=2;
     ScopedRenderTarget::execute(clear,cpu);
     require(picture.cpuRead()[0]==2 && native.view().cpuRead()[2]==7);
+  }
+  // Non-integer and downscaled capture uses the same center mapping as reads.
+  for(int width : {3,7}) {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,3,6));
+    NativeCpuTarget native(picture,width,5);
+    auto physical=native.view();
+    for(int y=0;y<5;++y) for(int x=0;x<width;++x)
+      physical.cpuWrite()[y*width+x]=uint8_t(y*width+x+1);
+    auto sub=picture.subview({1,1,3,2});
+    const auto captured=native.captureView(sub);
+    require(captured.size()==6);
+    for(int y=0;y<2;++y) for(int x=0;x<3;++x) {
+      const int px=((2*(x+1)+1)*width)/8;
+      const int py=((2*(y+1)+1)*5)/6;
+      require(captured[y*3+x]==physical.cpuRead()[py*width+px]);
+      require(captured[y*3+x]==native.sampleView(sub,x,y));
+    }
+    require(picture.cpuRead()[0]==0);
   }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);
