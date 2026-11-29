@@ -109,6 +109,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-6 pure prediction policy: add independently testable eligibility, finite one-tick timing and signed fixed-point interpolation helpers with coherent camera/ship fixtures. Not yet wired into Smooth; gameplay compilation and runtime gates remain pending. No default or scheduling changes.
 
+- CPU-6 gated Smooth integration: apply detached local ship and camera forecast together from the current confirmed snapshot, use the tested eligibility policy and reject discontinuities in both confirmed and predicted coordinates. presentation=2 remains behind a compile-time false validation gate; visual heading and forecast-error telemetry are not yet connected. Standalone policy fixtures passed at 91d54c5 (run 46314920528); full build and gameplay validation pending. No scheduler change.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
