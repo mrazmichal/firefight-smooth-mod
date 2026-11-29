@@ -689,7 +689,9 @@ void Background::draw_object(Screen& screen,int plane)
   if (y<0) y+=ysize;
   screen.origin(-e,-m);
   if (m)
-    screen.set_fine(-e,-m,visual_fx,visual_fy);
+    screen.set_fine(-e,-m,visual_fx,visual_fy,
+                    Smooth::parallax_residual(mx,wx,0,visual_fx),
+                    Smooth::parallax_residual(my,wy,1,visual_fy));
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
@@ -823,7 +825,9 @@ void Fog::draw_object(Screen& screen,int plane)
   (void)plane;
   int x=visual_x,y=visual_y;
   if (Smooth::active())
-    screen.set_fine(0,0,visual_fx,visual_fy);
+    screen.set_fine(0,0,visual_fx,visual_fy,
+                    Smooth::parallax_residual(mx,wx,0,visual_fx),
+                    Smooth::parallax_residual(my,wy,1,visual_fy));
   for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1274,7 +1278,9 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   if (y<0) y+=back->ysize;
   screen.origin(-e,-m);
   if (m)
-    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy,
+                    Smooth::parallax_residual(back->mx,back->wx,0,back->visual_fx),
+                    Smooth::parallax_residual(back->my,back->wy,1,back->visual_fy));
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -1486,7 +1492,9 @@ void Cloud::draw_object(Screen& screen,int plane)
   {
     Elm* t=&cloud[i];
     if (Smooth::active())
-      screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
+      screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy,
+                      -Smooth::pixels_per_unit()*t->vx*Smooth::parallax_delta(mx,wx,0)-visual_offsets[i].fx,
+                      -Smooth::pixels_per_unit()*t->vy*Smooth::parallax_delta(my,wy,1)-visual_offsets[i].fy);
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();
