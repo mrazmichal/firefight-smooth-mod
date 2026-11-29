@@ -1,7 +1,7 @@
 name: Pages
 
 # The browser build (phase 9) on GitHub Pages: https://tosiabunio.github.io/firefight-port/
-# Deploy the main game at the root and five comparison builds under /compare/.
+# Deploy only the current main game at the root.
 # Build on main pushes or manual dispatch. It needs no special headers (no threads, so no cross-origin isolation).
 on:
   workflow_dispatch:
@@ -15,10 +15,10 @@ permissions:
   contents: read
   packages: read
 
-# One deployment at a time; a newer one waits for the running one instead of cancelling it.
+# Cancel obsolete builds when a new main commit arrives.
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -28,25 +28,14 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { id: main, ref: main }
-          - { id: widescreen, ref: widescreen-support }
-          - { id: controls, ref: claude/project-thread-l9hnij }
-          - { id: scaling, ref: claude/project-thread-on6oai }
-          - { id: queue-fix, ref: codex/skip-queued-event-wait }
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.ref }}
       - uses: actions/cache@v6
         with:
           path: /root/.cache/ccache
-          key: web-ccache-6.0.11-${{ matrix.id }}-${{ github.sha }}
+          key: web-ccache-6.0.11-main-${{ github.sha }}
           restore-keys: |
-            web-ccache-6.0.11-${{ matrix.id }}-
+            web-ccache-6.0.11-main-
             web-ccache-6.0.11-
 
       - name: Build for the browser (Release)
@@ -59,7 +48,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: web-${{ matrix.id }}
+          name: web-main
           path: build/web-emscripten/web/Release
           if-no-files-found: error
 
@@ -69,33 +58,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: web-*
-          path: builds
-      - name: Assemble comparison site
-        run: |
-          mkdir -p site/compare
-          cp -a builds/web-main/. site/
-          for id in main widescreen controls scaling queue-fix; do
-            mkdir -p "site/compare/$id"
-            cp -a "builds/web-$id/." "site/compare/$id/"
-            test -f "site/compare/$id/index.html"
-          done
-          mkdir -p site/compare/combined
-          cp -a builds/web-main/. site/compare/combined/
-          cat > site/compare/index.html <<'HTML'
-          <!doctype html>
-          <html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fire Fight – porovnání verzí</title>
-          <style>body{font:18px system-ui;background:#15191e;color:#eee;max-width:760px;margin:40px auto;padding:20px}a{color:#9cdaff}li{margin:20px 0}small{display:block;color:#bbb}</style>
-          <h1>Fire Fight – porovnání verzí</h1><p>Testujte stejnou misi a nastavení v každé verzi. Otevírejte jednu hru najednou.</p>
-          <ul>
-          <li><a href="combined/">Combined</a><small>All five branches merged</small></li>
-          <li><a href="widescreen/">Widescreen</a><small>Plynulost před novějšími úpravami vykreslování</small></li>
-          <li><a href="controls/">Starší ovládání a vykreslování</a><small>claude/project-thread-l9hnij</small></li>
-          <li><a href="scaling/">Škálování a poziční model</a><small>claude/project-thread-on6oai</small></li>
-          <li><a href="main/">Main</a><small>Aktuální subpixelové vykreslování a WebGL</small></li>
-          <li><a href="queue-fix/">Queue fix</a><small>Odstranění zbytečného čekání</small></li>
-          </ul><p><a href="../">Standardní hra</a></p></html>
-          HTML
+          name: web-main
+          path: site
+      - name: Verify game entry point
+        run: test -f site/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
