@@ -489,8 +489,12 @@ bool Video::begin_native_frame(Screen& picture,int clear_index)
   native_frame_submitted=false;
   constexpr bool validated_native_mission=false;
   if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
-     !sdl_window || (!gl_on && !sdl_renderer))
+     !sdl_window || (!gl_on && !sdl_renderer)) {
+    // A rejected acquisition hands rendering back to the legacy picture.
+    // Its next presentation may fail or be skipped entirely.
+    native_session.invalidateCompleted();
     return false;
+  }
   if(&picture!=&last_screen)
     throw std::logic_error("native mission requires video picture root");
   int out_w,out_h,sharp;
@@ -567,8 +571,10 @@ void    VD_sdl::present (void)
     }
   }
 #endif
-  if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
+  if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding)) {
+    native_session.invalidateCompleted();
     return;
+  }
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
   Uint64 pc1;
   int out_w,out_h,sharp;
