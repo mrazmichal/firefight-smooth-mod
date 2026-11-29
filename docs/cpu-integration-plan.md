@@ -123,6 +123,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 native target world-pass scope: project world commands into a centered enlarged extent on the same physical indexed target, restore stock HUD projection by RAII, expand only full-root clips/clears, scale shadow displacement without centering, reject captures during zoom. Added world-edge and HUD fixtures. Screen-level preclipping, screen-space plane split, coverage and live session wiring remain outstanding; no activation. Standalone fixtures passed at 553943c (46315621411), new fixtures pending.
 
+- CPU-7 screen command emission: expose backend-owned expanded-world query through ScopedRenderTarget; bypass early stock sprite rejection and rectangle/effect preclipping only on the full native zoom root, preserving fractional residuals when prepared. Fix nested world-scope rejection at 100%. Add scope/root isolation fixtures. Glyph, copy, sampled effects and coverage audit still pending; no live activation. New tests/build pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

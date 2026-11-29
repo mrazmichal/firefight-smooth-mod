@@ -159,6 +159,7 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  virtual bool expandedWorld(const SurfaceView&) const { return false; }
   // Immediate CPU presentation borrow, valid only until the next target change.
   virtual SurfaceView cpuPresentationView(const SurfaceView&) {
     throw std::logic_error("backend CPU presentation unavailable");
@@ -538,6 +539,9 @@ public:
   }
   static bool nativeCpuOwns(const SurfaceView& view) {
     return nativeCpuActive() && owns(view);
+  }
+  static bool expandedWorld(const SurfaceView& view) {
+    return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
   }
   // Raw engine Screen access must never bypass a bound native target.
   // Unrelated CPU surfaces (including collision and asset buffers) are legal.

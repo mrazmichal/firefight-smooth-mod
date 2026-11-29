@@ -9,6 +9,28 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Only a bound, full-root native zoom world pass bypasses stock clipping.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));
+    NativeCpuTarget native(picture,12,6);
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    ScopedRenderTarget binding(picture,native,ScopedRenderTarget::Kind::nativeCpu);
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    {
+      NativeCpuTarget::WorldPass stock(native,100);
+      require(!ScopedRenderTarget::expandedWorld(picture));
+      rejects([&]{NativeCpuTarget::WorldPass nested(native,150);});
+    }
+    {
+      NativeCpuTarget::WorldPass zoom(native,150);
+      require(ScopedRenderTarget::expandedWorld(picture));
+      require(!ScopedRenderTarget::expandedWorld(picture.subview({0,0,4,4})));
+      SurfaceView unrelated(std::make_shared<SurfaceStorage>(8,4,8));
+      require(!ScopedRenderTarget::expandedWorld(unrelated));
+    }
+    require(!ScopedRenderTarget::expandedWorld(picture));
+  }
+
   // One physical indexed target: zoomed world, then stock-space HUD.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));

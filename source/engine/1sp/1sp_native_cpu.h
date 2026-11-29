@@ -11,7 +11,7 @@ class NativeCpuTarget final: public Backend {
   SurfaceView picture_,root_;
   CpuBackend backend_;
   ZoomExtent worldZoom_{};
-  bool worldPass_=false;
+  bool worldPass_=false, worldScope_=false;
   static int edgePixel(int64_t fixed) {
     const int64_t n=fixed-32768;
     return int(n/65536+(n%65536>0?1:0));
@@ -48,16 +48,21 @@ public:
     NativeCpuTarget& target_;
   public:
     explicit WorldPass(NativeCpuTarget& target,int percent):target_(target) {
-      if(target_.worldPass_) throw std::logic_error("nested native world pass");
+      if(target_.worldScope_) throw std::logic_error("nested native world pass");
       const auto z=zoom_extent(target_.picture_.rect.w,target_.picture_.rect.h,percent);
       if(!z.valid()) throw std::invalid_argument("invalid native zoom extent");
+      target_.worldScope_=true;
       target_.worldZoom_=z;
       target_.worldPass_=z.percent!=100;
     }
     WorldPass(const WorldPass&)=delete;
     WorldPass& operator=(const WorldPass&)=delete;
-    ~WorldPass() { target_.worldPass_=false; }
+    ~WorldPass() { target_.worldPass_=false; target_.worldScope_=false; }
   };
+  bool expandedWorld(const SurfaceView& v) const override {
+    return worldPass_ && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
+           v.rect.w==picture_.rect.w && v.rect.h==picture_.rect.h;
+  }
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }
   SurfaceView cpuPresentationView(const SurfaceView& view) override {

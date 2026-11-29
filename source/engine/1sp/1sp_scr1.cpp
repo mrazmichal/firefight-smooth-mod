@@ -88,17 +88,19 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     scr.fine_on && scr.fractional_fine && scr.ox==scr.fine_refx && scr.oy==scr.fine_refy &&
     (!ff_render::ScopedRenderTarget::active() ||
      ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view())) && rle.sx>0 && rle.sy>0;
+  const bool expanded=doit!=UPcoll && (doit!=UPshcopy || native_shadow) &&
+    scr.type==Spr::hires && ff_render::ScopedRenderTarget::expandedWorld(scr.render_view());
   rle.eos=0;
 
-  if (!fractional && rle.x>=scr.real_sx) return;
+  if (!expanded && !fractional && rle.x>=scr.real_sx) return;
   if (rle.x>=0) rle.eos++;
-  if (!fractional && rle.y>=scr.real_sy) return;
+  if (!expanded && !fractional && rle.y>=scr.real_sy) return;
   if (rle.y>=0) rle.eos++;
 
   if (rle.x+rle.sx<=scr.real_sx) rle.eos++;
-  if (!fractional && rle.x+rle.sx<=0) return;
+  if (!expanded && !fractional && rle.x+rle.sx<=0) return;
   if (rle.y+rle.sy<=scr.real_sy) rle.eos++;
-  if (!fractional && rle.y+rle.sy<=0) return;
+  if (!expanded && !fractional && rle.y+rle.sy<=0) return;
 
   rle.scr_sx=scr.real_sx;
   rle.scr_sy=scr.real_sy;
@@ -349,14 +351,15 @@ int Screen::checknc (int x, int y, int mask)
 static bool native_fractional_rectangle(const Screen& screen,ff_render::Command& c,
                                         int x,int y,int w,int h)
 {
-  if(screen.type!=Spr::hires || !screen.fine_on || !screen.fractional_fine ||
-     screen.ox!=screen.fine_refx || screen.oy!=screen.fine_refy ||
-     !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view()))
-    return false;
+  if(screen.type!=Spr::hires ||
+     !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
+  const bool fine=screen.fine_on && screen.fractional_fine &&
+    screen.ox==screen.fine_refx && screen.oy==screen.fine_refy;
+  if(!fine && !ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) return false;
   if(w<=0 || h<=0) return true;
   c.coordinates=ff_render::Coordinates::fractional16;
-  c.x16=int64_t(x)*65536+screen.fine_residual_x16;
-  c.y16=int64_t(y)*65536+(Video::upside_down?-screen.fine_residual_y16:screen.fine_residual_y16);
+  c.x16=int64_t(x)*65536+(fine?screen.fine_residual_x16:0);
+  c.y16=int64_t(y)*65536+(fine?(Video::upside_down?-screen.fine_residual_y16:screen.fine_residual_y16):0);
   c.w16=int64_t(w)*65536; c.h16=int64_t(h)*65536;
   ff_render::executeScreenCommand(c);
   return true;
