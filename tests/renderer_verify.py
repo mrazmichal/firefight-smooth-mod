@@ -52,6 +52,7 @@ def cpu(args, out):
                    f"mission_render_every={cadence}"]
         durations = []
         for repeat in range(args.repeat):
+            command[4] = str(pref) + "-" + str(repeat)
             code, log, elapsed = run(command, ROOT)
             (out / f"cpu-{i}-{repeat}.log").write_text(log, encoding="utf-8")
             if code or "in sync to the end" not in log or "without object_deleted" in log:
@@ -77,11 +78,20 @@ def compare(cpu_path, gpu_path):
         if any(y["tick"] <= x["tick"] for x, y in zip(frames, frames[1:])):
             raise ValueError("trace ticks must increase")
         stats([f["frame_ms"] for f in frames])
+    if a["hardware"] != b["hardware"]:
+        raise ValueError("different hardware")
     if a["conditions"] != b["conditions"]:
         raise ValueError("different test conditions")
     if [(f["tick"], f["checksum"]) for f in a["frames"]] != [(f["tick"], f["checksum"]) for f in b["frames"]]:
         raise ValueError("simulation mismatch")
-    mode = a["conditions"]["mode"]
+    required = ("mode", "scene", "input_sha256", "drawable_width", "drawable_height",
+                "scale", "smooth", "fill", "cadence", "vsync", "warmup_ticks", "first_tick", "last_tick")
+    conditions = a["conditions"]
+    if any(key not in conditions for key in required):
+        raise ValueError("incomplete conditions")
+    if a["frames"][0]["tick"] != conditions["first_tick"] or a["frames"][-1]["tick"] != conditions["last_tick"]:
+        raise ValueError("trace does not cover declared range")
+    mode = conditions["mode"]
     if mode not in ("parity", "smooth"):
         raise ValueError("unknown mode")
     if mode == "parity":

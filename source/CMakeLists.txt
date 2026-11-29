@@ -486,3 +486,33 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_test(NAME renderer_verify_selftest
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_verify.py" selftest)
 endif()
+
+# CPU peers with different rendering settings must still share lockstep.
+if(BUILD_TESTING AND NOT EMSCRIPTEN)
+  foreach(transport IN ITEMS lan relay)
+    if(transport STREQUAL "relay")
+      if(NOT TARGET ff_relay)
+        continue()
+      endif()
+      set(extra "-DRELAY=$<TARGET_FILE:ff_relay>")
+      set(port 19976)
+    else()
+      set(extra "-DJOIN=lan")
+      set(port 19974)
+    endif()
+    add_test(NAME renderer_net_${transport}
+      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/renderer_net_${transport}
+        -DSCRIPTS=${CMAKE_SOURCE_DIR}/tests/input -DPORT=${port} ${extra}
+        "-DHOST_ARGS=gl=0;scale=1;smooth=0"
+        "-DCLIENT_ARGS=gl=0;scale=3;smooth=1;widescreen=1200"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_net.cmake)
+    set_tests_properties(renderer_net_${transport} PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  endforeach()
+  if(FF_GPU_GL_TEST AND Python3_Interpreter_FOUND)
+    add_test(NAME renderer_desktop_smoke
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_smoke.py"
+        desktop --exe $<TARGET_FILE:firefight>)
+    set_tests_properties(renderer_desktop_smoke PROPERTIES TIMEOUT 300)
+  endif()
+endif()

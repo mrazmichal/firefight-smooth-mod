@@ -43,3 +43,17 @@ Use same executable/configuration, recordings, settings and hardware; CPU+GL ver
 Pending: launch adapter, actual viewport/fill/resize/fullscreen coverage, raw capture producer, high-refresh fractional motion (fixed camera moving sprite, fixed sprite moving camera, terrain/parallax wrap and seams, stationary stability; equal tick/fraction, crisp palette and silhouettes), desktop real GL gameplay, browser Chrome/Firefox/Safari JSPI/Asyncify smoke (click Play, observe first frame, replay level1 to normal exit, fail console errors/context fallback), mixed CPU/GPU LAN and relay with existing input scripts, browser relay both host directions, context loss and strict unavailable behavior. Existing LAN/relay remain unchanged. These are outstanding, not passing.
 
 After integrating R1–R9, wire adapters to actual renderer, add strict GPU CTest and browser automation, execute the full matrix and publish raw logs/trace reports. Keep legacy parity and smooth visual acceptance distinct. Do not merge or enable auto default before section 11 gates.
+
+## Continuation checkpoint
+
+Base CI job results: linux-gcc, linux-clang and node-emscripten Debug/Release workflows succeeded; Windows was still running; macOS not scheduled. Browser build succeeded. The separate Mesa step failed; inspection found the inherited CI shell command had an unterminated quoted regex and duplicated workflow steps. R10 repairs this command and removes duplicate steps, without claiming the GL test itself passes. CTest logs are now uploaded.
+
+New desktop smoke (strict **presentation GL**, not gameplay GPU): enable FF_GPU_GL_TEST and run renderer_desktop_smoke under a real display or xvfb. New browser smoke requires Playwright Python and installed browser engines, plus the existing web build served locally:
+
+    python -m pip install playwright
+    python -m playwright install chromium firefox webkit
+    python -m http.server 8000 -d build/web-emscripten/web/Release
+    python tests/renderer_smoke.py browser --url http://localhost:8000 --engine chromium --asyncify
+    python tests/renderer_smoke.py browser --url http://localhost:8000 --engine chromium
+
+Repeat with firefox/webkit (Playwright WebKit is not Safari). JSPI absence returns 77. Both smoke paths require full replay and GL presentation log evidence, not final GPU gameplay. Browser smoke is manual opt-in and not yet executed. Desktop smoke is wired into Linux CI. New renderer_net_lan and renderer_net_relay vary CPU peer scale/smooth/widescreen; these do not test mixed GPU peers yet. Trace comparison now requires matching hardware and explicit conditions/tick bounds. CPU repetitions use separate preference directories. No local build available; new tests await CI.
