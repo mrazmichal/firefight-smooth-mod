@@ -81,6 +81,8 @@ static ff_render::SurfaceView indexed_root;
 static ff_render::NativeCpuSession native_session;
 static int native_frame_zoom=100;
 static bool native_world_aim=false;
+// Submission evidence for the current native frame, not merely copy2vga return.
+static bool native_frame_submitted=false;
 static bool strict_indexed (void)
 {
   // CPU integration: GL is only a presentation backend, never a rasterizer.
@@ -469,6 +471,7 @@ bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
   native_frame_zoom=100;
   native_world_aim=false;
+  native_frame_submitted=false;
   constexpr bool validated_native_mission=false;
   if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
      !sdl_window || (!gl_on && !sdl_renderer))
@@ -518,7 +521,8 @@ void Video::end_native_world() noexcept
 
 void Video::end_native_frame(bool presented)
 {
-  native_session.endFrame(presented);
+  native_session.endFrame(presented && native_frame_submitted);
+  native_frame_submitted=false;
   native_world_aim=false;
   native_frame_zoom=100;
 }
@@ -538,6 +542,7 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   const auto& picture=last_screen.render_view();
   const bool native=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
+  if(native) native_frame_submitted=false;
   const bool indexed=ff_render::ScopedRenderTarget::owns(picture) && !native;
   const unsigned char* frame=screen_buf;
   int frame_w=width,frame_h=height,frame_stride=width;
@@ -665,6 +670,8 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
+  if(native && out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
+    native_frame_submitted=true;
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
