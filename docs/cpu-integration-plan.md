@@ -71,6 +71,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 mission lifecycle wiring: Game::render_frame acquires the normal picture before a scoped native binding, retains ownership through display/capture/presentation, and releases it on normal or exceptional exit. Video driver owns the session and resets it before mode storage teardown. A compile-time closed validation gate prevents any runtime native activation; no user option or default change. Full redraw coverage, zero-size behavior, raw access and regression validation still required before opening the gate. CI pending.
 
+- CPU-2/3 raw Screen borrow guard: reject legacy raw reads/writes through Screen when the picture root or any alias is owned by a native CPU scope; independent CPU buffers remain accessible. Added scoped rejection and post-scope recovery fixtures. This is fail-fast detection, not proof that all callers have migrated; activation gate remains closed. Pages 46311776929 passed on d566811; latest build/tests pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

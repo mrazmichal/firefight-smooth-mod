@@ -228,6 +228,10 @@ int main() {
       ScopedRenderTarget bind(picture,native,ScopedRenderTarget::Kind::nativeCpu);
       require(ScopedRenderTarget::active() && ScopedRenderTarget::nativeCpuActive());
       require(ScopedRenderTarget::owns(picture));
+      rejects([&]{ScopedRenderTarget::legacyRead(picture);});
+      rejects([&]{ScopedRenderTarget::legacyWrite(picture.subview({1,0,2,2}));});
+      ScopedRenderTarget::legacyWrite(independent)[0]=5;
+      require(ScopedRenderTarget::legacyRead(independent)[0]==5);
       Command fill(Operation::rectangle,picture.subview({1,0,2,2}));
       fill.area={0,0,2,2}; fill.color=7;
       ScopedRenderTarget::execute(fill,cpu);
@@ -267,6 +271,8 @@ int main() {
     }
     require(!ScopedRenderTarget::active() && !ScopedRenderTarget::nativeCpuActive());
     rejects([&]{ScopedRenderTarget::cpuPresentation(picture);});
+    ScopedRenderTarget::legacyWrite(picture)[0]=6;
+    require(ScopedRenderTarget::legacyRead(picture)[0]==6);
     Command clear(Operation::clear,picture); clear.color=2;
     ScopedRenderTarget::execute(clear,cpu);
     require(picture.cpuRead()[0]==2 && native.view().cpuRead()[2]==7);

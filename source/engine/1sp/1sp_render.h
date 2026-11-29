@@ -529,6 +529,16 @@ public:
   static bool nativeCpuOwns(const SurfaceView& view) {
     return nativeCpuActive() && owns(view);
   }
+  // Raw engine Screen access must never bypass a bound native target.
+  // Unrelated CPU surfaces (including collision and asset buffers) are legal.
+  static const uint8_t* legacyRead(const SurfaceView& view) {
+    if(nativeCpuOwns(view)) throw std::logic_error("raw read of native picture");
+    return view.cpuRead();
+  }
+  static uint8_t* legacyWrite(const SurfaceView& view) {
+    if(nativeCpuOwns(view)) throw std::logic_error("raw write of native picture");
+    return view.cpuWrite();
+  }
   static uint8_t sample(const SurfaceView& view,int x,int y) {
     view.validate();
     if(!contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
