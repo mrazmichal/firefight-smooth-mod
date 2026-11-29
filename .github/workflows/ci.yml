@@ -81,3 +81,34 @@ jobs:
             ${{ env.VCPKG_ROOT }}/buildtrees/*/*.log
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
           if-no-files-found: ignore
+
+  subpixel-gl:
+    # Separate job so a long headless regression does not block graphics diagnostics.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software OpenGL display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libglx-mesa0
+      - name: Build release game
+        run: |
+          cmake --preset linux-gcc
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Run mission with indexed GPU compositor
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" cmake \
+            -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" \
+            -DDATA="$PWD/data" -DPREF="$PWD/build/subpixel-gl-pref" \
+            -P tests/check_subpixel_gl.cmake
+      - name: Keep graphics diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: subpixel-gl-diagnostics
+          path: build/subpixel-gl-pref-subpixel.log
+          if-no-files-found: warn
