@@ -177,6 +177,8 @@ int main(int argc, char *argv[])
       line += " shot_every=" + std::string(argv[++i]);
     else if (arg == "--smooth" && i + 1 < argc)  // mods: smooth scrolling (smooth.h)
       line += " smooth=" + std::string(argv[++i]);
+    else if (arg == "--cpu_subpixel" && i + 1 < argc)
+      line += " cpu_subpixel=" + std::string(argv[++i]);
     else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
       line += " fill=" + std::string(argv[++i]);
     else if (arg == "--gl" && i + 1 < argc)  // mods: the picture through OpenGL (1sp_gl.cpp)

@@ -79,17 +79,21 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     rle.mirror^=Spr::vmirror;
   }
 
+  // Only explicitly prepared visual sprite draws use fractional commands.
+  const bool fractional=scr.type==Spr::hires && doit!=UPcoll && doit!=UPshcopy &&
+    scr.fine_on && scr.fractional_fine && scr.ox==scr.fine_refx && scr.oy==scr.fine_refy &&
+    !ff_render::ScopedRenderTarget::active() && rle.sx>0 && rle.sy>0;
   rle.eos=0;
 
-  if (rle.x>=scr.real_sx) return;
+  if (!fractional && rle.x>=scr.real_sx) return;
   if (rle.x>=0) rle.eos++;
-  if (rle.y>=scr.real_sy) return;
+  if (!fractional && rle.y>=scr.real_sy) return;
   if (rle.y>=0) rle.eos++;
 
   if (rle.x+rle.sx<=scr.real_sx) rle.eos++;
-  if (rle.x+rle.sx<=0) return;
+  if (!fractional && rle.x+rle.sx<=0) return;
   if (rle.y+rle.sy<=scr.real_sy) rle.eos++;
-  if (rle.y+rle.sy<=0) return;
+  if (!fractional && rle.y+rle.sy<=0) return;
 
   rle.scr_sx=scr.real_sx;
   rle.scr_sy=scr.real_sy;
@@ -106,6 +110,13 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   {
     ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
     c.area={rle.x,rle.y,rle.sx,rle.sy};
+    if(fractional) {
+      c.coordinates=ff_render::Coordinates::fractional16;
+      c.x16=int64_t(rle.x)*65536+scr.fine_residual_x16;
+      c.y16=int64_t(rle.y)*65536+(Video::upside_down?-scr.fine_residual_y16:scr.fine_residual_y16);
+      c.w16=int64_t(rle.sx)*65536; c.h16=int64_t(rle.sy)*65536;
+      c.texelWidth=t->real_r-t->real_l;
+    }
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
     c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
@@ -455,6 +466,7 @@ void Screen::origin (int _ox,int _oy)
 void Screen::set_fine (int refx, int refy, int fx, int fy)
 {
   fine_on=1;
+  fractional_fine=false;
   fine_refx=refx;
   fine_refy=refy;
   fine_x=fx;
@@ -465,6 +477,7 @@ void Screen::set_fine (int refx, int refy, int fx, int fy)
 void Screen::clear_fine (void)
 {
   fine_on=0;
+  fractional_fine=false;
   origin(ox,oy);
 }
 
@@ -495,6 +508,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->crsx=s->crsy=0;
   s->base_ox=0;  // mods
   s->fine_on=0;  // mods: smooth scrolling
+  s->fractional_fine=false;
   s->origin(0,0);
 
   if(os==NULL)

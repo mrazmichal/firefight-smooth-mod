@@ -218,6 +218,11 @@ public:
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
+  bool fractional_fine=false;
+  int64_t fine_residual_x16=0,fine_residual_y16=0;
+  void set_fractional_residual(int64_t x16,int64_t y16) {
+    fractional_fine=true; fine_residual_x16=x16; fine_residual_y16=y16;
+  }
 
   //----- inicjalizacje
   Screen () {}

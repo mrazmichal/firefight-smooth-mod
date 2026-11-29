@@ -61,6 +61,7 @@ double alpha=1;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 double cam_x=0,cam_y=0; // the drawing camera, units
+bool cpu_subpixel=false;
 Spot cam={0,0};         // the same, 16.16
 int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
 Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
@@ -204,6 +205,8 @@ void Smooth::init(void)
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
+  cpu_subpixel=Cmd_line::get_int("cpu_subpixel",0)!=0;
+  if(cpu_subpixel) MESSAGE("mods: experimental CPU subpixel sprites enabled");
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
     refresh_gap=1.0/m.refresh_rate;
@@ -477,6 +480,11 @@ static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
   calculate_object_shift(v,ax,ay,fx,fy);
 }
 
+bool Smooth::subpixel_active(void)
+{
+  return frame_active && cpu_subpixel;
+}
+
 void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
 {
   if (!frame_active)
@@ -489,6 +497,18 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   int fx,fy;
   object_shift(v,v->get_x(),v->get_y(),fx,fy);
   screen.set_fine(refx,refy,fx,fy);
+  if(subpixel_active()) {
+    long long x,y;
+    int standing;
+    resolve_object_position(v,x,y,standing);
+    const int s=scale();
+    // Standing objects retain their artwork anchor but share the exact camera.
+    const long long px=standing?int64_t(to_pixels(x))*ONE:x*s;
+    const long long py=standing?int64_t(to_pixels(y))*ONE:y*s;
+    const long long rx=px-cam.x*s-int64_t(screen_pixels(x,cam.x,standing))*ONE;
+    const long long ry=py-cam.y*s-int64_t(screen_pixels(y,cam.y,standing))*ONE;
+    screen.set_fractional_residual(rx,ry);
+  }
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)

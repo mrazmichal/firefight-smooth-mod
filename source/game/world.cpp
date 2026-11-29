@@ -90,8 +90,12 @@ void World::display(Screen& screen,int nine_plane)
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
-    if (Smooth::active())
+    if (Smooth::active()) {
       screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+      double dx,dy;
+      if(Smooth::subpixel_active() && Smooth::prepared_plane_sample_offset(plane,dx,dy))
+        screen.set_fractional_residual(int64_t(-dx*65536),int64_t(-dy*65536));
+    }
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
