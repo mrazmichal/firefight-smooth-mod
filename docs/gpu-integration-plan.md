@@ -133,6 +133,8 @@ Phase 1/2 FLC audit: fix a statically identified two-byte temporary-buffer overw
 
 Phase 2 evidence: run 46308473183 passed release, all seven synthetic/desktop/GLES tests and title parity. All twelve mission cases failed during CPU trace continuity validation (e.g. level1 jumps to tick 215); sparse fixture blocked by dependency. This is not evidence of GPU pixel mismatches. Separate stdout/stderr capture, flush each opt-in sync record and report expected tick on failure. Suspected merged-pipe interference, not yet confirmed from raw artifacts. Preserve exact contiguous trace and hash assertions; rerun required. Latest FLC diagnostic 46308863068 completed successfully, not proof of sanitizer-clean execution.
 
+Independent Phase 3 verification preparation: extend gpu_geometry with an exhaustive small-target pixel-center oracle over quarter-pixel clip boundaries, including empty and offscreen rectangles and GL Y inversion. No production dispatch changes. HEAD eabdd275 GPU parity run 46309239187 was in progress; diagnostic workflow 46309239190 succeeded (not proof of sanitizer cleanliness). Phase 2 remains open. New fixture not yet built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

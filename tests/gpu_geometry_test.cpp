@@ -85,5 +85,22 @@ int main()
      drawable_scissor(1920,1080,0,NAN,1,1,scissor) ||
      drawable_scissor(0,1080,0,0,1,1,scissor)) return 32;
   if(scissor.w!=0 || scissor.x!=1920) return 33;
+  // Exhaustively compare fractional clips to an independent pixel-center oracle.
+  // Include empty, adjacent, partially visible and entirely offscreen intervals.
+  for(int l=-8;l<=24;++l) for(int rr=l;rr<=24;++rr)
+    for(int t=-4;t<=12;++t) for(int b=t;b<=12;++b) {
+      const double x0=l/4.0,x1=rr/4.0,y0=t/4.0,y1=b/4.0;
+      if(!drawable_scissor(4,3,x0,y0,x1,y1,scissor)) return 34;
+      if(scissor.x<0 || scissor.y<0 || scissor.w<0 || scissor.h<0 ||
+         scissor.x+scissor.w>4 || scissor.y+scissor.h>3) return 35;
+      for(int y=0;y<3;++y) for(int x=0;x<4;++x) {
+        const bool expected=x+0.5>=x0 && x+0.5<x1 &&
+                            y+0.5>=y0 && y+0.5<y1;
+        const int gy=2-y;
+        const bool actual=x>=scissor.x && x<scissor.x+scissor.w &&
+                          gy>=scissor.y && gy<scissor.y+scissor.h;
+        if(actual!=expected) return 36;
+      }
+    }
   return 0;
 }
