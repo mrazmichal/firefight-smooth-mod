@@ -132,5 +132,24 @@ int main()
       }
     }
   if(clip_copy({INT32_MIN,0,INT32_MAX,0,4,3},5,5).w) return 44;
+  // HiDPI drawable, letterbox, widescreen and legacy scale independence.
+  RenderViewport viewport{};
+  for(int k : {1,2,3,4}) {
+    if(!render_viewport(3840,2160,192,0,3456,2160,640*k,400*k,k,viewport)) return 45;
+    if(viewport.world_w!=320 || viewport.world_h!=200 ||
+       !viewport.transform(65536,-65536,native)) return 46;
+    const auto corner=native.project(321LL*65536,199LL*65536);
+    if(std::abs(corner.x-3456)>1e-9 || std::abs(corner.y-2160)>1e-9) return 47;
+  }
+  if(!render_viewport(2560,1440,0,0,2560,1440,800,400,1,viewport) ||
+     viewport.world_w!=400 || viewport.world_h!=200) return 48;
+  if(!render_viewport(1920,1080,240,0,1440,1080,640,400,1,viewport) ||
+     !viewport.transform(0,0,native)) return 49;
+  if(native.pixels_per_unit_x!=4.5 || native.pixels_per_unit_y!=5.4 ||
+     native.origin_x!=0 || native.origin_y!=0) return 50;
+  if(render_viewport(1920,1080,481,0,1440,1080,640,400,1,viewport) ||
+     render_viewport(1920,1080,INT32_MAX,0,1440,1080,640,400,1,viewport) ||
+     render_viewport(1920,1080,0,0,1440,1080,640,400,0,viewport) ||
+     viewport.x!=240 || viewport.w!=1440) return 51;
   return 0;
 }

@@ -62,6 +62,33 @@ inline bool drawable_view(std::int64_t cx, std::int64_t cy,
   result={cx,cy,sx,sy,0,0};
   return true;
 }
+// Native target dimensions and presentation rectangle are distinct from the
+// logical picture and its original artwork scale. Letterbox stays outside
+// the indexed target. The caller supplies the presentation layout in physical
+// drawable pixels (never window points).
+struct RenderViewport {
+  int drawable_w,drawable_h;
+  int x,y,w,h;
+  double world_w,world_h;
+
+  bool transform(std::int64_t cx,std::int64_t cy,ViewTransform& out) const {
+    return drawable_view(cx,cy,w,h,world_w,world_h,out);
+  }
+};
+inline bool render_viewport(int drawable_w,int drawable_h,
+                            int x,int y,int w,int h,
+                            int picture_w,int picture_h,int artwork_scale,
+                            RenderViewport& out)
+{
+  if(drawable_w<=0||drawable_h<=0||x<0||y<0||w<=0||h<=0||
+     w>drawable_w||h>drawable_h||x>drawable_w-w||y>drawable_h-h||
+     picture_w<=0||picture_h<=0||artwork_scale<=0) return false;
+  // Hires artwork has two original texels per world unit; Screen::k
+  // expands the legacy picture but must not affect native projection.
+  const double units=2.0*artwork_scale;
+  out={drawable_w,drawable_h,x,y,w,h,picture_w/units,picture_h/units};
+  return true;
+}
 // Native sprite geometry: position is world 16.16, extent is in world units,
 // not CPU framebuffer pixels. Clipping is a separate physical scissor; never
 // shrink the projected quad (that would change the artwork sampling phase).

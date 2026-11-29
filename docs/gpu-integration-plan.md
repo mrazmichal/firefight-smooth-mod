@@ -155,6 +155,8 @@ Phase 1/5 lifecycle regression: add three complete GL/GLES context destruction/r
 
 Phase 2/3 checkpoint: run 46312076909 at 732e8f1 passed build, synthetic/desktop/GLES tests (including LRU and native 1080p/1440p/4K oracle) and the dedicated strict net3 parity step. Remaining title/mission suite still running. Extract R5 Smooth::visual_position and shared resolve_object_position from gpuConversion5, preserving the exact existing integer rounding path; no new caller or production native activation. Inactive/null/screen-space queries leave outputs unchanged. New code not built or executed. Context recreation fixture in 0419d87 still awaits CI. No simulation or golden changes.
 
+Phase 3 viewport contract preparation: add GL-independent RenderViewport/render_viewport separating physical drawable and destination letterbox from legacy picture dimensions and world extent. Hires artwork scale is divided out exactly once; local scene projection excludes presentation offset. Test 1–4 legacy scales, HiDPI drawable, widescreen, 4:3 stretch and invalid/overflowing destination bounds. No production dispatch yet; full parity run 46312076909 passed net3, remaining suite still in progress at inspection. New fixture not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
