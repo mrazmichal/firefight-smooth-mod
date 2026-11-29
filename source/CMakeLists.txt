@@ -297,6 +297,11 @@ add_test(NAME sprite_build
           -P ${CMAKE_SOURCE_DIR}/tests/check_sprites.cmake)
 set_tests_properties(sprite_build PROPERTIES TIMEOUT 300)
 
+# Pure render-side subpixel math and indexed effect reference.
+add_executable(subpixel_vectors ${CMAKE_SOURCE_DIR}/tests/subpixel_vectors.cpp)
+ff_modern_options(subpixel_vectors)
+add_test(NAME subpixel_vectors COMMAND subpixel_vectors)
+
 # Phase 5: the MSVC 4 rand and qsort clones must reproduce the original exe's results
 # (tests/golden/crt_*.txt, from tools/archive/crt_vectors.py).
 add_executable(crt_vectors ${CMAKE_SOURCE_DIR}/tests/crt_vectors.cpp)
