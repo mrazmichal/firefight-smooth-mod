@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "../engine/1sp/1sp_gpu_demo.h"
 
 //KLASA VIEW
 int View::max_used=0;
@@ -64,7 +65,12 @@ void View::run(Screen& screen,int plane)
     while (j!=NIL)
     {
       Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
-      space[j].ptr->draw_object(screen,plane);
+      Visible *v=space[j].ptr;
+      long long x,y,cx,cy;
+      if (plane<9 && Smooth::visual_position(v,x,y,cx,cy))
+        gpu_demo_object(screen,x,y,cx,cy,v->get_x(),v->get_y());
+      v->draw_object(screen,plane);
+      gpu_demo_object_end();
       j=space[j].next;
     }
   }
