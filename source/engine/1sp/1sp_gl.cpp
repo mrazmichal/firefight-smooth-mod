@@ -691,19 +691,25 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
 {
   if (!context || !scene_fbo || scene_active || !out ||
       w != scene_w || h != scene_h) return 0;
-  // RGBA_INTEGER/UNSIGNED_INT is the portable ES/WebGL integer read pair.
-  // Desktop also supports it for unsigned integer attachments.
-  std::vector<GLuint> pixels(std::size_t(w)*h*4);
+  const char* version=reinterpret_cast<const char*>(gl.GetString(GL_VERSION));
+  const bool es=version && strstr(version,"OpenGL ES");
+  // Read into independent staging, then normalize GL bottom-up orientation.
+  std::vector<unsigned char> bytes;
+  std::vector<GLuint> rgba;
+  if(es) rgba.resize(std::size_t(w)*h*4);
+  else bytes.resize(std::size_t(w)*h);
   gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
   gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
-  gl.ReadPixels(0, 0, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_INT, pixels.data());
+  if(es) gl.ReadPixels(0,0,w,h,GL_RGBA_INTEGER,GL_UNSIGNED_INT,rgba.data());
+  else gl.ReadPixels(0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bytes.data());
   gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
   gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
-  if (gl.GetError() != GL_NO_ERROR) return 0;
-  for (int y=0; y<h; ++y)
-    for (int x=0; x<w; ++x)
-      out[std::size_t(y)*w+x] = static_cast<unsigned char>(
-        pixels[4*(std::size_t(h-1-y)*w+x)]);
+  if(gl.GetError()!=GL_NO_ERROR) return 0;
+  for(int y=0;y<h;++y) {
+    const auto offset=std::size_t(h-1-y)*w;
+    if(es) for(int x=0;x<w;++x) out[std::size_t(y)*w+x]=static_cast<unsigned char>(rgba[4*(offset+x)]);
+    else memcpy(out+std::size_t(y)*w,bytes.data()+offset,w);
+  }
   return 1;
 }
 
