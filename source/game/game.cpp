@@ -24,6 +24,8 @@ static bool screenshot_complete=false;
 // Opt-in parity harness: keep real-time HUD/audio telemetry out of frame comparisons.
 static bool deterministic_replay_visuals=false;
 static unsigned replay_visual_ticks=0;
+static bool replay_sync_trace=false;
+static unsigned replay_sync_tick=0;
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -749,6 +751,12 @@ void Game::run_service(void)
     GameManager::check_restart();
     Rand::lock();
     make_csum();
+    if (replay_sync_trace&&KbdStat::is_demo())
+    {
+      // Observe the existing checksum boundary, without advancing RNG.
+      fprintf(stdout,"FF_SYNC tick=%u rng=%u checksum=%d\n",
+              ++replay_sync_tick,(unsigned)Rand::curr_indx(),sync);
+    }
   }
   if (!NoNet::is_network_mode())
   {
@@ -1117,6 +1125,8 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   cp.class_name="Firefight";
   cp.log_file="Firefght.log";
   Cwe::init(&cp);
+  replay_sync_trace=Cmd_line::get_int("replay_sync_trace",0)!=0;
+  replay_sync_tick=0;
   deterministic_replay_visuals=Cmd_line::get_int("replay_visual_clock",0)!=0;
   if (deterministic_replay_visuals)
   {
