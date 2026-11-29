@@ -179,6 +179,26 @@ public:
 inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
   for(int y=0;y<h;++y) std::memset(dst+size_t(y)*stride,color,size_t(w));
 }
+// Resolve half-open geometry to covered drawable pixel centers, clipped in
+// destination-view coordinates. Zero extent is an empty draw; negative is invalid.
+inline Rect fractionalBounds(const Command& c) {
+  constexpr int64_t unit=65536, half=32768;
+  constexpr int64_t limit=int64_t(std::numeric_limits<int>::max())*unit;
+  if(c.x16 < -limit || c.x16>limit || c.y16 < -limit || c.y16>limit ||
+     c.w16<0 || c.h16<0 || c.w16>limit || c.h16>limit ||
+     !contains({0,0,c.destination.rect.w,c.destination.rect.h},c.clip))
+    throw std::logic_error("invalid fractional geometry");
+  auto edge=[](int64_t v) {
+    const int64_t n=v-half;
+    return n/unit+(n%unit>0?1:0);
+  };
+  const int64_t l=std::max<int64_t>(c.clip.x,edge(c.x16));
+  const int64_t r=std::min<int64_t>(int64_t(c.clip.x)+c.clip.w,edge(c.x16+c.w16));
+  const int64_t t=std::max<int64_t>(c.clip.y,edge(c.y16));
+  const int64_t b=std::min<int64_t>(int64_t(c.clip.y)+c.clip.h,edge(c.y16+c.h16));
+  if(l>=r || t>=b) return {};
+  return {int(l),int(t),int(r-l),int(b-t)};
+}
 // Reference fractional indexed rasterization. Sample at drawable pixel centers
 // using half-open edges; do not blend palette indices. Bounded decode is shared
 // with the GPU asset decoder, not with the original integer parity walker.
@@ -197,16 +217,10 @@ inline void executeFractionalSprite(const Command& c) {
      c.lut.size()!=size_t(c.mode==2||c.mode==3?256:c.mode==5||c.mode==6?65536:0) ||
      !contains({0,0,d.rect.w,d.rect.h},c.clip))
     throw std::logic_error("invalid fractional sprite");
-  // First integer pixel whose center is at or beyond a fixed-point edge.
-  auto edge=[](int64_t v) {
-    const int64_t n=v-half;
-    return n/unit+(n%unit>0?1:0);
-  };
-  const int64_t l=std::max<int64_t>(c.clip.x,edge(c.x16));
-  const int64_t r=std::min<int64_t>(int64_t(c.clip.x)+c.clip.w,edge(c.x16+c.w16));
-  const int64_t top=std::max<int64_t>(c.clip.y,edge(c.y16));
-  const int64_t bottom=std::min<int64_t>(int64_t(c.clip.y)+c.clip.h,edge(c.y16+c.h16));
-  if(l>=r || top>=bottom) return;
+  const auto bounds=fractionalBounds(c);
+  if(!bounds.w || !bounds.h) return;
+  const int64_t l=bounds.x,r=int64_t(l)+bounds.w;
+  const int64_t top=bounds.y,bottom=int64_t(top)+bounds.h;
   // Bound allocations and source dimensions (legacy signed-short phase bounds).
   constexpr size_t budget=8u*1024u*1024u;
   ff_gpu::IndexedSprite decoded;
@@ -238,6 +252,40 @@ inline void executeFractionalSprite(const Command& c) {
     }
   }
 }
+// Fractional solid and destination-LUT rectangles use identical edge rules
+// as sprite quads. Glyph masks use nearest sampling, independently of ink.
+inline void executeFractionalPrimitive(const Command& c) {
+  const auto& d=c.destination;
+  const auto a=fractionalBounds(c);
+  if(c.op==Operation::effect && c.lut.size()!=256)
+    throw std::logic_error("fractional rectangle LUT size");
+  if(c.op==Operation::glyph) {
+    if(c.texelWidth<=0 || c.rows<=0 || c.texelWidth>32767 || c.rows>32767 ||
+       (c.mirror&~2) || c.w16<=0 || c.h16<=0 ||
+       c.coverage.size()!=size_t(c.texelWidth)*c.rows)
+      throw std::logic_error("invalid fractional glyph");
+  } else if(c.op!=Operation::rectangle && c.op!=Operation::effect)
+    throw std::logic_error("unsupported fractional primitive");
+  if(!a.w || !a.h) return;
+  auto* dst=d.cpuWrite();
+  const int stride=d.storage->stride();
+  if(c.op==Operation::rectangle) {
+    fillRows(dst+size_t(a.y)*stride+a.x,stride,a.w,a.h,c.color);
+    return;
+  }
+  for(int64_t y=a.y;y<int64_t(a.y)+a.h;++y) {
+    for(int64_t x=a.x;x<int64_t(a.x)+a.w;++x) {
+      auto& v=dst[size_t(y)*stride+size_t(x)];
+      if(c.op==Operation::effect) v=c.lut[v];
+      else {
+        const int64_t sx=((x*65536+32768-c.x16)*c.texelWidth)/c.w16;
+        int64_t sy=((y*65536+32768-c.y16)*c.rows)/c.h16;
+        if(c.mirror&2) sy=c.rows-1-sy;
+        if(c.coverage[size_t(sy)*c.texelWidth+size_t(sx)]) v=c.color;
+      }
+    }
+  }
+}
 class CpuBackend final: public Backend {
   using SpriteExecutor=void(*)(const Command&);
   SpriteExecutor sprite_;
@@ -250,6 +298,9 @@ public:
       if(c.coordinates==Coordinates::fractional16) { executeFractionalSprite(c); return; }
       if(!sprite_) throw std::logic_error("sprite executor unavailable");
       sprite_(c); return;
+    }
+    if(c.coordinates==Coordinates::fractional16) {
+      executeFractionalPrimitive(c); return;
     }
     if(c.op==Operation::glyph) {
       const auto a=c.area;
