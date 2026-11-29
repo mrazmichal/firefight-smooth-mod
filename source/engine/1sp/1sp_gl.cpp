@@ -50,6 +50,7 @@
   X(void, BindFramebuffer, (GLenum, GLuint)) \
   X(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
+  X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
@@ -63,6 +64,7 @@ SDL_GLContext context;
 GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
+GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
 bool scene_active;
 GLint sprite_origin, sprite_extent, sprite_view;
@@ -205,6 +207,26 @@ const char *scene_fragment =
   "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
   "  if (t.g == 0u) discard;\n"
   "  index_out = t.r;\n"
+  "}\n";
+
+const char *scene_effect_fragment =
+#ifdef __EMSCRIPTEN__
+  "precision highp usampler2D;\n"
+#endif
+  "uniform usampler2D sprite, previous, lut;\n"
+  "uniform int mode, constant_color;\n"
+  "in vec2 uv;\n"
+  "layout(location=0) out uint index_out;\n"
+  "void main() {\n"
+  "  ivec2 n = textureSize(sprite, 0);\n"
+  "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  if (t.g == 0u) discard;\n"
+  "  int s = int(t.r);\n"
+  "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
+  "  if (mode == 2) { index_out = texelFetch(lut, ivec2(s,0),0).r; return; }\n"
+  "  int d = int(texelFetch(previous, ivec2(gl_FragCoord.xy),0).r);\n"
+  "  ivec2 q = mode == 3 ? ivec2(d,0) : (mode == 5 ? ivec2(d,s) : ivec2(s,d));\n"
+  "  index_out = texelFetch(lut,q,0).r;\n"
   "}\n";
 
 const char *scene_present_fragment =
@@ -356,6 +378,7 @@ void vd_gl_quit (void)
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
     if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);
+    if (gl.DeleteProgram && scene_effect_program) gl.DeleteProgram(scene_effect_program);
     vd_gl_free_texture();
     if (gl.DeleteTextures && palette)
       gl.DeleteTextures(1, &palette);
@@ -368,7 +391,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
-  scene_draw_program = scene_present_program = 0;
+  scene_draw_program = scene_present_program = scene_effect_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
   memset(&gl, 0, sizeof(gl));
@@ -522,6 +545,11 @@ void vd_gl_scene_free()
   }
   if (context && scene_image && gl.DeleteTextures)
     gl.DeleteTextures(1, &scene_image);
+  if (context && gl.DeleteTextures) {
+    if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
+    if (scene_lut) gl.DeleteTextures(1, &scene_lut);
+  }
+  scene_scratch = scene_lut = 0;
   scene_fbo = scene_image = 0;
   scene_w = scene_h = 0;
   scene_active = false;
@@ -617,4 +645,61 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
   return gl.GetError() == GL_NO_ERROR;
+}
+
+namespace {
+void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
+{
+  if (!name) gl.GenTextures(1,&name);
+  gl.BindTexture(GL_TEXTURE_2D,name);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  gl.TexImage2D(GL_TEXTURE_2D,0,GL_R8UI,w,h,0,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bytes);
+}
+}
+
+int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
+{
+  if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
+      color>255 || !(mode==1 || mode==2 || mode==3 || mode==5 || mode==6))
+    return 0;
+  const unsigned required = mode==1 ? 0 : (mode<=3 ? 256 : 65536);
+  if (lut_size!=required || (required && !lut)) return 0;
+  if (!scene_effect_program)
+    scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
+  if (!scene_effect_program) return 0;
+  // Always bind complete integer textures for all active samplers (WebGL validation).
+  gl.ActiveTexture(GL_TEXTURE2);
+  if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
+  else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
+  if (mode==3 || mode==5 || mode==6)
+    gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,scene_w,scene_h);
+  gl.ActiveTexture(GL_TEXTURE3);
+  unsigned char zero=0;
+  effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  bool ok = gl.GetError()==GL_NO_ERROR;
+  if (ok) {
+    gl.UseProgram(scene_effect_program);
+    gl.BindVertexArray(vao);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"sprite"),0);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"previous"),2);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"lut"),3);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"mode"),mode);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"constant_color"),int(color));
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"origin"),x,y);
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"view"),float(scene_w),float(scene_h));
+    gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+    ok=gl.GetError()==GL_NO_ERROR;
+  }
+  gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
+  gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
+  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+  gl.UseProgram(program);
+  return ok;
 }

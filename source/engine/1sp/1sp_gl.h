@@ -43,3 +43,8 @@ int vd_gl_scene_begin(unsigned color);
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
 void vd_gl_scene_end();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
+
+// Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
+// LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
+int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size);
