@@ -183,8 +183,10 @@ int main(int argc, char *argv[])
       line += " fill=" + std::string(argv[++i]);
     else if (arg == "--renderer" && i + 1 < argc)
       line += " renderer=" + std::string(argv[++i]);
-    else if (arg == "--renderer-strict")
-      line += " renderer_strict=1";
+    else if (arg == "--renderer-strict=0")
+      line += " gpu_strict=0";
+    else if (arg == "--renderer-strict" || arg == "--renderer-strict=1")
+      line += " gpu_strict=1";
     else if (arg == "--renderer" || arg == "--renderer=")
     {
       fprintf(stderr, "firefight: --renderer requires cpu, gpu or auto\n");

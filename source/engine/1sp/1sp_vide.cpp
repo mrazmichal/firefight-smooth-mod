@@ -21,7 +21,7 @@ static void choose_wide (void)
     const char* saved=Registry::get_string("Mods","renderer","cpu");
     const char* requested=Cmd_line::get_string("renderer",NULL);
     RendererConfig::Lifecycle lifecycle;
-    lifecycle.configure(RendererConfig::resolve(saved,requested,false,Cmd_line::get_int("renderer_strict",0)!=0),true);
+    lifecycle.configure(RendererConfig::resolve(saved,requested,false,Cmd_line::get_int("gpu_strict",0)!=0),true);
     SYSINFO("video: headless requested renderer %s, actual cpu (%s)",(char*)RendererConfig::name(lifecycle.options.requested),(char*)lifecycle.reason);
     if(lifecycle.state==RendererConfig::State::failed)
       FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)lifecycle.reason);

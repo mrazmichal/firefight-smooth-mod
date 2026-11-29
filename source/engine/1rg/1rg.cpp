@@ -172,6 +172,8 @@ void load_settings()
       DWORD v = (DWORD)strtoul(value + 6, NULL, 10);
       put_value(section.c_str(), entry, type_dword, &v, sizeof(v));
     }
+    else if (lower(section.c_str()) == "mods" && lower(entry) == "renderer" && strncmp(value, "str:", 4) != 0)
+      put_value(section.c_str(), entry, type_string, value, strlen(value) + 1);
     else if (strncmp(value, "str:", 4) == 0)
       put_value(section.c_str(), entry, type_string, value + 4, strlen(value + 4) + 1);
     else if (strncmp(value, "hex:", 4) == 0)

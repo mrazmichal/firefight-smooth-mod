@@ -115,6 +115,10 @@ function argumentsFromUrl() {
   for (const [key, value] of new URLSearchParams(location.search)) {
     if (pageOptions.includes(key))
       continue;
+    if (key === 'renderer-strict' || key === 'renderer_strict') {
+      args.push('--renderer-strict=' + (value === '0' ? '0' : '1'));
+      continue;
+    }
     args.push('--' + key);
     if (value !== '')
       args.push(value);

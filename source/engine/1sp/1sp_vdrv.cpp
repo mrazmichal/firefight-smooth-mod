@@ -4,6 +4,16 @@
 #include "1sp_renderer_lifecycle.h"
 #include <compat/browser.h>
 #include <SDL.h>
+#ifdef FF_BROWSER
+#include <emscripten/html5.h>
+static bool web_context_lost, web_context_restored;
+static EM_BOOL web_context_event(int event, const void*, void*)
+{
+  if(event==EMSCRIPTEN_EVENT_WEBGLCONTEXTLOST) { web_context_lost=true; web_context_restored=false; }
+  else if(event==EMSCRIPTEN_EVENT_WEBGLCONTEXTRESTORED) web_context_restored=true;
+  return EM_TRUE;
+}
+#endif
 #include <1ba.h>
 #include <1rg.h>
 
@@ -209,7 +219,7 @@ static void open_window (void)
   const char* saved_renderer=Registry::get_string("Mods","renderer","cpu");
   const char* requested_renderer=Cmd_line::get_string("renderer",NULL);
   auto options=RendererConfig::resolve(saved_renderer,requested_renderer,want_gl!=0,
-    Cmd_line::get_int("renderer_strict",0)!=0);
+    Cmd_line::get_int("gpu_strict",0)!=0);
   renderer_lifecycle.configure(options,false);
   SYSINFO("video: requested renderer %s, gl=%d", (char*)RendererConfig::name(options.requested),want_gl);
   if(renderer_lifecycle.state==RendererConfig::State::failed)
@@ -223,6 +233,11 @@ static void open_window (void)
     if(sdl_window&&vd_gl_init(sdl_window,&error))
     {
       gl_on=1;
+#ifdef FF_BROWSER
+      web_context_lost=web_context_restored=false;
+      emscripten_set_webglcontextlost_callback("#canvas",nullptr,EM_FALSE,web_context_event);
+      emscripten_set_webglcontextrestored_callback("#canvas",nullptr,EM_FALSE,web_context_event);
+#endif
       SYSINFO("video: OpenGL %s, %s", (char*)vd_gl_info(), Video::fullscreen ?"full screen" :"window");
     }
     else
@@ -313,6 +328,10 @@ void    VD_sdl::quit(int changemode)
     if(gl_on)
     {
       renderer_lifecycle.invalidate();
+#ifdef FF_BROWSER
+      emscripten_set_webglcontextlost_callback("#canvas",nullptr,EM_FALSE,nullptr);
+      emscripten_set_webglcontextrestored_callback("#canvas",nullptr,EM_FALSE,nullptr);
+#endif
       vd_gl_quit();
       gl_on=0;
     }
@@ -397,6 +416,20 @@ void    VD_sdl::present (void)
 {
   if((!sdl_texture&&!gl_on)||!screen_buf)
     return;
+  // The current frame is CPU-authoritative. Do not submit GL work while the browser context is lost.
+#ifdef FF_BROWSER
+  if(gl_on && web_context_lost)
+  {
+    if(renderer_lifecycle.state!=RendererConfig::State::lost)
+    {
+      renderer_lifecycle.context_lost();
+      SYSINFO("video: WebGL context lost; dropping presentation");
+    }
+    if(!web_context_restored) { browser_next_frame(); return; }
+    // SDL/WebGL context recreation is not yet verified. Fail rather than use stale names.
+    FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)"WebGL restored; restart required to recreate GL resources");
+  }
+#endif
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
   Uint64 pc1;
   int out_w,out_h,sharp;
