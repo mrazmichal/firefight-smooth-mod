@@ -18,12 +18,20 @@ The main goal is to make the game feel smoother on modern hardware and displays,
 
 *Coming soon — a detailed overview of the changes, technical improvements and configuration options will be added as development progresses.*
 
-## Credits & upstream project
+## Credits
 
-This mod builds on the work of **Maciej Miąsik** and his effort to preserve Fire Fight and bring it to modern platforms.
+- **Michal Mráz** – Smooth Mod development and improvements.
+- **Ma77i7yahu** – original [widescreen implementation](https://github.com/Ma77i7yahu/fire-fight-port-mods), incorporated into Smooth Mod.
+- **Maciej Miąsik** – modern [Fire Fight port](https://github.com/tosiabunio/firefight-port).
+- **Chaos Works** – original Fire Fight game (1996).
 
-- Original port: [tosiabunio/firefight-port](https://github.com/tosiabunio/firefight-port)
-- Original game: Chaos Works (1996)
+## License
+
+Original contributions and modifications made by Michal Mráz for Fire Fight – Smooth Mod are released under the **Zero-Clause BSD (0BSD)** license, consistent with the licenses of the modern port and widescreen mod.
+
+The original Fire Fight (1996) source code, game assets and soundtrack are excluded from this license.
+
+See [LICENSE](LICENSE) for details.
 
 The original documentation is preserved below for reference. Its download links, status information and build instructions refer to the upstream project and may differ from this mod.
 
