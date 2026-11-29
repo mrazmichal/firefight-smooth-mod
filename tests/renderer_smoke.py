@@ -43,7 +43,7 @@ def nonblank_frame(page):
     }""", base64.b64encode(png).decode("ascii"))
 
 
-def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=None, headed=False, refresh_hz=None):
+def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=None, headed=False, refresh_hz=None, context_loss=False):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         instance = getattr(p, engine).launch(headless=not headed)
@@ -72,6 +72,37 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
                     page.wait_for_timeout(100)
                 else:
                     raise RuntimeError("no nonuniform canvas frame observed")
+            if context_loss:
+                # Obtain the existing context only after the engine has drawn.
+                page.evaluate("""() => {
+                    const canvas = document.querySelector('#canvas');
+                    const gl = canvas.getContext('webgl2');
+                    const ext = gl && gl.getExtension('WEBGL_lose_context');
+                    if (!ext) throw new Error('WEBGL_lose_context unavailable');
+                    window.ffContextTest = {lost: false, restored: false, ext};
+                    canvas.addEventListener('webglcontextlost', () => {
+                        window.ffContextTest.lost = true;
+                    }, {once: true});
+                    canvas.addEventListener('webglcontextrestored', () => {
+                        window.ffContextTest.restored = true;
+                    }, {once: true});
+                    ext.loseContext();
+                }""")
+                page.wait_for_function("window.ffContextTest.lost", timeout=10000)
+                page.wait_for_timeout(500)
+                page.evaluate("window.ffContextTest.ext.restoreContext()")
+                page.wait_for_function("window.ffContextTest.restored", timeout=30000)
+                for _ in range(100):
+                    if errors or missing:
+                        raise RuntimeError("browser error during context recovery: " + str(errors + missing))
+                    if any("video: WebGL presentation restored" in line for line in logs) and nonblank_frame(page):
+                        break
+                    page.wait_for_timeout(100)
+                else:
+                    raise RuntimeError("WebGL restoration did not produce visible pixels")
+                if trace_dir:
+                    trace_dir.mkdir(parents=True, exist_ok=True)
+                    page.locator("#canvas").screenshot(path=str(trace_dir / "restored.png"), timeout=10000)
             page.wait_for_function("document.querySelector('#status').textContent === 'The game has ended.'", timeout=600000 if timed else 240000)
             if errors or missing or not any("in sync to the end" in line for line in logs):
                 raise RuntimeError("browser replay failed: " + str(errors + missing))
@@ -264,6 +295,7 @@ def main():
     p.add_argument("--asyncify", action="store_true")
     p.add_argument("--gl", type=int, choices=[0, 1], default=1, help="browser presentation backend")
     p.add_argument("--timed", action="store_true", help="browser real-time smooth replay and canvas check")
+    p.add_argument("--context-loss", type=Path, help="force WebGL context loss during timed demo and save recovery evidence")
     p.add_argument("--timed-matrix", type=Path, help="save fast and timed GL/SDL trace comparison in directory")
     p.add_argument("--headed", action="store_true", help="run replay in visible browser")
     p.add_argument("--refresh-hz", type=float, help="actual display refresh for missed-frame estimate, not an FPS override")
@@ -282,6 +314,10 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
+    if a.context_loss:
+        if not a.gl:
+            p.error("--context-loss requires GL")
+        return browser(a.url, a.engine, a.asyncify, 1, timed=True, trace_dir=a.context_loss, headed=a.headed, context_loss=True)
     if a.timed_matrix:
         return timed_matrix(a.url, a.engine, a.asyncify, a.timed_matrix, a.headed, a.refresh_hz)
     if (a.automatic_restart or a.automatic_death) and a.manual_death:
