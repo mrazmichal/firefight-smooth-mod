@@ -129,6 +129,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 mission compositor wiring: NativeCpuSession owns the world-pass scope; Video supplies explicit logical gather margins and Game::display_service ends world projection before the registered HUD traversal, with exception-safe cleanup and automatic reset on frame end. zoom=100 retains the old path; zoom>100 is behind a separate false validation gate in addition to the native gate. Added session lifecycle fixtures. Standalone renderer workflow passed at c93a124 (46316032617); new fixtures/full build and environmental/input validation pending.
 
+- CPU-7 environmental coverage (first pass): query expanded native world margins only during the world scope; extend normal/snow backdrop repetition, fog tile repetitions and rain lightning rectangles without touching weather updates or RNG. Stock paths retained. Night mask extension and particle/cloud edge coverage remain outstanding; zoom remains gated. Session fixtures passed at d910987 (46316234169), Pages compiled c93a124 (46316032642). New build/runtime validation pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

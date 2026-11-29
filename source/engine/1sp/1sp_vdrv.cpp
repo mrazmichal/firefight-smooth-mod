@@ -493,6 +493,14 @@ bool Video::begin_native_world(Screen& picture,int &extra_x,int &extra_y)
   return true;
 }
 
+void Video::native_world_margins(Screen& picture,int &extra_x,int &extra_y)
+{
+  extra_x=extra_y=0;
+  if(!ff_render::ScopedRenderTarget::expandedWorld(picture.render_view())) return;
+  const auto extent=ff_render::zoom_extent(320+2*wide_extra,200,int(Cmd_line::get_int("zoom",100)));
+  if(extent.valid()) { extra_x=extent.gatherExtraX(); extra_y=extent.gatherExtraY(); }
+}
+
 void Video::end_native_world() noexcept
 {
   native_session.endWorld();

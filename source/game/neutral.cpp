@@ -689,20 +689,29 @@ void Background::draw_object(Screen& screen,int plane)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - drawn at the drawing camera, over a margin m for the shift.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
+  int e=Video::wide_extra+m+zx;
+  int t=m+zy;
   int x=this->x-e;
   if (x<0) x+=xsize;
-  int y=this->y-m;
+  int y=this->y-t;
   if (y<0) y+=ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m) {
-    screen.set_fine(-e,-m,visual_fx,visual_fy);
+    screen.set_fine(-e,-t,visual_fx,visual_fy);
     if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_rx16,visual_ry16);
   }
-  look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+  if((zx||zy) && xsize>0 && ysize>0) {
+    x=((x%xsize)+xsize)%xsize; y=((y%ysize)+ysize)%ysize;
+    for(int xx=x;xx>-(Mp::SX+2*e);xx-=xsize)
+      for(int yy=y;yy>-(Mp::SY+2*t);yy-=ysize)
+        look_at(screen,xx,yy,Mp::SX+2*e,Mp::SY+2*t);
+  } else {
+  look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*t);
+  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*t);
+  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*t);
+  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*t);
+  }
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -845,7 +854,16 @@ void Fog::draw_object(Screen& screen,int plane)
     screen.set_fine(0,0,visual_fx,visual_fy);
     if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_rx16,visual_ry16);
   }
-  for(int i=0;i<get_phases_num();i++)
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
+  if((zx||zy) && xsize>0 && ysize>0) {
+    const int left=-Video::wide_extra-zx,top=-zy;
+    int xx0=left+(((x-left)%xsize)+xsize)%xsize-xsize;
+    int yy0=top+(((y-top)%ysize)+ysize)%ysize-ysize;
+    for(int i=0;i<get_phases_num();i++)
+      for(int xx=xx0;xx<Mp::SX+Video::wide_extra+zx+xsize;xx+=xsize)
+        for(int yy=yy0;yy<Mp::SY+zy+ysize;yy+=ysize)
+          screen.shape(xx,yy,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+  } else for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x-xsize,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1166,15 +1184,16 @@ void Rain::draw_object(Screen& screen,int plane)
   //screen.print(160,185,"weather=%d,ltime=%d,time=%d",weather_level,ltime,time);
 
 
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
     if (ltime>75)
     {
-      screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[0],-Video::wide_extra-zx,-zy,Mp::SX+2*(Video::wide_extra+zx),Mp::SY+2*zy);  // visual extent
     }
     else
     {
-      screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[1],-Video::wide_extra-zx,-zy,Mp::SX+2*(Video::wide_extra+zx),Mp::SY+2*zy);  // visual extent
     }
   }
   else
@@ -1314,19 +1333,29 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - as in Background::draw_object.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
+  int e=Video::wide_extra+m+zx;
+  int t=m+zy;
   int SX=Mp::SX+2*e;
-  int SY=Mp::SY+2*m;
+  int SY=Mp::SY+2*t;
   x-=e;
   if (x<0) x+=back->xsize;
-  y-=m;
+  y-=t;
   if (y<0) y+=back->ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m) {
-    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    screen.set_fine(-e,-t,back->visual_fx,back->visual_fy);
     if(Smooth::subpixel_active()) screen.set_fractional_residual(back->visual_rx16,back->visual_ry16);
   }
-  if (tool_level<=0)
+  if((zx||zy) && back->xsize>0 && back->ysize>0) {
+    x=((x%back->xsize)+back->xsize)%back->xsize;
+    y=((y%back->ysize)+back->ysize)%back->ysize;
+    for(int xx=x;xx>-SX;xx-=back->xsize)
+      for(int yy=y;yy>-SY;yy-=back->ysize)
+        if(tool_level<=0) back->look_at(screen,xx,yy,SX,SY);
+        else back->look_at(screen,xx,yy,SX,SY,tool[tool_level]);
+  }
+  else if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
     back->look_at(screen,x-back->xsize,y,SX,SY);
