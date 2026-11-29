@@ -160,6 +160,9 @@ public:
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
   virtual bool expandedWorld(const SurfaceView&) const { return false; }
+  virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) {
+    throw std::logic_error("night mask projection unavailable");
+  }
   // Immediate CPU presentation borrow, valid only until the next target change.
   virtual SurfaceView cpuPresentationView(const SurfaceView&) {
     throw std::logic_error("backend CPU presentation unavailable");
@@ -542,6 +545,10 @@ public:
   }
   static bool expandedWorld(const SurfaceView& view) {
     return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
+  }
+  static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
+    if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
+    current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
   }
   // Raw engine Screen access must never bypass a bound native target.
   // Unrelated CPU surfaces (including collision and asset buffers) are legal.

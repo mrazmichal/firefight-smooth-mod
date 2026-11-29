@@ -1,6 +1,7 @@
 #pragma once
 #include "1sp_render.h"
 #include "1sp_viewport.h"
+#include "1sp_visual_phase.h"
 
 namespace ff_render {
 // Own a physical indexed CPU surface, separate from legacy Screen storage.
@@ -62,6 +63,37 @@ public:
   bool expandedWorld(const SurfaceView& v) const override {
     return worldPass_ && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
            v.rect.w==picture_.rect.w && v.rect.h==picture_.rect.h;
+  }
+  void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) override {
+    mask.validate();
+    if(!expandedWorld(view)||!lut||unit<=0||mask.rect.w/unit<5||mask.rect.h/unit<5||
+       mask.rect.w%unit||mask.rect.h%unit||mask.aliases(picture_)||mask.aliases(root_)||
+       mask.rect.w>picture_.rect.w||mask.rect.h>picture_.rect.h)
+      throw std::logic_error("invalid reflected night mask");
+    // Sample the stock mask at physical pixel centers, reflecting its edge pattern
+    // in logical units. The mask was rasterized with the same vertical orientation.
+    const auto map=[](int pixel,int output,int expanded,int stock,int unit) {
+      int64_t fixed=(int64_t(2)*pixel+1)*expanded*32768/output-int64_t(expanded-stock)*32768;
+      int p=int(fixed>=0?fixed/65536:-((-fixed+65535)/65536));
+      if(p>=0&&p<stock) return p;
+      const bool low=p<0;
+      const int d=low?-1-p:p-stock;
+      const int j=night_edge_column(d/unit);
+      const int sub=((p%unit)+unit)%unit;
+      return (low?j*unit:stock-(j+1)*unit)+sub;
+    };
+    (void)flipped; // symmetric extension of an already vertically oriented mask
+    std::vector<int> xs(root_.rect.w),ys(root_.rect.h);
+    for(int x=0;x<root_.rect.w;++x) xs[x]=map(x,root_.rect.w,worldZoom_.width,mask.rect.w,unit);
+    for(int y=0;y<root_.rect.h;++y) ys[y]=map(y,root_.rect.h,worldZoom_.height,mask.rect.h,unit);
+    const auto* src=mask.cpuRead();
+    auto* dst=root_.cpuWrite();
+    for(int y=0;y<root_.rect.h;++y)
+      for(int x=0;x<root_.rect.w;++x)
+        if(src[size_t(ys[y])*mask.storage->stride()+xs[x]]) {
+          auto& c=dst[size_t(y)*root_.storage->stride()+x];
+          c=lut[c];
+        }
   }
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }

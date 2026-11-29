@@ -9,6 +9,25 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Reflected night masks operate on destination indices, including corners.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,8,8));
+    SurfaceView mask(std::make_shared<SurfaceStorage>(8,8,8));
+    NativeCpuTarget native(picture,12,12);
+    ScopedRenderTarget binding(picture,native,ScopedRenderTarget::Kind::nativeCpu);
+    NativeCpuTarget::WorldPass zoom(native,150);
+    Command clear(Operation::clear,picture); clear.color=10; native.execute(clear);
+    mask.cpuWrite()[0]=1;
+    uint8_t lut[256]; for(int i=0;i<256;++i) lut[i]=uint8_t(i+1);
+    ScopedRenderTarget::reflectedNightMask(picture,mask,1,lut,false);
+    const auto* pixels=native.view().cpuRead();
+    require(pixels[2*12+2]==11);
+    require(pixels[1*12+1]==11);
+    require(pixels[0]==10);
+    require(pixels[6*12+6]==10);
+    for(int i=0;i<64;++i) require(picture.cpuRead()[i]==0);
+  }
+
   // Session owns world projection only within a bound frame.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));

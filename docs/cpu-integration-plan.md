@@ -131,6 +131,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 environmental coverage (first pass): query expanded native world margins only during the world scope; extend normal/snow backdrop repetition, fog tile repetitions and rain lightning rectangles without touching weather updates or RNG. Stock paths retained. Night mask extension and particle/cloud edge coverage remain outstanding; zoom remains gated. Session fixtures passed at d910987 (46316234169), Pages compiled c93a124 (46316032642). New build/runtime validation pending.
 
+- CPU-7 night coverage: rasterize each stock darkness mask into an unrelated CPU scratch surface, reflect its edge samples at native pixel centers and apply ordered palette LUTs directly to the authoritative physical world target (including corners). Original unzoomed path retained. Added indexed mask fixture. Full build and visual parity pending; zoom gated. Standalone tests passed at 8a93e24 (46316416438), Pages at d910987 (46316234086).
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
