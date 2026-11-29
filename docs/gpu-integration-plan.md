@@ -191,6 +191,8 @@ CI triage: b703e3a run 46314795072 built successfully and passed net3, but synth
 
 Phase 3 scoped native binding: add NativeCommandBackend and optional dual-root ScopedRenderTarget constructor. Logical visual token remains CPU-inaccessible; projected commands use physical GPU root, explicit full-root physical capture and unscaled presentation, separate CPU surfaces unchanged, unsupported operations throw. Synthetic GL/GLES fixture exercises dispatch and capture. VD_sdl activation and physical capture dimension plumbing still pending. New code not built or executed; previous synthetic regression unresolved.
 
+Phase 3 experimental VD_sdl activation: explicit gpu_native=1 selects strict hires GL with separate logical visual token and physical drawable destination-sized scene, NativeCommandBackend and dual-root binding. Existing gpu_indexed parity and default CPU selection unchanged. Capture IDX/BMP uses physical dimensions and disables legacy block downscale in native mode; teardown invalidates logical token after unbinding. Runtime drawable resize currently fails explicitly through native presentation size check; unsupported copy/shadow variants also fail rather than fall back. Experimental path not acceptance-ready. New code not built or executed; prior synthetic regression unresolved.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

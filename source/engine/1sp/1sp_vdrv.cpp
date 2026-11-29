@@ -75,15 +75,19 @@ static int           fill_w, fill_h;
 static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
 static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
+static ff_render::SurfaceView native_root;
+static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
+static bool native_indexed() { return Cmd_line::get_int("gpu_native",0)!=0; }
 static bool strict_indexed (void)
 {
-  return Cmd_line::get_int("gpu_indexed",0)!=0;
+  return native_indexed() || Cmd_line::get_int("gpu_indexed",0)!=0;
 }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
 static void open_window (void);
 static void output_size (int *w, int *h);
+static void layout(int width,int height,int out_w,int out_h,SDL_Rect* dst,int* sharp);
 
 // The 20 colours Windows reserved in an 8-bit palette. The DirectDraw device kept them at
 // indices 0-9 and 246-255 (GetSystemPaletteEntries), so those indices always showed these
@@ -279,9 +283,29 @@ void    VD_sdl::init(int x, int y)
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
     indexed_backend=std::make_unique<ff_render::GpuBackend>();
-    indexed_backend->begin(indexed_root,0);
-    indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
-      indexed_root,*indexed_backend);
+    if(native_indexed()) {
+      int dw,dh,sharp;
+      SDL_Rect dst;
+      output_size(&dw,&dh);
+      layout(width,height,dw,dh,&dst,&sharp);
+      ff_gpu::RenderViewport viewport{};
+      if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
+                                      screen_sx,screen_sy,viewport))
+        throw std::logic_error("native indexed renderer requires positive drawable");
+      native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+        dst.w,dst.h,dst.w,ff_render::Role::visual));
+      indexed_backend->begin(native_root,0);
+      indexed_root.storage->gpuWritten();
+      native_backend=std::make_unique<ff_render::NativeCommandBackend>(
+        indexed_root,native_root,*indexed_backend,viewport);
+      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+        indexed_root,native_root,*native_backend);
+      MESSAGE("experimental native indexed GPU scene active");
+    } else {
+      indexed_backend->begin(indexed_root,0);
+      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+        indexed_root,*indexed_backend);
+    }
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,Video::mode_flag);
     MESSAGE("strict indexed GPU scene active");
   } else {
@@ -302,7 +326,12 @@ void    VD_sdl::init(int x, int y)
 void    VD_sdl::quit(int changemode)
 {
   indexed_binding.reset();
+  native_backend.reset();
   indexed_backend.reset();
+  if(native_root.storage) {
+    indexed_root.storage->invalidateGpu();
+    native_root=ff_render::SurfaceView();
+  }
   if(indexed_root.storage) {
     if(Cmd_line::get_int("gpu_transfer_stats",0)) {
       const auto stats=vd_gl_frame_transfers();
@@ -588,11 +617,13 @@ void    VD_sdl::dump_frame (void)
   // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
   // block, and only if every block is one colour (the scale invariance tests compare it with a
   // frame drawn at k=1).
+  const int capture_w=native_root.storage?native_root.rect.w:width;
+  const int capture_h=native_root.storage?native_root.rect.h:height;
   std::vector<uint8_t> captured;
   const unsigned char* frame=screen_buf;
   if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
     captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
-    if(captured.size()!=size_t(width)*height)
+    if(captured.size()!=size_t(capture_w)*capture_h)
       throw std::logic_error("GPU frame capture size mismatch");
     frame=captured.data();
   } else if(strict_indexed()) {
@@ -605,18 +636,18 @@ void    VD_sdl::dump_frame (void)
     sprintf(raw_name,"%sframe_%06d.idx",Comm::pref_path,Video::frames);
     FILE* raw=fopen(raw_name,"wb");
     if(!raw) throw std::logic_error("cannot open indexed frame capture");
-    const size_t count=size_t(width)*height;
+    const size_t count=size_t(capture_w)*capture_h;
     const size_t written=fwrite(frame,1,count,raw);
     const int closed=fclose(raw);
     if(written!=count || closed) throw std::logic_error("cannot save indexed frame capture");
   }
-  int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
-  int sw=width/k, sh=height/k;
+  int k=(!native_root.storage&&Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
+  int sw=capture_w/k, sh=capture_h/k;
   if(k>1)
-    for (int y=0; y<height; y++)
+    for (int y=0; y<capture_h; y++)
     {
-      const unsigned char *row=frame+y*width, *top=frame+(y/k*k)*width;
-      for (int x=0; x<width; x++)
+      const unsigned char *row=frame+y*capture_w, *top=frame+(y/k*k)*capture_w;
+      for (int x=0; x<capture_w; x++)
         if(row[x]!=top[x/k*k])
         {
           MESSAGE("frame %d not saved: the %dx%d block at %d,%d isn't one colour",
@@ -629,7 +660,7 @@ void    VD_sdl::dump_frame (void)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=frame+(y*k)*width;
+    const unsigned char *src=frame+(y*k)*capture_w;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
     for (int x=0; x<sw; x++)
       dst[x]=argb[src[x*k]];
