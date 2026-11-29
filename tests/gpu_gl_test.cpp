@@ -1394,7 +1394,11 @@ static int context_recreation(SDL_Window* window)
     const auto generation=vd_gl_scene_generation();
     auto texture=vd_gl_asset_texture(0x7ffff000,1,def,sizeof(def),1,1);
     if(!texture || !vd_gl_scene_sprite(texture,0,0,1,1)) return 101;
-    vd_gl_quit();
+    if(cycle%2) vd_gl_quit_lost();
+    else vd_gl_quit();
+    if(vd_gl_scene_active() || vd_gl_scene_generation()==generation) return 192;
+    // Repeated lost-context teardown is harmless.
+    vd_gl_quit_lost();
     const char* reason=nullptr;
     if(!vd_gl_init(window,&reason)) {
       std::cerr<<(reason?reason:"context recreation failed")<<"\n";

@@ -451,7 +451,22 @@ void vd_gl_quit (void)
   scene_draw_program = scene_present_program = scene_effect_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
+  palette_valid = 0;
   memset(&gl, 0, sizeof(gl));
+}
+
+// The caller has detected context loss. Retire CPU-side names and scene
+// generation without issuing GL commands against the lost context. SDL
+// still owns the context wrapper; dispose of it before a new vd_gl_init.
+void vd_gl_quit_lost()
+{
+  if (!context) return;
+  const auto lost=context;
+  context=NULL;
+  asset_cache().abandon();
+  vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
+  vd_gl_quit();       // reset remaining names and function pointers
+  SDL_GL_DeleteContext(lost);
 }
 
 const char *vd_gl_info (void)

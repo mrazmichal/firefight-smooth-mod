@@ -14,6 +14,9 @@ void vd_gl_attributes (void);                 // before the window is made with 
 // The context and the shaders; on failure 0 (nothing is left) and the reason in *error.
 int  vd_gl_init (SDL_Window *window, const char **error);
 void vd_gl_quit (void);                       // the context and everything in it
+// Lost context: abandon all GL names, invalidate scene generation and dispose
+// of the SDL context wrapper. Caller must rebuild at a safe frame boundary.
+void vd_gl_quit_lost();
 const char *vd_gl_info (void);                // the GL version and renderer, for the log
 void vd_gl_drawable_size (SDL_Window *window, int *w, int *h);
 int  vd_gl_texture (int w, int h);            // the framebuffer texture (again after a mode change)
