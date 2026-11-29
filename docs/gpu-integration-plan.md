@@ -119,6 +119,8 @@ Verified 643f3f2: [GPU parity run 46306907863](https://github.com/mrazmichal/fir
 
 Phase 2 FLC portability follow-up: replace the remaining packed palette/FLI count and signed FLC delta word reads with memcpy-based cursor reads, eliminating the typed word-pointer union while retaining byte order, signed delta interpretation and cursor advancement. This is a decoder-only alignment cleanup, not a new rendering path. Current full replay matrix 46307369443 was pending at inspection; new changes require build, sprite golden, title/replay parity and sanitizer verification.
 
+Phase 2 portable readback verification: source audit confirms separate desktop RED_INTEGER/UNSIGNED_BYTE and GLES RGBA_INTEGER/UNSIGNED_INT paths with top-down conversion and pack alignment. Enable the existing strict gpu_gl_es integration fixture in the dedicated Mesa/Xvfb parity workflow alongside desktop GL; failure is blocking and no fallback is accepted. Full replay matrix run 46307369443 built successfully and was running synthetic tests at inspection. GLES execution and current-head parity remain unverified; native GLES does not establish browser WebGL acceptance.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

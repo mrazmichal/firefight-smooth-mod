@@ -32,11 +32,11 @@ jobs:
       - name: Build release with strict GPU tests
         id: build
         run: |
-          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON
           cmake --build --preset linux-gcc-release
-      - name: Synthetic and desktop GL tests
+      - name: Synthetic, desktop GL and GLES tests
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_geometry|gpu_cache|gpu_rle|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
       - name: Strict title and all mission parity
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
