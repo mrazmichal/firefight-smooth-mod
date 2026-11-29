@@ -34,5 +34,20 @@ int main()
   malformed[6] = 0; // zero count: not produced by legacy encoder
   if (!check(!decode_sprite(malformed.data(), malformed.size(), 6, 2, 12, sprite), "zero run accepted"))
     return 1;
+  // A zero-valued fill is covered, and bytes after the terminator are not ours.
+  const std::uint8_t fill_zero[]={7,0,1,0,0,0,253,255,0,255,255,42};
+  IndexedSprite zero;
+  if (!check(decode_sprite(fill_zero,sizeof(fill_zero),3,1,3,zero), "zero fill/trailing bytes") ||
+      !check(zero.pixels == std::vector<std::uint8_t>{0,1,0,1,0,1}, "zero fill coverage")) return 1;
+  // Mutate fields independently; malformed input must preserve the prior result.
+  for (auto field : {0,2,4,6,10,12,15,17}) {
+    auto bad=rle;
+    bad[field]=(field==12 || field==17) ? 0 : 255;
+    if (!check(!decode_sprite(bad.data(),bad.size(),6,2,12,sprite), "malformed word accepted") ||
+        !check(sprite.pixels==expected, "malformed word changed output")) return 1;
+  }
+  if (!check(!decode_sprite(nullptr,rle.size(),6,2,12,sprite), "null input accepted") ||
+      !check(!decode_sprite(rle.data(),rle.size(),0,2,12,sprite), "zero width accepted") ||
+      !check(!decode_sprite(rle.data(),rle.size(),6,0,12,sprite), "zero height accepted")) return 1;
   return 0;
 }
