@@ -9,6 +9,36 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Zoom changes only world extent and preserves the center of the physical output.
+  {
+    const auto stock=zoom_extent(320,200,100);
+    const auto zoom=zoom_extent(320,200,150);
+    const auto wide=zoom_extent(480,200,150);
+    require(stock.width==320&&stock.height==200);
+    require(zoom.width==480&&zoom.height==300);
+    require(zoom.extraX16()==80*65536LL&&zoom.extraY16()==50*65536LL);
+    require(wide.width==720&&wide.height==300);
+    require(zoom_extent(320,200,125).width==400);
+    require(zoom_extent(320,200,0).percent==100);
+    require(zoom_extent(320,200,200).percent==150);
+    require(!zoom_extent(0,200,150).valid());
+    require(!zoom_extent(32767,200,150).valid());
+    const auto odd=zoom_extent(321,201,101);
+    require(odd.width==324&&odd.height==203);
+    require(odd.extraX16()==98304&&odd.gatherExtraX()==2);
+    for(int native : {640,1080,1920,3840}) {
+      require(project_zoom_edge(160*65536LL,320,480,native)==native*32768LL);
+      require(project_zoom_edge(-80*65536LL,320,480,native)==0);
+      require(project_zoom_edge(400*65536LL,320,480,native)==native*65536LL);
+      require(unproject_zoom_edge(native*32768LL,320,480,native)==160*65536LL);
+      require(unproject_zoom_edge(0,320,480,native)==-80*65536LL);
+      require(project_zoom_edge(30*65536LL,320,320,native)==
+              project_edge(30*65536LL,320,native));
+      // HUD positions still project in the stock coordinate system.
+      require(project_zoom_edge(0,320,480,native)>project_edge(0,320,native));
+    }
+  }
+
   // Prediction is opt-in and cannot run outside a single timed local tick.
   {
     PredictionEligibility p;

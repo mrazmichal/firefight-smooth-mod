@@ -31,6 +31,37 @@ inline int64_t project_edge(int64_t edge16,int picture_extent,int native_extent)
   const int64_t q=edge16/picture_extent,r=edge16%picture_extent;
   return q*native_extent+(r*native_extent)/picture_extent;
 }
+// Presentation-only centered extent. Keep stock simulation dimensions independent.
+// Fixed-point margins preserve the center even for odd expanded dimensions.
+struct ZoomExtent {
+  int width=0,height=0,base_w=0,base_h=0,percent=100;
+  bool valid() const { return width>0 && height>0; }
+  int64_t extraX16() const { return int64_t(width-base_w)*32768; }
+  int64_t extraY16() const { return int64_t(height-base_h)*32768; }
+  int gatherExtraX() const { return (width-base_w+1)/2; }
+  int gatherExtraY() const { return (height-base_h+1)/2; }
+};
+inline ZoomExtent zoom_extent(int width,int height,int percent) {
+  if(width<=0||height<=0||width>32767||height>32767) return {};
+  percent=std::max(100,std::min(150,percent));
+  const int w=int((int64_t(width)*percent+50)/100);
+  const int h=int((int64_t(height)*percent+50)/100);
+  if(w>32767||h>32767) return {};
+  return {w,h,width,height,percent};
+}
+// World coordinates relative to the unzoomed camera origin. HUD callers
+// continue to use project_edge with the unzoomed extent instead.
+inline int64_t project_zoom_edge(int64_t edge16,int base_extent,int expanded_extent,int native_extent) {
+  if(base_extent<=0||expanded_extent<base_extent||native_extent<=0) return 0;
+  return project_edge(edge16+int64_t(expanded_extent-base_extent)*32768,
+                      expanded_extent,native_extent);
+}
+// Inverse mapping into the same unzoomed camera-relative coordinate system.
+inline int64_t unproject_zoom_edge(int64_t edge16,int base_extent,int expanded_extent,int native_extent) {
+  if(base_extent<=0||expanded_extent<base_extent||native_extent<=0) return 0;
+  return project_edge(edge16,native_extent,expanded_extent)-
+         int64_t(expanded_extent-base_extent)*32768;
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

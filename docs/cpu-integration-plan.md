@@ -115,6 +115,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-6 forecast telemetry: optional prediction_stats=1 records the last accepted endpoint per tick, compares only the next consecutive snapshot of the same local ship, emits signed ship/camera/heading endpoint errors and mission mean/max ship L1 error. Reset pending forecast at mission boundaries; skip missing or replaced ship snapshots. Rendering still recomputes from each confirmed tick (no speculative state carry). Prediction remains behind the disabled activation gate; full build and runtime evidence pending.
 
+- CPU-7 zoom geometry: extract centered presentation-only extent (100–150%, widescreen composition, half-unit margins), world projection/inverse and conservative gather margins with standalone fixtures. Stock HUD projection and simulation dimensions remain independent. No live zoom activation or expanded gather yet; fixture execution pending. Dormant entities cannot be promised outside activation bounds.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
