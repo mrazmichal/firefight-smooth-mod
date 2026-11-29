@@ -1,4 +1,6 @@
 #pragma once
+#include <cstddef>
+#include <cstdint>
 
 // Mods: gl. The picture through OpenGL: the 8-bit framebuffer goes up as a one-channel texture
 // and the palette as a 256x1 one; a fragment shader looks the colours up and scales the picture
@@ -56,3 +58,12 @@ int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned 
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked);
 int vd_gl_scene_shcopy(unsigned mask,int x,int y,int w,int h,int sx,int sy);
 int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent=-1);
+
+// Diagnostic only: read active scene indices in top-left row-major order.
+int vd_gl_scene_read_indices(unsigned char* output,std::size_t size);
+// Ordered legacy shcopy for tightly packed root storage. The signed byte
+// offset is source base minus destination base, not a texture-coordinate delta.
+// RLE is bounded, coordinates and clip are resolved root picture pixels.
+int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
+                          int width,int height,int x,int y,int k,bool mirror,
+                          int clip_x,int clip_y,int clip_w,int clip_h,std::int64_t offset);

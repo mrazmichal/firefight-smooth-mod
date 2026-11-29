@@ -2,6 +2,8 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_gpu_effects.h"
+#include <vector>
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <string.h>
@@ -52,6 +54,7 @@
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
@@ -791,6 +794,47 @@ int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
         ok=scene_effect(mask,float(x),float(y+j),float(w),1,4,0,nullptr,0,sx-x,y-sy,transparent);
       }
     }
+  }
+  vd_gl_sprite_free(mask);
+  return ok;
+}
+
+int vd_gl_scene_read_indices(unsigned char* output,std::size_t size)
+{
+  if (!scene_active || !output || size!=std::size_t(scene_w)*scene_h) return 0;
+  // RGBA_INTEGER/UNSIGNED_INT is portable for unsigned integer attachments
+  // on ES as well as desktop. Only R is meaningful on R8UI.
+  std::vector<GLuint> row(std::size_t(scene_w)*4);
+  gl.PixelStorei(GL_PACK_ALIGNMENT,1);
+  for (int y=0;y<scene_h;++y) {
+    gl.ReadPixels(0,scene_h-1-y,scene_w,1,GL_RGBA_INTEGER,GL_UNSIGNED_INT,row.data());
+    if (gl.GetError()!=GL_NO_ERROR) return 0;
+    for (int x=0;x<scene_w;++x) output[std::size_t(y)*scene_w+x]=static_cast<unsigned char>(row[4*x]);
+  }
+  return 1;
+}
+
+int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
+                          int width,int height,int x,int y,int k,bool mirror,
+                          int clip_x,int clip_y,int clip_w,int clip_h,std::int64_t offset)
+{
+  if (!scene_active) return 0;
+  std::vector<ff_gpu::CopySpan> spans;
+  if (!ff_gpu::shcopy_spans(data,size,width,height,x,y,k,mirror,
+                           scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,offset,spans)) return 0;
+  if (!offset || spans.empty()) return 1;
+  const unsigned char pixel[2]={0,1};
+  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  if (!mask) return 0;
+  int ok=1;
+  for (const auto& span:spans) {
+    for (int i=0;i<span.count && ok;++i) {
+      int dx=span.x+i;
+      auto source=std::int64_t(span.y)*scene_w+dx+offset;
+      int sx=int(source%scene_w), sy=int(source/scene_w);
+      ok=scene_effect(mask,float(dx),float(span.y),1,1,4,0,nullptr,0,sx-dx,span.y-sy,-1);
+    }
+    if (!ok) break;
   }
   vd_gl_sprite_free(mask);
   return ok;

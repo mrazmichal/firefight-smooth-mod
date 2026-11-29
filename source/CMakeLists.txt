@@ -247,7 +247,7 @@ option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" O
 if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
   add_executable(gpu_gl_test ${CMAKE_SOURCE_DIR}/tests/gpu_gl_test.cpp engine/1sp/1sp_gl.cpp)
   target_include_directories(gpu_gl_test PRIVATE engine/1sp)
-  target_link_libraries(gpu_gl_test PRIVATE ff::sdl2)
+  target_link_libraries(gpu_gl_test PRIVATE cwengine ff::sdl2)
   ff_modern_options(gpu_gl_test)
   add_test(NAME gpu_gl COMMAND gpu_gl_test)
 endif()

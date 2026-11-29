@@ -13,3 +13,9 @@ Extended strict gpu_gl test with all 65,536 input pairs for modes 0/1/2/3/5/6 us
 
 ## Integration
 Keep CPU authoritative until the caller can prove the adapter supports the entire pass. Return 0 is failure/unsupported, not permission to continue with stale data. Resolve root view coordinates and validate backing identity before using the adapter. Move reusable implementation out of GL translation unit when the shared GL interface is available. Full snapshots and per-pixel copies are correctness-first, not optimized. Run strict gpu_gl on desktop and ES/WebGL, CPU goldens and demos before acceptance. R4 is partial, not an acceptance claim.
+
+## Follow-up: ordered shcopy and raw readback
+
+Added 1sp_gpu_effects.h, a GL-independent bounded RLE span planner retaining the actual legacy traversal: unscaled rows follow definition order (including vertical mirror), literal scaled texels traverse their k rows before the next texel, fill runs traverse the full scaled run row by row. The new vd_gl_scene_shcopy_rle adapter uses signed root-relative byte offsets (including row crossings), prevalidates every covered source address and executes ordered per-pixel snapshots. This supports overlapping same-root shcopy with a tightly packed root; arbitrary stride, separate backing surfaces and clipped nested views with different physical layouts still need ownership integration. The original texture-only shcopy adapter continues to reject overlapping bounds because it cannot recover literal/fill traversal.
+
+Strict GL fixture now reads raw R8UI indices for exhaustive LUT tests and compares shcopy with the actual linked _uniput/_uniput_scaled over positive/negative byte offsets, mirror, scale and clipping. Diagnostic readback is not in live drawing. Local compilation unavailable (GitHub DNS inaccessible, SDL2 development package absent); GitHub Actions is the available verification path. No passing test result is asserted.

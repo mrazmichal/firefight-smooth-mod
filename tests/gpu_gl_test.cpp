@@ -7,6 +7,19 @@
 #include <SDL_opengl.h>
 #include <iostream>
 #include <vector>
+#include <cstdint>
+#include <algorithm>
+
+// Same ABI as the legacy walker, linked from cwengine (not a reimplementation).
+struct RLE {
+  int x,y,sx,sy,mirror,eos;
+  unsigned char* def;
+  int scr_sx,scr_sy,scr_llen;
+  unsigned char* scr_adr;
+};
+extern "C" { RLE rle; unsigned char* cc_result; }
+extern "C" void _uniput(int,intptr_t);
+extern "C" void _uniput_scaled(int,intptr_t,int,int);
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -127,14 +140,12 @@ static int run(SDL_Window* window)
     if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(dt,0,0,256,256)) return 16;
     const auto* table=mode<=1?nullptr:(mode<=3?tool:lut);
     if (!vd_gl_scene_effect(st,0,0,256,256,mode,11,table,mode<=1?0:(mode<=3?256:65536))) return 17;
+    std::vector<unsigned char> pixels(256*256);
+    if (!vd_gl_scene_read_indices(pixels.data(),pixels.size())) return 19;
     vd_gl_scene_end();
-    if (!vd_gl_scene_present(256,256,0,0,256,256)) return 18;
-    std::vector<unsigned char> pixels(256*256*4);
-    read(0,0,256,256,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
-    if (error()!=GL_NO_ERROR) return 19;
     for (int s=0;s<256;++s) for (int d=0;d<256;++d) {
       unsigned expected=mode==0?s:mode==1?11:mode==2?tool[s]:mode==3?tool[d]:mode==5?lut[s*256+d]:lut[d*256+s];
-      if (pixels[4*((255-s)*256+d)]!=expected) return 20;
+      if (pixels[s*256+d]!=expected) return 20;
     }
   }
   vd_gl_sprite_free(st); vd_gl_sprite_free(dt);
@@ -153,6 +164,47 @@ static int run(SDL_Window* window)
   for (int x=0;x<5;++x) if (out[4*(255*256+x)]!=7) return 24;
   if (out[4*(254*256)]!=tool[9] || out[4*(254*256+1)]!=9 ||
       out[4*(254*256+2)]!=11 || out[4*(251*256)]!=7) return 25;
+  // Real legacy walker oracle: mixed literal/fill rows, both mirror
+  // orders, signed offsets including row crossings, clipped and scaled.
+  unsigned char definition[]={
+    13,0,2,0,0,0,2,0,3,8,1,0,254,255,9,
+    7,0,1,0,0,0,251,255,4,
+    255,255
+  };
+  constexpr int root=16;
+  if (!vd_gl_scene_resize(root,root)) return 26;
+  std::vector<unsigned char> initial(root*root), covered(root*root*2), actual(root*root);
+  for (int i=0;i<root*root;++i) {
+    initial[i]=static_cast<unsigned char>(i);
+    covered[2*i]=initial[i]; covered[2*i+1]=1;
+  }
+  unsigned background=vd_gl_sprite_create(root,root,covered.data());
+  if (!background) return 27;
+  for (int k : {1,2}) for (bool mirror : {false,true})
+    for (int offset : {-17,-16,-1,1,16,17})
+      for (int x : {-1,3}) {
+        int y=3;
+        // For clipped-left cases with negative offsets, source still stays
+        // within root because y>=3. The legacy pointer arithmetic is valid.
+        std::vector<unsigned char> backing(root*root+64);
+        auto* base=backing.data()+32;
+        std::copy(initial.begin(),initial.end(),base);
+        rle={x,y,5*k,2*k,mirror?2:0,x>=0?4:3,definition,
+             root,root,root,base};
+        auto uses=reinterpret_cast<intptr_t>(base+offset);
+        if (k==1) _uniput(4,uses);
+        else _uniput_scaled(4,uses,k,2);
+        if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(background,0,0,root,root) ||
+            !vd_gl_scene_shcopy_rle(definition,sizeof(definition),5,2,x,y,k,mirror,
+                                    0,0,root,root,offset) ||
+            !vd_gl_scene_read_indices(actual.data(),actual.size())) return 28;
+        vd_gl_scene_end();
+        if (!std::equal(actual.begin(),actual.end(),base)) {
+          std::cerr<<"shcopy mismatch k="<<k<<" mirror="<<mirror<<" offset="<<offset<<" x="<<x<<"\n";
+          return 29;
+        }
+      }
+  vd_gl_sprite_free(background);
   return 0;
 }
 int main()
