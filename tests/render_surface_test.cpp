@@ -220,9 +220,14 @@ int main() {
       require(native.view().cpuRead()[2]==7 && native.view().cpuRead()[5]==7);
       require(native.view().cpuRead()[1]==0 && native.view().cpuRead()[6]==0);
       require(picture.cpuRead()[1]==0);
+      require(ScopedRenderTarget::sample(picture,1,0)==7);
+      require(ScopedRenderTarget::sample(picture.subview({1,0,2,2}),1,1)==7);
+      require(ScopedRenderTarget::sample(picture,0,0)==0);
+      rejects([&]{ScopedRenderTarget::sample(picture,4,0);});
       Command clear(Operation::clear,independent); clear.color=4;
       ScopedRenderTarget::execute(clear,cpu);
       require(independent.cpuRead()[0]==4);
+      require(ScopedRenderTarget::sample(independent,0,0)==4);
       Command read(Operation::copy,independent);
       read.source=picture; read.area={0,0,1,1}; read.sourceArea={0,0,1,1};
       rejects([&]{ScopedRenderTarget::execute(read,cpu);});

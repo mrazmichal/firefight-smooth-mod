@@ -82,7 +82,8 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   // Only explicitly prepared visual sprite draws use fractional commands.
   const bool fractional=scr.type==Spr::hires && doit!=UPcoll && doit!=UPshcopy &&
     scr.fine_on && scr.fractional_fine && scr.ox==scr.fine_refx && scr.oy==scr.fine_refy &&
-    !ff_render::ScopedRenderTarget::active() && rle.sx>0 && rle.sy>0;
+    (!ff_render::ScopedRenderTarget::active() ||
+     ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view())) && rle.sx>0 && rle.sy>0;
   rle.eos=0;
 
   if (!fractional && rle.x>=scr.real_sx) return;
@@ -323,6 +324,8 @@ int Screen::check (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   if ((x<0)||(x>=real_sx)||(y<0)||(y>=real_sy))
     return(0);
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view()))
+    return(ff_render::ScopedRenderTarget::sample(render_view(),x,y)&mask);
   return(cpu_read()[y*real_llen+x]&mask);
 }
 
@@ -332,6 +335,8 @@ int Screen::checknc (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view()))
+    return(ff_render::ScopedRenderTarget::sample(render_view(),x,y)&mask);
   return(cpu_read()[y*real_llen+x]&mask);
 }
 

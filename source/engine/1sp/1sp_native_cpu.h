@@ -38,6 +38,14 @@ public:
   }
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }
+  uint8_t sampleView(const SurfaceView& view,int x,int y) override {
+    picture_.validate(); view.validate();
+    if(!view.aliases(picture_) || !contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
+      throw std::logic_error("invalid native point sample");
+    const auto p=project((int64_t(view.rect.x)+x)*65536+32768,
+                         (int64_t(view.rect.y)+y)*65536+32768,0,0);
+    return root_.cpuRead()[size_t(p.y/65536)*root_.storage->stride()+size_t(p.x/65536)];
+  }
   void execute(const Command& input) override {
     picture_.validate();
     input.destination.validate();

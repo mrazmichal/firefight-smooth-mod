@@ -159,6 +159,9 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  virtual uint8_t sampleView(const SurfaceView&,int,int) {
+    throw std::logic_error("backend point sampling unavailable");
+  }
   virtual void presentView(const SurfaceView&,const unsigned*,int,int,Rect) {
     throw std::logic_error("backend presentation unavailable");
   }
@@ -514,6 +517,19 @@ public:
   static bool nativeCpuActive() { return current_ && current_->nativeCpu_; }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
+  }
+  static bool nativeCpuOwns(const SurfaceView& view) {
+    return nativeCpuActive() && owns(view);
+  }
+  static uint8_t sample(const SurfaceView& view,int x,int y) {
+    view.validate();
+    if(!contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
+      throw std::out_of_range("visual sample");
+    if(owns(view)) {
+      current_->root_.validate();
+      return current_->backend_.sampleView(view,x,y);
+    }
+    return view.cpuRead()[size_t(y)*view.storage->stride()+x];
   }
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {

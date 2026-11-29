@@ -163,8 +163,8 @@ void Screen::putstr (int x, int y, unsigned char *c)
   y+=oy;
   int ll=Video::upside_down ?(-real_llen) :(real_llen);
 
-  const bool gpu=ff_render::ScopedRenderTarget::owns(render_view());
-  unsigned char *p=gpu?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+  const bool typed=ff_render::ScopedRenderTarget::owns(render_view());
+  unsigned char *p=typed?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
 
   while (*c)
   {
@@ -172,7 +172,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
       x=ox;
       y+=Spr::font_sy;
-      p=gpu?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+      p=typed?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
       c++;
     }
     else if (*c=='<')
@@ -216,7 +216,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
 oops:
       if ((unsigned(x)<=unsigned(sx-Spr::font_sx)) && (unsigned(y)<=unsigned(sy-Spr::font_sy)))
       {
-        if(gpu) {
+        if(typed) {
           // Rasterize the original compiled glyph into a tiny coverage mask,
           // not the framebuffer. Ink zero remains covered, not transparent.
           const int w=font==&font_hi?8:4,h=font==&font_hi?8:5;
@@ -232,7 +232,7 @@ oops:
         } else put_char(font,*c,p,ll,col);
       }
       x+=Spr::font_sx;
-      if(!gpu) p+=stepx;
+      if(!typed) p+=stepx;
       c++;
     }
   }

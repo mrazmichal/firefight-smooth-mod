@@ -47,6 +47,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-3 canonical native CPU dispatch: ScopedRenderTarget now accepts an explicit CPU projection kind, preserving default GPU scope behavior and rejecting cross-root reads or nested scopes. NativeCpuTarget implements Backend; fixture checks exclusive native writes, unrelated CPU operations and scope restoration. Not enabled in live frame loop yet: direct Screen reads/writes, native capture/presentation and alias handling require further migration. Build/test results pending.
 
+- [x] CPU-3 scoped native visual point sampling: canonical Backend/ScopedRenderTarget sampleView resolves Screen::check/checknc reads against the projected native pixel center instead of stale legacy bytes. Independent collision/work surfaces preserve direct reads. Prepared fractional sprite residuals now survive a native CPU scope (GPU scope unchanged); existing typed glyph path is explicitly shared by both visual backends. Added scoped nested-view point-sampling and bounds fixtures. Live frame activation, raw FLC access and capture/presentation remain pending. Tests not yet verified.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
