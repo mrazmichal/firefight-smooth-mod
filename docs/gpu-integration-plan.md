@@ -59,6 +59,8 @@ CI integration follow-up: disable cancellation of running CI on gpuConversionInt
 
 Gate D performance follow-up: constant coverage rectangles, snapshot/ordered copies and RLE shadow copies now reuse a single immutable 1x1 mask texture per GL scene. Scene destruction frees it; creation failure still fails the command. Existing mixed/ownership/shadow GL fixtures exercise these paths; no new runtime results or benchmark claimed. CI workflow repair 85b4f31 was pending at inspection, earlier daa5323 run still active.
 
+Gate D performance follow-up: dependent palette effects and ordered/snapshot/shadow copies now copy a conservative source rectangle into the existing scratch texture at unchanged GL coordinates. Integer geometry includes a one-texel guard, clips to the scene and applies copy source offsets; fractional geometry retains the full snapshot. Draw order and shaders unchanged. Geometry fixture covers mirror, offset, clipping, offscreen and fractional fallback. Existing GL fixtures remain the parity gate; no runtime or performance result claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

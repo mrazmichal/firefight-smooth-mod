@@ -4,6 +4,7 @@
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_effects.h"
+#include "1sp_gpu_geometry.h"
 #include <vector>
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -798,8 +799,13 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2);
   if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
-  if (mode==3 || mode==4 || mode==5 || mode==6)
-    gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,scene_w,scene_h);
+  if (mode==3 || mode==4 || mode==5 || mode==6) {
+    const auto region=ff_gpu::effectCopyBounds(scene_w,scene_h,x,y,w,h,
+                                               mode==4?dx:0,mode==4?dy:0);
+    if(region.w && region.h)
+      gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,region.x,region.y,
+                           region.x,region.y,region.w,region.h);
+  }
   gl.ActiveTexture(GL_TEXTURE3);
   unsigned char zero=0;
   effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);
