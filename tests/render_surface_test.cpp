@@ -305,6 +305,38 @@ int main() {
     rejects([&]{native.execute(shadow);});
     for(int i=0;i<14;++i) require(p.cpuRead()[i]==0);
   }
+  // Native shadow at 7/4 horizontal and 3/2 vertical scale.
+  // A one-picture-pixel displacement rounds to two physical pixels.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,7));
+    NativeCpuTarget native(picture,7,3);
+    Command clear(Operation::clear,picture); clear.color=9;
+    native.execute(clear);
+    Command seed(Operation::rectangle,picture);
+    seed.area={0,0,1,2}; seed.color=3;
+    native.execute(seed);
+    Command shadow(Operation::sprite,picture);
+    shadow.mode=4; shadow.area={1,0,2,1}; shadow.rows=1; shadow.scale=1;
+    shadow.definition={7,0,1,0,0,0,254,255,0,255,255};
+    shadow.shadowDisplacement=true; shadow.shadowDx=-1;
+    native.execute(shadow);
+    for(int y=0;y<3;++y) for(int x=0;x<7;++x)
+      require(native.view().cpuRead()[y*7+x]==
+              (x<2 || (y==0&&x<5)?3:9));
+    // Clip away the first two destination columns of the picture.
+    native.execute(clear); native.execute(seed);
+    shadow.clip={2,0,2,2};
+    native.execute(shadow);
+    for(int y=0;y<3;++y) for(int x=0;x<7;++x)
+      require(native.view().cpuRead()[y*7+x]==
+              (x<2 || (y==0&&x==3)?3:9));
+    // Invalid source must not partially modify a previously valid image.
+    const auto before=native.capturePhysicalView(picture);
+    shadow.clip={0,0,4,2}; shadow.shadowDx=-2;
+    rejects([&]{native.execute(shadow);});
+    require(native.capturePhysicalView(picture)==before);
+    for(int i=0;i<14;++i) require(picture.cpuRead()[i]==0);
+  }
   // Scoped CPU dispatch redirects only the bound picture root.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));

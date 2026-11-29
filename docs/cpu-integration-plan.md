@@ -91,6 +91,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 night mask: preserve screen-space anchoring and existing mirrored widescreen edge-column pattern; extract the pattern into shared visual math and add regression fixtures for the sequence and exactly-once LUT coverage across adjacent native subviews at fractional resolution. No camera shift, light simulation or palette change. Actual night sprite parity and CI pending; activation gate remains closed.
 
+- CPU-4 shadow fixtures: add noninteger native projection, rounded displacement, clipped ordered reads, and atomic invalid-source rejection coverage. Legacy pixels remain untouched. No raster algorithm change; CI and mission shadow parity pending, native gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
