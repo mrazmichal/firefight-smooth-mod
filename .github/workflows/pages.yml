@@ -25,25 +25,65 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/mrazmichal/firefight-build-env:emsdk-6.0.11
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
-      CCACHE_DIR: /root/.cache/ccache
+      EMSDK: /opt/emsdk
+      CCACHE_DIR: ${{ runner.temp }}/firefight-ccache
       CCACHE_MAXSIZE: 500M
       CCACHE_COMPILERCHECK: content
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_EXTRAFILES: /opt/emsdk/upstream/bin/clang:/opt/emsdk/upstream/emscripten/emcc.py
     steps:
       - uses: actions/checkout@v7
+
+      - name: Prepare SDK directory
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
+
+      - name: Restore Emscripten SDK
+        id: sdk
+        uses: actions/cache@v6
+        with:
+          path: /opt/emsdk
+          key: emsdk-native-v1-ubuntu24-x64-6.0.11
+
+      - name: Install missing build tools
+        shell: bash
+        run: |
+          missing=()
+          for pair in cmake:cmake ninja:ninja-build oggenc:vorbis-tools ccache:ccache; do
+            command -v "${pair%%:*}" >/dev/null || missing+=("${pair#*:}")
+          done
+          if (( ${#missing[@]} )); then
+            sudo apt-get install -y --no-install-recommends "${missing[@]}" ||
+              { sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends "${missing[@]}"; }
+          fi
+
+      - name: Install SDK on cache miss
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          "$EMSDK/emsdk" install 6.0.11
+          "$EMSDK/emsdk" activate 6.0.11
+          source "$EMSDK/emsdk_env.sh"
+          printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
+          emcc "$RUNNER_TEMP/probe.c" --use-port=sdl2 --use-port=sdl2_mixer:formats=ogg -fwasm-exceptions -o "$RUNNER_TEMP/probe.js"
+          rm -rf "$EMSDK/downloads" "$EMSDK/.git"
+
+      - name: Activate cached SDK
+        shell: bash
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
+          echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
+          dirname "$EMSDK_NODE" >> "$GITHUB_PATH"
+          emcc --version
+          oggenc --version
       - uses: actions/cache@v6
         with:
-          path: /root/.cache/ccache
-          key: web-ccache-v2-6.0.11-main-${{ github.sha }}
+          path: ${{ runner.temp }}/firefight-ccache
+          key: web-ccache-native-v1-6.0.11-main-${{ github.sha }}
           restore-keys: |
-            web-ccache-6.0.11-main-
+            web-ccache-native-v1-6.0.11-main-
 
       - name: Restore generated game assets
         id: web-assets
