@@ -56,6 +56,7 @@ class Smooth
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
+   static int ship_phase(Visible *ship,int original,int first,int dirs);
    static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
    static int  pixels_per_unit(void);    // pixels of the picture per unit
    static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
