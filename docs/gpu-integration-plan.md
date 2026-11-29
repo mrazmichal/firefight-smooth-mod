@@ -153,6 +153,8 @@ Independent Phase 3 preparation: port R5 gpuConversion5 native indexed raster or
 
 Phase 1/5 lifecycle regression: add three complete GL/GLES context destruction/recreation cycles with an active canonical pass, cached asset and stale view. Verify generation change, fail-closed old backend, invalid old authority/view, fresh pass and re-upload of same asset ID/revision with different bytes after context teardown. Prior diagnostic 46311570284 confirms net3 in sync to the end (1897 blocks), inferior exited normally; full parity still pending. Current 732e8f1 parity run 46312076909 in progress at inspection. New lifecycle fixture not built or executed. No production activation or simulation changes.
 
+Phase 2/3 checkpoint: run 46312076909 at 732e8f1 passed build, synthetic/desktop/GLES tests (including LRU and native 1080p/1440p/4K oracle) and the dedicated strict net3 parity step. Remaining title/mission suite still running. Extract R5 Smooth::visual_position and shared resolve_object_position from gpuConversion5, preserving the exact existing integer rounding path; no new caller or production native activation. Inactive/null/screen-space queries leave outputs unchanged. New code not built or executed. Context recreation fixture in 0419d87 still awaits CI. No simulation or golden changes.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -178,8 +180,8 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
 | 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 completes normally with LRU; lifecycle regression pending |
-| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; 13/14 real-game cases pass; net3 normal exit verified, full parity pending |
-| 3. Native drawable rendering | C | P0 | Not integrated |
+| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; net3 strict parity passes on 732e8f1; remaining suite rerunning |
+| 3. Native drawable rendering | C | P0 | Native oracle passed; read-only Smooth position API extracted; dispatch pending |
 | 4. Fractional movement and terrain | C | P0 | Not integrated |
 | 5. UI, configuration and lifecycle | D | P0 | Partial |
 | 6. Performance | E | P1 | Partial caches and transfer counters |
@@ -224,7 +226,7 @@ Source: R5; design viewport contract for zoom early.
 - [ ] Separate original artwork grid, logical world and physical drawable; exclude letterbox.
 - [ ] Extend command geometry without double-applying Screen::k; retain selectable integer parity mode.
 - [ ] Render directly into native indexed targets at 1080p, 1440p, 4K where supported; test high-DPI, widescreen and letterbox.
-- [ ] Port native indexed oracle and geometry fixtures.
+- [x] Port native indexed oracle and geometry fixtures (732e8f1, run 46312076909 synthetic/desktop/GLES step).
 
 Exit: direct native-resolution rasterization, not enlarged 640x400 CPU/GPU framebuffer.
 
