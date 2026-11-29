@@ -1,3 +1,4 @@
+#include <1sp_viewport.h>
 #include "headers.h"
 
 //KLASA DISPINFO
@@ -2744,7 +2745,24 @@ void Myship::draw_object(Screen& screen,int plane)
 
 void Myship::draw_hud(Screen& screen)
 {
-  if(id==world->get_current_displayed()) dispinfo->draw_object(screen,9);
+  if(id!=world->get_current_displayed()) return;
+  // Keep exact legacy rendering available. The half-size panel is opt-in
+  // until the visual and demo regression gates have passed.
+  if(Cmd_line::get_int("hud_scale",100)==50 && screen.type==Spr::hires &&
+     !ff_render::ScopedRenderTarget::owns(screen.render_view())) {
+    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
+    const auto layout=ff_render::half_hud_layout(screen.real_sx,screen.real_sy,w,h);
+    if(layout.valid()) {
+      static std::vector<unsigned char> scratch;
+      scratch.resize(size_t(w)*h);
+      Screen panel(scratch.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
+      if(ff_render::half_hud_compose(screen.cpu_write(),screen.real_llen,
+          screen.real_sx,screen.real_sy,w,h,scratch.data(),[&]{
+            dispinfo->draw_object(panel,9);
+          })) return;
+    }
+  }
+  dispinfo->draw_object(screen,9);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)

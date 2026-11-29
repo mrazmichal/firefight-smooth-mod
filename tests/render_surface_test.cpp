@@ -9,6 +9,24 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  {
+    const auto l=half_hud_layout(12,8,8,8);
+    require(l.valid()&&l.left==4&&l.destX(7)==7);
+    require(l.destY(0)==0&&l.destY(3)==1&&l.destY(4)==6&&l.destY(7)==7);
+    uint8_t dst[8*14],scratch[8*8];
+    for(int i=0;i<8*14;++i) dst[i]=uint8_t(i);
+    uint8_t before[8*14]; std::memcpy(before,dst,sizeof(dst));
+    require(half_hud_compose(dst,14,12,8,8,8,scratch,[]{}));
+    require(std::memcmp(dst,before,sizeof(dst))==0);
+    require(half_hud_compose(dst,14,12,8,8,8,scratch,[&]{
+      for(int y=0;y<2;++y) for(int x=0;x<2;++x) scratch[y*8+x]+=10;
+      scratch[7*8+7]=0;
+    }));
+    require(dst[4]==uint8_t(before[4]+10));
+    require(dst[7*14+7]==0);
+    require(dst[2*14+4]==before[2*14+4]&&dst[13]==before[13]);
+  }
+
   require(input_zoom_percent(true,true,150)==150);
   require(input_zoom_percent(true,false,150)==100);
   require(input_zoom_percent(false,true,150)==100);
