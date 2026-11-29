@@ -67,28 +67,17 @@ jobs:
       - name: Configure, build and test (Debug + Release)
         run: cmake --workflow --preset ${{ matrix.preset }}
 
-      - name: Strict indexed GPU test (Mesa software GL)
+      - name: Strict indexed GPU tests (Mesa software GL and GLES)
         if: matrix.preset == 'linux-gcc'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
-          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libegl1 libgles2
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON
+          cmake --build --preset linux-gcc-debug --target gpu_gl_test
           cmake --build --preset linux-gcc-release --target gpu_gl_test
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl (phase 9) has no tests of its own: the node build above runs them.
-      - name: Build for the browser (Debug + Release)
-        if: matrix.preset == 'node-emscripten'
-        run: cmake --workflow --preset web-emscripten
-
-      - name: Upload vcpkg logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: vcpkg-logs-${{ matrix.preset }}
-          path: |
-            ${{ env.VCPKG_ROOT }}/buildtrees/*/*.log
-            build/${{ matrix.preset }}/vcpkg-manifest-install.log
-          if-no-files-found: ignore
-
+          for config in debug release; do
+            LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=3.3 MESA_GLES_VERSION_OVERRIDE=3.0 xvfb-run -a ctest --preset linux-gcc-$config -R '^gpu_gl(_es)?$' --output-on-failure --no-tests=error
+          done
 
       # The browser build (phase 9) has no tests of its own: the node build above runs them.
       - name: Build for the browser (Debug + Release)
