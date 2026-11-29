@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_gl.h"
+#include <vector>
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -40,6 +41,9 @@ static inline int minv (int a, int b) { return ((a)<(b))?(a):(b); }
 // Temporary adapter: only an explicitly selected, whole, root visual screen.
 static Screen *gpu_pass_screen=NULL;
 static bool gpu_pass_ok=false;
+static bool gpu_pass_verify=false;
+static unsigned gpu_pass_draws=0;
+static std::vector<unsigned char> gpu_reference;
 
 bool Screen::gpu_sprite_pass_begin()
 {
@@ -49,6 +53,13 @@ bool Screen::gpu_sprite_pass_begin()
   if (!vd_gl_scene_seed(adr,real_llen)) { vd_gl_scene_end(); return false; }
   gpu_pass_screen=this;
   gpu_pass_ok=true;
+  gpu_pass_draws=0;
+  gpu_pass_verify=Cmd_line::get_int("gpu_sprite_pass",0)>=2;
+  if (gpu_pass_verify) {
+    gpu_reference.resize(size_t(real_llen)*real_sy);
+    for (int y=0;y<real_sy;++y)
+      memcpy(gpu_reference.data()+size_t(y)*real_llen,adr+size_t(y)*real_llen,real_sx);
+  }
   return true;
 }
 
@@ -59,6 +70,17 @@ bool Screen::gpu_sprite_pass_end()
   vd_gl_scene_end();
   gpu_pass_screen=NULL;
   gpu_pass_ok=false;
+  if (gpu_pass_verify) {
+    gpu_pass_verify=false;
+    if (!ok) FAILURE("R3 strict GPU sprite pass failed");
+    for (int y=0;y<real_sy;++y)
+      if (memcmp(adr+size_t(y)*real_llen,gpu_reference.data()+size_t(y)*real_llen,real_sx))
+        FAILURE("R3 GPU/CPU indexed sprite parity mismatch at row %d",y);
+    if (gpu_pass_draws) {
+      static bool reported=false;
+      if (!reported) { MESSAGE("R3 strict indexed sprite parity passed (%u draws)",gpu_pass_draws); reported=true; }
+    }
+  }
   return ok;
 }
 
@@ -143,6 +165,12 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       gpu_pass_ok=vd_gl_scene_effect(tex,float(rle.x),yy,float(rle.sx),hh,
         doit,doit==UPshape?*arg:0,doit==UPshape?NULL:arg,
         doit==UPshape?0u:(doit<=UPshtool?256u:65536u))!=0;
+    }
+    if (gpu_pass_ok) ++gpu_pass_draws;
+    if (gpu_pass_verify && gpu_pass_ok) {
+      rle.scr_adr=gpu_reference.data();
+      if (k>1) _uniput_scaled(doit,uses,k,t->real_d-t->real_u);
+      else _uniput(doit,uses);
     }
     return;
   }
