@@ -250,6 +250,10 @@ if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
   target_link_libraries(gpu_gl_test PRIVATE ff::sdl2)
   ff_modern_options(gpu_gl_test)
   add_test(NAME gpu_gl COMMAND gpu_gl_test)
+  option(FF_GPU_GLES_TEST "Register strict native GLES 3.0 integration test" OFF)
+  if(FF_GPU_GLES_TEST)
+    add_test(NAME gpu_gl_es COMMAND gpu_gl_test --gles)
+  endif()
 endif()
 
 # Tests that run the game from a script (tests/check_*.cmake) start it through EMULATOR: Node.js

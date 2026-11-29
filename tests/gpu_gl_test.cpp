@@ -7,6 +7,8 @@
 #include <SDL_opengl.h>
 #include <iostream>
 #include <vector>
+#include <cstring>
+#include <cmath>
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -48,6 +50,8 @@ static int run(SDL_Window* window)
       vd_gl_scene_end(); return 5;
     }
     vd_gl_scene_end();
+    std::vector<unsigned char> indices(std::size_t(w)*h);
+    if (!vd_gl_scene_read_indices(indices.data(),w,h)) return 14;
     if (!vd_gl_scene_present(w,h,0,0,w,h)) return 6;
     std::vector<unsigned char> rgba(std::size_t(w)*h*4);
     read(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
@@ -64,7 +68,7 @@ static int run(SDL_Window* window)
       }
       auto i=4*(std::size_t(h-1-y)*w+x);
       unsigned rgb=(unsigned(rgba[i])<<16)|(unsigned(rgba[i+1])<<8)|rgba[i+2];
-      if (rgb!=pal[index]) {
+      if (indices[std::size_t(y)*w+x]!=index || rgb!=pal[index]) {
         std::cerr<<"pixel mismatch "<<x<<","<<y<<" shift "<<shift<<"\n";
         return 8;
       }
@@ -86,19 +90,22 @@ static int run(SDL_Window* window)
     unsigned size=mode==1?0:(mode<=3?256:65536);
     // Draw twice at the same position to verify destination ordering.
     for (int n=0;n<2;++n)
-      if (!vd_gl_scene_effect(sprite,0,0,8,8,mode,11,table,size)) {
+      if (!vd_gl_scene_effect(sprite,float(n*3),float(n*2),8,8,mode,11,table,size)) {
         vd_gl_scene_end(); return 10;
       }
     vd_gl_scene_end();
+    std::vector<unsigned char> indices(std::size_t(w)*h);
+    if (!vd_gl_scene_read_indices(indices.data(),w,h)) return 15;
     if (!vd_gl_scene_present(w,h,0,0,w,h)) return 11;
     std::vector<unsigned char> pixels(std::size_t(w)*h*4);
     read(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
     if (error()!=GL_NO_ERROR) return 12;
     for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
       unsigned d=13;
-      if (x<8 && y<8 && (y<4 || x>=4)) {
-        unsigned src=y>=4?9:(x<4?0:7);
-        for (int n=0;n<2;++n) {
+      for (int n=0;n<2;++n) {
+        int sx=x-n*3, sy=y-n*2;
+        if (sx>=0 && sy>=0 && sx<8 && sy<8 && (sy<4 || sx>=4)) {
+          unsigned src=sy>=4?9:(sx<4?0:7);
           if (mode==1) d=11;
           else if (mode==2) d=tool[src];
           else if (mode==3) d=tool[d];
@@ -107,25 +114,64 @@ static int run(SDL_Window* window)
         }
       }
       auto i=4*(std::size_t(h-1-y)*w+x);
-      if (pixels[i]!=d || pixels[i+1]!=d || pixels[i+2]!=d) {
+      if (indices[std::size_t(y)*w+x]!=d || pixels[i]!=d || pixels[i+1]!=d || pixels[i+2]!=d) {
         std::cerr<<"effect mismatch mode "<<mode<<" at "<<x<<","<<y<<"\n";
         return 13;
       }
     }
   }
+  // Odd-width target catches pack-alignment mistakes. Fractional origins avoid
+  // exact half-pixel ties; negative origin clips the left and top edges.
+  const int fw=17, fh=19;
+  if (!vd_gl_scene_resize(fw,fh) || !vd_gl_scene_begin(231)) return 16;
+  const unsigned char mirrored[]={9,0,9,1,0,1,7,1};
+  unsigned flipped=vd_gl_sprite_create(2,2,mirrored);
+  if (!flipped) { vd_gl_scene_end(); return 17; }
+  bool drawn=vd_gl_scene_sprite(sprite,-1.75f,-0.75f,7,9) &&
+             vd_gl_scene_sprite(flipped,2.25f,3.25f,7,9);
+  vd_gl_scene_end();
+  vd_gl_sprite_free(flipped);
+  std::vector<unsigned char> raw(fw*fh);
+  if (!drawn || !vd_gl_scene_read_indices(raw.data(),fw,fh)) return 18;
+  for (int y=0;y<fh;++y) for (int x=0;x<fw;++x) {
+    unsigned expected=231;
+    for (int n=0;n<2;++n) {
+      float u=(x+0.5f-(n?2.25f:-1.75f))/7;
+      float v=(y+0.5f-(n?3.25f:-0.75f))/9;
+      if (u<0 || v<0 || u>=1 || v>=1) continue;
+      int sx=int(u*2), sy=int(v*2);
+      if (n) sy=1-sy;
+      if (sy==0) expected=sx?7:0;
+      else if (sx) expected=9;
+    }
+    if (raw[y*fw+x]!=expected) {
+      std::cerr<<"fractional/clip/mirror mismatch "<<x<<","<<y<<"\n";
+      return 19;
+    }
+  }
   return 0;
 }
-int main()
+int main(int argc, char** argv)
 {
   SDL_SetMainReady();
   if (SDL_Init(SDL_INIT_VIDEO)!=0) { std::cerr<<SDL_GetError()<<"\n"; return 1; }
   vd_gl_attributes();
+  const bool es=argc==2 && std::strcmp(argv[1],"--gles")==0;
+  if (es) {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,0);
+  }
   SDL_Window* window=SDL_CreateWindow("GPU integration",SDL_WINDOWPOS_UNDEFINED,
       SDL_WINDOWPOS_UNDEFINED,64,64,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
   const char* reason=nullptr;
   int result=1;
   if (window && vd_gl_init(window,&reason)) {
-    result=run(window);
+    std::cout<<vd_gl_info()<<"\n";
+    const bool actual_es=std::strstr(vd_gl_info(),"OpenGL ES")!=nullptr;
+    result=actual_es==es ? run(window) : 20;
+    if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";
   if (window) SDL_DestroyWindow(window);
