@@ -62,6 +62,8 @@ int forecast_heading=-1, forecast_frame=-1;
 Spot forecast_endpoint={0,0};
 Visible *forecast_ship=NULL;
 unsigned forecast_count=0;
+unsigned prediction_frames=0, prediction_applied=0, prediction_focus=0, prediction_late=0, prediction_ship=0;
+double prediction_report=0;
 double forecast_sum=0,forecast_max=0;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
@@ -211,6 +213,7 @@ void Smooth::init(void)
   smooth_mode=req;
   presentation=(int)Cmd_line::get_int("presentation",0);
   if (presentation<0||presentation>2) presentation=0;
+  MESSAGE("mods: presentation mode %d",presentation);
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
     refresh_gap=1.0/m.refresh_rate;
@@ -239,6 +242,8 @@ void Smooth::mission_start(void)
   tick_time=0;
   forecast_frame=-1; forecast_ship=NULL; forecast_heading=-1;
   forecast_count=0; forecast_sum=forecast_max=0;
+  prediction_frames=prediction_applied=prediction_focus=prediction_late=prediction_ship=0;
+  prediction_report=now_seconds();
   frame_active=0;
   in_main_loop=0;
 }
@@ -336,6 +341,7 @@ void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
   last_frame=now_seconds();
+  if (presentation==2) ++prediction_frames;
   frame_active=0;
   blend=0;
   alpha=1;
@@ -406,8 +412,23 @@ void Smooth::begin_frame(int after_step)
           int delta=Turn::sub_angle(ship->get_angle(),heading);
           forecast_heading=(ship->get_angle()+(int)(delta*alpha)+Mp::TURNQUALITY)%Mp::TURNQUALITY;
           forecast_frame=frame; forecast_endpoint=target; forecast_ship=ship_v;
+          ++prediction_applied;
         }
       }
+    }
+  }
+  if (presentation==2)
+  {
+    if (forecast_heading<0)
+    {
+      if (!SDL_GetKeyboardFocus()) ++prediction_focus;
+      else if (now_seconds()-tick_time>tick_seconds()) ++prediction_late;
+      else ++prediction_ship;
+    }
+    if (last_frame-prediction_report>=5.0)
+    {
+      MESSAGE("prediction C: applied %u/%u frames; fallback focus=%u late=%u other=%u; endpoint samples=%u",prediction_applied,prediction_frames,prediction_focus,prediction_late,prediction_ship,forecast_count);
+      prediction_report=last_frame;
     }
   }
   cam=c;
