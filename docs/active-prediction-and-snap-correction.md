@@ -85,6 +85,27 @@ Record the actual prediction previously presented, or reconstruct it using the s
 | Adaptive correction | Small errors smoothed, big errors snapped | More thresholds |
 | Rewind and replay | Rebuilds prediction after authoritative correction | Does not alone hide visual jumps; unnecessary full rollback for local single-player baseline |
 
+### Shared visual correction model
+
+At reconciliation, evaluate the old displayed trajectory and the new raw predicted trajectory at the same presentation timestamp. Initialize a visual offset e0 = old_display - new_prediction, including any residual previous offset. Render new_prediction + e(t). Record raw prediction error against the authoritative snapshot separately from visual correction size. Never feed the offset into simulation, collisions or activation. Use elapsed seconds rather than per-frame coefficients; handle angles by shortest wrapped difference. Reset on teleport, respawn, invalid history and major discontinuities.
+
+| Mode | Algorithm | Pros | Cons |
+|---|---|---|---|
+| R0 Snap | e = 0 immediately | Exact baseline, no residual offset | Visible discontinuity |
+| R1 Linear | e = e0 * max(0, 1 - t/T) | Finite duration, simple | Abrupt changes in correction velocity |
+| R2 Exponential | e = e0 * exp(-t/tau) | Frame-rate independent, gentle convergence | Long tail, may retain error |
+| R3 Critically damped spring | e'' + 2*w*e' + w*w*e = 0 | Can preserve correction velocity and smooth transitions | State, tuning; arbitrary initial velocity can still cross zero |
+| R4 Adaptive | Choose decay or snap based on error magnitude and context | Balances precision and smoothness | Thresholds, possible mode switching artifacts |
+| R5 Rewind and replay | Restore corrected historical state and replay buffered inputs | Reconstructs current predicted state after delayed correction | Not itself a visual smoothing method; mostly relevant to networking |
+
+Start with R0. For later R1/R2 experiments, try durations or time constants around one tick, then vary them using measurements, not as predetermined defaults. For R3 use a stable analytical or time-step-independent solution. R4 can use screen-pixel error, collision context, hysteresis and a hard maximum residual; avoid smoothing through walls. For camera and ship, preserve a coherent transform and measure whole-screen correction as well as relative object motion. Never smooth genuine teleports.
+
+Expose correction strategy independently of A/B/C presentation strategy. Compare raw forecast error, displayed jump, correction duration, residual offset, frame times, input latency and camera jitter with identical recorded inputs. Keep snap available even if another mode becomes the default.
+
+### Minecraft reference and limits
+
+Mojang's [Bedrock player movement overview](https://mojang.github.io/bedrock-protocol-docs/guides/player-movement-overview/) documents authoritative correction of historical ticks followed by client input replay. The [correction packet documentation](https://mojang.github.io/bedrock-protocol-docs/1.26.65/packets/correct-player-move-prediction-packet/) distinguishes prediction correction from direct movement updates. This does not establish a particular visual offset decay algorithm. Java Edition also supports forced player position corrections and interpolation of remote entities (see [Java protocol reference](https://minecraft.wiki/w/Java_Edition_protocol/Packets) and [movement and collision analysis](https://minecraftdocs.dev/systems/entities/movement-and-collision)). Do not equate network reconciliation with Fire Fight's local one-tick visual prediction. Rewind/replay is an optional future direction, not required for the initial local implementation.
+
 ## Minecraft comparison
 
 Minecraft's normal simulation runs at 20 Hz (50 ms). Java Edition uses partial-tick rendering/interpolation and local player movement; Bedrock's network protocol includes client movement prediction and authoritative corrections with input replay. These are architectural inspirations, not evidence that Minecraft uses the exact proposed per-render-frame Fire Fight algorithm. Network reconciliation across multiple ticks is a different problem from a local one-tick visual forecast. No particular Minecraft version's correction implementation has been independently audited for this document.
