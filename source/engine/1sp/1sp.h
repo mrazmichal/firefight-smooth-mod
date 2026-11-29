@@ -224,6 +224,7 @@ public:
   Screen (Screen &scr, int x, int y, int sx, int sy, int type=0)
     { init (scr,x,y,sx,sy,type); }
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
+  void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje

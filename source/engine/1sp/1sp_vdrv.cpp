@@ -1,6 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include "1sp_gpu_backend.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -70,6 +71,9 @@ static int           fill_w, fill_h;
 // Mods: gl. Settings [Mods] gl: 1 = the palette and the scaling in a shader (default; 1sp_gl.cpp),
 // 0 = the SDL renderer, which converts the palette on the CPU. The engine switch gl=<n> overrides it
 // for one run. A GL that can't start (context, shaders) falls back to the renderer by itself.
+static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
+static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
+static ff_render::SurfaceView indexed_root;
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -272,6 +276,12 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  indexed_binding.reset();
+  indexed_backend.reset();
+  if(indexed_root.storage) {
+    indexed_root.storage->invalidateGpu();
+    indexed_root=ff_render::SurfaceView();
+  }
   if(screen_buf)
   {
     last_screen.invalidate_storage();
@@ -335,16 +345,37 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 
 Screen *VD_sdl::get_screen (int mode)
 {
-  last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
+  // Explicit strict integration path, not the default GL CPU presentation.
+  // Headless/Node keep their CPU-only device.
+  static const bool strict=Cmd_line::get_int("gpu_indexed",0)!=0;
+  if(strict) {
+    if(!gl_on || mode!=Spr::hires || Video::headless)
+      throw std::logic_error("strict indexed renderer requires hires GL");
+    if(!indexed_backend) {
+      indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+        width,height,width,ff_render::Role::visual));
+      indexed_backend=std::make_unique<ff_render::GpuBackend>();
+      indexed_backend->begin(indexed_root,0);
+      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+        indexed_root,*indexed_backend);
+    }
+    last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
+  } else last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
   if(Video::wide_extra)
   {
     // Mods: widescreen. Everything is drawn shifted by wide_extra (the stock layout centred); the
     // world fills the side strips itself. Clear them for screens that don't (title, menus).
     int e=Screen::convert(Video::wide_extra,mode), w=Screen::convert(screen_sx,mode);
-    for (int y=0; y<height; y++)
-    {
-      memset(screen_buf+y*w,0,e);
-      memset(screen_buf+y*w+w-e,0,e);
+    if(indexed_binding) {
+      ff_render::Command strip(ff_render::Operation::rectangle,last_screen.render_view());
+      strip.area={0,0,e,height}; ff_render::executeScreenCommand(strip);
+      strip.area={w-e,0,e,height}; ff_render::executeScreenCommand(strip);
+    } else {
+      for (int y=0; y<height; y++)
+      {
+        memset(screen_buf+y*w,0,e);
+        memset(screen_buf+y*w+w-e,0,e);
+      }
     }
     last_screen.base_ox=Video::wide_extra;
     last_screen.origin(0,0);

@@ -484,6 +484,17 @@ void Screen::init (unsigned char *_adr,int _sx, int _sy, int _llen, int _type)
     surface_=ff_render::SurfaceView(surface_.storage);
 }
 
+void Screen::init_visual(const ff_render::SurfaceView& view,int _sx,int _sy,int _type)
+{
+  view.validate();
+  xinit(this,_sx,_sy,_sx,_type);
+  if(type!=Spr::hires || view.storage->role()!=ff_render::Role::visual ||
+     view.rect.x || view.rect.y || view.rect.w!=real_sx || view.rect.h!=real_sy ||
+     view.storage->stride()!=real_llen)
+    throw std::logic_error("invalid visual screen layout");
+  surface_=view;
+}
+
 void Screen::reinit (int _type)
 {
   int _ox=ox, _oy=oy;

@@ -37,6 +37,8 @@ Gate B/D follow-up after 38c6881: explicit backend capture now supports nested G
 
 Gate B/D follow-up after 35e90c0: explicit bound-root presentation resolves the indexed scene directly to the drawable, then resumes the same GL pass without clearing or framebuffer transfers. VD_sdl chooses this path only for an explicitly bound last_screen; frame dumps capture on demand and clear dispatches to the bound backend. Existing CPU presentation is unchanged. GPU presentation currently uses nearest indexed resolve, not sharp RGB reconstruction; no gameplay caller binds last_screen yet. CI 46294952810 was in progress at inspection; no local runtime validation claimed.
 
+Gate B activation after 2d86612: VD_sdl now exposes opt-in strict gpu_indexed=1, creating one visual root and persistent GpuBackend binding at first screen acquisition and retaining it across release/present. Widescreen side clears use typed commands; video-mode teardown unbinds before destroying GL and invalidates old views. CPU remains default. This is an integration entry point, not acceptance: raw CPU consumers (including FLC and shadow-copy callers) still fail rather than silently fall back. CI 46295078560 was in progress at inspection. No local tests run. Next: exercise real mission/title paths, migrate remaining raw consumers and fix CI before claiming Gate A/B parity.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
