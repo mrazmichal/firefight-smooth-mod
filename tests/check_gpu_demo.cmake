@@ -4,6 +4,12 @@
 if(NOT DEFINED DEMO OR DEMO STREQUAL "")
   set(DEMO level1)
 endif()
+if(NOT DEFINED RENDER_EVERY)
+  set(RENDER_EVERY 1)
+endif()
+if(RENDER_EVERY LESS 1)
+  message(FATAL_ERROR "Pixel parity requires mission rendering")
+endif()
 file(REMOVE_RECURSE "${PREF}")
 foreach(backend IN ITEMS cpu gpu)
   if(backend STREQUAL "gpu")
@@ -16,7 +22,7 @@ foreach(backend IN ITEMS cpu gpu)
     COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
       --fast --demo "${DEMO}" --shot-every 60
       gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1 fullscreen=0
-      scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1
+      scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=${RENDER_EVERY}
     RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 240)
   file(WRITE "${PREF}/${backend}/run.log" "${log}")
   # Make crash diagnostics available in the CI console as well as artifacts.
@@ -62,6 +68,15 @@ file(SHA256 "${PREF}/cpu/sync-trace.txt" cpu_trace_hash)
 file(SHA256 "${PREF}/gpu/sync-trace.txt" gpu_trace_hash)
 if(NOT cpu_trace_hash STREQUAL gpu_trace_hash)
   message(FATAL_ERROR "CPU/GPU simulation traces differ; see ${PREF}/*/sync-trace.txt")
+endif()
+if(DEFINED REFERENCE_TRACE)
+  if(NOT EXISTS "${REFERENCE_TRACE}")
+    message(FATAL_ERROR "Missing full-cadence reference trace: ${REFERENCE_TRACE}")
+  endif()
+  file(SHA256 "${REFERENCE_TRACE}" reference_hash)
+  if(NOT reference_hash STREQUAL cpu_trace_hash)
+    message(FATAL_ERROR "Simulation trace differs across render cadences; see ${PREF}")
+  endif()
 endif()
 file(GLOB cpu_indices RELATIVE "${PREF}/cpu" "${PREF}/cpu/frame_*.idx")
 file(GLOB gpu_indices RELATIVE "${PREF}/gpu" "${PREF}/gpu/frame_*.idx")

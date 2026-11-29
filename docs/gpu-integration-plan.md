@@ -123,6 +123,8 @@ Phase 2 portable readback verification: source audit confirms separate desktop R
 
 Phase 2 deterministic trace follow-up: add opt-in replay_sync_trace at the existing post-update checksum boundary, observing tick ordinal, Rand::curr_indx and legacy checksum without advancing RNG. Strict demo harness requires nonempty contiguous traces and exact CPU/GPU trace hashes in addition to existing independent recording sync, image parity and transfer assertions; preserve traces in per-demo evidence. This is not a full-world state hash or varied-cadence test. Build and runtime verification pending; full matrix 46307369443 still running.
 
+Phase 2 cadence verification: parameterize mission_render_every in the strict parity harness, default 1. Register a level1 sparse (every fifth mission render batch) CPU/GPU pixel and transfer test with CTest fixture dependency on full-cadence level1, requiring the same tick/RNG/checksum trace across both cadences. The existing headless 0/10 separation cases remain unchanged. This is representative fast replay cadence coverage, not timed multi-frame interpolation coverage. New test not yet executed; full matrix run 46307369443 still in progress.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

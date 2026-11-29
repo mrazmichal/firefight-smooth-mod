@@ -338,6 +338,16 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
         -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
     set_tests_properties(gpu_demo_${name}_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
   endforeach()
+  # Representative sparse real-render replay, compared with the full-cadence trace.
+  add_test(NAME gpu_demo_level1_sparse_parity
+    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_sparse_parity
+      -DDEMO=level1 -DRENDER_EVERY=5
+      "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_demo_level1_parity/cpu/sync-trace.txt"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
+  set_tests_properties(gpu_demo_level1_parity PROPERTIES FIXTURES_SETUP gpu_full_trace)
+  set_tests_properties(gpu_demo_level1_sparse_parity PROPERTIES
+    TIMEOUT 540 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_full_trace)
 endif()
 
 # Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the
