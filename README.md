@@ -1,3 +1,5 @@
+<img src="docs/slimak.gif" alt="Slimak" title="Slimak">
+
 # Fire Fight – Smooth Mod
 
 ![Fire Fight title screen](docs/screenshots/title.png)
