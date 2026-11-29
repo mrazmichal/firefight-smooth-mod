@@ -440,6 +440,14 @@ foreach(render_every IN ITEMS 0 10)
   endforeach()
 endforeach()
 
+# Compare the existing checksum publications across rendering cadences.
+add_test(NAME simulation_trace_level1
+  COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+          -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
+          -DPREF=${FF_TEST_BIN}/simulation_trace_level1
+          -P ${CMAKE_SOURCE_DIR}/tests/check_simulation_trace.cmake)
+set_tests_properties(simulation_trace_level1 PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.
 # The sound system must start, the mission's soundtrack track play and the output not be silent,
 # and the replay must stay in sync (tests/check_sound.cmake).

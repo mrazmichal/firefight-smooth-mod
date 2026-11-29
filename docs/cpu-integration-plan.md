@@ -95,6 +95,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0/2 fast validation: add a standalone Linux GCC/Clang renderer-surface workflow, compiling the header-only regression fixture directly with C++17 and ASan/UBSan. No SDL, vcpkg, game assets or full game build required. Push runs do not cancel earlier runs; full platform CI remains required. Workflow execution pending.
 
+- CPU-1 checksum trace: opt-in simulation_trace logs the existing pre-activation checksum and RNG index at each publication in demo/network mode, with a mission-local ordinal. Added CTest comparison of level1 normal, sparse and zero mission-render cadence; requires successful replay and exact nonempty trace equality. This is not a full state hash or real-time FPS test. Full CI and trace execution pending; standalone renderer GCC/Clang ASan/UBSan passed at 81612dc (run 46313716691). Native gate stays closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

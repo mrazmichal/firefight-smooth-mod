@@ -21,6 +21,9 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+// Opt-in diagnostic only; counts existing checksum publications per mission.
+static unsigned long simulation_trace_tick=0;
+static bool simulation_trace_enabled=false;
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -279,6 +282,8 @@ void Game::loop_init(void)
 {                                           
   Game::work_mode=OTHER;
   Smooth::mission_start();  // mods: smooth scrolling
+  simulation_trace_tick=0;
+  simulation_trace_enabled=Cmd_line::get_int("simulation_trace",0)!=0;
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -750,6 +755,8 @@ void Game::run_service(void)
     GameManager::check_restart();
     Rand::lock();
     make_csum();
+    if(simulation_trace_enabled && (NoNet::is_network_mode()||KbdStat::is_demo()))
+      MESSAGE("SIMTRACE %lu %d %d",++simulation_trace_tick,sync,(int)Rand::curr_indx());
   }
   if (!NoNet::is_network_mode())
   {
