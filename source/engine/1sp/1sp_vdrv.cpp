@@ -61,6 +61,7 @@ void    VD_none::clear_screen (HDC hdc)
 static SDL_Window   *sdl_window;
 static SDL_Renderer *sdl_renderer;
 static SDL_Texture  *sdl_texture;
+static int texture_w, texture_h;
 static RECT          mouse_rect;   // the picture's area in the window, as last given to the mouse
 // Mods: fill. Settings [Mods] fill: 1 = the picture fills the window or screen (default), 0 = whole
 // multiples only, with black borders (as before). Filling scales the picture up by whole pixels to
@@ -296,6 +297,7 @@ void    VD_sdl::init(int x, int y)
     if(!sdl_texture)
       FAILURE2(Spr_error::ddraw_failure,"cannot create texture: %s",(char*)SDL_GetError());
   }
+  texture_w=x; texture_h=y;
   for (int i=0; i<256; i++)
     argb[i]=::argb(0,0,0);
 }
@@ -340,6 +342,7 @@ void    VD_sdl::quit(int changemode)
   }
   if(gl_on)  // mods: gl
     vd_gl_free_texture();
+  texture_w=texture_h=0;
   if(!changemode)
   {
     if(gl_on)
@@ -432,6 +435,28 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
   *sharp=p.sharp;
 }
 
+// The indexed upload texture belongs to presentation, not scene rasterization.
+// A failed replacement must not be mistaken for a valid same-size texture.
+static void ensure_picture_texture(int w,int h)
+{
+  if(texture_w==w && texture_h==h && (gl_on || sdl_texture))
+    return;
+  if(gl_on) {
+    texture_w=texture_h=0;
+    if(!vd_gl_texture(w,h))
+      throw std::logic_error("cannot resize indexed presentation texture");
+  } else {
+    SDL_Texture* replacement=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,
+                                                SDL_TEXTUREACCESS_STREAMING,w,h);
+    if(!replacement)
+      throw std::logic_error("cannot resize SDL presentation texture");
+    SDL_SetTextureScaleMode(replacement,SDL_ScaleModeNearest);
+    if(sdl_texture) SDL_DestroyTexture(sdl_texture);
+    sdl_texture=replacement;
+  }
+  texture_w=w; texture_h=h;
+}
+
 void    VD_sdl::present (void)
 {
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
@@ -440,13 +465,28 @@ void    VD_sdl::present (void)
   Uint64 pc1;
   int out_w,out_h,sharp;
   SDL_Rect dst;
+  const auto& picture=last_screen.render_view();
+  const bool native=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
+  const bool indexed=ff_render::ScopedRenderTarget::owns(picture) && !native;
+  const unsigned char* frame=screen_buf;
+  int frame_w=width,frame_h=height,frame_stride=width;
+  // Keep the view alive across the immediate presentation borrow.
+  ff_render::SurfaceView physical;
+  if(native) {
+    physical=ff_render::ScopedRenderTarget::cpuPresentation(picture);
+    frame_w=physical.rect.w; frame_h=physical.rect.h;
+    frame_stride=physical.storage->stride();
+    if(frame_stride!=frame_w)
+      throw std::logic_error("native presentation requires packed pixels");
+    frame=physical.cpuRead();
+  }
+  if(!indexed) ensure_picture_texture(frame_w,frame_h);
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
     if(!indexed) {
-      if(strict_indexed()||!screen_buf)
+      if(strict_indexed()||!frame)
         throw std::logic_error("strict indexed presentation requires GPU scene");
-      vd_gl_upload(screen_buf,argb);
+      vd_gl_upload(frame,argb);
     }
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
@@ -455,7 +495,7 @@ void    VD_sdl::present (void)
     if(indexed)
       ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,out_w,out_h,
                                             {dst.x,dst.y,dst.w,dst.h});
-    else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,native?0:sharp);
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
@@ -464,18 +504,18 @@ void    VD_sdl::present (void)
   }
   else
   {
-    if(ff_render::ScopedRenderTarget::owns(last_screen.render_view()))
+    if(indexed)
       throw std::logic_error("GPU scene requires GL presentation");
     void *pixels;
     int pitch;
     if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
       return;
-    for (int y=0; y<height; y++)
+    for (int y=0; y<frame_h; y++)
     {
-      const unsigned char *src=screen_buf+y*width;
+      const unsigned char *src=frame+size_t(y)*frame_stride;
       unsigned *row=(unsigned*)((char*)pixels+y*pitch);
       int x=0;
-      for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
+      for (; x+4<=frame_w; x+=4)  // mods: four pixels a step (one 32-bit read)
       {
         unsigned int four;
         memcpy(&four,src+x,4);
@@ -484,7 +524,7 @@ void    VD_sdl::present (void)
         row[x+2]=argb[(four>>16)&255];
         row[x+3]=argb[four>>24];
       }
-      for (; x<width; x++)
+      for (; x<frame_w; x++)
         row[x]=argb[src[x]];
     }
     SDL_UnlockTexture(sdl_texture);
@@ -495,6 +535,7 @@ void    VD_sdl::present (void)
     layout(width,height,out_w,out_h,&dst,&sharp);
     SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
     // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+    if(native) sharp=0; // native pixels are already sampled at output resolution
     int k=sharp;
     if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
     {

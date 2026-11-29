@@ -65,6 +65,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 presentation bridge groundwork: scoped native CPU backend exposes its authoritative physical indexed root as an immediate presentation view (no packed capture allocation, no GPU scene ownership). Reject subviews, unrelated roots and unbound scopes; added scope/identity/pixel fixture. SDL/GL driver consumption, resize and activation remain pending. No timing or default changes. Tests pending.
 
+- CPU-3 SDL/GL presentation consumer: distinguish scoped native CPU ownership from GPU scene ownership, borrow packed physical pixels, resize indexed/ARGB upload textures on dimension changes, preserve logical viewport/mouse layout, bypass legacy sharp resampling for native pixels. Existing scope activation remains disabled; native target lifecycle, resize redraw and real presentation tests remain pending. No simulation or pacing changes. CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
