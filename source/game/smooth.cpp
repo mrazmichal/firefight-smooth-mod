@@ -6,6 +6,9 @@
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 int Smooth::smooth_mode=Smooth::OFF;
 int Smooth::frame_active=0;
@@ -59,7 +62,42 @@ int frames_after_step=0,frames_between=0;  // for the log
 double alpha=1;
 int presentation=0;
 int forecast_heading=-1, forecast_frame=-1;
-Spot forecast_endpoint={0,0};
+Spot forecast_endpoint={0,0}, forecast_camera={0,0};
+Spot forecast_b_ship={0,0}, forecast_b_camera={0,0};
+Spot forecast_origin={0,0}, forecast_camera_origin={0,0};
+int forecast_end_angle=0, forecast_b_valid=0;
+double forecast_alpha=0;
+unsigned telemetry_mission=0, telemetry_discarded=0;
+int telemetry_enabled=0;
+
+// Each row represents the last displayed forecast for one authoritative tick.
+// Native: machine-readable stderr; browser: direct synchronous JS callback.
+void telemetry_row(int tick,Spot actual,Spot camera,int angle)
+{
+  const double dx=(double)(actual.x-forecast_endpoint.x)/ONE;
+  const double dy=(double)(actual.y-forecast_endpoint.y)/ONE;
+  const double cx=(double)(camera.x-forecast_camera.x)/ONE;
+  const double cy=(double)(camera.y-forecast_camera.y)/ONE;
+  const int da=Turn::sub_angle(forecast_end_angle,angle);
+  const double deg=(double)da*360.0/Mp::TURNQUALITY;
+  const double bx=(double)(actual.x-forecast_b_ship.x)/ONE;
+  const double by=(double)(actual.y-forecast_b_ship.y)/ONE;
+  const double bcx=(double)(camera.x-forecast_b_camera.x)/ONE;
+  const double bcy=(double)(camera.y-forecast_b_camera.y)/ONE;
+  const long long moves[]={actual.x-forecast_origin.x,actual.y-forecast_origin.y,
+      camera.x-forecast_camera_origin.x,camera.y-forecast_camera_origin.y};
+  int jump=0;
+  for (int i=0;i<4;i++) if (moves[i]>MAX_CAMERA_STEP||moves[i]<-MAX_CAMERA_STEP) jump=1;
+#ifdef __EMSCRIPTEN__
+  EM_ASM({
+    if (Module.ffPredictionSample) Module.ffPredictionSample(
+      $0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14);
+  },telemetry_mission,tick,forecast_alpha,dx,dy,cx,cy,deg,forecast_b_valid,bx,by,bcx,bcy,jump,telemetry_discarded);
+#else
+  fprintf(stderr,"prediction_csv,%u,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.6f,%.6f,%.6f,%.6f,%d,%u\n",
+      telemetry_mission,tick,forecast_alpha,dx,dy,cx,cy,deg,forecast_b_valid,bx,by,bcx,bcy,jump,telemetry_discarded);
+#endif
+}
 Visible *forecast_ship=NULL;
 unsigned forecast_count=0;
 unsigned prediction_frames=0, prediction_applied=0, prediction_focus=0, prediction_late=0, prediction_ship=0;
@@ -213,6 +251,7 @@ void Smooth::init(void)
   smooth_mode=req;
   presentation=(int)Cmd_line::get_int("presentation",0);
   if (presentation<0||presentation>2) presentation=0;
+  telemetry_enabled=(int)Cmd_line::get_int("prediction_stats",0);
   MESSAGE("mods: presentation mode %d",presentation);
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
@@ -242,6 +281,7 @@ void Smooth::mission_start(void)
   tick_time=0;
   forecast_frame=-1; forecast_ship=NULL; forecast_heading=-1;
   forecast_count=0; forecast_sum=forecast_max=0;
+  ++telemetry_mission; telemetry_discarded=0;
   prediction_frames=prediction_applied=prediction_focus=prediction_late=prediction_ship=0;
   prediction_report=now_seconds();
   frame_active=0;
@@ -289,7 +329,8 @@ void Smooth::tick_done(void)
     s.camera[ID]=c;
     s.camera_set[ID]=1;
   }
-  if (forecast_frame==frame-1&&!NoNet::is_network_mode()&&!Game::get_paused()&&!Menu::in_use())
+  bool matched_forecast=false;
+  if (forecast_frame==frame-1&&!NoNet::is_network_mode()&&!KbdStat::is_demo()&&!Game::get_paused()&&!Menu::in_use())
   {
     int id=NoNet::get_this_id();
     Myship *ship=NoNet::get_ship(id);
@@ -299,8 +340,11 @@ void Smooth::tick_done(void)
       double dy=(double)(s.ship[id].y-forecast_endpoint.y)/ONE;
       double error=dx<0?-dx:dx; error+=dy<0?-dy:dy;
       forecast_sum+=error; if(error>forecast_max) forecast_max=error; ++forecast_count;
+      matched_forecast=true;
+      if (telemetry_enabled) telemetry_row(frame,s.ship[id],s.camera[id],ship->get_angle());
     }
   }
+  if (forecast_frame>=0&&!matched_forecast) ++telemetry_discarded;
   forecast_frame=-1;
   filling=&s;
   View::for_each(note_object);
@@ -412,6 +456,16 @@ void Smooth::begin_frame(int after_step)
           int delta=Turn::sub_angle(ship->get_angle(),heading);
           forecast_heading=(ship->get_angle()+(int)(delta*alpha)+Mp::TURNQUALITY)%Mp::TURNQUALITY;
           forecast_frame=frame; forecast_endpoint=target; forecast_ship=ship_v;
+          forecast_camera=camera; forecast_end_angle=heading; forecast_alpha=alpha;
+          forecast_origin=n.ship[id]; forecast_camera_origin=n.camera[id];
+          forecast_b_valid=o.frame==frame-1&&o.ship_set[id]&&o.camera_set[id];
+          if (forecast_b_valid)
+          {
+            forecast_b_ship.x=2*n.ship[id].x-o.ship[id].x;
+            forecast_b_ship.y=2*n.ship[id].y-o.ship[id].y;
+            forecast_b_camera.x=2*n.camera[id].x-o.camera[id].x;
+            forecast_b_camera.y=2*n.camera[id].y-o.camera[id].y;
+          }
           ++prediction_applied;
         }
       }
