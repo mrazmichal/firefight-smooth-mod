@@ -148,6 +148,10 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  // Explicit diagnostic capture, not an implicit CPU ownership transition.
+  virtual std::vector<uint8_t> captureView(const SurfaceView&) {
+    throw std::logic_error("backend capture unavailable");
+  }
 };
 class Queue {
   std::vector<Command> commands_;
@@ -258,6 +262,19 @@ public:
   ScopedRenderTarget& operator=(const ScopedRenderTarget&)=delete;
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
+  }
+  static std::vector<uint8_t> capture(const SurfaceView& view) {
+    view.validate();
+    if(owns(view)) {
+      current_->root_.validate();
+      return current_->backend_.captureView(view);
+    }
+    const auto* src=view.cpuRead();
+    std::vector<uint8_t> out(size_t(view.rect.w)*view.rect.h);
+    for(int y=0;y<view.rect.h;++y)
+      std::memcpy(out.data()+size_t(y)*view.rect.w,
+                  src+size_t(y)*view.storage->stride(),view.rect.w);
+    return out;
   }
   static void execute(const Command& c,Backend& cpu) {
     c.destination.validate(); c.source.validate();

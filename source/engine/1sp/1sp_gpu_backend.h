@@ -133,6 +133,17 @@ public:
     if(!vd_gl_scene_read_indices(bytes.data(),bytes.size())) fail();
     return bytes;
   }
+  std::vector<uint8_t> captureView(const SurfaceView& view) override {
+    validatePass();
+    view.validate();
+    if(!view.aliases(root_)) throw std::logic_error("capture outside GPU root");
+    const auto full=capture();
+    std::vector<uint8_t> out(size_t(view.rect.w)*view.rect.h);
+    for(int y=0;y<view.rect.h;++y)
+      std::memcpy(out.data()+size_t(y)*view.rect.w,
+                  full.data()+size_t(view.rect.y+y)*root_.rect.w+view.rect.x,view.rect.w);
+    return out;
+  }
   void execute(const Command& c) override {
     validatePass();
     try {

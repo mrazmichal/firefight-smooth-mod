@@ -33,6 +33,8 @@ Gate B routing prerequisite after a1b0872: added a scoped backend binding for on
 
 Gate B/D prerequisite after ede8ba2: bound Screen text emits canonical glyph coverage commands from the original compiled font rasterizer, with zero-valued ink, scale, reverse row order and nested destination support. CPU text path remains unchanged. Added GPU/legacy walker fixture with accented byte glyphs and padded roots. Glyph textures are temporary, not cached; gameplay frame binding, shadow routing and capture remain pending. CI 46294661003 was pending at inspection and previous runs cancelled; no test execution claimed.
 
+Gate B/D follow-up after 38c6881: explicit backend capture now supports nested GPU views without CPU ownership transition; Screen::capture uses a packed snapshot for both CPU and bound GPU views, zeroes BMP row padding and updates the file size for actual dimensions. Added a strict capture fixture verifying view coordinates, covered zero, independent snapshots and continued GPU writes. Capture is deliberately a diagnostic full-root readback, not a per-frame transfer. Gameplay frame binding, presentation and shadow call-site routing remain pending. CI 46294773705 was in progress; no local execution or passing gate claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

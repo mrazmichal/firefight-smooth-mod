@@ -252,6 +252,32 @@ static int glyph_commands()
   return 0;
 }
 
+static int capture_commands()
+{
+  using namespace ff_render;
+  auto storage=std::make_shared<SurfaceStorage>(13,11,17,Role::visual);
+  GpuBackend backend;
+  auto root=SurfaceView(storage);
+  backend.begin(root,19);
+  {
+    ScopedRenderTarget binding(root,backend);
+    auto view=root.subview({3,2,7,6}).subview({1,1,3,4});
+    Command rect(Operation::rectangle,view);
+    rect.area={1,1,2,2}; rect.color=0;
+    CpuBackend cpu;
+    ScopedRenderTarget::execute(rect,cpu);
+    auto pixels=ScopedRenderTarget::capture(view);
+    if(pixels.size()!=12) return 57;
+    for(int y=0;y<4;++y) for(int x=0;x<3;++x)
+      if(pixels[y*3+x]!=(y>=1 && y<3 && x>=1?0:19)) return 58;
+    if(storage->authority()!=Authority::gpu) return 59;
+    rect.color=77; ScopedRenderTarget::execute(rect,cpu);
+    if(ScopedRenderTarget::capture(view)[4]!=77 || pixels[4]!=0) return 60;
+  }
+  backend.end();
+  return 0;
+}
+
 static int run(SDL_Window* window)
 {
   using ReadPixels = void (APIENTRY *)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
@@ -576,6 +602,7 @@ int main(int argc, char** argv)
     if (!result) result=ownership_commands();
     if (!result) result=external_copy_commands();
     if (!result) result=glyph_commands();
+    if (!result) result=capture_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

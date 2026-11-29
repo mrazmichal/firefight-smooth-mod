@@ -284,13 +284,14 @@ void Screen::capture (void)
     0x0000FE36,0x00000000,0x00000436,0x00000028,0x00000140,0x000000C8,
     0x00080001,0x00000000,0x0000FA00,0x00002E23,0x00002E23,0x00000000,0x00000000
   };
-  int i,lpos,lnum;
+  int i,lnum;
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
   bmph [hlinelen]    = real_sx;
   bmph [hlinesnum]   = real_sy;
   bmph [hpiclen]     = (((real_sx%4)?((real_sx|3)+1):real_sx)*real_sy);
+  bmph [0]           = 0x436+bmph [hpiclen];
 
   // Port: screenshots go to the preferences directory (was TEMP) through stdio.
   i = -1;
@@ -305,6 +306,9 @@ void Screen::capture (void)
 
   if (i<1000)
   {
+    const auto pixels=ff_render::ScopedRenderTarget::capture(render_view());
+    const size_t row_size=(size_t(real_sx)+3)&~size_t(3);
+    std::vector<unsigned char> buf(row_size,0);
     if ((fh = fopen(name, "wb")) != NULL)
     {
       fwrite_all (fh, &bmpname, sizeof(bmpname));
@@ -319,25 +323,11 @@ void Screen::capture (void)
         b = bconv (col.rval()); fwrite_all (fh, &b, 1);
         b = 0; fwrite_all (fh, &b, 1);
       }
-      if(Video::upside_down)
+      for (lnum=0; lnum<real_sy; ++lnum)
       {
-        for (lnum=0; lnum<real_sy; lnum++)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(cpu_read()+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
-      }
-      else
-      {
-        for (lnum=real_sy-1; lnum>=0; lnum--)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(cpu_read()+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
+        const int y=Video::upside_down?lnum:real_sy-1-lnum;
+        std::memcpy(buf.data(),pixels.data()+size_t(y)*real_sx,real_sx);
+        fwrite_all(fh,buf.data(),row_size);
       }
       fclose (fh);
     }
