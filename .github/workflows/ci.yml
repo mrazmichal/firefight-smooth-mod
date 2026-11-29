@@ -99,16 +99,21 @@ jobs:
         run: |
           cmake --preset linux-gcc
           cmake --build --preset linux-gcc-release --target firefight
-      - name: Run mission with indexed GPU compositor
+      - name: Run missions with indexed GPU compositor
         run: |
-          xvfb-run -a -s "-screen 0 1280x800x24" cmake \
-            -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" \
-            -DDATA="$PWD/data" -DPREF="$PWD/build/subpixel-gl-pref" \
-            -P tests/check_subpixel_gl.cmake
+          status=0
+          for demo in level1 level2 level3 level4; do
+            xvfb-run -a -s "-screen 0 1280x800x24" cmake \
+              -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" \
+              -DDATA="$PWD/data" -DPREF="$PWD/build/subpixel-gl-$demo" \
+              -DDEMO="$demo" -DMIN_PERCENT=100 \
+              -P tests/check_subpixel_gl.cmake || status=1
+          done
+          exit "$status"
       - name: Keep graphics diagnostic logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: subpixel-gl-diagnostics
-          path: build/subpixel-gl-pref-subpixel.log
+          path: build/subpixel-gl-*-subpixel.log
           if-no-files-found: warn

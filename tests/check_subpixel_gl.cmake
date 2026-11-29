@@ -1,11 +1,23 @@
 # Run under a real GL context, e.g. xvfb-run -a cmake -DFIREFIGHT=... -DDATA=... -DPREF=... -P tests/check_subpixel_gl.cmake
 # This is intentionally separate from headless deterministic tests.
+if(NOT DEFINED DEMO)
+  set(DEMO level1)
+endif()
+if(NOT DEFINED MIN_PERCENT)
+  set(MIN_PERCENT 100)
+endif()
+if(NOT DEFINED SCALE)
+  set(SCALE 1)
+endif()
+if(NOT DEFINED WIDE)
+  set(WIDE 0)
+endif()
 file(REMOVE_RECURSE "${PREF}")
 get_filename_component(log_dir "${PREF}" DIRECTORY)
 file(MAKE_DIRECTORY "${log_dir}")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1
-  "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}" --demo level1 --quit-after 35
-  smooth=2 gl=1 subpixel=1 scale=1 widescreen=0
+  "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}" --demo "${DEMO}" --quit-after 35
+  smooth=2 gl=1 subpixel=1 scale=${SCALE} widescreen=${WIDE}
   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 240)
 set(log "${out}\n${err}")
 file(WRITE "${PREF}-subpixel.log" "${log}")
@@ -38,3 +50,7 @@ if(shown LESS 10 OR total LESS matched OR matched LESS shown)
 endif()
 math(EXPR percent "100*${shown}/${total}")
 message(STATUS "GPU frames: ${shown}/${total} (${percent}%); matched=${matched}, fallback=${fallback}; see ${PREF}-subpixel.log")
+math(EXPR accounted "${shown}+${fallback}")
+if(NOT accounted EQUAL total OR percent LESS MIN_PERCENT)
+  message(FATAL_ERROR "GPU coverage below required threshold or inconsistent counters")
+endif()
