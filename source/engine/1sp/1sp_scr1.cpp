@@ -140,7 +140,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     }
     // Opt-in correctness checkpoint; never change the default CPU path.
     static const unsigned gpu=Cmd_line::get_int("gpu_sprite_pass",0);
-    if(gpu && scr.type==Spr::hires && !ff_render::ScopedRenderTarget::owns(c.destination)) {
+    if(gpu && scr.type==Spr::hires && !ff_render::ScopedRenderTarget::active()) {
       if(ff_render::tryGpuSprite(c,gpu==2)) {
         static bool reported=false;
         if(!reported) {

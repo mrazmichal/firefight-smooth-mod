@@ -47,6 +47,7 @@ void ff_render::executeLegacySprite(const Command& c)
 // final transfer-free renderer.
 bool ff_render::tryGpuSprite(const Command& c, bool verify)
 {
+  if(ScopedRenderTarget::active()) return false;
   const auto& d=c.destination;
   d.validate();
   const auto a=c.area;

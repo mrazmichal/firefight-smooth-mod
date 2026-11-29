@@ -61,9 +61,12 @@ int main() {
       if(fail) throw std::logic_error("strict failure");
     }
   } recorder;
+  require(!ScopedRenderTarget::active());
   {
     SurfaceView vr(visual);
     ScopedRenderTarget binding(vr,recorder);
+    require(ScopedRenderTarget::active());
+    require(!ScopedRenderTarget::owns(a));
     Command draw(Operation::clear,vr.subview({1,1,2,2}));
     ScopedRenderTarget::execute(draw,cpu); require(recorder.calls==1);
     Command cpuDraw(Operation::clear,a); cpuDraw.color=42;
@@ -76,6 +79,7 @@ int main() {
     rejects([&]{ScopedRenderTarget::execute(draw,cpu);});
     require(recorder.calls==2);
   }
+  require(!ScopedRenderTarget::active());
   rejects([&]{ScopedRenderTarget::execute(Command(Operation::clear,SurfaceView(visual)),cpu);});
   visual->invalidateGpu(); require(visual->authority()==Authority::invalid);
 }

@@ -263,6 +263,9 @@ public:
   ~ScopedRenderTarget() { current_=nullptr; }
   ScopedRenderTarget(const ScopedRenderTarget&)=delete;
   ScopedRenderTarget& operator=(const ScopedRenderTarget&)=delete;
+  // A transient GL diagnostic must not resize or seed the persistent scene,
+  // even when its destination is a separate CPU-only surface.
+  static bool active() { return current_!=nullptr; }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }
