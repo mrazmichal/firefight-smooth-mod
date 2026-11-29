@@ -264,6 +264,7 @@ public:
   static int  release (int code);
   static int  dblclk  (int code);
   static void get_xy  (int *x, int *y); 
+  static void live_xy(int *x,int *y);
 	static void goto_xy (int x, int y);
   static int  is_initialized(void);
   static void set_ex_param (RECT *rc, int sx, int sy);
@@ -386,6 +387,7 @@ public:
   static char *get_key_name(int code);
   static char *get_scan_name(unsigned char scan);
   static unsigned char get_scan(int code);
+  static int live_scan(unsigned char scan);
   static char *get_struck_name(void);
   static unsigned char get_struck(void);
 };
@@ -427,6 +429,7 @@ public:
   static void reset_content(void);
   static int  set(int device, unsigned char scan, char *name, unsigned char parallel_scan=0);
   static int  is (int code);
+  static int live_is(int code);
   static int  struck (int code);
   static int  press  (int code);
   static int  release (int code);

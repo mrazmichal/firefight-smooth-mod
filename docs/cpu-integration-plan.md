@@ -103,6 +103,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-5/8 diagnostic frame trace analysis: tests/frame_trace.py parses opt-in FRAMETRACE logs, separates mission sequences, rejects invalid or missing rows, reports FPS, median/p95/p99/max phase durations, catch-up and interpolation counts, optional estimated missed refreshes and warmup exclusion. Synthetic tests run independently in renderer fixtures workflow; diagnostic logging is not hardware acceptance evidence. No scheduler or gameplay changes. Runtime traces pending.
 
+- CPU-6 detached forecast extraction: port non-consuming live keyboard/mouse binding helpers and Myship::predict_visual from feature/active-prediction. No renderer caller yet; copies motion bases only. Compilation and runtime validation pending. Native gate stays closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

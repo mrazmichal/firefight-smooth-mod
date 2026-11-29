@@ -434,3 +434,13 @@ void Mouse::complete (void)
   st->y = (short)my;
 }
 //===========================================================================
+
+void Mouse::live_xy(int *x,int *y)
+{
+  *x=*y=0;
+  if (!clip_rect||cr.right<=cr.left||cr.bottom<=cr.top) return;
+  int mx=SDL_clamp(pointer_x,(int)cr.left,(int)cr.right-1);
+  int my=SDL_clamp(pointer_y,(int)cr.top,(int)cr.bottom-1);
+  *x=(mx-cr.left)*screen_sx/(cr.right-cr.left);
+  *y=(my-cr.top)*screen_sy/(cr.bottom-cr.top);
+}

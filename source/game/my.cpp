@@ -1114,6 +1114,55 @@ void Myship::steering_service(void)
   }
 }
 
+// Copy only the value-only motion bases; never construct or run a gameplay object.
+namespace {
+struct VisualMotion : public Move
+{
+  VisualMotion(const Posit &p,const Move &m):Posit(p),Move(m) {}
+  ~VisualMotion() {}
+};
+}
+
+bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading)
+{
+  if ((mode!=USER&&mode!=TURBO)||shake_time||!is_alive()||
+      id!=NoNet::get_this_id()||SysSet::get(SysSet::INPUT_DEVICE)==2)
+    return false;
+  VisualMotion m(*this,*this);
+  const int turbo=!!SysSet::get(SysSet::AUTORUN)!=
+      !!Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_TurboShift]);
+  m.set_max_speed(turbo?Op::MYSHIPTURBOMAXSPEED:Op::myship.max_speed);
+  m.set_strafe_speed(turbo?Op::MYSHIPTURBOSTRAFESPEED:Op::myship.strafe_speed);
+  m.set_turn_speed(turbo?Op::MYSHIPTURBOTURNSPEED:Op::myship.turn_speed);
+  const int shift=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeShift]);
+  const int left=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveLeft]);
+  const int right=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveRight]);
+  if (!shift&&left!=right) { if (left) m.turn_left(); else m.turn_right(); }
+  if ((left&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeLeft]))) m.strafe_left();
+  if ((right&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeRight]))) m.strafe_right();
+  const int forward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveForward]);
+  const int backward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveBack]);
+  const int mouse=SysSet::get(SysSet::INPUT_DEVICE)==1&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_GotoMouse]);
+  if (forward) { m.faster(); if(turbo) m.faster(); }
+  else if (backward) { m.rear_faster(); if(turbo) m.rear_faster(); }
+  if (mouse)
+  {
+    int mx,my; Mouse::live_xy(&mx,&my);
+    mx+=world->get_x(id); my+=world->get_y(id);
+    int a=m.get_angle(mx,my);
+    m.turn_point(mx,my);
+    m.faster(a); if(turbo) m.faster(a);
+  }
+  if (!forward&&!backward&&!mouse) { m.update_speed(); m.auto_brake(); }
+  // Visual approximation: anticipate steering before movement.
+  px=get_fine_x()+(long long)m.vx*KbdStat::time();
+  py=get_fine_y()+(long long)m.vy*KbdStat::time();
+  cx=px-((long long)(world->get_sx()>>1)<<16)+scrcatch->dx;
+  cy=py-((long long)(world->get_sy()>>1)<<16)+scrcatch->dy;
+  heading=m.angle;
+  return true;
+}
+
 void Myship::go(void)
 {
   DBG_CHECK(NoNet::check_id(id));
