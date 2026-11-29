@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
-      CCACHE_DIR: ${{ runner.temp }}/firefight-ccache
+      CCACHE_DIR: /tmp/firefight-ccache
       CCACHE_MAXSIZE: 500M
       CCACHE_COMPILERCHECK: content
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -80,7 +80,7 @@ jobs:
           oggenc --version
       - uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/firefight-ccache
+          path: /tmp/firefight-ccache
           key: web-ccache-native-v1-6.0.11-main-${{ github.sha }}
           restore-keys: |
             web-ccache-native-v1-6.0.11-main-
