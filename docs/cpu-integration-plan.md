@@ -41,6 +41,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-2 ordered RLE groundwork for shadow copy: bounded shared decoder optionally retains original row/run boundaries and literal versus fill kind, atomically with decoded coverage. Existing callers do not allocate run metadata. Added adjacent-run and malformed-input fixtures. Native shadow execution and live integration remain pending; no timing or gameplay changes.
 
+- [x] CPU-2 fractional ordered shadow backend: mode 4 uses retained RLE literal/fill blocks, rational pixel-center edges, vertical mirror order and root-relative source bytes. Validates all source spans before writing; tests cover write-dependent overlap, padded stride, literal traversal and invalid offsets. Native target translation of the legacy offset and live Screen dispatch are still pending. No change to timing or defaults.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
