@@ -574,6 +574,7 @@ void    VD_sdl::present (void)
       ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,out_w,out_h,
                                             {dst.x,dst.y,dst.w,dst.h});
     else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,native?0:sharp);
+    if(native) submission_ok=vd_gl_cpu_submission_ok();
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
