@@ -227,6 +227,7 @@ inline bool project_native_legacy_command(const Command& logical,
 class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
+  const bool atlas_;
   uint64_t sceneGeneration_=0;
   void validatePass() {
     if(!active_) throw std::logic_error("no GPU pass");
@@ -307,6 +308,16 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
+    if(atlas_) {
+      if(!vd_gl_scene_atlas_effect_clipped(c.asset+slot,c.revision,c.definition.data(),
+         c.definition.size(),a.w/c.scale,c.rows,float(x),
+         float(y+(flip?h:0)),float(w),flip?-float(h):float(h),
+         c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
+         cx,cy,c.clip.w,c.clip.h))
+        throw std::logic_error("GPU atlas sprite draw failed: asset="+std::to_string(c.asset)+
+          " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision));
+      return;
+    }
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
     if(!texture)
@@ -326,7 +337,7 @@ class GpuBackend final : public Backend {
     throw std::logic_error("strict GPU command failed");
   }
 public:
-  GpuBackend()=default;
+  explicit GpuBackend(bool atlas=false):atlas_(atlas) {}
   GpuBackend(const GpuBackend&)=delete;
   GpuBackend& operator=(const GpuBackend&)=delete;
   ~GpuBackend() override { end(); }

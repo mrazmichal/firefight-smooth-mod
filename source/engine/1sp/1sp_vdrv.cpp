@@ -358,6 +358,8 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   open_window();
+  if(Cmd_line::get_int("gpu_atlas",0)&&!strict_indexed())
+    throw std::logic_error("gpu_atlas requires strict indexed GPU renderer");
   if(strict_indexed()&&(!gl_on||Video::headless))
     throw std::logic_error("strict indexed renderer requires a GL drawable");
   if(strict_indexed()) {
@@ -365,7 +367,9 @@ void    VD_sdl::init(int x, int y)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
-    indexed_backend=std::make_unique<ff_render::GpuBackend>();
+    const bool atlas=Cmd_line::get_int("gpu_atlas",0)!=0;
+    indexed_backend=std::make_unique<ff_render::GpuBackend>(atlas);
+    if(atlas) MESSAGE("experimental GPU sprite atlas active");
     if(native_indexed()) {
       if(!refresh_native_target(width,height))
         throw std::logic_error("native indexed renderer requires positive drawable");

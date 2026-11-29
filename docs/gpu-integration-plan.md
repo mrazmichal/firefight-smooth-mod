@@ -279,6 +279,8 @@ R9 atlas GL prerequisite: add lazy 1024-side RG8UI pages bounded to 16 MiB and G
 
 R9 atlas effect follow-up: add immediate clipped atlas draws for modes 0/1/2/3/5/6, reuse existing LUT and destination scratch path without changing ordering, reset region uniforms on standalone draws, reject unsupported backing-copy modes. Synthetic GL/GLES fixture compares a mixed sequence of atlas and standalone operations against standalone output with fractional origins, mirrored coverage and asymmetric LUTs. Canonical gameplay dispatch remains unchanged. CI 46323306061/parity 46323306123 pending on c8218b9; new fixture not built or executed.
 
+R9 production dispatch follow-up: explicit gpu_atlas=1 on strict indexed/native device constructs GpuBackend with immutable atlas option; canonical sprite modes 0/1/2/3/5/6 route through clipped atlas API, mode 4 retains ordered shadow path. Atlas errors fail strict commands, no implicit standalone or CPU fallback. Default unchanged. Existing mixed CPU/legacy walker oracle runs twice (standalone and atlas). CI 46323450215/parity 46323450143 pending on 020b4af; new commit not built or executed. Oversize handling, actual gameplay atlas parity and batching remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

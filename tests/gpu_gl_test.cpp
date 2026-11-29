@@ -847,13 +847,13 @@ static int native_scoped_commands()
   return 0;
 }
 
-static int mixed_commands()
+static int mixed_commands(bool atlas=false)
 {
   using namespace ff_render;
   auto cpu=std::make_shared<SurfaceStorage>(17,19,23);
   auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::visual);
   CpuBackend reference;
-  GpuBackend backend;
+  GpuBackend backend(atlas);
   backend.begin(SurfaceView(gpu),29);
   Command clear(Operation::clear,SurfaceView(cpu));
   clear.color=29; reference.execute(clear);
@@ -1552,6 +1552,7 @@ int main(int argc, char** argv)
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
+    if (!result) { result=mixed_commands(true); if(result) std::cerr<<"mixed_commands atlas failed: "<<result<<"\n"; }
     if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=ownership_commands(); if(result) std::cerr<<"ownership_commands failed: "<<result<<"\n"; }
     if (!result) { result=external_copy_commands(); if(result) std::cerr<<"external_copy_commands failed: "<<result<<"\n"; }
