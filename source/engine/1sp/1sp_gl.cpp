@@ -72,7 +72,7 @@ GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
-GLuint scene_copy_source;
+GLuint scene_copy_source, scene_solid_mask;
 int scene_copy_w,scene_copy_h;
 std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
@@ -606,6 +606,8 @@ void vd_gl_scene_free()
     if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
     if (scene_lut) gl.DeleteTextures(1, &scene_lut);
   }
+  vd_gl_sprite_free(scene_solid_mask);
+  scene_solid_mask=0;
   vd_gl_sprite_free(scene_copy_source);
   scene_copy_source=0;
   scene_copy_w=scene_copy_h=0;
@@ -860,16 +862,25 @@ int vd_gl_scene_clear(unsigned color)
   return gl.GetError()==GL_NO_ERROR;
 }
 
+// All constant-coverage primitives share one immutable texture per scene.
+static unsigned solid_mask()
+{
+  if(!scene_active) return 0;
+  if(!scene_solid_mask) {
+    const unsigned char pixel[2]={0,1};
+    scene_solid_mask=vd_gl_sprite_create(1,1,pixel);
+  }
+  return scene_solid_mask;
+}
+
 int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool)
 {
   if (!scene_active || color>255) return 0;
   if (w<=0 || h<=0) return 1;
-  const unsigned char pixel[2]={0,1};
-  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=vd_gl_scene_effect(mask,float(x),float(y),float(w),float(h),
                             tool?3:1,color,tool,tool?256:0);
-  vd_gl_sprite_free(mask);
   return ok;
 }
 
@@ -901,11 +912,9 @@ int vd_gl_scene_copy_snapshot(int sx,int sy,int x,int y,int w,int h,int transpar
       w>scene_w || h>scene_h || sx>scene_w-w || x>scene_w-w ||
       sy>scene_h-h || y>scene_h-h) return 0;
   if (!w || !h || (sx==x && sy==y)) return 1;
-  const unsigned char pixel[2]={0,1};
-  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,y-sy,transparent);
-  vd_gl_sprite_free(mask);
   return ok;
 }
 
@@ -924,8 +933,7 @@ int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
   const bool overlap=x<sx+w && sx<x+w && y<sy+h && sy<y+h;
   // The canonical CPU backend uses memmove for unkeyed rows. Snapshot
   // the entire row before writing; keyed copies retain left-to-right order.
-  const unsigned char pixel[2]={0,1};
-  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=1;
   if (!overlap) {
@@ -942,7 +950,6 @@ int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
       }
     }
   }
-  vd_gl_sprite_free(mask);
   return ok;
 }
 
@@ -965,8 +972,7 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   if (!ff_gpu::shcopy_spans(data,size,width,height,x,y,k,mirror,
                            scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,offset,spans)) return 0;
   if (!offset || spans.empty()) return 1;
-  const unsigned char pixel[2]={0,1};
-  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=1;
   for (const auto& span:spans) {
@@ -978,7 +984,6 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
     }
     if (!ok) break;
   }
-  vd_gl_sprite_free(mask);
   return ok;
 }
 

@@ -57,6 +57,8 @@ Gate B/D statistics background follow-up: opaque Screen::copy accepts an opt-in 
 
 CI integration follow-up: disable cancellation of running CI on gpuConversionIntegration only; GitHub concurrency may still replace pending runs. Linux GCC adds experimental real-game parity under Mesa/Xvfb and retains captures/logs as artifacts. The step is explicitly nonblocking until title/mission parity is proven; established tests remain blocking. Run 46297637484 was in progress before this change. No claim of successful game parity or physical GPU performance.
 
+Gate D performance follow-up: constant coverage rectangles, snapshot/ordered copies and RLE shadow copies now reuse a single immutable 1x1 mask texture per GL scene. Scene destruction frees it; creation failure still fails the command. Existing mixed/ownership/shadow GL fixtures exercise these paths; no new runtime results or benchmark claimed. CI workflow repair 85b4f31 was pending at inspection, earlier daa5323 run still active.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
