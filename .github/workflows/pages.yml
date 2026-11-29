@@ -30,7 +30,7 @@ jobs:
           - ref: experimental/mission-render-separation
             variant: experimental
           - ref: feature/active-prediction
-            variant: active-prediction
+            variant: active-prediction # Includes runtime prediction diagnostics
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
