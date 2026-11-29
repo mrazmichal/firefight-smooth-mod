@@ -636,6 +636,9 @@ int Game::play_mission(void)
 void Game::play(void)
 {
   int ended=play_mission();
+  // Statistics/end screens use the logical picture after mission ownership ends.
+  // Restore only a completed native frame; legacy missions have nothing to restore.
+  Video::restore_legacy_frame();
   Smooth::in_main_loop=0;  // mods: smooth scrolling (an exception can leave KbdStat::run)
   if (ended==by_net_sync)
   {
