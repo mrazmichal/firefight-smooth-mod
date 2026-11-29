@@ -68,7 +68,7 @@ Spot ship_fine={0,0};
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
 VisualEntry visual[TABLE_SIZE];
-struct PlaneTransform { int origin[2]; int fx,fy; };
+struct PlaneTransform { int origin[2]; int fx,fy; long long fx16,fy16; };
 PlaneTransform planes[9];
 void prepare_object(Visible *v);
 
@@ -375,10 +375,18 @@ void Smooth::begin_frame(int after_step)
   for (int i=0;i<TABLE_SIZE;i++) visual[i].v=NULL;
   View::for_each(prepare_object);
   Level &level=world->get_level();
-  for (int i=1;i<9;i++)
-    plane_origin(level.plane[gamemanager->get_sublevel()][i].mulx,
-                 level.plane[gamemanager->get_sublevel()][i].muly,
-                 planes[i].origin,planes[i].fx,planes[i].fy);
+  for (int i=1;i<9;i++) {
+    const auto& plane=level.plane[gamemanager->get_sublevel()][i];
+    auto& p=planes[i];
+    plane_origin(plane.mulx,plane.muly,p.origin,p.fx,p.fy);
+    // Keep the legacy gather origin, but retain the exact residual relative
+    // to that origin. Quantize once to signed 16.16 picture pixels.
+    const long long s=scale();
+    p.fx16=s*(static_cast<long long>(p.origin[0])*ONE)-
+      static_cast<long long>(s*double(plane.mulx)*cam.x);
+    p.fy16=s*(static_cast<long long>(p.origin[1])*ONE)-
+      static_cast<long long>(s*double(plane.muly)*cam.y);
+  }
 }
 
 void Smooth::end_frame(void)
@@ -535,6 +543,13 @@ void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
   const PlaneTransform &p=planes[plane];
   lmin[0]=p.origin[0]; lmin[1]=p.origin[1];
   fx=p.fx; fy=p.fy;
+}
+
+bool Smooth::prepared_plane_exact(int plane,long long &fx16,long long &fy16)
+{
+  if(!frame_active||plane<1||plane>=9) return false;
+  fx16=planes[plane].fx16; fy16=planes[plane].fy16;
+  return true;
 }
 
 int Smooth::parallax_fine(double mul,int w,int vertical)

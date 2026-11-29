@@ -90,8 +90,13 @@ void World::display(Screen& screen,int nine_plane)
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
-    if (Smooth::active())
-      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+    if (Smooth::active()) {
+      long long fx16,fy16;
+      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
+         Smooth::prepared_plane_exact(plane,fx16,fy16))
+        screen.set_fine_exact(a-e,b,fx,fy,fx16,fy16);
+      else screen.set_fine(a-e,b,fx,fy);
+    }
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];

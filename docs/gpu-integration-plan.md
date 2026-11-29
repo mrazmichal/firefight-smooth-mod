@@ -211,6 +211,8 @@ Phase 4 preparation: optional signed 16.16 destination-view-local legacy picture
 
 Phase 4 experimental world-object emitter: Screen stores exact visual shift alongside unchanged legacy fine shift; Smooth::view_object obtains interpolated object/camera 16.16 positions only for native-owned Screen; uniput attaches exact local origin and uses exact coverage culling, with inverted Y correction when upside down. Integer fine setters, clear and initialization reset exact metadata; radar fine_at remains legacy. Native-only activation, no simulation changes. New code not built or executed; production motion, terrain/parallax and earlier parity regression remain unverified.
 
+Phase 4 terrain/parallax planes: retain exact signed 16.16 residual in each prepared PlaneTransform relative to the unchanged legacy gather origin, derive from interpolated camera and plane multipliers; World::display forwards it through Screen::set_fine_exact only for native-owned surfaces. Existing gather, simulation activation and CPU/parity integer shifts unchanged. Separate backdrop/fog/cloud paths and edge coverage validation still pending. Fixed-point residual truncates the scaled camera product toward zero at 1/65536 picture pixel. New code not built or run. Crash diagnostics 46317047603 on 15a3b1e succeeded; full parity and native acceptance still pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
