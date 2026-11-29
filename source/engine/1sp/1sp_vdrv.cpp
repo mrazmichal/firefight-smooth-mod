@@ -8,6 +8,7 @@
 #include <SDL.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/html5.h>
+#include <emscripten/html5_webgl.h>
 #endif
 #include <1ba.h>
 #include <1rg.h>
