@@ -288,6 +288,42 @@ static int native_copy_commands()
   return 0;
 }
 
+// A leftward source offset creates a dependency chain: a snapshot would
+// produce different indices from the required ordered copy.
+static int native_shadow_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(16,12,16,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  for(int x=0;x<16;++x) {
+    Command stripe(Operation::rectangle,SurfaceView(gpu));
+    stripe.area={x,0,1,12}; stripe.color=x; backend.execute(stripe);
+  }
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(16,12,0,0,16,12,16,12,viewport)) return 136;
+  Command c(Operation::sprite,SurfaceView(gpu));
+  c.artworkType=0x100; c.mode=4; c.scale=1; c.rows=2;
+  c.area={0,0,2,2};
+  c.definition={8,0,1,0,0,0,2,0,3,8,7,0,1,0,0,0,254,255,9,255,255};
+  c.nativeShadow=true; c.shadowDx=-1;
+  const ff_gpu::NativeSpriteGeometry g{147456,212992,5,3.5,{0,0,16,12}};
+  if(!apply_native_sprite_geometry(c,viewport,g)) return 137;
+  const auto before=vd_gl_frame_transfers();
+  backend.execute(c);
+  const auto after=vd_gl_frame_transfers();
+  if(before.scene_readbacks!=after.scene_readbacks ||
+     before.scene_seeds!=after.scene_seeds ||
+     before.legacy_uploads!=after.legacy_uploads) return 138;
+  const auto raw=backend.capture();
+  for(int y=0;y<12;++y) for(int x=0;x<16;++x) {
+    const unsigned expected=y>=3&&y<7&&x>=2&&x<7?1:x;
+    if(raw[size_t(y)*16+x]!=expected) return 139;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -975,6 +1011,7 @@ int main(int argc, char** argv)
     if (!result) result=native_glyph_commands();
     if (!result) result=native_sampled_commands();
     if (!result) result=native_copy_commands();
+    if (!result) result=native_shadow_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

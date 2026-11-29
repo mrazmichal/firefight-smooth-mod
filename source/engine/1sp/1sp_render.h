@@ -137,6 +137,10 @@ struct Command {
   int rows=0, phase=0, artworkType=0, definitionMirror=0;
   // Signed root byte offset for sprite mode 4 (legacy ordered shadow copy).
   int64_t shadowOffset=0;
+  // Explicit physical source translation for native shadows; never inferred
+  // from the legacy linear byte offset.
+  bool nativeShadow=false;
+  int shadowDx=0,shadowDy=0;
   bool keyedCopy=false;
   // Opt-in reuse of an independent CPU source when exact packed bytes match.
   bool cacheCopySource=false;

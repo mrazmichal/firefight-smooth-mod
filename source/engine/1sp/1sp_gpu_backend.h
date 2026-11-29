@@ -12,7 +12,7 @@ inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport
                                          const ff_gpu::NativeSpriteGeometry& g)
 {
   if((c.op!=Operation::sprite && c.op!=Operation::glyph) || c.coordinates!=Coordinates::parity ||
-     (c.op==Operation::sprite && c.mode==4) ||
+     (c.op==Operation::sprite && c.mode==4 && !c.nativeShadow) ||
      !c.destination.storage || c.destination.rect.x || c.destination.rect.y ||
      c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
      c.destination.storage->bounds().w!=viewport.w ||
@@ -159,7 +159,7 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite clip outside view");
     const int cx=d.rect.x+c.clip.x,cy=d.rect.y+c.clip.y;
     const bool native=c.coordinates==Coordinates::fractional16;
-    if(native && (c.mode==4 || d.rect.x || d.rect.y ||
+    if(native && ((c.mode==4 && !c.nativeShadow) || d.rect.x || d.rect.y ||
        d.rect.w!=root_.rect.w || d.rect.h!=root_.rect.h ||
        !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH) ||
        c.nativeW<=0||c.nativeH<=0 ||
@@ -175,6 +175,16 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite projected bounds overflow");
     const bool flip=(c.mirror&2)!=0;
     if(c.mode==4) {
+      if(native) {
+        if(!c.source.aliases(root_) || c.source.rect.x || c.source.rect.y ||
+           c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
+           c.shadowOffset!=0 ||
+           !vd_gl_scene_native_shcopy(c.definition.data(),c.definition.size(),
+             a.w/c.scale,c.rows,x,y,w,h,flip,cx,cy,c.clip.w,c.clip.h,
+             c.shadowDx,c.shadowDy))
+          throw std::logic_error("unsupported native GPU shadow copy");
+        return;
+      }
       // The GL span walker uses tightly packed root byte addresses.
       if(!c.source.aliases(root_) || root_.storage->stride()!=root_.rect.w ||
          c.source.rect.x || c.source.rect.y ||

@@ -1082,6 +1082,24 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   return ok;
 }
 
+int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
+    int width,int height,double x,double y,double w,double h,bool mirror,
+    int clip_x,int clip_y,int clip_w,int clip_h,int source_dx,int source_dy)
+{
+  if(!scene_active) return 0;
+  std::vector<ff_gpu::CopySpan> spans;
+  if(!ff_gpu::native_shcopy_spans(data,size,width,height,x,y,w,h,mirror,
+       scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,source_dx,source_dy,spans)) return 0;
+  if((!source_dx&&!source_dy)||spans.empty()) return 1;
+  const unsigned mask=solid_mask();
+  if(!mask) return 0;
+  for(const auto& span:spans)
+    for(int i=0;i<span.count;++i)
+      if(!scene_effect(mask,float(span.x+i),float(span.y),1,1,4,0,nullptr,0,
+                        source_dx,-source_dy,-1)) return 0;
+  return 1;
+}
+
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
                              int sx,int sy,int x,int y,int w,int h,int transparent)
 {

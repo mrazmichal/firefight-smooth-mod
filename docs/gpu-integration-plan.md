@@ -177,6 +177,8 @@ Phase 3 native copy slice: project_native_copy maps same-root logical copies to 
 
 Phase 3/4 shadow preparation: native_shcopy_spans projects original RLE fill/literal traversal onto physical pixel-center bounds with explicit x/y source translation. Validate entire definition and all source coordinates before publishing ordered spans; no GL calls or production activation. Geometry fixture compares integer-scale span ordering with legacy walker and fractional coverage/invalid-source rejection. New code not built or executed; bf13848 parity remaining suite still running.
 
+Phase 3/4 native shadow slice: wire native_shcopy_spans to ordered GL per-pixel copies and canonical fractional sprite mode 4, requiring explicit nativeShadow and physical source translation (no legacy byte offset). Preserve old legacy path. Add GL/GLES dependency-chain oracle and transfer checks. This correctness-first path is not optimized; native production emitter remains disabled. New code not built or executed. bf138481 parity remaining suite still running.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
