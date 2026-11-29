@@ -1,3 +1,4 @@
+#include <1sp_subpixel_record.h>
 #include "headers.h"
 
 DATE_STAMP;
@@ -482,9 +483,16 @@ void Game::render_frame(int stepped)
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
-  display_service(Display::screen());
+  Screen& screen=Display::screen();
+  ff_subpixel::cancel();
+  const ff_subpixel::Target target={screen.adr,screen.real_sx,screen.real_sy,screen.real_llen,0,0};
+  const bool capture=Smooth::subpixel_enabled()&&!Comm::headless&&ff_subpixel::backend_available();
+  if (capture) ff_subpixel::begin(target);
+  display_service(screen);
+  if (capture) ff_subpixel::finish(target);
   double draw_t1=Smooth::now();
   Display::copy2vga();
+  ff_subpixel::cancel();
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
 }
