@@ -483,20 +483,26 @@ public:
 };
 // Engine adapter, implemented in 1sp_render.cpp; delegates to legacy RLE walkers.
 void executeLegacySprite(const Command&);
-// One explicitly bound visual root per render thread. CPU-only roots keep
-// their independent reference path. A failed GPU dispatch never falls back.
+// One explicitly bound visual root per render thread. CPU projection uses
+// the same command dispatch as the GPU target; unrelated roots retain the
+// independent reference path. Failed dispatch never falls back.
 class ScopedRenderTarget {
   SurfaceView root_;
   Backend& backend_;
+  bool nativeCpu_;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
-  ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
+  enum class Kind { gpu, nativeCpu };
+  ScopedRenderTarget(SurfaceView root,Backend& backend,Kind kind=Kind::gpu):
+      root_(std::move(root)),backend_(backend),nativeCpu_(kind==Kind::nativeCpu) {
     root_.validate();
     const auto bounds=root_.storage->bounds();
-    if(current_ || root_.storage->role()==Role::cpu ||
-       root_.storage->authority()!=Authority::gpu ||
+    const bool validAuthority=nativeCpu_?
+      root_.storage->role()==Role::cpu && root_.storage->authority()==Authority::cpu:
+      root_.storage->role()!=Role::cpu && root_.storage->authority()==Authority::gpu;
+    if(current_ || !validAuthority ||
        root_.rect.x || root_.rect.y || root_.rect.w!=bounds.w || root_.rect.h!=bounds.h)
-      throw std::logic_error("invalid scoped GPU render target");
+      throw std::logic_error("invalid scoped render target");
     current_=this;
   }
   ~ScopedRenderTarget() { current_=nullptr; }
@@ -505,6 +511,7 @@ public:
   // A transient GL diagnostic must not resize or seed the persistent scene,
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
+  static bool nativeCpuActive() { return current_ && current_->nativeCpu_; }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }
@@ -532,14 +539,15 @@ public:
     c.destination.validate(); c.source.validate();
     if(owns(c.destination)) {
       current_->root_.validate();
-      if(current_->root_.storage->authority()!=Authority::gpu)
-        throw std::logic_error("bound render target lost GPU authority");
+      const auto expected=current_->nativeCpu_?Authority::cpu:Authority::gpu;
+      if(current_->root_.storage->authority()!=expected)
+        throw std::logic_error("bound render target lost authority");
       current_->backend_.execute(c);
     } else {
       if(c.destination.storage->role()==Role::visual ||
          c.destination.storage->authority()==Authority::gpu ||
          owns(c.source))
-        throw std::logic_error("unbound GPU target or source");
+        throw std::logic_error("unbound visual target or source");
       cpu.execute(c);
     }
   }

@@ -204,6 +204,35 @@ int main() {
     rejects([&]{native.execute(shadow);});
     for(int i=0;i<14;++i) require(p.cpuRead()[i]==0);
   }
+  // Scoped CPU dispatch redirects only the bound picture root.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    SurfaceView independent(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuTarget native(picture,8,4);
+    CpuBackend cpu;
+    {
+      ScopedRenderTarget bind(picture,native,ScopedRenderTarget::Kind::nativeCpu);
+      require(ScopedRenderTarget::active() && ScopedRenderTarget::nativeCpuActive());
+      require(ScopedRenderTarget::owns(picture));
+      Command fill(Operation::rectangle,picture.subview({1,0,2,2}));
+      fill.area={0,0,2,2}; fill.color=7;
+      ScopedRenderTarget::execute(fill,cpu);
+      require(native.view().cpuRead()[2]==7 && native.view().cpuRead()[5]==7);
+      require(native.view().cpuRead()[1]==0 && native.view().cpuRead()[6]==0);
+      require(picture.cpuRead()[1]==0);
+      Command clear(Operation::clear,independent); clear.color=4;
+      ScopedRenderTarget::execute(clear,cpu);
+      require(independent.cpuRead()[0]==4);
+      Command read(Operation::copy,independent);
+      read.source=picture; read.area={0,0,1,1}; read.sourceArea={0,0,1,1};
+      rejects([&]{ScopedRenderTarget::execute(read,cpu);});
+      rejects([&]{ScopedRenderTarget nested(picture,native,ScopedRenderTarget::Kind::nativeCpu);});
+    }
+    require(!ScopedRenderTarget::active() && !ScopedRenderTarget::nativeCpuActive());
+    Command clear(Operation::clear,picture); clear.color=2;
+    ScopedRenderTarget::execute(clear,cpu);
+    require(picture.cpuRead()[0]==2 && native.view().cpuRead()[2]==7);
+  }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);
   auto b=a.subview({1,1,6,4}).subview({2,1,3,2});

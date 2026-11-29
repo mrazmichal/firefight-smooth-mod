@@ -45,6 +45,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-3 native shadow target integration: canonical command carries explicit picture-space displacement alongside legacy byte offset; NativeCpuTarget projects displacement to nearest physical pixel and dispatches ordered fractional shadow copy. Typed Screen shadow records both representations without changing existing GPU/legacy path selection. Added native overlap and padded picture stride fixture. Fractional displacement currently rounds to a physical pixel; live native Screen binding and full parity validation remain pending.
 
+- [x] CPU-3 canonical native CPU dispatch: ScopedRenderTarget now accepts an explicit CPU projection kind, preserving default GPU scope behavior and rejecting cross-root reads or nested scopes. NativeCpuTarget implements Backend; fixture checks exclusive native writes, unrelated CPU operations and scope restoration. Not enabled in live frame loop yet: direct Screen reads/writes, native capture/presentation and alias handling require further migration. Build/test results pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

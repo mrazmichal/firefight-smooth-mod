@@ -5,8 +5,9 @@
 namespace ff_render {
 // Own a physical indexed CPU surface, separate from legacy Screen storage.
 // Commands use picture coordinates; the native target projects them once.
-// Not a live Screen binding: direct accesses and copies need migration first.
-class NativeCpuTarget {
+// Bind explicitly through ScopedRenderTarget::Kind::nativeCpu. Live frame
+// ownership still requires migration of direct Screen reads and writes.
+class NativeCpuTarget final: public Backend {
   SurfaceView picture_,root_;
   CpuBackend backend_;
   static int edgePixel(int64_t fixed) {
@@ -36,7 +37,8 @@ public:
     root_=SurfaceView(std::make_shared<SurfaceStorage>(drawable_w,drawable_h,drawable_w));
   }
   const SurfaceView& view() const { return root_; }
-  void execute(const Command& input) {
+  const SurfaceView& pictureView() const { return picture_; }
+  void execute(const Command& input) override {
     picture_.validate();
     input.destination.validate();
     input.source.validate();
