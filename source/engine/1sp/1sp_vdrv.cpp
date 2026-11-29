@@ -1,3 +1,6 @@
+#include <vector>
+#include "1sp_gpu_geometry.h"
+#include "1sp_gpu_demo.h"
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
@@ -373,6 +376,96 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
   *sharp=(fill_screen&&(k>=2)&&((dst->w!=width*k)||(dst->h!=height*k))) ?k :0;
 }
 
+
+namespace {
+struct DemoSprite {
+  double x,y;
+  int w,h;
+  std::vector<unsigned char> pixels;
+};
+std::vector<DemoSprite> demo_sprites;
+bool demo_active=false;
+const Screen* demo_screen=nullptr;
+double demo_x=0,demo_y=0;
+int demo_ax=0,demo_ay=0;
+size_t demo_pixels=0;
+bool demo_render(int out_w,int out_h,const SDL_Rect& dst,int width,int height)
+{
+  if (!demo_active || demo_sprites.empty() || dst.w<=0 || dst.h<=0 ||
+      width<=0 || height<=0) return false;
+  const auto view=ff_gpu::drawable_view(0,0,dst.w,dst.h,
+                   double(width)/(2*Screen::k),double(height)/(2*Screen::k));
+  if (!vd_gl_scene_resize(dst.w,dst.h) || !vd_gl_scene_begin(0)) return false;
+  bool ok=true;
+  for (const auto& s:demo_sprites) {
+    const unsigned tex=vd_gl_sprite_create(s.w,s.h,s.pixels.data());
+    if (!tex) {ok=false; break;}
+    ok=vd_gl_scene_sprite(tex,float(s.x*view.pixels_per_unit_x),
+                         float(s.y*view.pixels_per_unit_y),
+                         float(s.w*0.5*view.pixels_per_unit_x),
+                         float(s.h*0.5*view.pixels_per_unit_y))!=0;
+    vd_gl_sprite_free(tex);
+    if (!ok) break;
+  }
+  vd_gl_scene_end();
+  return ok && vd_gl_scene_present(out_w,out_h,dst.x,dst.y,dst.w,dst.h);
+}
+}
+
+void gpu_demo_begin()
+{
+  demo_sprites.clear();
+  demo_pixels=0;
+  demo_screen=nullptr;
+  static const bool requested=Cmd_line::get_int("gpu_fractional_demo",0)!=0;
+  demo_active=requested && gl_on && !Video::upside_down;
+}
+void gpu_demo_end()
+{
+  demo_active=false;
+  demo_screen=nullptr;
+  demo_sprites.clear();
+}
+void gpu_demo_object(Screen& screen,long long x,long long y,
+                     long long cx,long long cy,int ax,int ay)
+{
+  if (!demo_active || screen.type!=Spr::hires ||
+      screen.adr!=last_screen.adr || screen.real_sx!=last_screen.real_sx ||
+      screen.real_sy!=last_screen.real_sy) return;
+  const ff_gpu::ViewTransform view{cx,cy,1,1,0,0};
+  const auto p=view.project(x,y);
+  demo_x=p.x; demo_y=p.y;
+  demo_ax=ax; demo_ay=ay;
+  demo_screen=&screen;
+}
+void gpu_demo_object_end() { demo_screen=nullptr; }
+
+bool gpu_demo_capture(const Screen& screen,int x,int y,int l,int u,int w,int h,
+                      double& world_x,double& world_y)
+{
+  if (!demo_active || demo_screen!=&screen || !screen.fine_on ||
+      screen.ox!=screen.fine_refx || screen.oy!=screen.fine_refy ||
+      w<=0 || h<=0 || w>1024 || h>1024 ||
+      demo_sprites.size()>=512 || demo_pixels+size_t(w)*h>2000000) return false;
+  world_x=demo_x+double(x)-demo_ax+screen.base_ox+l*0.5;
+  world_y=demo_y+double(y)-demo_ay+u*0.5;
+  return true;
+}
+void gpu_demo_submit(double x,double y,int w,int h,
+                     const unsigned char* indices,const unsigned char* mask)
+{
+  DemoSprite s;
+  s.x=x; s.y=y; s.w=w; s.h=h;
+  const size_t n=size_t(w)*h;
+  s.pixels.resize(n*2);
+  for (size_t i=0;i<n;i++) {
+    s.pixels[i*2]=indices[i];
+    s.pixels[i*2+1]=mask[i]?1:0;
+  }
+  demo_pixels+=n;
+  demo_sprites.push_back(std::move(s));
+}
+
 void    VD_sdl::present (void)
 {
   if((!sdl_texture&&!gl_on)||!screen_buf)
@@ -388,7 +481,8 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    if (!demo_render(out_w,out_h,dst,width,height))
+      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
