@@ -112,6 +112,7 @@ struct SurfaceView {
 };
 enum class Coordinates { parity, fractional16 };
 enum class Operation { clear, rectangle, copy, sprite, effect, present };
+enum class CopyOrder { snapshot, legacyRows };
 struct Command {
   Operation op;
   SurfaceView destination;
@@ -122,6 +123,7 @@ struct Command {
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   uint8_t color=0;
+  CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut;
   Command(Operation o,SurfaceView d):op(o),destination(d),source(d),clip{0,0,d.rect.w,d.rect.h} {}
 };
@@ -145,7 +147,7 @@ public:
 };
 // CPU reference primitives. Legacy Screen coordinate resolution stays outside.
 inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
-  for(int y=0;y<h;++y) { std::memset(dst,color,size_t(w)); dst+=stride; }
+  for(int y=0;y<h;++y) std::memset(dst+size_t(y)*stride,color,size_t(w));
 }
 class CpuBackend final: public Backend {
 public:
@@ -155,9 +157,18 @@ public:
     Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
     if(c.coordinates!=Coordinates::parity || !contains({0,0,d.rect.w,d.rect.h},a) ||
        !contains(c.clip,a)) throw std::logic_error("unresolved CPU command");
+    if(!a.w || !a.h) return;
     if(c.op==Operation::clear || c.op==Operation::rectangle) {
       auto p=d.storage->cpuWrite()+(d.rect.y+a.y)*size_t(d.storage->stride())+d.rect.x+a.x;
       fillRows(p,d.storage->stride(),a.w,a.h,c.color); return;
+    }
+    if(c.op==Operation::effect) {
+      if(c.lut.size()!=256) throw std::logic_error("rectangle LUT size");
+      auto p=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
+      for(int y=0;y<a.h;++y) for(int x=0;x<a.w;++x) {
+        auto& v=p[size_t(y)*d.storage->stride()+x]; v=c.lut[v];
+      }
+      return;
     }
     if(c.op!=Operation::copy) throw std::logic_error("CPU operation not migrated");
     auto b=c.sourceArea;
@@ -165,7 +176,16 @@ public:
       throw std::logic_error("copy bounds");
     if(!a.w || !a.h) return;
     auto src=s.storage->cpuRead()+(s.rect.y+b.y)*size_t(s.storage->stride())+s.rect.x+b.x;
-    // Snapshot semantics for the new API; legacy overlapping copies require audit.
+    if(c.copyOrder==CopyOrder::legacyRows) {
+      auto dst=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
+      for(int y=0;y<a.h;++y) {
+        if(c.transparent<0) std::memmove(dst,src,size_t(a.w));
+        else for(int x=0;x<a.w;++x) if(int(src[x])!=c.transparent) dst[x]=src[x];
+        if(y+1<a.h) { src+=s.storage->stride(); dst+=d.storage->stride(); }
+      }
+      return;
+    }
+    // Explicit snapshot semantics for the new API.
     std::vector<uint8_t> snapshot(size_t(a.w)*size_t(a.h));
     for(int y=0;y<a.h;++y) std::memcpy(snapshot.data()+size_t(y)*a.w,src+size_t(y)*s.storage->stride(),size_t(a.w));
     auto dst=d.storage->cpuWrite()+(d.rect.y+a.y)*size_t(d.storage->stride())+d.rect.x+a.x;

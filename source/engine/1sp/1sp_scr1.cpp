@@ -94,7 +94,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   if((rle.scr_sx|rle.scr_sy)==0) return;
 
   rle.scr_llen=scr.real_llen;
-  rle.scr_adr=scr.cpu_write();
+  rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
 
   if(k>1)
   {
@@ -218,7 +218,7 @@ int Screen::checknc (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
-  return(cpu_write()[y*real_llen+x]&mask);
+  return(cpu_read()[y*real_llen+x]&mask);
 }
 
 void Screen::rectangle (int color,int x,int y,int w,int h)
@@ -244,8 +244,9 @@ void Screen::rectangle (int color,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
-  unsigned char *dst=cpu_write()+y*real_llen+x;
-  ff_render::fillRows(dst,real_llen,w,h,color);
+  ff_render::Command c(ff_render::Operation::rectangle,render_view());
+  c.area={x,y,w,h}; c.color=(unsigned char)color;
+  ff_render::CpuBackend().execute(c);
 }
 
 extern "C" void _fast_xlat (unsigned char *dst,unsigned char *tool,int len);
@@ -273,12 +274,9 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
-  unsigned char *dst=cpu_write()+y*real_llen+x;
-  for (int i=0; i<h; i++)
-  {
-    _fast_xlat(dst,t.conv,w);
-    dst+=real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::effect,render_view());
+  c.area={x,y,w,h}; c.lut.assign(t.conv,t.conv+256);
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::copy (Screen &scr, int x, int y)
@@ -319,7 +317,7 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
 
   if ((w <= 0) || (h <= 0)) return;
 
-  unsigned char *src=cpu_write()+(u-y)*real_llen+(l-x);
+  const unsigned char *src=cpu_read()+(u-y)*real_llen+(l-x);
   unsigned char *dst=scr.cpu_write()+u*scr.real_llen+l;
   for (int i=0; i<h; i++)
   {
@@ -335,8 +333,9 @@ void Screen::cls (int screen_color)
 {
   if(screen_color==-1)
     screen_color=Color::black;
-  unsigned char *dst=cpu_write();
-  ff_render::fillRows(dst,real_llen,real_sx,real_sy,screen_color);
+  ff_render::Command c(ff_render::Operation::clear,render_view());
+  c.color=(unsigned char)screen_color;
+  ff_render::CpuBackend().execute(c);
   crsx=crsy=0;
 }
 
