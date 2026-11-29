@@ -4,7 +4,7 @@ Status: design only; no engine changes. Base: main at `42e777ec3926bda469e46b323
 
 ## Goal and scope
 
-Remove the last visible source-pixel jumps in slow camera movement, including diagonal movement and direction changes, at native and scaled output resolutions and 60/120/144/240 Hz where available. Preserve pixel-art character, 30 Hz simulation, game logic, input, demo/network determinism and existing frame scheduling. The target is smooth movement of the world, not shifting menus or fixed HUD. Do not promise physical subpixel motion on an unfiltered native-resolution display: filtered coverage is required there. No extra frame of latency.
+Remove the last visible source-pixel jumps in slow camera movement, including diagonal movement and direction changes, at native and scaled output resolutions and 60/120/144/240 Hz where available. Preserve pixel-art character, 30 Hz simulation, game logic, input, demo/network determinism and existing frame scheduling. The target is independent subpixel motion of every visible parallax layer, including their correct relative movement, not a global translation of the flattened image. Fixed HUD and menus must remain stationary. Independent parallax is a mandatory production requirement, not an optional extension. Do not promise physical subpixel motion on an unfiltered native-resolution display: filtered coverage is required there. No extra frame of latency.
 
 ## Existing infrastructure (verified on main)
 
@@ -42,7 +42,53 @@ Candidate architectures:
 - Independent world/parallax layers or ordered draw commands with GPU sampling/composition: supports different residuals but must preserve draw order, occlusion, shadows, indexed LUT blends and destination-dependent effects. Plain RGBA alpha is not necessarily equivalent. Keep world-space markers anchored; fixed HUD stays at zero offset. An index value must not be assumed to mean transparent: explicit coverage/mask or correct destination-dependent composition is required.
 - Higher internal raster resolution using existing scale path: compare as a simpler alternative or complement. It reduces quantization for all layers without splitting palette effects, at increased CPU/memory cost; alone it is not a true fractional final sampling solution.
 
-Choose based on measured prototype quality, parity of legacy composition, memory/CPU/GPU budget and implementation complexity. If exact separation is impractical, retain the existing renderer as default and document the tradeoff; no forced visual regression. Do not move only the final flattened image and claim independent parallax correctness. Preserve fade ordering and screenshot semantics (define whether capture is logical framebuffer or final presented image; retain legacy capture by default). Preserve mouse hit tests and fixed UI layout.
+The preferred production direction is ordered, palette-aware GPU composition on a finer sampling grid, followed by RGB filtering, as specified below. Choose the concrete implementation based on measured prototype quality, parity of legacy composition, memory/CPU/GPU budget and implementation complexity. A shared world translation is a diagnostic only and is not an acceptable final solution. If exact separation is impractical, retain the existing renderer as default and document the tradeoff; no forced visual regression. Do not move only the final flattened image and claim independent parallax correctness. Preserve fade ordering and screenshot semantics (define whether capture is logical framebuffer or final presented image; retain legacy capture by default). Preserve mouse hit tests and fixed UI layout.
+
+## Phase B.1 – independent parallax and palette-aware GPU composition (required)
+
+### Per-layer coordinates and ordering
+
+For each layer i and each axis, obtain the actual multiplier m_i and camera rounding r_i from the existing renderer, not from illustrative parallax values. Use d_i = r_i - m_i*c and source sampling offset -d_i. Keep independent offsets for horizontal/vertical multipliers, animated fog/clouds and other special draws. Preserve the existing ordering of tiles, objects, before/after shadows and effects; a logical plane may contain several ordered batches, including objects with a different transform. Fixed UI uses zero camera offset, world-anchored markers use their anchor transform. Do not flatten independently moving or destination-dependent operations before composition.
+
+### Color model
+
+Preserve the original 256-entry palette and original effect tables (including soft/hard transparency and shadow/tool transforms). Audit the real table generation, indexing order, special cases and palette updates before porting; the expressions below are conceptual, not verified memory layouts.
+
+- Opaque covered sample: destination index becomes source index.
+- Uncovered sample: retain destination index.
+- Translucent sample: destination index becomes transparencyLUT[source_index][destination_index].
+- Shadow/tool sample: destination index becomes shadowLUT[destination_index] (or the corresponding original tool operation).
+- Apply every operation in original draw order; a shadow over two differently colored surfaces must transform each underlying index separately.
+
+Upload palette and LUTs as nearest-sampled integer textures (e.g. R8UI/usampler2D where supported by GL 3.3 / ES 3.0); a two-index 256x256 one-byte table uses 64 KiB, a one-index table 256 bytes. Preserve explicit coverage and effect identifiers; never assume an arbitrary palette index means transparency. The existing indexed texture path is a starting point, not yet an ordered compositor. Audit palette/LUT lifetime and update when the original tables change, including fades where relevant.
+
+### Preferred solution: compose indexed samples first, filter RGB last
+
+1. Gather ordered draw commands or equivalent lossless batches with source indices, explicit coverage/effect metadata and independent layer/object transforms. A single flattened index/mask per layer is insufficient if overlapping translucent or shadow operations are lost.
+2. For each sample on a finer composition grid, evaluate each layer at its own fractional coordinates using nearest index/coverage sampling. Apply original LUT operations to the current destination index in draw order. The destination is still a valid palette index at each stage.
+3. Convert each completed sample index to RGB through the original palette.
+4. Reconstruct output pixels from neighboring completed RGB samples (bilinear or sharp/coverage filter, using existing sharp filter as baseline). Never interpolate palette indices, never feed interpolated RGB directly into an indexed LUT, and avoid quantizing filtered RGB back to palette indices between layers. A finite grid approximates continuous coverage: compare 2x and 4x sampling against a reference, and select a grid/filter from measured quality and performance. A final RGB filter is important even at native output resolution.
+
+For example, if two completed neighboring samples have colors A=(40,140,60) and B=(200,180,100), at fractional weight f=0.25 the illustrative RGB output is (80,150,70), not the palette color at an interpolated index. In two axes use four RGB samples with bilinear weights, or the chosen sharp reconstruction. This example is illustrative, not a Firefight palette fixture.
+
+GPU implementation candidates: ordered batches with separate integer render targets and ping-pong for destination-dependent operations (do not read and write the same attached texture in one pass), or a bounded per-sample compositor over an ordered command representation. Ordinary fixed-function alpha blending cannot reproduce arbitrary indexed LUTs exactly. Do not require compute shaders, framebuffer fetch or other features absent from the current GL/WebGL baseline without an explicit fallback. Benchmark bandwidth, pass count, batching, texture memory and GPU time; avoid full-screen ping-pong for every sprite where safe batching or affected-region passes are possible. Independent layers need guard pixels before their sampling. Keep the original software renderer as compatibility/reference path.
+
+### Alternatives and trade-offs
+
+| Method | Color fidelity | Complexity |
+| --- | --- | --- |
+| RGBA layers with ordinary alpha blending | Approximate; may change legacy shadow/transparency colors | Lower |
+| GPU indexed LUT composition | Preserves discrete legacy operations if draw order and coverage are correct | Medium/high |
+| Finer-grid indexed LUT composition then RGB reconstruction | Preferred; preserves legacy operations per sample and approximates fractional coverage | Higher GPU work |
+
+A higher-resolution legacy raster path is a useful baseline and fallback, but is not a substitute for the required independently sampled parallax renderer. The global-shift Phase A is optional as an early filtering experiment; production work must not stop there.
+
+### Additional acceptance tests
+
+- Synthetic two-axis parallax scene with distinct multipliers (e.g. 0.25, 0.5, 1 and 1.5), independent integer-boundary crossings, stationary HUD, overlapping opaque/translucent sprites and shadow crossing a two-color background.
+- Compare original CPU LUT output against GPU indexed composition on aligned sample grids, including chained translucent effects, overlapping shadows, transparent holes, ordering and palette changes. Exact per-sample index parity is required for equivalent inputs; filtered final RGB need not be palette-quantized.
+- Compare fractional frames against a high-resolution software or offline reference of the same ordered operations. Check edge coverage, relative layer velocity, no temporal jumps caused by independent phase changes, and no color halos from uncovered texels.
+- Record GPU pass count, memory, CPU/GPU frame times for 1x/2x/4x composition grids and desktop GL/WebGL. No performance or bit-exactness claims before measurements. Keep the feature opt-in until fidelity and performance gates pass.
 
 ## Phase C – overscan and backend parity
 
@@ -70,7 +116,9 @@ Proposed [Mods] subpixel=0 (initial default), 1=experimental/then production onc
 - [ ] feat: expose fractional camera raster offset
 - [ ] feat: add opt-in GL subpixel presentation prototype
 - [ ] test: validate filtering, boundaries, timing and compare internal scaling
-- [ ] design gate: select composition strategy and document palette/overlay constraints
+- [ ] design gate: audit original LUT layouts, draw dependencies and prototype ordered indexed GPU composition
+- [ ] feat: independently sample every parallax layer; compose indexed samples before RGB reconstruction
+- [ ] test: verify legacy LUT parity, chained effects and independent fractional layer phases
 - [ ] feat: preserve world anchors, parallax and fixed overlays
 - [ ] feat: add overscan and supported SDL/WebGL behavior
 - [ ] test: verify visual regressions, performance and simulation determinism
