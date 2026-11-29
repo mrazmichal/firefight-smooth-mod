@@ -38,6 +38,30 @@ public:
   }
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }
+  Rect captureBounds(const SurfaceView& view) override {
+    picture_.validate(); view.validate();
+    if(!view.aliases(picture_)) throw std::logic_error("invalid native capture view");
+    const auto r=mapRect(view.rect);
+    return {0,0,r.w,r.h};
+  }
+  std::vector<uint8_t> capturePhysicalView(const SurfaceView& view) override {
+    const auto bounds=captureBounds(view);
+    const auto r=mapRect(view.rect);
+    std::vector<uint8_t> pixels(size_t(bounds.w)*bounds.h);
+    if(!bounds.w || !bounds.h) return pixels;
+    const auto* src=root_.cpuRead()+size_t(r.y)*root_.storage->stride()+r.x;
+    for(int y=0;y<bounds.h;++y)
+      std::memcpy(pixels.data()+size_t(y)*bounds.w,
+                  src+size_t(y)*root_.storage->stride(),bounds.w);
+    return pixels;
+  }
+  std::vector<uint8_t> captureView(const SurfaceView& view) override {
+    captureBounds(view);
+    std::vector<uint8_t> pixels(size_t(view.rect.w)*view.rect.h);
+    for(int y=0;y<view.rect.h;++y) for(int x=0;x<view.rect.w;++x)
+      pixels[size_t(y)*view.rect.w+x]=sampleView(view,x,y);
+    return pixels;
+  }
   uint8_t sampleView(const SurfaceView& view,int x,int y) override {
     picture_.validate(); view.validate();
     if(!view.aliases(picture_) || !contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))

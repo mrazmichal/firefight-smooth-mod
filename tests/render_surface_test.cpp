@@ -223,6 +223,13 @@ int main() {
       require(ScopedRenderTarget::sample(picture,1,0)==7);
       require(ScopedRenderTarget::sample(picture.subview({1,0,2,2}),1,1)==7);
       require(ScopedRenderTarget::sample(picture,0,0)==0);
+      const auto child=picture.subview({1,0,2,2});
+      const auto physical=ScopedRenderTarget::physicalCaptureBounds(child);
+      require(physical.w==4 && physical.h==4);
+      require(ScopedRenderTarget::capturePhysical(child)==std::vector<uint8_t>(16,7));
+      require(ScopedRenderTarget::capture(child)==std::vector<uint8_t>(4,7));
+      const auto entire=ScopedRenderTarget::capturePhysical(picture);
+      require(entire.size()==32 && entire[0]==0 && entire[2]==7 && entire[7]==0);
       require(ScopedRenderTarget::capture(picture)==
               std::vector<uint8_t>({0,7,7,0,0,7,7,0}));
       require(ScopedRenderTarget::capture(picture.subview({1,0,2,2}))==

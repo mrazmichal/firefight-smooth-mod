@@ -159,6 +159,10 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  virtual Rect captureBounds(const SurfaceView& view) { return {0,0,view.rect.w,view.rect.h}; }
+  virtual std::vector<uint8_t> capturePhysicalView(const SurfaceView& view) {
+    return captureView(view);
+  }
   virtual uint8_t sampleView(const SurfaceView&,int,int) {
     throw std::logic_error("backend point sampling unavailable");
   }
@@ -537,6 +541,22 @@ public:
     if(!owns(view)) throw std::logic_error("no bound presentation target");
     current_->root_.validate();
     current_->backend_.presentView(view,palette,out_w,out_h,dst);
+  }
+  static Rect physicalCaptureBounds(const SurfaceView& view) {
+    view.validate();
+    if(owns(view)) {
+      current_->root_.validate();
+      return current_->backend_.captureBounds(view);
+    }
+    return {0,0,view.rect.w,view.rect.h};
+  }
+  static std::vector<uint8_t> capturePhysical(const SurfaceView& view) {
+    view.validate();
+    if(owns(view)) {
+      current_->root_.validate();
+      return current_->backend_.capturePhysicalView(view);
+    }
+    return capture(view);
   }
   static std::vector<uint8_t> capture(const SurfaceView& view) {
     view.validate();

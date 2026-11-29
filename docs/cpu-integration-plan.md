@@ -51,6 +51,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-2/3 scoped native capture: NativeCpuTarget::captureView supplies tightly packed logical picture-sized captures from native authoritative pixels, with the same center projection as point sampling. Existing Screen::capture BMP dimensions and diagnostic consumers remain compatible; full physical capture is still available via the native view, not yet wired to screenshot UI. Added nested, odd and downscaled capture fixtures. FLC decoder writes its own intermediate frame buffer; its presentation call still needs audit. Live frame activation and physical presentation remain pending. No timing/default changes.
 
+- [x] CPU-3 native capture: Backend exposes explicit physical capture dimensions and packed bytes; NativeCpuTarget captures projected subviews without scaling, retains picture-sized capture for callers needing the old contract. Screen BMP screenshots use physical dimensions and matching rows in a native scope, legacy/GPU dimensions unchanged. Added nested-view and packed capture fixtures. Live native activation, FLC and presentation still pending. Test results pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

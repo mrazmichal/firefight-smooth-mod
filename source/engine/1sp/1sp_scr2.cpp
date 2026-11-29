@@ -288,9 +288,12 @@ void Screen::capture (void)
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
-  bmph [hlinelen]    = real_sx;
-  bmph [hlinesnum]   = real_sy;
-  bmph [hpiclen]     = (((real_sx%4)?((real_sx|3)+1):real_sx)*real_sy);
+  const auto bounds=ff_render::ScopedRenderTarget::physicalCaptureBounds(render_view());
+  const int capture_w=bounds.w,capture_h=bounds.h;
+  if(capture_w<=0 || capture_h<=0) return;
+  bmph [hlinelen]    = capture_w;
+  bmph [hlinesnum]   = capture_h;
+  bmph [hpiclen]     = (((capture_w%4)?((capture_w|3)+1):capture_w)*capture_h);
   bmph [0]           = 0x436+bmph [hpiclen];
 
   // Port: screenshots go to the preferences directory (was TEMP) through stdio.
@@ -306,8 +309,10 @@ void Screen::capture (void)
 
   if (i<1000)
   {
-    const auto pixels=ff_render::ScopedRenderTarget::capture(render_view());
-    const size_t row_size=(size_t(real_sx)+3)&~size_t(3);
+    const auto pixels=ff_render::ScopedRenderTarget::capturePhysical(render_view());
+    if(pixels.size()!=size_t(capture_w)*capture_h)
+      throw std::logic_error("screenshot capture size mismatch");
+    const size_t row_size=(size_t(capture_w)+3)&~size_t(3);
     std::vector<unsigned char> buf(row_size,0);
     if ((fh = fopen(name, "wb")) != NULL)
     {
@@ -323,10 +328,10 @@ void Screen::capture (void)
         b = bconv (col.rval()); fwrite_all (fh, &b, 1);
         b = 0; fwrite_all (fh, &b, 1);
       }
-      for (lnum=0; lnum<real_sy; ++lnum)
+      for (lnum=0; lnum<capture_h; ++lnum)
       {
-        const int y=Video::upside_down?lnum:real_sy-1-lnum;
-        std::memcpy(buf.data(),pixels.data()+size_t(y)*real_sx,real_sx);
+        const int y=Video::upside_down?lnum:capture_h-1-lnum;
+        std::memcpy(buf.data(),pixels.data()+size_t(y)*capture_w,capture_w);
         fwrite_all(fh,buf.data(),row_size);
       }
       fclose (fh);
