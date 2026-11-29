@@ -29,6 +29,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-4 fractional primitives [4156d4a](https://github.com/mrazmichal/firefight-smooth-mod/commit/4156d4a4e0c21452d5f75570791683184c1a568d): shared half-open pixel-center clipping for sprite, solid rectangle, destination LUT rectangle and glyph coverage; mixed ordered nested-view test with padding and invalid geometry/mask rejection. Fractional copy, sampledEffect, mode 4 shadow-copy and live scene dispatch still outstanding. Preserve legacy dispatch and web scheduling. No default change. Test results pending.
 
+- [x] CPU-4 live experimental sprite dispatch [560ce66](https://github.com/mrazmichal/firefight-smooth-mod/commit/560ce66976e75c349ccb3d1f596a85e05bc0eae7): opt-in cpu_subpixel=1 / --cpu_subpixel 1 / browser ?cpu_subpixel=1. Screen stores view-local 16.16 residual only for explicitly prepared fine origin, resets on set_fine/clear_fine/init, reverses vertical residual for upside-down presentation. World planes 1–8 use independent prepared phase; moving object residual uses exact camera-relative anchor, stationary objects retain legacy artwork anchor. Collision, shadow-copy, other primitives, background/fog/cloud and HUD retain existing paths. Existing framebuffer dimensions and pacing unchanged; not native drawable acceptance. Full compile, demo and visual verification pending. Next extend background/fog/cloud and other visual primitives, audit prepared object cache coherence, then native drawable surface integration.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
