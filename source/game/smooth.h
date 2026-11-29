@@ -38,7 +38,7 @@ class Smooth
    static void tick_done(void);            // after each simulation step of Game::main_loop
 
    // Game::main_loop
-   static int  in_main_loop;               // KbdStat::run may then end for an in-between frame
+   static int  in_main_loop;               // the mission scheduler may draw an in-between frame
    static int  frame_due(void);            // KbdStat::run: time for an in-between frame
    static void begin_frame(int after_step);
    static void fps_note_tick(void);   // mods: fps, a simulation step ran
@@ -59,6 +59,7 @@ class Smooth
    static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
    static int  pixels_per_unit(void);    // pixels of the picture per unit
    static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
+   static void prepared_plane(int plane,int *lmin,int &fx,int &fy);
    static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
    static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)

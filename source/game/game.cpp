@@ -19,6 +19,8 @@ char *patch_path=NULL;
 World *world=NULL;
 GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
+// Presentation-to-update notification, never written into the message manager by drawing.
+static bool screenshot_complete=false;
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -424,35 +426,67 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
+  // Diagnostic only: skip mission frames without bypassing the tick/activation path.
+  const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
+  unsigned batches=0;
   do
   {
-    // Mods: smooth scrolling. KbdStat::run may also end without a step for an in-between frame
-    // (Smooth::frame_due), but only here: not in the loops that run_service starts.
     int stepped=0;
     for (;;)
     {
       Smooth::in_main_loop=1;
-      int step=KbdStat::run((unsigned)last_sync());
+      int step;
+      do
+      {
+        if (render_every==1&&KbdStat::between_steps()&&Smooth::frame_due())
+          step=0;
+        else
+          step=KbdStat::poll_step((unsigned)last_sync());
+      } while (step<0);
       Smooth::in_main_loop=0;
       if (!step)
         break;
       double step_t0=Smooth::now();
-      run_service();
+      simulation_step();
       Smooth::fps_step(Smooth::now()-step_t0);
-      Smooth::tick_done();
       stepped=1;
       Smooth::fps_note_tick();
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    Smooth::begin_frame(stepped);
-    double draw_t0=Smooth::now();
-    display_service(Display::screen(),stepped);
-    double draw_t1=Smooth::now();
-    Display::copy2vga();
-    Smooth::fps_frame(draw_t1-draw_t0);
-    Smooth::end_frame();
+    if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
+      render_frame(stepped);
   } while (1);
+}
+
+void Game::simulation_step(void)
+{
+  run_service();
+  // Keep the legacy checksum before activation and the post-service pause/menu gate.
+  // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
+  // changed in this experiment and must be checked with timed replays and activation traces.
+  if (!paused&&(NoNet::is_network_mode()||!Menu::in_use()))
+  {
+    work_mode=DISPLAYING;
+    world->activate_display_layers();
+    work_mode=OTHER;
+  }
+  Smooth::tick_done();
+}
+
+static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
+
+void Game::render_frame(int stepped)
+{
+  Smooth::begin_frame(stepped);
+  View::for_each(prepare_visual_object);
+  Radar::prepare_visual();
+  double draw_t0=Smooth::now();
+  display_service(Display::screen());
+  double draw_t1=Smooth::now();
+  Display::copy2vga();
+  Smooth::fps_frame(draw_t1-draw_t0);
+  Smooth::end_frame();
 }
 
 void Game::header_net(void)
@@ -747,6 +781,11 @@ void Game::run_service(void)
       }
     }
   }
+  if (screenshot_complete)
+  {
+    screenshot_complete=false;
+    MSGTXT("screenshot made",NoNet::get_this_id());
+  }
   keyboard_service();
   Menu::serve();
   if (++flicker>20)
@@ -756,17 +795,14 @@ void Game::run_service(void)
   Game::work_mode=OTHER;
 }
 
-void Game::display_service(Screen& screen,int after_step)
+void Game::display_service(Screen& screen)
 {
   Game::work_mode=DISPLAYING;
   screen.debug_origins=display_org;
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
-  int call_builders=(NoNet::is_network_mode())?(!paused):(!paused&&!Menu::in_use());
-  if (!after_step)
-    call_builders=0;  // mods: smooth scrolling, an in-between frame (the builders once a step)
-  world->display(screen,call_builders,display_nine);
+  world->display(screen,display_nine);
   if (display_nine)
   {
     Debuginfo::draw(screen);
@@ -794,7 +830,7 @@ void Game::display_service(Screen& screen,int after_step)
   if (capt!=IDLE)
   {
     screen.capture();
-    MSGTXT("screenshot made",NoNet::get_this_id());
+    screenshot_complete=true;
     capt=IDLE;
   }
   if (KbdStat::is_demo()==KbdStat::SAVE_DEMO)
@@ -810,11 +846,10 @@ void Game::display_service(Screen& screen,int after_step)
 
 void Game::draw_snail(Screen &screen)
 {
-  static int phs=0;
+  int phs=Mysprites::snail.phases>0?(int)((long long)(Smooth::now()*30.0)%Mysprites::snail.phases):0;
   if (Video::frame_rate<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
   else if (Video::frame_rate<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
   else if (Video::frame_rate<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
-  if (++phs>=Mysprites::snail.phases) phs=0;
 }
 
                             
@@ -1029,6 +1064,7 @@ void Game::make_csum(void)
 void Game::_clear_flags(void)
 {
   Game::capt=IDLE;
+  screenshot_complete=false;
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;

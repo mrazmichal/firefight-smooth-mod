@@ -212,10 +212,12 @@ public Visible
    void look_at(Screen &screen,int x,int y,int dx,int dy);
    void look_at(Screen &screen,int x,int y,int dx,int dy,Tool *tool);
    enum {smooth_margin=16};  // mods: smooth scrolling, units drawn past each edge
+   int visual_fx,visual_fy;
    int smooth_fine(double mul,int w,int vertical);  // mods: smooth scrolling
   public:
    Background(void);
    virtual ~Background(void);
+   virtual void prepare_visual(void);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
 };
@@ -232,11 +234,13 @@ public Visible
    float mx,my;
    int vx,vy,plane;
    int time,count;
+   int visual_x,visual_y,visual_fx,visual_fy;
    Tool *tools[30];
    int first;
   public:
    Fog(char* type,Level*);
    virtual ~Fog(void);
+   virtual void prepare_visual(void);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
 };
@@ -357,6 +361,7 @@ public Visible
      int x,y,spr;
      float vx,vy;
    }* cloud;
+   struct VisualOffset { int fx,fy; } *visual_offsets;
    int overscan;
    int max,plane;
    int wx,wy;
@@ -366,6 +371,7 @@ public Visible
   public:
    Cloud(char* type,Level*);
    virtual ~Cloud(void);
+   virtual void prepare_visual(void);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
 };

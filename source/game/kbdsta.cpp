@@ -408,33 +408,38 @@ void KbdStat::demo_check(void)
   }
 }
 
+int KbdStat::poll_step(unsigned sync)
+{
+  DBG_CHECK(initialized);
+  if (Eem::read(sync,make_user_flags()))
+  {
+    demo_check();
+    NoNet::refresh(1);
+    cnt+=time_ticks;
+    frame_numb++;
+    local_frame_numb++;
+    fill_keys();
+    display=1;
+    return 1;
+  }
+  if (display)
+  {
+    display=0;
+    return 0;
+  }
+  return -1;
+}
+
 int KbdStat::run(unsigned sync)
 {
   DBG_CHECK(initialized);
-
-  for(;;)
+  for (;;)
   {
     if (!display&&Smooth::frame_due())
-      return 0;  // mods: smooth scrolling, time for an in-between frame
-    if (Eem::read(sync,make_user_flags()))
-    {
-      demo_check();
-      NoNet::refresh(1);
-      cnt+=time_ticks;
-      frame_numb++;
-      local_frame_numb++;
-      fill_keys();
-      display=1;
-      return 1;
-    }
-    else
-    {
-      if (display)
-      {
-        display=0;
-        return 0;
-      }
-    }
+      return 0;
+    int result=poll_step(sync);
+    if (result>=0)
+      return result;
   }
 }
 

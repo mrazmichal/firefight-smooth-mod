@@ -365,6 +365,26 @@ foreach(demo IN ITEMS gray1 net3 green3 gray2)
     TIMEOUT 300)
 endforeach()
 
+# Mission separation: the same activation/update path must replay with no mission frames
+# and with sparse frames. Original and port recordings are the independent checksum oracle.
+foreach(render_every IN ITEMS 0 10)
+  foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C
+                       !gray1 !net3 !green3 !gray2)
+    string(REPLACE "!" "" name ${demo})
+    if(demo MATCHES "^!")
+      set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+    endif()
+    add_test(NAME separation_${render_every}_${name}
+      COMMAND firefight --data "${FF_TEST_DATA}"
+              --pref "${FF_TEST_BIN}/separation_${render_every}_${name}"
+              --headless --fast --demo "${demo}" smooth=2 mission_render_every=${render_every})
+    set_tests_properties(separation_${render_every}_${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "in sync to the end"
+      FAIL_REGULAR_EXPRESSION "without object_deleted"
+      TIMEOUT 300)
+  endforeach()
+endforeach()
+
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.
 # The sound system must start, the mission's soundtrack track play and the output not be silent,
 # and the replay must stay in sync (tests/check_sound.cmake).

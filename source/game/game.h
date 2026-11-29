@@ -96,11 +96,13 @@ class Game
   static void play_demo(void);
   static void record_demo(void);
   static void main_loop(void);
+  static void simulation_step(void);
+  static void render_frame(int stepped);
   static void header_net(void);
   static int  header_single(void);
   static int  last_sync(void) {return sync;}
   static void run_service(void);
-  static void display_service(Screen& screen,int after_step=1);  // mods: was (Screen&)
+  static void display_service(Screen& screen);
  public:
   static void play_song(void);
   static void play_CD(int track=-1,int repeat=1);
