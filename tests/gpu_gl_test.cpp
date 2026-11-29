@@ -425,6 +425,42 @@ static int logical_shadow_projection()
   return 0;
 }
 
+static int native_scoped_commands()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
+  auto physical=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  logical->gpuWritten();
+  const SurfaceView l(logical),p(physical);
+  GpuBackend gpu;
+  gpu.begin(p,11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 153;
+  NativeCommandBackend native(l,p,gpu,viewport);
+  {
+    ScopedRenderTarget binding(l,p,native);
+    CpuBackend cpu;
+    Command c(Operation::rectangle,l.subview({2,1,4,4}));
+    c.area={1,1,2,2}; c.color=42;
+    ScopedRenderTarget::execute(c,cpu);
+    try { l.cpuRead(); return 154; } catch(const std::logic_error&) {}
+    const auto raw=ScopedRenderTarget::capture(l);
+    if(raw.size()!=320) return 155;
+    for(int y=0;y<16;++y) for(int x=0;x<20;++x)
+      if(raw[size_t(y)*20+x]!=(x>=6&&x<10&&y>=4&&y<8?42:11)) return 156;
+    auto separate=std::make_shared<SurfaceStorage>(2,2,2,Role::cpu);
+    Command clear(Operation::clear,SurfaceView(separate)); clear.color=3;
+    ScopedRenderTarget::execute(clear,cpu);
+    if(separate->cpuRead()[0]!=3) return 157;
+    Command unsupported(Operation::present,l);
+    try { ScopedRenderTarget::execute(unsupported,cpu); return 158; }
+    catch(const std::logic_error&) {}
+  }
+  gpu.end(); logical->invalidateGpu();
+  if(ScopedRenderTarget::active()) return 159;
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -1115,6 +1151,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
     if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }

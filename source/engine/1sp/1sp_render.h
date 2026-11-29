@@ -272,6 +272,7 @@ void executeLegacySprite(const Command&);
 class ScopedRenderTarget {
   SurfaceView root_;
   Backend& backend_;
+  SurfaceView physical_;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
@@ -282,6 +283,19 @@ public:
        root_.rect.x || root_.rect.y || root_.rect.w!=bounds.w || root_.rect.h!=bounds.h)
       throw std::logic_error("invalid scoped GPU render target");
     current_=this;
+  }
+  // Logical root is a GPU-authoritative token, with no CPU allocation.
+  // The supplied backend translates its commands to the physical root.
+  ScopedRenderTarget(SurfaceView logical,SurfaceView physical,Backend& backend)
+      :ScopedRenderTarget(std::move(logical),backend) {
+    try {
+      physical.validate();
+      const auto bounds=physical.storage->bounds();
+      if(root_.aliases(physical)||physical.storage->authority()!=Authority::gpu||
+         physical.rect.x||physical.rect.y||physical.rect.w!=bounds.w||
+         physical.rect.h!=bounds.h) throw std::logic_error("invalid native physical target");
+      physical_=std::move(physical);
+    } catch(...) { current_=nullptr; throw; }
   }
   ~ScopedRenderTarget() { current_=nullptr; }
   ScopedRenderTarget(const ScopedRenderTarget&)=delete;
@@ -318,6 +332,11 @@ public:
       current_->root_.validate();
       if(current_->root_.storage->authority()!=Authority::gpu)
         throw std::logic_error("bound render target lost GPU authority");
+      if(current_->physical_.storage) {
+        current_->physical_.validate();
+        if(current_->physical_.storage->authority()!=Authority::gpu)
+          throw std::logic_error("native physical target lost GPU authority");
+      }
       current_->backend_.execute(c);
     } else {
       if(c.destination.storage->role()==Role::visual ||

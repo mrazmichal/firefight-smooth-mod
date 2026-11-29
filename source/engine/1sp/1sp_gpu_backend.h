@@ -511,4 +511,49 @@ public:
     }
   }
 };
+// Strict scoped adapter: the logical root has no CPU pixels. Capture is
+// explicitly physical; only a full logical root can be captured/presented.
+class NativeCommandBackend final : public Backend {
+  SurfaceView logical_,physical_;
+  GpuBackend& gpu_;
+  ff_gpu::RenderViewport viewport_;
+  void validate(const SurfaceView& view) const {
+    logical_.validate(); physical_.validate(); view.validate();
+    if(!view.aliases(logical_)||logical_.storage->authority()!=Authority::gpu||
+       physical_.storage->authority()!=Authority::gpu)
+      throw std::logic_error("native root ownership lost");
+  }
+public:
+  NativeCommandBackend(SurfaceView logical,SurfaceView physical,GpuBackend& gpu,
+                       ff_gpu::RenderViewport viewport)
+      :logical_(std::move(logical)),physical_(std::move(physical)),gpu_(gpu),viewport_(viewport) {
+    validate(logical_);
+    if(logical_.aliases(physical_)||logical_.rect.x||logical_.rect.y||
+       logical_.rect.w!=logical_.storage->bounds().w||
+       logical_.rect.h!=logical_.storage->bounds().h||
+       physical_.rect.x||physical_.rect.y||physical_.rect.w!=viewport_.w||
+       physical_.rect.h!=viewport_.h) throw std::logic_error("invalid native roots");
+  }
+  void execute(const Command& c) override {
+    validate(c.destination);
+    Command projected(Operation::rectangle,physical_);
+    if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
+                                     logical_.rect.h,projected))
+      throw std::logic_error("unsupported native logical command");
+    gpu_.execute(projected);
+  }
+  void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
+    validate(view);
+    if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||
+       view.rect.h!=logical_.rect.h||dst.w!=physical_.rect.w||dst.h!=physical_.rect.h)
+      throw std::logic_error("native presentation requires full root without scaling");
+    gpu_.presentView(physical_,palette,w,h,dst);
+  }
+  std::vector<uint8_t> captureView(const SurfaceView& view) override {
+    validate(view);
+    if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||view.rect.h!=logical_.rect.h)
+      throw std::logic_error("native capture requires full root");
+    return gpu_.captureView(physical_);
+  }
+};
 } // namespace ff_render
