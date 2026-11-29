@@ -1120,6 +1120,23 @@ struct VisualMotion : public Move
 {
   VisualMotion(const Posit &p,const Move &m):Posit(p),Move(m) {}
   ~VisualMotion() {}
+  // Expose the inherited operations only on the detached value object.
+  using Move::set_max_speed;
+  using Move::set_strafe_speed;
+  using Move::strafe_left;
+  using Move::strafe_right;
+  using Move::faster;
+  using Move::rear_faster;
+  using Move::update_speed;
+  using Move::auto_brake;
+  using Move::vx;
+  using Move::vy;
+  using Turn::set_turn_speed;
+  using Turn::turn_left;
+  using Turn::turn_right;
+  using Turn::get_angle;
+  using Turn::turn_point;
+  using Turn::angle;
 };
 }
 

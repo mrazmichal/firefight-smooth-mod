@@ -105,6 +105,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-6 detached forecast extraction: port non-consuming live keyboard/mouse binding helpers and Myship::predict_visual from feature/active-prediction. No renderer caller yet; copies motion bases only. Compilation and runtime validation pending. Native gate stays closed.
 
+- CPU-6 compilation repair: Pages run 46314684272 identified protected Move/Turn member access in the detached forecast. Expose only the required inherited operations on the local VisualMotion type, leaving the original gameplay class access unchanged. Rebuild pending; standalone fixture success at f1b3a9c does not compile this game code.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
