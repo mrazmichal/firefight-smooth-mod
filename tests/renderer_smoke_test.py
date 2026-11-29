@@ -1,6 +1,6 @@
 """Test browser trace validation without installing or launching Playwright."""
 import unittest
-from renderer_smoke import simulation_rows, compare_simulation
+from renderer_smoke import simulation_rows, compare_simulation, restart_completed
 
 class SimulationTraceTests(unittest.TestCase):
     def test_valid(self):
@@ -39,6 +39,25 @@ class SimulationTraceTests(unittest.TestCase):
             compare_simulation(baseline, baseline[:2])
         with self.assertRaisesRegex(RuntimeError, "insufficient"):
             compare_simulation([], [])
+
+class RestartTraceTests(unittest.TestCase):
+    def test_ordered_transaction(self):
+        fade = "RESTARTTRACE fade-start 100 reason 2"
+        begin = "RESTARTTRACE begin 110 reason 2"
+        restored = "RESTARTTRACE restored 110"
+        present = "RESTARTTRACE gameplay-present 130"
+        self.assertTrue(restart_completed([fade, begin, restored, present], 2))
+        for log, reason in (
+            ([begin, restored, present], 2),
+            ([fade, begin, present, restored], 2),
+            ([fade, begin, restored, present], 1),
+            ([fade, begin.replace("reason 2", "reason 20"), restored, present], 2),
+            ([fade, begin, restored, fade, present], 2),
+            ([fade, begin, begin, restored, present], 2),
+            ([fade, begin, restored], 2),
+        ):
+            with self.subTest(log=log, reason=reason):
+                self.assertFalse(restart_completed(log, reason))
 
 if __name__ == "__main__":
     unittest.main()
