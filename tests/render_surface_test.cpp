@@ -1,4 +1,5 @@
 #include "1sp_render.h"
+#include "1sp_native_cpu.h"
 #include <cstdlib>
 using namespace ff_render;
 static void require(bool b) { if(!b) std::abort(); }
@@ -105,6 +106,33 @@ int main() {
     rect.w16=-1;
     rejects([&]{cpu.execute(rect);});
     require(ScopedRenderTarget::capture(full)==before);
+  }
+  // 4x3 logical picture, 7x5 physical pixels; nested views meet at x=3.
+  {
+    auto picture=std::make_shared<SurfaceStorage>(4,3,6);
+    SurfaceView p(picture);
+    NativeCpuTarget native(p,7,5);
+    Command clear(Operation::clear,p); clear.color=19; native.execute(clear);
+    Command left(Operation::rectangle,p.subview({0,0,2,3}));
+    left.area={0,0,2,3}; left.color=4; native.execute(left);
+    Command right(Operation::rectangle,p.subview({2,0,2,3}));
+    right.area={0,0,2,3}; right.color=8; native.execute(right);
+    for(int y=0;y<5;++y) for(int x=0;x<7;++x)
+      require(native.view().cpuRead()[y*7+x]==(x<3?4:8));
+    Command sprite(Operation::sprite,p);
+    sprite.coordinates=Coordinates::fractional16;
+    sprite.x16=32768; sprite.y16=0; sprite.w16=65536; sprite.h16=65536;
+    sprite.texelWidth=sprite.rows=1;
+    sprite.definition={7,0,1,0,0,0,255,255,0,255,255};
+    native.execute(sprite);
+    require(native.view().cpuRead()[0]==4 && native.view().cpuRead()[1]==0 &&
+            native.view().cpuRead()[2]==0 && native.view().cpuRead()[3]==8);
+    for(int i=0;i<18;++i) require(picture->cpuRead()[i]==0);
+    Command copy(Operation::copy,p);
+    rejects([&]{native.execute(copy);});
+    Command unrelated(Operation::clear,SurfaceView(std::make_shared<SurfaceStorage>(4,3,4)));
+    rejects([&]{native.execute(unrelated);});
+    rejects([&]{NativeCpuTarget oversized(p,32767,32767);});
   }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);

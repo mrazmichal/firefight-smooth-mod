@@ -1,0 +1,82 @@
+#pragma once
+#include "1sp_render.h"
+#include "1sp_viewport.h"
+
+namespace ff_render {
+// Own a physical indexed CPU surface, separate from legacy Screen storage.
+// Commands use picture coordinates; the native target projects them once.
+// Not a live Screen binding: direct accesses and copies need migration first.
+class NativeCpuTarget {
+  SurfaceView picture_,root_;
+  CpuBackend backend_;
+  static int edgePixel(int64_t fixed) {
+    const int64_t n=fixed-32768;
+    return int(n/65536+(n%65536>0?1:0));
+  }
+  NativeQuad project(int64_t x,int64_t y,int64_t w,int64_t h) const {
+    return project_quad(x,y,w,h,picture_.rect.w,picture_.rect.h,root_.rect.w,root_.rect.h);
+  }
+  Rect mapRect(Rect r) const {
+    const auto q=project(int64_t(r.x)*65536,int64_t(r.y)*65536,
+                         int64_t(r.w)*65536,int64_t(r.h)*65536);
+    const int l=edgePixel(q.x),t=edgePixel(q.y);
+    return {l,t,edgePixel(q.x+q.w)-l,edgePixel(q.y+q.h)-t};
+  }
+public:
+  NativeCpuTarget(SurfaceView picture,int drawable_w,int drawable_h):picture_(std::move(picture)) {
+    picture_.validate();
+    constexpr size_t budget=32u*1024u*1024u;
+    const auto p=picture_.rect,b=picture_.storage->bounds();
+    if(p.x || p.y || p.w!=b.w || p.h!=b.h || p.w<=0 || p.h<=0 ||
+       p.w>32767 || p.h>32767 || drawable_w<=0 || drawable_h<=0 ||
+       drawable_w>32767 || drawable_h>32767 ||
+       size_t(drawable_w)>budget/size_t(drawable_h) ||
+       picture_.storage->role()!=Role::cpu)
+      throw std::invalid_argument("native CPU target dimensions or picture root");
+    root_=SurfaceView(std::make_shared<SurfaceStorage>(drawable_w,drawable_h,drawable_w));
+  }
+  const SurfaceView& view() const { return root_; }
+  void execute(const Command& input) {
+    picture_.validate();
+    input.destination.validate();
+    input.source.validate();
+    const auto v=input.destination.rect;
+    if(!input.destination.aliases(picture_) ||
+       !contains(picture_.rect,v) ||
+       !contains({0,0,v.w,v.h},input.clip))
+      throw std::logic_error("invalid native picture view");
+    if(input.op!=Operation::clear && input.op!=Operation::sprite &&
+       input.op!=Operation::rectangle && input.op!=Operation::effect &&
+       input.op!=Operation::glyph)
+      throw std::logic_error("native CPU operation not migrated");
+    if(input.op==Operation::sprite && input.mode==4)
+      throw std::logic_error("native shadow copy not migrated");
+    Command c=input;
+    c.destination=root_; c.source=root_;
+    c.clip=mapRect({v.x+input.clip.x,v.y+input.clip.y,input.clip.w,input.clip.h});
+    const auto a=input.op==Operation::clear?Rect{0,0,v.w,v.h}:input.area;
+    if(input.coordinates==Coordinates::parity || input.op==Operation::clear) {
+      if(a.w<0 || a.h<0) throw std::logic_error("invalid picture extent");
+      c.x16=int64_t(a.x)*65536; c.y16=int64_t(a.y)*65536;
+      c.w16=int64_t(a.w)*65536; c.h16=int64_t(a.h)*65536;
+      if(c.op==Operation::sprite || c.op==Operation::glyph) {
+        if(c.scale<=0 || a.w%c.scale || a.h%c.scale)
+          throw std::logic_error("invalid picture texel dimensions");
+        c.texelWidth=a.w/c.scale;
+        if(c.op==Operation::glyph) c.rows=a.h/c.scale;
+        else if(c.rows!=a.h/c.scale) throw std::logic_error("invalid picture sprite rows");
+      }
+    }
+    constexpr int64_t limit=int64_t(2147483647)*65536;
+    if(c.x16 < -limit || c.x16>limit || c.y16 < -limit || c.y16>limit ||
+       c.w16<0 || c.w16>limit || c.h16<0 || c.h16>limit)
+      throw std::logic_error("invalid picture geometry");
+    const auto q=project(c.x16+int64_t(v.x)*65536,c.y16+int64_t(v.y)*65536,c.w16,c.h16);
+    c.x16=q.x; c.y16=q.y; c.w16=q.w; c.h16=q.h;
+    c.coordinates=Coordinates::fractional16;
+    if(c.op==Operation::clear) c.op=Operation::rectangle;
+    if(!c.w16 || !c.h16 || !c.clip.w || !c.clip.h) return;
+    backend_.execute(c);
+  }
+};
+}

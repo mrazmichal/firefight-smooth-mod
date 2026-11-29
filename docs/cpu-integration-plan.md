@@ -35,6 +35,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-3 shared physical viewport and native edge projection: extracted SDL letterbox/fill/stretch calculations into backend-neutral 1sp_viewport.h and used it in existing presentation layout; added signed fixed-point shared-edge projection and geometry fixtures for 1080p, integer fit, stretch, zero and odd drawable sizes. This is infrastructure, not native framebuffer allocation. Existing Screen::k, simulation and pacing unchanged. Full tests pending.
 
+- [x] CPU-3 NativeCpuTarget: separate physical indexed CPU allocation (32 MiB limit), canonical clear/rectangle/effect/glyph/sprite projection with nested view clipping and root identity validation. Added odd drawable and untouched legacy surface fixtures. No live Screen binding or presentation yet; copy, sampled effects, shadow copy and raw accesses still require migration. Test and build validation pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
