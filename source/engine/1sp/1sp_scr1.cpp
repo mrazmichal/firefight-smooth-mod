@@ -41,7 +41,7 @@ static inline int minv (int a, int b) { return ((a)<(b))?(a):(b); }
 
 //----- uniwersalny put sprite -----------------------------------------------
 
-inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &s, int p, int m)
+inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &s, int p, int m, const Screen* shadow_source=nullptr)
 {
   Phase &phase=s[p];
   Phase::Type *t=NULL;
@@ -98,14 +98,28 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   rle.scr_llen=scr.real_llen;
   rle.scr_adr=nullptr; // borrow only in the immediate legacy walker below
 
-  // Collision and pointer-offset shcopy remain immediate legacy operations.
-  if(doit!=UPcoll && doit!=UPshcopy && scr.type!=Spr::collis)
+  // Typed shadows use root-relative byte offsets; legacy pointer callers
+  // remain on the immediate CPU walker until migrated.
+  const bool typed_shadow=doit==UPshcopy && shadow_source &&
+    ff_render::ScopedRenderTarget::owns(scr.render_view());
+  if(doit!=UPcoll && (doit!=UPshcopy || typed_shadow) && scr.type!=Spr::collis)
   {
     ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
     c.area={rle.x,rle.y,rle.sx,rle.sy};
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
     c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
+    if(typed_shadow) {
+      const auto& dst=scr.render_view();
+      const auto& src=shadow_source->render_view();
+      src.validate(); dst.validate();
+      if(!src.aliases(dst))
+        throw std::logic_error("shadow source must alias GPU root");
+      const int stride=dst.storage->stride();
+      c.source=ff_render::SurfaceView(dst.storage);
+      c.shadowOffset=(int64_t(src.rect.y)-dst.rect.y)*stride+
+                     int64_t(src.rect.x)-dst.rect.x;
+    }
     const auto extent=s.definition_extent(scr.type,rle.def);
     size_t n=0;
     // Capture exact definition, including terminator. Bounds are allocation-relative.
@@ -142,6 +156,8 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     return;
   }
   rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
+  if(doit==UPshcopy && shadow_source)
+    uses=reinterpret_cast<intptr_t>(shadow_source->cpu_read());
   if(k>1)
   {
     if(doit==UPcoll)
@@ -184,6 +200,11 @@ void Screen::shape (int x, int y, Sprite &s, int p, int function, void *with)
     plot(Color::black,x,y+1);
     plot(Color::black,x,y-1);
   }
+}
+
+void Screen::shadow_copy(int x,int y,Sprite& s,int p,int mirror,const Screen& source)
+{
+  uniput(*this,UPshcopy,0,x,y,s,p,mirror&Spr::mirror_mask,&source);
 }
 
 unsigned char *Screen::check (int x, int y, Sprite &s, int p, int function, int mask)

@@ -477,7 +477,7 @@ static int run(SDL_Window* window)
       !vd_gl_scene_copy(0,0,1,0,4,1,0) ||
       !vd_gl_scene_rectangle(-1,1,3,1,9,nullptr) ||
       !vd_gl_scene_rectangle(0,1,1,1,0,tool) ||
-      vd_gl_scene_copy(0,0,1,0,4,1) ||
+      !vd_gl_scene_copy(0,0,1,0,4,1) ||
       !vd_gl_scene_shcopy(sprite,0,4,2,2,0,0)) return 21;
   vd_gl_scene_end();
   if (!vd_gl_scene_present(256,256,0,0,256,256)) return 22;

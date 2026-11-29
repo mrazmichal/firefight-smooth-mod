@@ -251,6 +251,8 @@ public:
     int p=0, int function=Spr::nomirror, void *with=NULL);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
+  // Explicit same-root shadow source, independent of CPU framebuffer addresses.
+  void shadow_copy(int x,int y,Sprite& s,int p,int mirror,const Screen& source);
   unsigned char *check (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, int mask=0xff);
   //----- metody rysowania na ekranie

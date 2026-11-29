@@ -877,7 +877,7 @@ int vd_gl_scene_copy_snapshot(int sx,int sy,int x,int y,int w,int h,int transpar
   const unsigned char pixel[2]={0,1};
   unsigned mask=vd_gl_sprite_create(1,1,pixel);
   if (!mask) return 0;
-  int ok=scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,sy-y,transparent);
+  int ok=scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,y-sy,transparent);
   vd_gl_sprite_free(mask);
   return ok;
 }

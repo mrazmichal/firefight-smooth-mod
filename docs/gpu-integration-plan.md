@@ -39,6 +39,8 @@ Gate B/D follow-up after 35e90c0: explicit bound-root presentation resolves the 
 
 Gate B activation after 2d86612: VD_sdl now exposes opt-in strict gpu_indexed=1, creating one visual root and persistent GpuBackend binding at first screen acquisition and retaining it across release/present. Widescreen side clears use typed commands; video-mode teardown unbinds before destroying GL and invalidates old views. CPU remains default. This is an integration entry point, not acceptance: raw CPU consumers (including FLC and shadow-copy callers) still fail rather than silently fall back. CI 46295078560 was in progress at inspection. No local tests run. Next: exercise real mission/title paths, migrate remaining raw consumers and fix CI before claiming Gate A/B parity.
 
+Gate A/B follow-up after bdb8bf0: added explicit Screen::shadow_copy accepting a source Screen, resolving same-root offsets without CPU pointer borrows in the bound GPU path and retaining the legacy CPU walker. Existing pointer-based callers still need migration; independent GPU shadow sources are rejected. Corrected snapshot copy Y delta for bottom-up GL coordinates and adjusted the overlapping-row fixture to require success. CI 46295397624 was in progress; no local execution claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
