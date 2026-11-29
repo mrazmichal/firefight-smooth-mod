@@ -74,6 +74,7 @@ GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
 bool scene_active;
+std::uint64_t scene_generation=1;
 GLint sprite_origin, sprite_extent, sprite_view;
 GLint  u_size, u_sharp;
 int    tex_w, tex_h;
@@ -566,8 +567,11 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
   return gl.GetError() == GL_NO_ERROR;
 }
 
+std::uint64_t vd_gl_scene_generation() { return scene_generation; }
+
 void vd_gl_scene_free()
 {
+  ++scene_generation;
   if (context && scene_fbo && gl.DeleteFramebuffers)
   {
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);

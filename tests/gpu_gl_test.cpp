@@ -149,6 +149,42 @@ static int shadow_commands()
   return 0;
 }
 
+static int ownership_commands()
+{
+  using namespace ff_render;
+  auto storage=std::make_shared<SurfaceStorage>(7,5,11,Role::synchronized);
+  auto root=SurfaceView(storage);
+  auto* cpu=root.cpuWrite();
+  for(int y=0;y<5;++y) for(int x=0;x<11;++x)
+    cpu[y*11+x]=static_cast<uint8_t>(x<7?y*7+x:199);
+  GpuBackend backend;
+  backend.beginSeeded(root);
+  if(storage->authority()!=Authority::gpu) return 45;
+  try { root.cpuRead(); return 46; } catch(const std::logic_error&) {}
+  Command rect(Operation::rectangle,root);
+  rect.area={1,2,4,2}; rect.color=77; backend.execute(rect);
+  backend.endReadback();
+  if(storage->authority()!=Authority::both) return 47;
+  for(int y=0;y<5;++y) for(int x=0;x<11;++x) {
+    const int expected=x>=7?199:(y>=2 && y<4 && x>=1 && x<5?77:y*7+x);
+    if(root.cpuRead()[y*11+x]!=expected) return 48;
+  }
+  root.cpuWrite()[0]=91;
+  backend.beginSeeded(root);
+  if(backend.capture()[0]!=91) return 49;
+  // Destroy the indexed target while a pass owns it; old views cannot
+  // subsequently seed a replacement target from stale CPU memory.
+  vd_gl_scene_free();
+  try { backend.execute(rect); return 50; } catch(const std::logic_error&) {}
+  if(storage->authority()!=Authority::invalid) return 51;
+  try { backend.beginSeeded(SurfaceView(storage)); return 52; } catch(const std::logic_error&) {}
+  try { root.validate(); return 53; } catch(const std::logic_error&) {}
+  backend.begin(SurfaceView(storage),12);
+  backend.endReadback();
+  if(storage->cpuRead()[0]!=12 || storage->cpuRead()[7]!=199) return 54;
+  return 0;
+}
+
 static int run(SDL_Window* window)
 {
   using ReadPixels = void (APIENTRY *)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
@@ -470,6 +506,7 @@ int main(int argc, char** argv)
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
+    if (!result) result=ownership_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

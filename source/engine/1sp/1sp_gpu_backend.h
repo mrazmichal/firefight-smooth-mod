@@ -9,6 +9,26 @@ namespace ff_render {
 class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
+  uint64_t sceneGeneration_=0;
+  void validatePass() {
+    if(!active_) throw std::logic_error("no GPU pass");
+    if(sceneGeneration_!=vd_gl_scene_generation()) {
+      active_=false;
+      root_.storage->invalidateGpu();
+      throw std::logic_error("GPU scene generation lost");
+    }
+    root_.validate();
+    if(root_.storage->authority()!=Authority::gpu)
+      throw std::logic_error("GPU pass lost authority");
+  }
+  void validateRoot(const SurfaceView& root) {
+    if(active_) throw std::logic_error("GPU pass already active");
+    root.validate();
+    const auto bounds=root.storage->bounds();
+    if(root.storage->role()==Role::cpu || root.rect.x || root.rect.y ||
+       root.rect.w!=bounds.w || root.rect.h!=bounds.h)
+      throw std::logic_error("GPU pass requires non-CPU root");
+  }
   // Legacy flags: hires=0x100; horizontal mirror is baked into the
   // definition, while bit 1 reverses row traversal at draw time.
   void sprite(const Command& c) {
@@ -63,33 +83,60 @@ public:
   GpuBackend& operator=(const GpuBackend&)=delete;
   ~GpuBackend() override { end(); }
   void begin(SurfaceView root, uint8_t color) {
-    if(active_) throw std::logic_error("GPU pass already active");
-    root.validate();
-    const auto bounds=root.storage->bounds();
-    if(root.storage->role()!=Role::visual || root.rect.x || root.rect.y ||
-       root.rect.w!=bounds.w || root.rect.h!=bounds.h)
-      throw std::logic_error("GPU pass requires visual root");
+    validateRoot(root);
     root_=root;
-    if(!vd_gl_scene_resize(bounds.w,bounds.h) || !vd_gl_scene_begin(color)) fail();
+    if(!vd_gl_scene_resize(root.rect.w,root.rect.h) || !vd_gl_scene_begin(color)) fail();
+    sceneGeneration_=vd_gl_scene_generation();
+    active_=true;
+    root_.storage->gpuWritten();
+  }
+  // Explicit transition from authoritative CPU bytes; one upload per pass.
+  // GPU-only data cannot be used as a CPU seed, even after context loss.
+  void beginSeeded(SurfaceView root) {
+    validateRoot(root);
+    if(root.storage->role()!=Role::synchronized)
+      throw std::logic_error("seed requires synchronized root");
+    const auto* src=root.cpuRead();
+    std::vector<uint8_t> packed(size_t(root.rect.w)*root.rect.h);
+    for(int y=0;y<root.rect.h;++y)
+      std::memcpy(packed.data()+size_t(y)*root.rect.w,
+                  src+size_t(y)*root.storage->stride(),root.rect.w);
+    root_=root;
+    if(!vd_gl_scene_resize(root.rect.w,root.rect.h) ||
+       !vd_gl_scene_seed(packed.data(),root.rect.w,root.rect.h) ||
+       !vd_gl_scene_begin_seeded()) fail();
+    sceneGeneration_=vd_gl_scene_generation();
     active_=true;
     root_.storage->gpuWritten();
   }
   void end() {
-    if(active_) { vd_gl_scene_end(); active_=false; }
+    if(!active_) return;
+    if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
+    else root_.storage->invalidateGpu();
+    active_=false;
+  }
+  // Explicit CPU handoff; no per-command transfers. The pass is closed
+  // before CPU bytes become authoritative again.
+  void endReadback() {
+    validatePass();
+    if(root_.storage->role()!=Role::synchronized)
+      throw std::logic_error("readback requires synchronized root");
+    auto bytes=capture();
+    end();
+    root_.storage->readbackPacked(bytes);
   }
   // Capture while the pass owns the scene; the returned bytes are tightly
   // packed and independent of the surface stride.
   std::vector<uint8_t> capture() {
-    if(!active_) throw std::logic_error("no GPU pass");
-    root_.validate();
+    validatePass();
     std::vector<uint8_t> bytes(size_t(root_.rect.w)*root_.rect.h);
     if(!vd_gl_scene_read_indices(bytes.data(),bytes.size())) fail();
     return bytes;
   }
   void execute(const Command& c) override {
-    if(!active_) throw std::logic_error("no GPU pass");
+    validatePass();
     try {
-      root_.validate(); c.destination.validate(); c.source.validate();
+      c.destination.validate(); c.source.validate();
       const auto& d=c.destination;
       if(!d.aliases(root_) || c.coordinates!=Coordinates::parity)
         throw std::logic_error("unsupported GPU destination or coordinates");

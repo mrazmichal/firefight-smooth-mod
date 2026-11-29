@@ -25,6 +25,8 @@ Gate A follow-up after 198a3ab: canonical pass now draws cached hires sprite com
 
 Gate A follow-up after cb80bef: added root-relative GL scissor for nested sprite clips and canonical mode-4 shadow-copy dispatch with explicit signed root byte offset. The latter rejects padded roots and non-root sources rather than silently changing address semantics. Extended strict fixtures for scaled clipped sprites and ordered shadow copies against the original walker. CI 46292174912 was in progress; previous runs were cancelled, no passing gate claimed. Synchronized ownership, context lifecycle and gameplay routing remain pending.
 
+Gate A follow-up after a6dea5b: synchronized roots now support explicit CPU seed and end-readback with stride padding retained; CPU access while GPU-authoritative is rejected. Scene generation changes on target destruction/GL teardown and an active pass detects stale generations before dispatch, invalidates views, and refuses stale CPU reseeding. Added strict ownership fixture including scene destruction and explicit recovery. This is not browser context-loss recovery or multi-root persistence; gameplay routing and hardware/CI acceptance remain pending. CI 46293454120 was in progress; earlier runs cancelled.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

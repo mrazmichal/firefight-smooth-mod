@@ -77,6 +77,14 @@ public:
       throw std::logic_error("invalid readback");
     bytes_=data; authority_=Authority::both;
   }
+  // Explicit GPU-to-CPU transition preserves non-picture stride padding.
+  void readbackPacked(const std::vector<uint8_t>& data) {
+    if(role_!=Role::synchronized || authority_!=Authority::gpu ||
+       data.size()!=size_t(w_)*h_) throw std::logic_error("invalid packed readback");
+    for(int y=0;y<h_;++y)
+      std::memcpy(bytes_.data()+size_t(y)*stride_,data.data()+size_t(y)*w_,w_);
+    authority_=Authority::both;
+  }
   void invalidateGpu() {
     if(role_==Role::cpu) return;
     authority_=authority_==Authority::both || authority_==Authority::cpu?
