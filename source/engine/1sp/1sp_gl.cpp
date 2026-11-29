@@ -39,6 +39,8 @@
   X(GLint, GetUniformLocation, (GLuint, const GLchar*)) \
   X(void, Uniform1i, (GLint, GLint)) \
   X(void, Uniform2f, (GLint, GLfloat, GLfloat)) \
+  X(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
+  X(void, DrawArraysInstanced, (GLenum, GLint, GLsizei, GLsizei)) \
   X(void, GenTextures, (GLsizei, GLuint*)) \
   X(void, DeleteTextures, (GLsizei, const GLuint*)) \
   X(void, BindTexture, (GLenum, GLuint)) \
@@ -75,7 +77,8 @@ SDL_GLContext context;
 GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
-GLuint scene_scratch, scene_lut, scene_effect_program;
+GLuint scene_scratch, scene_lut, scene_effect_program, atlas_batch_program;
+std::uint64_t atlas_batch_draws=0;
 std::unique_ptr<ff_gpu::PackedSpriteCache> packed_assets;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
@@ -146,6 +149,16 @@ const char *sprite_vertex_src =
   "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
   "  vec2 p = (origin + uv * extent) / view;\n"
   "  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
+  "}\n";
+const char *atlas_batch_vertex =
+  "uniform vec4 quads[32];\n"
+  "uniform vec2 view;\n"
+  "out vec2 uv;\n"
+  "void main() {\n"
+  "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
+  "  vec4 q = quads[gl_InstanceID];\n"
+  "  vec2 p = (q.xy + uv * q.zw) / view;\n"
+  "  gl_Position = vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
   "}\n";
 const char *sprite_fragment_src =
   "uniform usampler2D sprite;\n"
@@ -443,6 +456,7 @@ void vd_gl_quit (void)
   if (context)
   {
     packed_assets.reset();
+    if(gl.DeleteProgram && atlas_batch_program) gl.DeleteProgram(atlas_batch_program);
     asset_cache().clear();
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
@@ -460,7 +474,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
-  scene_draw_program = scene_present_program = scene_effect_program = 0;
+  scene_draw_program = scene_present_program = scene_effect_program = atlas_batch_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
   palette_valid = 0;
@@ -861,6 +875,42 @@ int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
   const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,handle);
   return texture && scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
 }
+
+// One bounded draw for consecutive instances of the same immutable asset
+// and clip. No GL handle survives the call or a subsequent cache lookup.
+int vd_gl_scene_atlas_batch(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    const float* quads,int count,int cx,int cy,int cw,int ch)
+{
+  if(!scene_active||!quads||count<=0||count>32||cx<0||cy<0||cw<=0||ch<=0||
+     cx>scene_w||cy>scene_h||cw>scene_w-cx||ch>scene_h-cy) return 0;
+  for(int i=0;i<count;++i)
+    if(!(quads[4*i+2]>0)||!(quads[4*i+3]>0||quads[4*i+3]<0)) return 0;
+  ff_gpu::PackedSpriteCache::Handle region;
+  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,region);
+  if(!texture) return 0;
+  if(!atlas_batch_program)
+    atlas_batch_program=link_scene_program(atlas_batch_vertex,scene_fragment);
+  if(!atlas_batch_program) return 0;
+  gl.UseProgram(atlas_batch_program);
+  gl.BindVertexArray(vao);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.Uniform1i(gl.GetUniformLocation(atlas_batch_program,"sprite"),0);
+  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"atlas_origin"),float(region.x),float(region.y));
+  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"atlas_extent"),float(region.w),float(region.h));
+  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"view"),float(scene_w),float(scene_h));
+  gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"quads[0]"),count,quads);
+  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
+  gl.Enable(GL_SCISSOR_TEST);
+  gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count);
+  ++atlas_batch_draws;
+  gl.Disable(GL_SCISSOR_TEST);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  gl.UseProgram(program);
+  return gl.GetError()==GL_NO_ERROR;
+}
+std::uint64_t vd_gl_atlas_batch_draws() { return atlas_batch_draws; }
 
 void vd_gl_scene_end()
 {

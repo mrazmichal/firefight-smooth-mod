@@ -281,6 +281,8 @@ R9 atlas effect follow-up: add immediate clipped atlas draws for modes 0/1/2/3/5
 
 R9 production dispatch follow-up: explicit gpu_atlas=1 on strict indexed/native device constructs GpuBackend with immutable atlas option; canonical sprite modes 0/1/2/3/5/6 route through clipped atlas API, mode 4 retains ordered shadow path. Atlas errors fail strict commands, no implicit standalone or CPU fallback. Default unchanged. Existing mixed CPU/legacy walker oracle runs twice (standalone and atlas). CI 46323450215/parity 46323450143 pending on 020b4af; new commit not built or executed. Oversize handling, actual gameplay atlas parity and batching remain pending.
 
+R9 instancing slice: explicit gpu_batch=1 requires gpu_atlas=1 and strict GPU. Consecutive opaque commands with identical asset/revision/definition/dimensions/clip queue up to 32 quads, submit via glDrawArraysInstanced with uniform quad array. Flush before other operations, capture and presentation; discard retired/failed pass. No GL handle retained across cache lookups. Mixed oracle also runs batch path; dedicated fixture checks 35 instances, dependent LUT barrier, capture flush and three instanced submissions. Same-page different-asset batching and complete performance telemetry remain pending. CI 46323544936/parity 46323544972 pending on 2cba8a9; new code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -358,6 +358,8 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   open_window();
+  if(Cmd_line::get_int("gpu_batch",0)&&!Cmd_line::get_int("gpu_atlas",0))
+    throw std::logic_error("gpu_batch requires gpu_atlas=1");
   if(Cmd_line::get_int("gpu_atlas",0)&&!strict_indexed())
     throw std::logic_error("gpu_atlas requires strict indexed GPU renderer");
   if(strict_indexed()&&(!gl_on||Video::headless))
@@ -368,7 +370,9 @@ void    VD_sdl::init(int x, int y)
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
     const bool atlas=Cmd_line::get_int("gpu_atlas",0)!=0;
-    indexed_backend=std::make_unique<ff_render::GpuBackend>(atlas);
+    const bool batch=Cmd_line::get_int("gpu_batch",0)!=0;
+    indexed_backend=std::make_unique<ff_render::GpuBackend>(atlas,batch);
+    if(batch) MESSAGE("experimental GPU sprite batching active");
     if(atlas) MESSAGE("experimental GPU sprite atlas active");
     if(native_indexed()) {
       if(!refresh_native_target(width,height))

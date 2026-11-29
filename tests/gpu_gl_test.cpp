@@ -847,13 +847,41 @@ static int native_scoped_commands()
   return 0;
 }
 
-static int mixed_commands(bool atlas=false)
+static int atlas_batch_commands()
+{
+  using namespace ff_render;
+  auto root=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  GpuBackend gpu(true,true);
+  gpu.begin(SurfaceView(root),11);
+  Command c(Operation::sprite,SurfaceView(root));
+  c.asset=0x6fff4100; c.revision=1; c.artworkType=0x100;
+  c.scale=1; c.rows=1; c.definition={7,0,1,0,0,0,1,0,42,255,255};
+  const auto before=vd_gl_atlas_batch_draws();
+  for(int i=0;i<35;++i) {
+    c.area={i%19,i/19,1,1};
+    gpu.execute(c);
+  }
+  Command effect(Operation::effect,SurfaceView(root));
+  effect.area={0,0,19,13}; effect.lut.resize(256);
+  for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
+  gpu.execute(effect);
+  c.area={0,2,1,1}; gpu.execute(c);
+  const auto raw=gpu.capture();
+  if(vd_gl_atlas_batch_draws()-before!=3||raw.size()!=247) return 204;
+  for(int i=0;i<247;++i)
+    if(raw[i]!=(i==38?42:i<35?213:244)) return 205;
+  gpu.end();
+  vd_gl_asset_invalidate(c.asset,6);
+  return 0;
+}
+
+static int mixed_commands(bool atlas=false,bool batch=false)
 {
   using namespace ff_render;
   auto cpu=std::make_shared<SurfaceStorage>(17,19,23);
   auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::visual);
   CpuBackend reference;
-  GpuBackend backend(atlas);
+  GpuBackend backend(atlas,batch);
   backend.begin(SurfaceView(gpu),29);
   Command clear(Operation::clear,SurfaceView(cpu));
   clear.color=29; reference.execute(clear);
@@ -1553,6 +1581,8 @@ int main(int argc, char** argv)
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(true); if(result) std::cerr<<"mixed_commands atlas failed: "<<result<<"\n"; }
+    if (!result) { result=mixed_commands(true,true); if(result) std::cerr<<"mixed_commands batch failed: "<<result<<"\n"; }
+    if (!result) { result=atlas_batch_commands(); if(result) std::cerr<<"atlas_batch_commands failed: "<<result<<"\n"; }
     if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=ownership_commands(); if(result) std::cerr<<"ownership_commands failed: "<<result<<"\n"; }
     if (!result) { result=external_copy_commands(); if(result) std::cerr<<"external_copy_commands failed: "<<result<<"\n"; }

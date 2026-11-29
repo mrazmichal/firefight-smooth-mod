@@ -227,12 +227,27 @@ inline bool project_native_legacy_command(const Command& logical,
 class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
-  const bool atlas_;
+  const bool atlas_,batch_;
+  struct PendingBatch {
+    uint64_t id=0,revision=0;
+    int sw=0,sh=0,cx=0,cy=0,cw=0,ch=0;
+    std::vector<uint8_t> definition;
+    std::vector<float> quads;
+  } pending_;
+  void flushBatch() {
+    if(pending_.quads.empty()) return;
+    const bool ok=vd_gl_scene_atlas_batch(pending_.id,pending_.revision,
+      pending_.definition.data(),pending_.definition.size(),pending_.sw,pending_.sh,
+      pending_.quads.data(),int(pending_.quads.size()/4),pending_.cx,pending_.cy,pending_.cw,pending_.ch);
+    pending_.quads.clear();
+    if(!ok) fail();
+  }
   uint64_t sceneGeneration_=0;
   void validatePass() {
     if(!active_) throw std::logic_error("no GPU pass");
     if(sceneGeneration_!=vd_gl_scene_generation()) {
       active_=false;
+      pending_.quads.clear();
       root_.storage->invalidateGpu();
       throw std::logic_error("GPU scene generation lost");
     }
@@ -308,6 +323,24 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
+    if(batch_ && c.mode==0) {
+      const auto id=c.asset+slot;
+      if(!pending_.quads.empty() &&
+         (pending_.id!=id||pending_.revision!=c.revision||
+          pending_.sw!=a.w/c.scale||pending_.sh!=c.rows||
+          pending_.cx!=cx||pending_.cy!=cy||pending_.cw!=c.clip.w||pending_.ch!=c.clip.h||
+          pending_.definition!=c.definition||pending_.quads.size()==128))
+        flushBatch();
+      if(pending_.quads.empty()) {
+        pending_.id=id; pending_.revision=c.revision;
+        pending_.sw=a.w/c.scale; pending_.sh=c.rows;
+        pending_.cx=cx; pending_.cy=cy; pending_.cw=c.clip.w; pending_.ch=c.clip.h;
+        pending_.definition=c.definition;
+      }
+      pending_.quads.insert(pending_.quads.end(),
+        {float(x),float(y+(flip?h:0)),float(w),flip?-float(h):float(h)});
+      return;
+    }
     if(atlas_) {
       if(!vd_gl_scene_atlas_effect_clipped(c.asset+slot,c.revision,c.definition.data(),
          c.definition.size(),a.w/c.scale,c.rows,float(x),
@@ -337,7 +370,9 @@ class GpuBackend final : public Backend {
     throw std::logic_error("strict GPU command failed");
   }
 public:
-  explicit GpuBackend(bool atlas=false):atlas_(atlas) {}
+  explicit GpuBackend(bool atlas=false,bool batch=false):atlas_(atlas),batch_(batch) {
+    if(batch&&!atlas) throw std::logic_error("GPU batching requires atlas");
+  }
   GpuBackend(const GpuBackend&)=delete;
   GpuBackend& operator=(const GpuBackend&)=delete;
   ~GpuBackend() override { end(); }
@@ -369,6 +404,7 @@ public:
     root_.storage->gpuWritten();
   }
   void end() {
+    pending_.quads.clear(); // retiring/failed pass has no observable output
     if(!active_) return;
     if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
     active_=false;
@@ -392,6 +428,7 @@ public:
   // packed and independent of the surface stride.
   std::vector<uint8_t> capture() {
     validatePass();
+    flushBatch();
     std::vector<uint8_t> bytes(size_t(root_.rect.w)*root_.rect.h);
     if(!vd_gl_scene_read_indices(bytes.data(),bytes.size())) fail();
     return bytes;
@@ -406,6 +443,7 @@ public:
     if(out_w<=0 || out_h<=0 || dst.w<=0 || dst.h<=0) return;
     // Temporarily detach the indexed target for palette resolution.
     // Resume the same scene without clearing, seeding or readback.
+    flushBatch();
     vd_gl_scene_end();
     active_=false;
     vd_gl_palette(palette);
@@ -433,6 +471,7 @@ public:
          (c.coordinates!=Coordinates::fractional16 ||
           (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
+      if(c.op!=Operation::sprite||c.mode!=0) flushBatch();
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
         const auto a=c.area;
