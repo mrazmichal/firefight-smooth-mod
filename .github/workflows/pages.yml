@@ -5,6 +5,8 @@ name: Pages
 # Build only on manual dispatch. It needs no special headers (no threads, so no cross-origin isolation).
 on:
   workflow_dispatch:
+  push:
+    branches: [combined]
 
 permissions:
   contents: read
@@ -21,6 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { id: combined, ref: combined }
           - { id: main, ref: main }
           - { id: widescreen, ref: widescreen-support }
           - { id: controls, ref: claude/project-thread-l9hnij }
@@ -58,7 +61,7 @@ jobs:
         run: |
           mkdir -p site/compare
           cp -a builds/web-main/. site/
-          for id in main widescreen controls scaling queue-fix; do
+          for id in main widescreen controls scaling queue-fix combined; do
             mkdir -p "site/compare/$id"
             cp -a "builds/web-$id/." "site/compare/$id/"
             test -f "site/compare/$id/index.html"
@@ -69,6 +72,7 @@ jobs:
           <style>body{font:18px system-ui;background:#15191e;color:#eee;max-width:760px;margin:40px auto;padding:20px}a{color:#9cdaff}li{margin:20px 0}small{display:block;color:#bbb}</style>
           <h1>Fire Fight – porovnání verzí</h1><p>Testujte stejnou misi a nastavení v každé verzi. Otevírejte jednu hru najednou.</p>
           <ul>
+          <li><a href="combined/">Combined</a><small>All five branches merged</small></li>
           <li><a href="widescreen/">Widescreen</a><small>Plynulost před novějšími úpravami vykreslování</small></li>
           <li><a href="controls/">Starší ovládání a vykreslování</a><small>claude/project-thread-l9hnij</small></li>
           <li><a href="scaling/">Škálování a poziční model</a><small>claude/project-thread-on6oai</small></li>
