@@ -1,10 +1,10 @@
 name: Pages
 
-# Build both stable and experimental games in one Pages deployment.
+# Build stable, experimental and CPU integration games in one Pages deployment.
 on:
   workflow_dispatch:
   push:
-    branches: [main, experimental/mission-render-separation]
+    branches: [main, experimental/mission-render-separation, cpuIntegration]
     paths-ignore:
       - 'docker/**'
       - '.github/workflows/build-image.yml'
@@ -29,6 +29,8 @@ jobs:
             variant: stable
           - ref: experimental/mission-render-separation
             variant: experimental
+          - ref: cpuIntegration
+            variant: cpu
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -147,6 +149,11 @@ jobs:
 
       - name: Verify game entry point
         run: test -f build/web-emscripten/web/Release/index.html
+      - name: Verify CPU browser bundle
+        if: matrix.variant == 'cpu'
+        run: |
+          cd build/web-emscripten/web/Release
+          for f in index.html firefight.js firefight.wasm firefight-asyncify.js firefight-asyncify.wasm firefight-data.js firefight.data; do test -s "$f"; done
       - uses: actions/upload-artifact@v4
         with:
           name: web-${{ matrix.variant }}
@@ -166,7 +173,11 @@ jobs:
         with:
           name: web-experimental
           path: site/experimental
-      - run: test -f site/index.html && test -f site/experimental/index.html
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-cpu
+          path: site/cpu
+      - run: test -f site/index.html && test -f site/experimental/index.html && test -f site/cpu/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
