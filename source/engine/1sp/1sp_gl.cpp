@@ -698,9 +698,9 @@ int vd_gl_scene_seed(const unsigned char* pixels, int w, int h)
   return gl.GetError()==GL_NO_ERROR;
 }
 
-int vd_gl_scene_begin_seeded()
+// Both cleared and resumed passes establish the same raster state.
+static void bind_indexed_scene()
 {
-  if (!context || !scene_fbo || scene_active) return 0;
   gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
   gl.Viewport(0,0,scene_w,scene_h);
   gl.Disable(GL_BLEND);
@@ -708,6 +708,12 @@ int vd_gl_scene_begin_seeded()
   gl.Disable(GL_DITHER);
   gl.Disable(GL_SCISSOR_TEST);
   gl.Disable(GL_CULL_FACE);
+}
+
+int vd_gl_scene_begin_seeded()
+{
+  if (!context || !scene_fbo || scene_active) return 0;
+  bind_indexed_scene();
   if (gl.GetError()!=GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER,0); return 0; }
   scene_active=true;
   return 1;
@@ -716,12 +722,7 @@ int vd_gl_scene_begin_seeded()
 int vd_gl_scene_begin(unsigned color)
 {
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
-  gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
-  gl.Viewport(0, 0, scene_w, scene_h);
-  gl.Disable(GL_BLEND);
-  gl.Disable(GL_DEPTH_TEST);
-  gl.Disable(GL_DITHER);
-  gl.Disable(GL_SCISSOR_TEST);
+  bind_indexed_scene();
   const GLuint value[4] = {color, 0, 0, 0};
   gl.ClearBufferuiv(GL_COLOR, 0, value);
   if (gl.GetError() != GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER, 0); return 0; }
