@@ -162,6 +162,8 @@ if(FF_BROWSER)
   find_program(FF_FILE_PACKAGER NAMES file_packager file_packager.bat
     PATHS "${EMSCRIPTEN_ROOT_PATH}/tools" NO_DEFAULT_PATH REQUIRED)
   file(GLOB_RECURSE FF_DATA_FILES "${FF_DATA_DIR}/*")
+  option(FF_REUSE_WEB_ASSETS "Reuse CI-validated cached browser assets (Release only)" OFF)
+  if(NOT FF_REUSE_WEB_ASSETS)
   add_custom_command(OUTPUT "${FF_WEB_DIR}/firefight.data" "${FF_WEB_DIR}/firefight-data.js"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${FF_WEB_DIR}"
     COMMAND "${FF_FILE_PACKAGER}" "${FF_WEB_DIR}/firefight.data"
@@ -170,6 +172,7 @@ if(FF_BROWSER)
     COMMENT "Packaging data/ for the browser"
     VERBATIM)
   add_custom_target(web_data ALL DEPENDS "${FF_WEB_DIR}/firefight.data")
+  endif()
 
   # About 104 kbit/s at quality 3: 27 MB for the 35 minutes, instead of 232 MB of FLAC.
   find_program(FF_OGGENC oggenc)
@@ -180,18 +183,34 @@ if(FF_BROWSER)
     foreach(flac IN LISTS FF_FLAC_TRACKS)
       get_filename_component(track "${flac}" NAME_WE)
       set(ogg "${FF_WEB_DIR}/music/${track}.ogg")
+      if(NOT FF_REUSE_WEB_ASSETS)
       add_custom_command(OUTPUT "${ogg}"
         COMMAND "${FF_OGGENC}" -Q -q 3 -o "${ogg}" "${flac}"
         DEPENDS "${flac}"
         COMMENT "Encoding ${track} as Ogg Vorbis"
         VERBATIM)
+      endif()
       list(APPEND FF_WEB_MUSIC "${ogg}")
       list(APPEND FF_WEB_TRACKS "'${track}.ogg'")
     endforeach()
   else()
     message(WARNING "oggenc (vorbis-tools) not found: the browser build has no music")
   endif()
-  add_custom_target(web_music ALL DEPENDS ${FF_WEB_MUSIC})
+  if(NOT FF_REUSE_WEB_ASSETS)
+    add_custom_target(web_music ALL DEPENDS ${FF_WEB_MUSIC})
+  else()
+    foreach(asset IN ITEMS "${CMAKE_BINARY_DIR}/web/Release/firefight.data" "${CMAKE_BINARY_DIR}/web/Release/firefight-data.js")
+      if(NOT EXISTS "${asset}")
+        message(FATAL_ERROR "Missing cached web asset: ${asset}")
+      endif()
+    endforeach()
+    foreach(flac IN LISTS FF_FLAC_TRACKS)
+      get_filename_component(track "${flac}" NAME_WE)
+      if(NOT EXISTS "${CMAKE_BINARY_DIR}/web/Release/music/${track}.ogg")
+        message(FATAL_ERROR "Missing cached music: ${track}")
+      endif()
+    endforeach()
+  endif()
 
   # The data package's size, the sum of the files in data/. The page measures the download with it:
   # a server that compresses the package reports the compressed length, which the loader takes
