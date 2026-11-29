@@ -489,6 +489,7 @@ void Game::main_loop(void)
   unsigned irregular_index=0,irregular_left=1;
   // Explicit one-shot lifecycle test, never active in recordings or multiplayer.
   const int restart_test_tick=Cmd_line::get_int("restart_test_tick",0);
+  const bool restart_test_death=Cmd_line::get_int("restart_test_death",0)==1;
   bool restart_test_requested=false;
   unsigned mission_ticks=0;
   do
@@ -513,8 +514,18 @@ void Game::main_loop(void)
          !KbdStat::is_demo() && !paused && !Menu::in_use() && !Fade::in_use() &&
          ++mission_ticks>=unsigned(restart_test_tick) && !gamemanager->get_restart()) {
         restart_test_requested=true;
-        MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
-        gamemanager->set_restart(GameManager::RESTART);
+        if(restart_test_death) {
+          // Inject lethal health loss only; normal ship service owns DYING,
+          // its countdown, and the eventual KILL restart request.
+          Myship* ship=NoNet::get_ship(NoNet::get_this_id());
+          if(ship->is_alive()) {
+            MESSAGE("RESTARTTRACE test-death %d",KbdStat::local_frame());
+            ship->get_user()->decrease_life(ship->get_life());
+          }
+        } else {
+          MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
+          gamemanager->set_restart(GameManager::RESTART);
+        }
       }
       simulation_step();
       Smooth::fps_step(Smooth::now()-step_t0);
