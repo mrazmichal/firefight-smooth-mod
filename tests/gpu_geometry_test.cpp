@@ -71,5 +71,19 @@ int main()
   const ViewTransform huge{INT64_MAX-1,INT64_MIN,65536,65536,0,0};
   if(!project_quad(huge,INT64_MAX,INT64_MIN+1,1,1,false,quad) ||
      quad.x!=1 || quad.y!=1 || quad.w!=65536 || quad.h!=65536) return 27;
+  CopyBounds scissor{};
+  if(!drawable_scissor(1920,1080,-0.75,1.35,11.25,28.35,scissor) ||
+     scissor.x!=0 || scissor.y!=1052 || scissor.w!=11 || scissor.h!=27) return 28;
+  CopyBounds left{},right{};
+  if(!drawable_scissor(1920,1080,0,0,960.5,1080,left) ||
+     !drawable_scissor(1920,1080,960.5,0,1920,1080,right) ||
+     left.x+left.w!=right.x || left.w+right.w!=1920) return 29;
+  if(!drawable_scissor(3840,2160,-1e300,-1e300,1e300,1e300,scissor) ||
+     scissor.x||scissor.y||scissor.w!=3840||scissor.h!=2160) return 30;
+  if(!drawable_scissor(1920,1080,2000,0,3000,10,scissor) || scissor.w!=0) return 31;
+  if(drawable_scissor(1920,1080,3,0,2,1,scissor) ||
+     drawable_scissor(1920,1080,0,NAN,1,1,scissor) ||
+     drawable_scissor(0,1080,0,0,1,1,scissor)) return 32;
+  if(scissor.w!=0 || scissor.x!=1920) return 33;
   return 0;
 }

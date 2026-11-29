@@ -127,6 +127,8 @@ Phase 2 cadence verification: parameterize mission_render_every in the strict pa
 
 Independent Phase 3 preparation: add pure native quad projection to the existing viewport helper, with world 16.16 origin, world-unit extent, vertical mirroring and finite positive dimension checks. Preserve unclipped quad geometry so a future physical scissor does not distort artwork sampling. Add fixtures for fractional negative origins, nonuniform scale, mirroring, invalid dimensions and large fixed-point coordinates. No production dispatch changes; full Phase 2 runtime acceptance remains pending. New fixtures not yet executed.
 
+Independent Phase 3 preparation: add pure drawable_scissor helper for half-open pixel-center clipping, adjacent boundaries, top-left to GL bottom-left conversion and clamping before integer conversion. Fixtures cover fractional and offscreen bounds, adjacent clips, huge coordinates and invalid input. Exact half-pixel convention is a proposed native-mode contract requiring real GL oracle validation; no production use or parity changes. Latest CI 46308390599 pending at inspection. New fixtures not yet executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
