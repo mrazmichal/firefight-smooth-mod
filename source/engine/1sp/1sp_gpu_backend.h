@@ -228,18 +228,26 @@ class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
   const bool atlas_,batch_;
-  struct PendingBatch {
-    uint64_t id=0,revision=0;
-    int sw=0,sh=0,cx=0,cy=0,cw=0,ch=0;
+  struct PendingSprite {
+    uint64_t id,revision;
+    int sw,sh;
+    float x,y,w,h;
     std::vector<uint8_t> definition;
-    std::vector<float> quads;
+  };
+  struct PendingBatch {
+    int cx=0,cy=0,cw=0,ch=0;
+    std::vector<PendingSprite> sprites;
   } pending_;
   void flushBatch() {
-    if(pending_.quads.empty()) return;
-    const bool ok=vd_gl_scene_atlas_batch(pending_.id,pending_.revision,
-      pending_.definition.data(),pending_.definition.size(),pending_.sw,pending_.sh,
-      pending_.quads.data(),int(pending_.quads.size()/4),pending_.cx,pending_.cy,pending_.cw,pending_.ch);
-    pending_.quads.clear();
+    if(pending_.sprites.empty()) return;
+    VdGlAtlasInstance instances[32];
+    int count=0;
+    for(const auto& c:pending_.sprites)
+      instances[count++]={c.id,c.revision,c.definition.data(),c.definition.size(),
+                          c.sw,c.sh,c.x,c.y,c.w,c.h};
+    const bool ok=vd_gl_scene_atlas_batch(instances,count,
+      pending_.cx,pending_.cy,pending_.cw,pending_.ch);
+    pending_.sprites.clear();
     if(!ok) fail();
   }
   uint64_t sceneGeneration_=0;
@@ -247,7 +255,7 @@ class GpuBackend final : public Backend {
     if(!active_) throw std::logic_error("no GPU pass");
     if(sceneGeneration_!=vd_gl_scene_generation()) {
       active_=false;
-      pending_.quads.clear();
+      pending_.sprites.clear();
       root_.storage->invalidateGpu();
       throw std::logic_error("GPU scene generation lost");
     }
@@ -324,21 +332,15 @@ class GpuBackend final : public Backend {
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
     if(batch_ && c.mode==0) {
-      const auto id=c.asset+slot;
-      if(!pending_.quads.empty() &&
-         (pending_.id!=id||pending_.revision!=c.revision||
-          pending_.sw!=a.w/c.scale||pending_.sh!=c.rows||
-          pending_.cx!=cx||pending_.cy!=cy||pending_.cw!=c.clip.w||pending_.ch!=c.clip.h||
-          pending_.definition!=c.definition||pending_.quads.size()==128))
+      if(!pending_.sprites.empty() &&
+         (pending_.cx!=cx||pending_.cy!=cy||pending_.cw!=c.clip.w||
+          pending_.ch!=c.clip.h||pending_.sprites.size()==32))
         flushBatch();
-      if(pending_.quads.empty()) {
-        pending_.id=id; pending_.revision=c.revision;
-        pending_.sw=a.w/c.scale; pending_.sh=c.rows;
+      if(pending_.sprites.empty()) {
         pending_.cx=cx; pending_.cy=cy; pending_.cw=c.clip.w; pending_.ch=c.clip.h;
-        pending_.definition=c.definition;
       }
-      pending_.quads.insert(pending_.quads.end(),
-        {float(x),float(y+(flip?h:0)),float(w),flip?-float(h):float(h)});
+      pending_.sprites.push_back({c.asset+slot,c.revision,a.w/c.scale,c.rows,
+        float(x),float(y+(flip?h:0)),float(w),flip?-float(h):float(h),c.definition});
       return;
     }
     if(atlas_) {
@@ -404,7 +406,7 @@ public:
     root_.storage->gpuWritten();
   }
   void end() {
-    pending_.quads.clear(); // retiring/failed pass has no observable output
+    pending_.sprites.clear(); // retiring/failed pass has no observable output
     if(!active_) return;
     if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
     active_=false;

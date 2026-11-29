@@ -858,6 +858,8 @@ static int atlas_batch_commands()
   c.scale=1; c.rows=1; c.definition={7,0,1,0,0,0,1,0,42,255,255};
   const auto before=vd_gl_atlas_batch_draws();
   for(int i=0;i<35;++i) {
+    c.asset=0x6fff4100+6*(i%2);
+    c.definition[8]=i%2?73:42;
     c.area={i%19,i/19,1,1};
     gpu.execute(c);
   }
@@ -865,13 +867,14 @@ static int atlas_batch_commands()
   effect.area={0,0,19,13}; effect.lut.resize(256);
   for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
   gpu.execute(effect);
+  c.asset=0x6fff4100; c.definition[8]=42;
   c.area={0,2,1,1}; gpu.execute(c);
   const auto raw=gpu.capture();
   if(vd_gl_atlas_batch_draws()-before!=3||raw.size()!=247) return 204;
   for(int i=0;i<247;++i)
-    if(raw[i]!=(i==38?42:i<35?213:244)) return 205;
+    if(raw[i]!=(i==38?42:i<35?(i%2?182:213):244)) return 205;
   gpu.end();
-  vd_gl_asset_invalidate(c.asset,6);
+  vd_gl_asset_invalidate(c.asset,12);
   return 0;
 }
 

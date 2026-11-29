@@ -132,8 +132,14 @@ int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
     float x,float y,float w,float h,int mode,unsigned color,
     const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch);
 
-// Bounded same-asset opaque instances; quads are consecutive x,y,w,h floats.
-int vd_gl_scene_atlas_batch(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    const float* quads,int count,int cx,int cy,int cw,int ch);
+// Borrowed CPU definitions remain alive throughout this synchronous call.
+struct VdGlAtlasInstance {
+  std::uint64_t id,revision;
+  const unsigned char* bytes;
+  std::size_t size;
+  int sw,sh;
+  float x,y,w,h;
+};
+int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
+                           int cx,int cy,int cw,int ch);
 std::uint64_t vd_gl_atlas_batch_draws();

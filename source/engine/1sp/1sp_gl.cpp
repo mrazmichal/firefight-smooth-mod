@@ -151,14 +151,28 @@ const char *sprite_vertex_src =
   "  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
   "}\n";
 const char *atlas_batch_vertex =
-  "uniform vec4 quads[32];\n"
+  "uniform vec4 quads[32], regions[32];\n"
   "uniform vec2 view;\n"
   "out vec2 uv;\n"
+  "flat out vec4 region;\n"
   "void main() {\n"
   "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
   "  vec4 q = quads[gl_InstanceID];\n"
+  "  region = regions[gl_InstanceID];\n"
   "  vec2 p = (q.xy + uv * q.zw) / view;\n"
   "  gl_Position = vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
+  "}\n";
+const char *atlas_batch_fragment =
+  "uniform usampler2D sprite;\n"
+  "in vec2 uv;\n"
+  "flat in vec4 region;\n"
+  "layout(location=0) out uint index_out;\n"
+  "void main() {\n"
+  "  ivec2 n=ivec2(region.zw);\n"
+  "  ivec2 p=ivec2(region.xy)+clamp(ivec2(floor(uv*vec2(n))),ivec2(0),n-1);\n"
+  "  uvec2 t=texelFetch(sprite,p,0).rg;\n"
+  "  if(t.g==0u) discard;\n"
+  "  index_out=t.r;\n"
   "}\n";
 const char *sprite_fragment_src =
   "uniform usampler2D sprite;\n"
@@ -876,31 +890,22 @@ int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
   return texture && scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
 }
 
-// One bounded draw for consecutive instances of the same immutable asset
-// and clip. No GL handle survives the call or a subsequent cache lookup.
-int vd_gl_scene_atlas_batch(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    const float* quads,int count,int cx,int cy,int cw,int ch)
+// Submit only contiguous instances on one pinned page. The region array
+// is per-instance; overlapping quads retain their original primitive order.
+static int draw_atlas_batch(unsigned texture,const float* quads,const float* regions,
+                            int count,int cx,int cy,int cw,int ch)
 {
-  if(!scene_active||!quads||count<=0||count>32||cx<0||cy<0||cw<=0||ch<=0||
-     cx>scene_w||cy>scene_h||cw>scene_w-cx||ch>scene_h-cy) return 0;
-  for(int i=0;i<count;++i)
-    if(!(quads[4*i+2]>0)||!(quads[4*i+3]>0||quads[4*i+3]<0)) return 0;
-  ff_gpu::PackedSpriteCache::Handle region;
-  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,region);
-  if(!texture) return 0;
   if(!atlas_batch_program)
-    atlas_batch_program=link_scene_program(atlas_batch_vertex,scene_fragment);
+    atlas_batch_program=link_scene_program(atlas_batch_vertex,atlas_batch_fragment);
   if(!atlas_batch_program) return 0;
   gl.UseProgram(atlas_batch_program);
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
   gl.Uniform1i(gl.GetUniformLocation(atlas_batch_program,"sprite"),0);
-  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"atlas_origin"),float(region.x),float(region.y));
-  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"atlas_extent"),float(region.w),float(region.h));
   gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"view"),float(scene_w),float(scene_h));
   gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"quads[0]"),count,quads);
+  gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"regions[0]"),count,regions);
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count);
@@ -909,6 +914,51 @@ int vd_gl_scene_atlas_batch(std::uint64_t id,std::uint64_t revision,
   gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
   return gl.GetError()==GL_NO_ERROR;
+}
+int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
+                           int cx,int cy,int cw,int ch)
+{
+  if(!scene_active||!instances||count<=0||count>32||cx<0||cy<0||cw<=0||ch<=0||
+     cx>scene_w||cy>scene_h||cw>scene_w-cx||ch>scene_h-cy) return 0;
+  using Handle=ff_gpu::PackedSpriteCache::Handle;
+  Handle pinned{};
+  unsigned page=0;
+  int used=0;
+  float quads[128],regions[128];
+  // Release the pin on every exit, including allocation exceptions.
+  struct PinGuard {
+    Handle& handle;
+    ~PinGuard() { if(handle.generation && packed_assets) packed_assets->release(handle); }
+  } guard{pinned};
+  auto flush=[&]() {
+    if(!used) return true;
+    const bool ok=draw_atlas_batch(page,quads,regions,used,cx,cy,cw,ch)!=0;
+    packed_assets->release(pinned);
+    pinned={}; used=0; page=0;
+    return ok;
+  };
+  for(int i=0;i<count;++i) {
+    const auto& c=instances[i];
+    if(!(c.w>0)||!(c.h>0||c.h<0)) return 0;
+    Handle region;
+    auto texture=atlas_asset(c.id,c.revision,c.bytes,c.size,c.sw,c.sh,region);
+    // A full pinned page may block allocation. Submit before retrying.
+    if(!texture&&used) {
+      if(!flush()) return 0;
+      texture=atlas_asset(c.id,c.revision,c.bytes,c.size,c.sw,c.sh,region);
+    }
+    if(!texture) return 0;
+    if(used&&texture!=page && !flush()) return 0;
+    if(!used) {
+      if(!packed_assets->pin(region)) return 0;
+      pinned=region; page=texture;
+    }
+    const int k=used++*4;
+    quads[k]=c.x; quads[k+1]=c.y; quads[k+2]=c.w; quads[k+3]=c.h;
+    regions[k]=float(region.x); regions[k+1]=float(region.y);
+    regions[k+2]=float(region.w); regions[k+3]=float(region.h);
+  }
+  return flush();
 }
 std::uint64_t vd_gl_atlas_batch_draws() { return atlas_batch_draws; }
 
