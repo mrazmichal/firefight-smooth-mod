@@ -170,16 +170,20 @@ static int native_terrain_seams()
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 171;
   GpuBackend backend;
   backend.begin(p,11);
-  // Tiles are 2x2 literal texels, rendered at 2.5 physical pixels per
-  // texel. A common exact camera residual must produce no cracks or
-  // overlap, including negative origins and clipping at all four edges.
-  for(int shift : {-49152,-16384,16384,49152}) {
+  // Each tile has a distinct index. Draw both traversal orders, so a
+  // crack, an overlapping edge or an incorrect seam cannot hide behind
+  // a later opaque tile. The oracle maps each physical pixel center
+  // back into the logical tile grid, independently of command projection.
+  for(int shift : {-49152,-16384,16384,49152}) for(bool reverse : {false,true}) {
     Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
-    for(int y=-2;y<=12;y+=2) for(int x=-2;x<=16;x+=2) {
+    for(int i=0;i<80;++i) {
+      const int j=reverse?79-i:i;
+      const int x=-2+2*(j%10),y=-2+2*(j/10);
+      const auto index=static_cast<uint8_t>(32+j);
       Command tile(Operation::sprite,l);
       tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
-      tile.asset=0x6ffff100; tile.revision=1; tile.artworkType=0x100;
-      tile.definition={8,0,1,0,0,0,2,0,7,7,8,0,1,0,0,0,2,0,7,7,255,255};
+      tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
+      tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
       tile.logicalSpriteOrigin=true;
       tile.logicalX16=int64_t(x)*65536+shift;
       tile.logicalY16=int64_t(y)*65536-shift;
@@ -189,10 +193,16 @@ static int native_terrain_seams()
     }
     const auto raw=backend.capture();
     if(raw.size()!=1200) return 173;
-    for(auto v:raw) if(v!=7) return 174;
+    for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+      const double delta=shift/65536.0;
+      const int tx=int(std::floor(((x+0.5)/2.5-delta)/2))+1;
+      const int ty=int(std::floor(((y+0.5)/2.5+delta)/2))+1;
+      if(tx<0||tx>=10||ty<0||ty>=8) return 175;
+      if(raw[size_t(y)*40+x]!=32+ty*10+tx) return 174;
+    }
   }
   backend.end();
-  vd_gl_asset_invalidate(0x6ffff100,1);
+  vd_gl_asset_invalidate(0x6ffff100,80);
   return 0;
 }
 

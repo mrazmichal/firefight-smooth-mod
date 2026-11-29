@@ -219,6 +219,8 @@ Phase 4 snow backdrop: share Background::set_visual_origin between normal and Sn
 
 Phase 4 native terrain seam fixture: render a fully covered grid of original 2x2 RLE tiles via logical exact-origin projection at 2.5x drawable scale, four signed quarter-pixel camera residuals, including negative origins and all viewport edges. Capture every physical index and reject gaps. Uniform tile color detects gaps, not overlaps; distinct-index overlap and gameplay coverage still require tests. New fixture unbuilt/unexecuted. Crash diagnostics 46317748433 on 58a165e succeeded; full parity still pending.
 
+Phase 4 terrain seam oracle strengthened: 80 distinct tile indices, forward and reverse traversal for four signed fractional camera shifts; independent inverse pixel-center mapping checks every physical pixel (9600 comparisons). Detects gaps, wrong tile ownership and overlaps hidden by draw order. No production changes. New fixture unbuilt/unexecuted; gameplay terrain and object relative-motion acceptance remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
