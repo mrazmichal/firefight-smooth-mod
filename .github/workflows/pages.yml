@@ -2,16 +2,9 @@ name: Pages
 
 # The browser build (phase 9) on GitHub Pages: https://tosiabunio.github.io/firefight-port/
 # Deploy the main game at the root and five comparison builds under /compare/.
-# Build on successful main CI, manual dispatch, or changes to this workflow. It needs no special headers (no threads, so no cross-origin isolation).
+# Build only on manual dispatch. It needs no special headers (no threads, so no cross-origin isolation).
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/pages.yml']
 
 permissions:
   contents: read
@@ -23,9 +16,6 @@ concurrency:
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
