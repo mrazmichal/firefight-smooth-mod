@@ -85,6 +85,8 @@ Verified independent GPU CI [46300082506](https://github.com/mrazmichal/firefigh
 
 Verified run [46300304489](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46300304489) at 3900b4c: Release and six synthetic/desktop tests passed; title captured all ten frames with legacy=0 seed=0 readback=10 uploaded=0 readpixels=2560000, then aborted at shutdown with corrupted double-linked list. Level1 aborted with CPU surface not authoritative. Immediate priority: instrument the real executable with ASan/UBSan and use GDB catch throw on level1 to identify the exact caller. Independent diagnostic workflow preserves output without weakening strict ownership or parity. No fix claimed yet.
 
+Diagnostic run [46302244898](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302244898) built the instrumented executable successfully but ASan stopped both paths during startup in RegData::FromRegistry at strcpy(NetGameName,temp), where the registry returns the destination itself as default. UBSan also identified Text::endarea reading areaid[-1] and unaligned packed text counts in convert_texts. Fix exact self-copy for game/player names and bound persisted copies; reorder endarea guard. Packed text alignment remains open; no renderer crash stack obtained yet. Retrigger diagnostic workflow for these source changes. No GPU parity or crash fix claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

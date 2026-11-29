@@ -5,6 +5,8 @@ on:
     branches: [gpuConversionIntegration]
     paths:
       - '.github/workflows/gpu-diagnostics.yml'
+      - 'source/regdata/1regdata.cpp'
+      - 'source/engine/1io/1io_txt.cpp'
 jobs:
   diagnose:
     if: github.ref == 'refs/heads/gpuConversionIntegration'

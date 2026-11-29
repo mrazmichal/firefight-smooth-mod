@@ -910,7 +910,7 @@ void Text::endarea(void)
   if (arealen>0)
   {
     arealen--;
-    while ((areaid[arealen-1]!=area_char)&&arealen)
+    while (arealen && areaid[arealen-1]!=area_char)
       arealen--;
     areaid[arealen]=0;
   }

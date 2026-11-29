@@ -353,15 +353,23 @@ void RegData::FromRegistry(int loader_load)
   Registry::get_binary(sec_eem, key_eem_provider, (char*)(&ProviderGuid), &size);
   NetPlayers = Registry::get_int  (sec_eem, key_eem_players_num, NetPlayers);
   temp = Registry::get_string(sec_eem, key_eem_game_name, NetGameName);
-  strcpy(NetGameName, temp);
+  // Registry returns the supplied default pointer when the key is absent.
+  // Avoid undefined self-copy; bound persisted names to the actual array.
+  if (temp != NetGameName) {
+    strncpy(NetGameName, temp, sizeof(NetGameName)-1);
+    NetGameName[sizeof(NetGameName)-1]=0;
+  }
   temp = Registry::get_string(sec_eem, key_eem_net_mode, val_eem_client);
   if (strcmpi(temp, val_eem_client)==0)
     NetMode = nm_Client;
   else
     NetMode = nm_Server;
 
-  strncpy(NetPlayerName, Registry::get_string (sec_eem, 
-          key_eem_player_name, NetPlayerName), Net::player_name_len-1);
+  temp = Registry::get_string(sec_eem, key_eem_player_name, NetPlayerName);
+  if (temp != NetPlayerName) {
+    strncpy(NetPlayerName, temp, Net::player_name_len-1);
+    NetPlayerName[Net::player_name_len-1]=0;
+  }
   NetTimeout	     = Registry::get_int (sec_eem, key_eem_timeout, 3);
   NetRetries	     = Registry::get_int (sec_eem, key_eem_retries, 40);
   AutoJoin  	     = Registry::get_int (sec_eem, key_auto_join, AutoJoin);
