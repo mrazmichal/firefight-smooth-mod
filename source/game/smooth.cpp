@@ -1,4 +1,8 @@
 // Mods: smooth scrolling (smooth.h). Code written for the port, 0BSD (LICENSE).
+// MSVC needs the CRT math declarations before the legacy headers define _INC_MATH.
+#ifdef _MSC_VER
+#include <math.h>
+#endif
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
