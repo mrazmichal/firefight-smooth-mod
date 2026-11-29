@@ -310,6 +310,8 @@ void Update::realase(World* world,GameManager* gm)
   Game::_clear_flags();
   Listmanager::init();
   NoNet::init_resources();
+  // Match normal mission initialization: bind the camera to the recreated local player.
+  world->set_current_displayed(NoNet::get_this_id());
   world->register_builders();
   gm->load_events();
   gamemanager->weather(&world->get_level());
