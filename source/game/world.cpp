@@ -72,6 +72,7 @@ void World::display(Screen& screen,int nine_plane)
   for (plane=beg_plane;plane<9;plane++)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
+    int t=Video::tall_extra;
     int e=Video::wide_extra;  // mods: widescreen, 0 when off
     int fx=0,fy=0;
     if (Smooth::active())
@@ -80,18 +81,18 @@ void World::display(Screen& screen,int nine_plane)
       // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
       int lmin[2];
       Smooth::prepared_plane(plane,lmin,fx,fy);
-      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
+      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin,t);
     }
     else
     {
       // Read-only gather; activation uses stock camera bounds in the tick.
-      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
+      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e,0,t);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
-    screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
+    screen.origin(a-e,b-t);  // mods: was (a,b); the gather starts e further left
     if (Smooth::active())
-      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+      screen.set_fine(a-e,b-t,fx,fy);  // mods: smooth scrolling
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];

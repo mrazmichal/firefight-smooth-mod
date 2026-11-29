@@ -455,3 +455,15 @@ add_test(NAME data_files
           -DROOT=${CMAKE_SOURCE_DIR}
           -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/data_files.sha256
           -P ${CMAKE_SOURCE_DIR}/tests/check_data.cmake)
+
+# Render-only zoom: existing demos must remain deterministic with the enlarged viewport.
+foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C !gray1 !net3 !green3 !gray2)
+  string(REPLACE "!" "" name ${demo})
+  if(demo MATCHES "^!")
+    set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+  endif()
+  add_test(NAME zoom150_${name}
+    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/zoom150_${name}"
+            --headless --fast --demo "${demo}" zoom=150 smooth=1 scale=1)
+  set_tests_properties(zoom150_${name} PROPERTIES TIMEOUT 300)
+endforeach()

@@ -359,7 +359,7 @@ void Screen::origin (int _ox,int _oy)
 {
   ox=_ox; oy=_oy;
   real_ox=convert(ox+base_ox);  // mods: was convert(ox)
-  real_oy=convert(oy);
+  real_oy=convert(oy+base_oy);
   if (fine_on&&(ox==fine_refx)&&(oy==fine_refy))  // mods: smooth scrolling
   {
     real_ox+=fine_x;
@@ -410,6 +410,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->real_llen=s->convert(s->llen);
 
   s->crsx=s->crsy=0;
+  s->base_oy=0;
   s->base_ox=0;  // mods
   s->fine_on=0;  // mods: smooth scrolling
   s->origin(0,0);

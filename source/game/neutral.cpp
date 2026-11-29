@@ -685,15 +685,27 @@ void Background::draw_object(Screen& screen,int plane)
   int e=Video::wide_extra+m;
   int x=this->x-e;
   if (x<0) x+=xsize;
-  int y=this->y-m;
+  int t=Video::tall_extra+m;
+  int y=this->y-t;
   if (y<0) y+=ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    screen.set_fine(-e,-m,visual_fx,visual_fy);
+    screen.set_fine(-e,-t,visual_fx,visual_fy);
+  if(Video::tall_extra)
+  {
+    x=(x%xsize+xsize)%xsize;
+    y=(y%ysize+ysize)%ysize;
+    for(int xx=x; xx>-(Mp::SX+2*e); xx-=xsize)
+      for(int yy=y; yy>-(Mp::SY+2*t); yy-=ysize)
+        look_at(screen,xx,yy,Mp::SX+2*e,Mp::SY+2*t);
+  }
+  else
+  {
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+  }
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -911,8 +923,8 @@ void Night::draw_object(Screen& screen,int plane)
       int d=k;  // strip column's distance from the join
       int t=(d-1)%6;
       int j=(d==0)?0:1+((t<=3)?t:6-t);
-      Screen left(screen,e-1-k,0,1,Mp::SY);
-      Screen right(screen,e+Mp::SX+k,0,1,Mp::SY);
+      Screen left(screen,e-1-k,Video::tall_extra,1,Mp::SY);
+      Screen right(screen,e+Mp::SX+k,Video::tall_extra,1,Mp::SY);
       for(int i=0;i<get_phases_num()-status;i++)
       {
         left.shape(Mp::SX/2-j,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
@@ -1120,11 +1132,11 @@ void Rain::draw_object(Screen& screen,int plane)
   {
     if (ltime>75)
     {
-      screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[0],-Video::wide_extra,-Video::tall_extra,Mp::SX+2*Video::wide_extra,Mp::SY+2*Video::tall_extra);  // mods: was 0,0,Mp::SX
     }
     else
     {
-      screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[1],-Video::wide_extra,-Video::tall_extra,Mp::SX+2*Video::wide_extra,Mp::SY+2*Video::tall_extra);  // mods: was 0,0,Mp::SX
     }
   }
   else
@@ -1267,14 +1279,27 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   int m=Smooth::active()?Background::smooth_margin:0;
   int e=Video::wide_extra+m;
   int SX=Mp::SX+2*e;
-  int SY=Mp::SY+2*m;
+  int t=Video::tall_extra+m;
+  int SY=Mp::SY+2*t;
   x-=e;
   if (x<0) x+=back->xsize;
-  y-=m;
+  y-=t;
   if (y<0) y+=back->ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    screen.set_fine(-e,-t,back->visual_fx,back->visual_fy);
+  if(Video::tall_extra)
+  {
+    x=(x%back->xsize+back->xsize)%back->xsize;
+    y=(y%back->ysize+back->ysize)%back->ysize;
+    for(int xx=x; xx>-SX; xx-=back->xsize)
+      for(int yy=y; yy>-SY; yy-=back->ysize)
+        if(tool_level<=0) back->look_at(screen,xx,yy,SX,SY);
+        else back->look_at(screen,xx,yy,SX,SY,tool[tool_level]);
+    screen.clear_fine();
+    screen.origin(scr_orgx,scr_orgy);
+    return;
+  }
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -2688,8 +2713,8 @@ void Fade::_draw(Screen& screen,int id)
     int bsx=sx;
     int bsy=(int)((sy*fade_time[id])/(Op::FADEFADETIME+(Op::FADEFADETIME/2)));
     int e=Video::wide_extra;  // mods: widescreen, the bars cover the side strips too
-    screen.rectangle(Color::black,-e,0,bsx+2*e,bsy);      // was 0,0,bsx
-    screen.rectangle(Color::black,-e,sy-bsy,bsx+2*e,bsy); // was 0,sy-bsy,bsx
+    screen.rectangle(Color::black,-e,-Video::tall_extra,bsx+2*e,bsy+Video::tall_extra);      // was 0,0,bsx
+    screen.rectangle(Color::black,-e,sy-bsy,bsx+2*e,bsy+Video::tall_extra); // was 0,sy-bsy,bsx
     if (id==0||fade_time[0]<=0)
     {
       int textx=(sx/2)-(Print::get_dx(Print::TSPRITE,text_buf[id])/2);

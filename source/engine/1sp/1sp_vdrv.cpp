@@ -120,7 +120,7 @@ int vd_sdl_auto_scale (void)
   open_window();
   if(!sdl_window||(!sdl_renderer&&!gl_on))
     return 1;
-  int pw=screen_sx*2, ph=Video::stretch_43 ?480 :400;
+  int pw=screen_sx*2, ph=Video::stretch_43 ?screen_sy*12/5 :screen_sy*2;
   int w=0,h=0;
   output_size(&w,&h);
   if(Video::fullscreen&&(desktop_mode.w>0))
@@ -163,7 +163,7 @@ void vd_sdl_fit_window (void)
   }
   int w,h;
   SDL_GetWindowSize(sdl_window,&w,&h);
-  int base_h=Video::stretch_43 ?480 :400;
+  int base_h=Video::stretch_43 ?screen_sy*12/5 :screen_sy*2;
   int nw=(int)((long long)screen_sx*2*h/base_h);
   if(nw!=w)
   {
@@ -192,7 +192,7 @@ static void open_window (void)
   if(sdl_window||!window_wanted)
     return;
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
-  int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
+  int base_w=screen_sx*2, base_h=Video::stretch_43 ?screen_sy*12/5 :screen_sy*2;  // mods: was 640
   int scale=2;
   if(desktop_mode.w>0)
     while((scale>1)&&((base_w*scale>desktop_mode.w*9/10)||(base_h*scale>desktop_mode.h*9/10)))
@@ -335,7 +335,7 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 Screen *VD_sdl::get_screen (int mode)
 {
   last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
-  if(Video::wide_extra)
+  if(Video::wide_extra||Video::tall_extra)
   {
     // Mods: widescreen. Everything is drawn shifted by wide_extra (the stock layout centred); the
     // world fills the side strips itself. Clear them for screens that don't (title, menus).
@@ -345,6 +345,13 @@ Screen *VD_sdl::get_screen (int mode)
       memset(screen_buf+y*w,0,e);
       memset(screen_buf+y*w+w-e,0,e);
     }
+    int t=Screen::convert(Video::tall_extra,mode);
+    if(t)
+    {
+      memset(screen_buf,0,t*w);
+      memset(screen_buf+(height-t)*w,0,t*w);
+    }
+    last_screen.base_oy=Video::tall_extra;
     last_screen.base_ox=Video::wide_extra;
     last_screen.origin(0,0);
   }
@@ -468,12 +475,14 @@ void    VD_sdl::present (void)
     int mx1=dst.x+(int)((long long)dst.w*(Video::wide_extra+320)/screen_sx);
     rc.left  =(LONG)((long long)mx0*win_w/out_w);   // was dst.x
     rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
-    rc.top   =(LONG)((long long)dst.y*win_h/out_h);
-    rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
+    int my0=dst.y+(int)((long long)dst.h*Video::tall_extra/screen_sy);
+    int my1=dst.y+(int)((long long)dst.h*(Video::tall_extra+200)/screen_sy);
+    rc.top   =(LONG)((long long)my0*win_h/out_h);
+    rc.bottom=(LONG)((long long)my1*win_h/out_h);
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))
     {
       mouse_rect=rc;
-      Comm::reinit_mouse(&rc,320,screen_sy);  // mods: was screen_sx
+      Comm::reinit_mouse(&rc,320,200);  // mods: was screen_sx
     }
   }
   // In a browser the frame shows only when the game waits for the next one.

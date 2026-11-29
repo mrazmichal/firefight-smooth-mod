@@ -95,3 +95,7 @@ At constant K, 150% zoom increases framebuffer pixels by 2.25x (not necessarily 
 - Confirm acceptable FPS and unchanged simulation-step behavior under load.
 
 No implementation or build has been performed as part of this proposal. The key unknown is how much of the expanded vertical and combined widescreen viewport contains already available dynamic entities without altering original simulation activation. Resolve that experimentally before committing to the final zoom range.
+
+## First implementation scope
+
+The shipped game data in data/!global/main.tdf declares OVERSCANX=150 and OVERSCANY=100: a 620x400 overscan rectangle. A stock-aspect 150% viewport (480x300) fits geometrically, as does typical 16:9. Enemy-specific activation remains unchanged; dormant/missing enemies and pop-in are accepted for now. Initial implementation is startup-only, with the legacy HUD scaled along with the world and the stock input rectangle centered. Night/fog coverage, HUD separation and runtime behavior still require visual validation. No build has been run in the editing environment.
