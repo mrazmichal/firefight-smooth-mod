@@ -62,6 +62,17 @@ jobs:
           xvfb-run -a gdb -batch -return-child-result -ex 'set pagination off' -ex 'catch throw' -ex run -ex 'bt' -ex 'disable 1' -ex continue --args build/linux-gcc/source/Release/firefight --data "$PWD/data" --pref "$PWD/diagnostics/native" --fast --demo level1 --shot-every 60 gl=1 gpu_native=1 gpu_indexed=0 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 2>&1 | tee diagnostics/native.log
           grep -q 'experimental native indexed GPU scene active' diagnostics/native.log
           grep -q 'in sync to the end' diagnostics/native.log
+      - name: Diagnose native smooth level1 replay
+        if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
+        timeout-minutes: 8
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p diagnostics/native-smooth
+          set -o pipefail
+          xvfb-run -a gdb -batch -return-child-result -ex 'set pagination off' -ex 'catch throw' -ex run -ex 'bt' -ex 'disable 1' -ex continue --args build/linux-gcc/source/Release/firefight --data "$PWD/data" --pref "$PWD/diagnostics/native-smooth" --fast --demo level1 --shot-every 60 gl=1 gpu_native=1 gpu_indexed=0 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=1 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 2>&1 | tee diagnostics/native-smooth.log
+          grep -q 'experimental native indexed GPU scene active' diagnostics/native-smooth.log
+          grep -q 'in sync to the end' diagnostics/native-smooth.log
       - name: Locate mission CPU access
         if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
         env:

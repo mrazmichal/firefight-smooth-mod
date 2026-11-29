@@ -235,6 +235,8 @@ Native replay evidence: independent GDB step in run 46318895624 (0ee2c6b) succee
 
 Phase 4 production acceptance: register gpu_native_level1_smooth as a separate CPU/native deterministic replay with smooth=1 (fine positions, not wall-clock inter-frame scheduling). Reuse full trace, frame-set, dimensions and transfer assertions and collect artifacts through existing native glob. CI runs it even if preceding native replay fails. Existing smooth=0 baseline retained. New test not built or executed; no acceptance claim; smooth=2 scheduling still needs separate coverage.
 
+Phase 4 production smooth diagnostics: add independent bounded GDB native level1 replay with smooth=1 to crash diagnostics, distinct logs/captures and activation/completion checks, even if preceding native replay fails. Preserve smooth=0 and legacy checks. No production changes. New diagnostic not executed; smooth=2 and complete acceptance remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
