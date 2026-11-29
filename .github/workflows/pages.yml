@@ -1,10 +1,10 @@
 name: Pages
 
-# Build both stable and experimental games in one Pages deployment.
+# Build stable and both experimental games in one Pages deployment.
 on:
   workflow_dispatch:
   push:
-    branches: [main, experimental/mission-render-separation]
+    branches: [main, experimental/mission-render-separation, feature/active-prediction]
     paths-ignore:
       - 'docker/**'
       - '.github/workflows/build-image.yml'
@@ -15,7 +15,7 @@ permissions:
   contents: read
   packages: read
 
-# Serialize deployments from both branches.
+# Serialize deployments from all branches.
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -29,6 +29,8 @@ jobs:
             variant: stable
           - ref: experimental/mission-render-separation
             variant: experimental
+          - ref: feature/active-prediction
+            variant: active-prediction
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -166,7 +168,11 @@ jobs:
         with:
           name: web-experimental
           path: site/experimental
-      - run: test -f site/index.html && test -f site/experimental/index.html
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-active-prediction
+          path: site/active-prediction
+      - run: test -f site/index.html && test -f site/experimental/index.html && test -f site/active-prediction/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
