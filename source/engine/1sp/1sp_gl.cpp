@@ -2,6 +2,7 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_gpu_batch.h"
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <string.h>
@@ -70,6 +71,7 @@ GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
 bool scene_active;
+ff_gpu::PerformanceCounters scene_stats;
 std::array<unsigned char,65536> last_lut{};
 unsigned last_lut_size = 0;
 bool last_lut_valid = false;
@@ -537,6 +539,7 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
   gl.Uniform2f(sprite_extent, w, h);
   gl.Uniform2f(sprite_view, float(view_w), float(view_h));
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  ++scene_stats.draw_calls;
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
   return gl.GetError() == GL_NO_ERROR;
@@ -693,8 +696,10 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
     const int r=bound(std::ceil(double(x+w)),scene_w);
     const int t=bound(std::floor(double(y)),scene_h);
     const int b=bound(std::ceil(double(y+h)),scene_h);
-    if (r>l && b>t)
+    if (r>l && b>t) {
       gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,l,scene_h-b,l,scene_h-b,r-l,b-t);
+      scene_stats.copied_bytes += std::uint64_t(r-l)*std::uint64_t(b-t);
+    }
   }
   const bool scratch_ok = gl.GetError()==GL_NO_ERROR;
   gl.ActiveTexture(GL_TEXTURE3);
@@ -702,6 +707,9 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   const bool changed = !last_lut_valid || last_lut_size != required ||
     (required && memcmp(last_lut.data(),lut,required)!=0);
   if (changed) {
+    ++scene_stats.cache_misses;
+    ++scene_stats.uploads;
+    scene_stats.uploaded_bytes += required ? required : 1;
     if (scene_lut && last_lut_valid && last_lut_size==required) {
       gl.BindTexture(GL_TEXTURE_2D,scene_lut);
       gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,required ? 256 : 1,
@@ -715,7 +723,10 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
       last_lut_size = required;
       if (required) memcpy(last_lut.data(),lut,required);
     }
-  } else gl.BindTexture(GL_TEXTURE_2D,scene_lut);
+  } else {
+    ++scene_stats.cache_hits;
+    gl.BindTexture(GL_TEXTURE_2D,scene_lut);
+  }
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
   bool ok = gl.GetError()==GL_NO_ERROR && last_lut_valid && scratch_ok;
@@ -731,6 +742,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"view"),float(scene_w),float(scene_h));
     gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+    ++scene_stats.draw_calls;
     ok=gl.GetError()==GL_NO_ERROR;
   }
   gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
@@ -739,3 +751,14 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.UseProgram(program);
   return ok;
 }
+
+// Prototype scene-only counters; excludes legacy framebuffer and sprite textures.
+ff_gpu::PerformanceCounters vd_gl_scene_counters()
+{
+  auto result = scene_stats;
+  const auto pixels = std::uint64_t(scene_w)*std::uint64_t(scene_h);
+  result.resident_bytes = (scene_image ? pixels : 0) + (scene_scratch ? pixels : 0)
+    + (scene_lut && last_lut_valid ? (last_lut_size ? last_lut_size : 1) : 0);
+  return result;
+}
+void vd_gl_scene_reset_counters() { scene_stats = {}; }
