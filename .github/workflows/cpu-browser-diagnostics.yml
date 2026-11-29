@@ -10,6 +10,9 @@ on:
       - 'source/game/game.cpp'
       - 'source/game/world.cpp'
       - 'source/game/gman.cpp'
+      - 'source/engine/1sp/1sp_gl.cpp'
+      - 'source/engine/1sp/1sp_gl.h'
+      - 'source/engine/1sp/1sp_vdrv.cpp'
 permissions:
   contents: read
   packages: read
@@ -191,6 +194,23 @@ jobs:
           echo "$rc" >diagnostics/exit-code.txt
           tail -n 30 diagnostics/replay.log
           exit "$rc"
+      - name: Force WebGL context loss and compare simulation
+        shell: bash
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          python -m http.server 8000 --bind 127.0.0.1 -d site >diagnostics/context-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          args=()
+          if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --context-loss diagnostics/context-loss "${args[@]}" >diagnostics/context-loss.log 2>&1
+          diff -u diagnostics/replays/fast-gl/simulation.trace diagnostics/context-loss/simulation.trace
+          diff -u diagnostics/replays/fast-gl/state.trace diagnostics/context-loss/state.trace
       - name: Preserve replay evidence
         if: always()
         uses: actions/upload-artifact@v4
