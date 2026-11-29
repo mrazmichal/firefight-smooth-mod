@@ -70,6 +70,39 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // Actual fractional raster origins at noninteger texel scale, using the
+  // physical pixel-center oracle. A half-world-unit source texel is 3.5px.
+  // A quarter texel moves 0.875px, crossing at least one pixel center.
+  std::vector<unsigned char> previous;
+  for (int frame=0;frame<4;++frame) {
+    const int step=frame==0?0:1;
+    const long long camera=frame==3?8192:0;
+    const ff_gpu::ViewTransform view{camera,camera,7,7,2.2,3.1};
+    const auto p=view.project(step*8192+camera,camera);
+    if (!vd_gl_scene_begin(11)) return 14;
+    if (!vd_gl_scene_sprite(sprite,float(p.x),float(p.y),7,7)) {
+      vd_gl_scene_end(); return 15;
+    }
+    vd_gl_scene_end();
+    if (!vd_gl_scene_present(w,h,0,0,w,h)) return 16;
+    std::vector<unsigned char> rgba(std::size_t(w)*h*4);
+    read(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+    if (error()!=GL_NO_ERROR) return 17;
+    for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+      const double sx=(x+0.5-p.x)/3.5, sy=(y+0.5-p.y)/3.5;
+      unsigned index=11;
+      if (sx>=0 && sx<2 && sy>=0 && sy<2) {
+        if (sy<1) index=sx<1?0:7;
+        else if (sx>=1) index=9;
+      }
+      const auto i=4*(std::size_t(h-1-y)*w+x);
+      const unsigned rgb=(unsigned(rgba[i])<<16)|(unsigned(rgba[i+1])<<8)|rgba[i+2];
+      if (rgb!=pal[index]) return 18;
+    }
+    if (frame==1 && rgba==previous) return 19;
+    if (frame>=2 && rgba!=previous) return 20;
+    previous=rgba;
+  }
   // Non-commutative LUT exposes reversed source/destination indexing.
   unsigned char lut[65536];
   for (unsigned a=0;a<256;++a)
