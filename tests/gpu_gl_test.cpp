@@ -857,6 +857,7 @@ static int atlas_batch_commands()
   c.asset=0x6fff4100; c.revision=1; c.artworkType=0x100;
   c.scale=1; c.rows=1; c.definition={7,0,1,0,0,0,1,0,42,255,255};
   const auto before=vd_gl_atlas_batch_draws();
+  const auto perf_before=vd_gl_performance();
   for(int i=0;i<35;++i) {
     c.asset=0x6fff4100+6*(i%2);
     c.definition[8]=i%2?73:42;
@@ -871,6 +872,17 @@ static int atlas_batch_commands()
   c.area={0,2,1,1}; gpu.execute(c);
   const auto raw=gpu.capture();
   if(vd_gl_atlas_batch_draws()-before!=3||raw.size()!=247) return 204;
+  const auto perf=vd_gl_performance();
+  if(perf.batch_draws-perf_before.batch_draws!=3||
+     perf.batch_instances-perf_before.batch_instances!=36||
+     perf.scene_draws-perf_before.scene_draws!=4||
+     perf.atlas_hits-perf_before.atlas_hits!=34||
+     perf.atlas_misses-perf_before.atlas_misses!=2||
+     perf.atlas_uploads-perf_before.atlas_uploads!=2||
+     perf.atlas_bytes-perf_before.atlas_bytes!=4||
+     perf.scratch_copies-perf_before.scratch_copies!=1||
+     perf.scratch_bytes-perf_before.scratch_bytes!=247||
+     !perf.atlas_resident||perf.atlas_peak<perf.atlas_resident) return 206;
   for(int i=0;i<247;++i)
     if(raw[i]!=(i==38?42:i<35?(i%2?182:213):244)) return 205;
   gpu.end();

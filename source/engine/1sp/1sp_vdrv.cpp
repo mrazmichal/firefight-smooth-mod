@@ -414,6 +414,20 @@ void    VD_sdl::quit(int changemode)
     native_root=ff_render::SurfaceView();
   }
   if(indexed_root.storage) {
+    if(Cmd_line::get_int("gpu_perf_stats",0)) {
+      const auto p=vd_gl_performance();
+      char report[512];
+      snprintf(report,sizeof(report),
+        "GPU performance: scene_draws=%llu present_draws=%llu batch_draws=%llu batch_instances=%llu atlas_hits=%llu atlas_misses=%llu atlas_uploads=%llu atlas_bytes=%llu sprite_uploads=%llu sprite_bytes=%llu scratch_copies=%llu scratch_bytes=%llu atlas_resident=%llu atlas_peak=%llu",
+        (unsigned long long)p.scene_draws,(unsigned long long)p.present_draws,
+        (unsigned long long)p.batch_draws,(unsigned long long)p.batch_instances,
+        (unsigned long long)p.atlas_hits,(unsigned long long)p.atlas_misses,
+        (unsigned long long)p.atlas_uploads,(unsigned long long)p.atlas_bytes,
+        (unsigned long long)p.sprite_uploads,(unsigned long long)p.sprite_bytes,
+        (unsigned long long)p.scratch_copies,(unsigned long long)p.scratch_bytes,
+        (unsigned long long)p.atlas_resident,(unsigned long long)p.atlas_peak);
+      MESSAGE("%s",report);
+    }
     if(Cmd_line::get_int("gpu_transfer_stats",0)) {
       const auto stats=vd_gl_frame_transfers();
       char report[256];

@@ -285,6 +285,8 @@ R9 instancing slice: explicit gpu_batch=1 requires gpu_atlas=1 and strict GPU. C
 
 R9 mixed-asset instancing: per-instance atlas regions in vertex/fragment shader, contiguous same-page draw groups and pin guard across cache lookups. Page changes or pinned allocation exhaustion flush in original order. Backend queues owned definitions for up to 32 compatible clips; fixture alternates two assets and still expects three draws including LUT barrier/capture. No production performance or runtime validation claimed. CI 46323699054/parity 46323699010 pending on f1e1866.
 
+R9 telemetry: cumulative attempted indexed scene/presentation draws, instanced draws/instances, atlas hits/misses, RG8UI upload bytes (atlas and standalone), R8UI scratch copy bytes, current/peak reserved atlas bytes. gpu_perf_stats=1 logs at strict video teardown, existing transfer report unchanged. Dedicated mixed-asset batch fixture checks counter deltas including LUT scratch copy. These are logical submission/byte counters, not GPU timings or driver allocation. CI 46323836836/parity 46323836867 pending on 6543c06; new code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

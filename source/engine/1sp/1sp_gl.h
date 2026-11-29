@@ -143,3 +143,13 @@ struct VdGlAtlasInstance {
 int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
                            int cx,int cy,int cw,int ch);
 std::uint64_t vd_gl_atlas_batch_draws();
+
+// Cumulative attempted GL submissions and logical bytes, not GPU timings or
+// driver memory. Atlas residency is a current gauge, other fields monotonic.
+struct VdGlPerformance {
+  std::uint64_t scene_draws=0, present_draws=0, batch_draws=0, batch_instances=0;
+  std::uint64_t atlas_hits=0, atlas_misses=0, atlas_uploads=0, atlas_bytes=0;
+  std::uint64_t sprite_uploads=0, sprite_bytes=0, scratch_copies=0, scratch_bytes=0;
+  std::uint64_t atlas_resident=0, atlas_peak=0;
+};
+VdGlPerformance vd_gl_performance();

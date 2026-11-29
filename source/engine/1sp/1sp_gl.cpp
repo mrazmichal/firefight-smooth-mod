@@ -79,6 +79,7 @@ GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program, atlas_batch_program;
 std::uint64_t atlas_batch_draws=0;
+VdGlPerformance performance;
 std::unique_ptr<ff_gpu::PackedSpriteCache> packed_assets;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
@@ -595,6 +596,7 @@ void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_
   gl.Viewport(dst_x, out_h - dst_y - dst_h, dst_w, dst_h);  // GL counts rows from the bottom
   gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
   gl.Uniform1i(u_sharp, sharp);
+  ++performance.present_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
@@ -616,6 +618,8 @@ unsigned vd_gl_sprite_create(int w, int h, const unsigned char *index_coverage)
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  ++performance.sprite_uploads;
+  performance.sprite_bytes+=std::uint64_t(w)*h*2;
   gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RG8UI, w, h, 0, GL_RG_INTEGER,
                 GL_UNSIGNED_BYTE, index_coverage);
   gl.BindTexture(GL_TEXTURE_2D, image);
@@ -823,6 +827,7 @@ static int scene_sprite_region(unsigned texture, float x, float y, float w, floa
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "origin"), x, y);
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "extent"), w, h);
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "view"), float(scene_w), float(scene_h));
+  ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
@@ -859,6 +864,8 @@ static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
   gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  ++performance.atlas_uploads;
+  performance.atlas_bytes+=std::uint64_t(w)*h*2;
   gl.TexSubImage2D(GL_TEXTURE_2D,0,x,y,w,h,GL_RG_INTEGER,GL_UNSIGNED_BYTE,bytes);
   gl.BindTexture(GL_TEXTURE_2D,image);
   return gl.GetError()==GL_NO_ERROR;
@@ -878,7 +885,12 @@ static unsigned atlas_asset(std::uint64_t id,std::uint64_t revision,
     packed_assets=std::make_unique<ff_gpu::PackedSpriteCache>(
       1024,limit,16u*1024u*1024u,atlas_create,atlas_upload,vd_gl_sprite_free);
   }
-  if(!packed_assets->get(id,revision,bytes,size,sw,sh,handle)) return 0;
+  const auto hits=packed_assets->hits(),misses=packed_assets->misses();
+  const bool ok=packed_assets->get(id,revision,bytes,size,sw,sh,handle);
+  performance.atlas_hits+=packed_assets->hits()-hits;
+  performance.atlas_misses+=packed_assets->misses()-misses;
+  performance.atlas_peak=std::max(performance.atlas_peak,std::uint64_t(packed_assets->bytes()));
+  if(!ok) return 0;
   return packed_assets->texture(handle);
 }
 int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
@@ -908,6 +920,9 @@ static int draw_atlas_batch(unsigned texture,const float* quads,const float* reg
   gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"regions[0]"),count,regions);
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
+  ++performance.scene_draws;
+  ++performance.batch_draws;
+  performance.batch_instances+=count;
   gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count);
   ++atlas_batch_draws;
   gl.Disable(GL_SCISSOR_TEST);
@@ -961,6 +976,11 @@ int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
   return flush();
 }
 std::uint64_t vd_gl_atlas_batch_draws() { return atlas_batch_draws; }
+VdGlPerformance vd_gl_performance() {
+  auto snapshot=performance;
+  snapshot.atlas_resident=packed_assets?packed_assets->bytes():0;
+  return snapshot;
+}
 
 void vd_gl_scene_end()
 {
@@ -1014,6 +1034,7 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
   gl.BindTexture(GL_TEXTURE_2D, scene_image);
   gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "scene"), 0);
   gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "palette"), 1);
+  ++performance.present_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
@@ -1052,13 +1073,17 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
   if (mode==9) {
     // Snapshot exactly the sampled texel, at its original GL coordinates.
+    ++performance.scratch_copies; ++performance.scratch_bytes;
     gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,dx,dy,dx,dy,1,1);
   } else if (mode==3 || mode==4 || mode==5 || mode==6) {
     const auto region=ff_gpu::effectCopyBounds(scene_w,scene_h,x,y,w,h,
                                                mode==4?dx:0,mode==4?dy:0);
-    if(region.w && region.h)
+    if(region.w && region.h) {
+      ++performance.scratch_copies;
+      performance.scratch_bytes+=std::uint64_t(region.w)*region.h;
       gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,region.x,region.y,
                            region.x,region.y,region.w,region.h);
+    }
   }
   gl.ActiveTexture(GL_TEXTURE3);
   // Keep independent sampler-complete textures for each LUT size.
@@ -1102,7 +1127,8 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"origin"),x,y);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"view"),float(scene_w),float(scene_h));
-    gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+    ++performance.scene_draws;
+  gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
     ok=gl.GetError()==GL_NO_ERROR;
   }
   gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
