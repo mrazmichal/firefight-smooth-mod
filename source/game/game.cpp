@@ -836,7 +836,17 @@ void Game::display_service(Screen& screen)
     expanded_world=pass.active;
     world->display(screen,display_nine,extra_x,extra_y);
   }
-  if(expanded_world && display_nine) View::run_hud(screen);
+  if(expanded_world && display_nine)
+  {
+    // Draw the ship HUD with the same centered projection as the world,
+    // but with its own screen-space coordinates (no camera displacement).
+    int hud_extra_x=0,hud_extra_y=0;
+    struct HudPassGuard {
+      bool active;
+      ~HudPassGuard() { if(active) Video::end_native_world(); }
+    } hud{Video::begin_native_world(screen,hud_extra_x,hud_extra_y)};
+    View::run_hud(screen);
+  }
   // Input mapping follows the composed frame, not the transient world scope.
   // Pause/menu/fade use the stock UI rectangle even with a zoomed background.
   Video::native_world_input(expanded_world && display_nine && !paused);
