@@ -189,6 +189,34 @@ static int native_rectangle_commands()
   return 0;
 }
 
+// Native glyphs preserve the original mask and cache identity, even when
+// rasterized at fractional origin and independently scaled physical size.
+static int native_glyph_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 122;
+  Command glyph(Operation::glyph,SurfaceView(gpu));
+  glyph.scale=3; glyph.area={0,0,6,6};
+  glyph.coverage={1,0,0,1}; glyph.color=0; glyph.mirror=2;
+  const ff_gpu::NativeSpriteGeometry g{81920,147456,7,5,{2,3,6,5}};
+  if(!apply_native_sprite_geometry(glyph,viewport,g)) return 123;
+  backend.execute(glyph);
+  const auto raw=backend.capture();
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const double sx=(x+0.5-1.25)*2/7,sy=(7.25-y-0.5)*2/5;
+    unsigned expected=11;
+    if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2 &&
+       ((sx<1)==(sy<1))) expected=0;
+    if(raw[size_t(y)*19+x]!=expected) return 124;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -873,6 +901,7 @@ int main(int argc, char** argv)
     if (!result) result=native_target_commands();
     if (!result) result=native_sprite_commands();
     if (!result) result=native_rectangle_commands();
+    if (!result) result=native_glyph_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

@@ -169,6 +169,8 @@ Phase 3 end-to-end fixture: fractional canonical sprite GL/GLES test now uses na
 
 Phase 3 native rectangle/effect slice: project_native_rectangle converts logical half-open rectangle to clipped physical pixel-center coverage for canonical rectangle and indexed LUT effect commands. Full native root required; invalid geometry rejected before mutation. GL/GLES fixture checks nonuniform scale, overlapping ordered LUT, offscreen clipping and failure preservation against independent per-pixel world oracle. No production native activation; run 46312076909 remaining suite still running. New code not built or executed.
 
+Phase 2 evidence: full GPU parity run 46312076909 on 732e8f1 completed successfully including build, synthetic/desktop/GLES, dedicated net3, title and remaining mission parity, analysis and evidence upload. This does not certify subsequent commits or physical GPU drivers. Phase 3 glyph slice: allow fractional16 full-root glyph commands through existing geometry adapter, preserve original mask/scale and cache identity, draw clipped native quad with mirror and ink zero. GL/GLES oracle checks fractional nonuniform extent, clip, mirror and covered zero. New code not built or executed; production native activation still disabled.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -194,7 +196,7 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
 | 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 completes normally with LRU; lifecycle regression pending |
-| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; net3 strict parity passes on 732e8f1; remaining suite rerunning |
+| 2. Complete indexed GPU parity | A/B | P0 | Complete strict GPU parity workflow passed on 732e8f1 (46312076909); newer commits pending |
 | 3. Native drawable rendering | C | P0 | Native oracle passed; read-only Smooth position API extracted; dispatch pending |
 | 4. Fractional movement and terrain | C | P0 | Not integrated |
 | 5. UI, configuration and lifecycle | D | P0 | Partial |
@@ -227,8 +229,8 @@ Sources: R1–R4, R6–R7 and existing Screen operation inventory.
 - [ ] Keep FLC decoding on CPU; upload only changed decoded regions through explicit ownership/commands. Complete font/capture/transition paths required for parity.
 - [x] Pass title ten-frame raw index and BMP comparisons (643f3f2, run 46306907863).
 - [x] Pass level1 full replay with equal sparse raw index and BMP captures (643f3f2, run 46306907863).
-- [ ] Extend strict GPU replay coverage to all eight original and existing golden demos; compare deterministic tick/RNG/checksum traces.
-- [ ] Verify no recurring whole CPU framebuffer uploads/readbacks; explicit captures and documented asset transfers only.
+- [x] Extend strict GPU replay coverage to all eight original and existing golden demos; compare deterministic tick/RNG/checksum traces (732e8f1, run 46312076909).
+- [x] Verify no recurring whole CPU framebuffer uploads/readbacks; explicit captures and documented asset transfers only (strict replay checks, 732e8f1, run 46312076909).
 
 Exit: exact indexed parity in legacy mode, deterministic real demos, strict GPU rendering and verified transfer invariants. Title run 46300304489 captured 10 frames with zero uploads but crashed before comparison; level1 aborted on ownership violation. Neither is a parity pass.
 

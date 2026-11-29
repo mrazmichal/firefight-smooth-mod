@@ -11,7 +11,8 @@ namespace ff_render {
 inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport& viewport,
                                          const ff_gpu::NativeSpriteGeometry& g)
 {
-  if(c.op!=Operation::sprite || c.coordinates!=Coordinates::parity || c.mode==4 ||
+  if((c.op!=Operation::sprite && c.op!=Operation::glyph) || c.coordinates!=Coordinates::parity ||
+     (c.op==Operation::sprite && c.mode==4) ||
      !c.destination.storage || c.destination.rect.x || c.destination.rect.y ||
      c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
      c.destination.storage->bounds().w!=viewport.w ||
@@ -237,17 +238,32 @@ public:
       c.destination.validate(); c.source.validate();
       const auto& d=c.destination;
       if(!d.aliases(root_) || (c.coordinates!=Coordinates::parity &&
-         (c.coordinates!=Coordinates::fractional16 || c.op!=Operation::sprite)))
+         (c.coordinates!=Coordinates::fractional16 ||
+          (c.op!=Operation::sprite && c.op!=Operation::glyph))))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
         const auto a=c.area;
+        const bool native=c.coordinates==Coordinates::fractional16;
         if(c.scale<1 || a.w<=0 || a.h<=0 || a.w%c.scale || a.h%c.scale ||
-           (c.mirror&~2) || !contains({0,0,d.rect.w,d.rect.h},a) ||
-           !contains(c.clip,a) ||
+           (c.mirror&~2) ||
+           (!native && (!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))) ||
+           (native && (d.rect.x || d.rect.y || d.rect.w!=root_.rect.w ||
+             d.rect.h!=root_.rect.h || !contains({0,0,d.rect.w,d.rect.h},c.clip) ||
+             !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH) ||
+             c.nativeW<=0||c.nativeH<=0 ||
+             c.nativeW>std::numeric_limits<float>::max() ||
+             c.nativeH>std::numeric_limits<float>::max())) ||
            c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
            c.coverage.size()>std::numeric_limits<size_t>::max()/2)
           throw std::logic_error("invalid GPU glyph");
+        const double x=native?double(c.x16)/65536.0:double(d.rect.x)+a.x;
+        const double y=native?double(c.y16)/65536.0:double(d.rect.y)+a.y;
+        const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
+        if(native && (!c.clip.w||!c.clip.h||x>=double(c.clip.x)+c.clip.w||
+          y>=double(c.clip.y)+c.clip.h||x+w<=c.clip.x||y+h<=c.clip.y)) return;
+        if(!std::isfinite(float(x+w))||!std::isfinite(float(y+h)))
+          throw std::logic_error("GPU glyph projected bounds overflow");
         std::vector<uint8_t> pixels(c.coverage.size()*2);
         for(size_t i=0;i<c.coverage.size();++i)
           pixels[2*i+1]=c.coverage[i]?1:0;
@@ -257,9 +273,12 @@ public:
           :vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
         if(!texture) throw std::logic_error("GPU glyph upload failed");
         const bool flip=(c.mirror&2)!=0;
-        const int x=d.rect.x+a.x,y=d.rect.y+a.y;
-        const int ok=vd_gl_scene_effect(texture,float(x),float(y+(flip?a.h:0)),
-                         float(a.w),flip?-float(a.h):float(a.h),1,c.color,nullptr,0);
+        const int ok=native
+          ?vd_gl_scene_effect_clipped(texture,float(x),float(y+(flip?h:0)),
+                 float(w),flip?-float(h):float(h),1,c.color,nullptr,0,
+                 c.clip.x,c.clip.y,c.clip.w,c.clip.h)
+          :vd_gl_scene_effect(texture,float(x),float(y+(flip?h:0)),
+                 float(w),flip?-float(h):float(h),1,c.color,nullptr,0);
         if(!cached) vd_gl_sprite_free(texture);
         if(!ok) throw std::logic_error("GPU glyph draw failed");
         return;
