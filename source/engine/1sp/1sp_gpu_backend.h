@@ -1,6 +1,7 @@
 #pragma once
 #include "1sp_render.h"
 #include "1sp_gl.h"
+#include <string>
 
 namespace ff_render {
 // Single indexed scene, one owning render thread/context. The caller must end
@@ -69,7 +70,12 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU asset ID overflow");
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
-    if(!texture || !vd_gl_scene_effect_clipped(texture,float(x),
+    if(!texture)
+      throw std::logic_error("GPU sprite texture unavailable: asset="+std::to_string(c.asset)+
+        " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision)+
+        " width="+std::to_string(a.w/c.scale)+" rows="+std::to_string(c.rows)+
+        " definition bytes="+std::to_string(c.definition.size()));
+    if(!vd_gl_scene_effect_clipped(texture,float(x),
        float(y+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
        c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
        cx,cy,c.clip.w,c.clip.h))

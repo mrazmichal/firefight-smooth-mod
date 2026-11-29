@@ -135,6 +135,8 @@ Phase 2 evidence: run 46308473183 passed release, all seven synthetic/desktop/GL
 
 Independent Phase 3 verification preparation: extend gpu_geometry with an exhaustive small-target pixel-center oracle over quarter-pixel clip boundaries, including empty and offscreen rectangles and GL Y inversion. No production dispatch changes. HEAD eabdd275 GPU parity run 46309239187 was in progress; diagnostic workflow 46309239190 succeeded (not proof of sanitizer cleanliness). Phase 2 remains open. New fixture not yet built or executed.
 
+Phase 2 evidence: eabdd275 run [46309239187](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46309239187) passed all seven synthetic/desktop/GLES tests, title, all eight original demos, gray1/gray2/green3 and sparse level1 (13/14 real-game cases). net3 GPU aborted after capture 1200 with GPU sprite draw failed. Separate texture acquisition failure from GL draw failure, reporting asset, phase, revision, dimensions and definition length; add exact net3 replay to existing GDB diagnostics. Cache capacity, decode and GL failure remain possible causes; do not claim a fix before evidence. No fallback, no changed goldens. New changes not yet built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -159,8 +161,8 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
-| 1. Runtime crash fixes | A/B | P0 | Diagnostic workflow implemented; two crashes unresolved |
-| 2. Complete indexed GPU parity | A/B | P0 | Synthetic/desktop tests pass 6/6; title exact; level1 completes but indexed differences remain |
+| 1. Runtime crash fixes | A/B | P0 | Title and level1 crashes fixed; net3 sprite failure under investigation |
+| 2. Complete indexed GPU parity | A/B | P0 | 7/7 synthetic/desktop/GLES; 13/14 real-game cases pass; net3 aborts |
 | 3. Native drawable rendering | C | P0 | Not integrated |
 | 4. Fractional movement and terrain | C | P0 | Not integrated |
 | 5. UI, configuration and lifecycle | D | P0 | Partial |
