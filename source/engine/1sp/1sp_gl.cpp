@@ -851,8 +851,8 @@ int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
   if (h>scene_h-y) h=scene_h-y;
   if (x==sx && y==sy) return 1;
   const bool overlap=x<sx+w && sx<x+w && y<sy+h && sy<y+h;
-  // memcpy overlap within a single row is undefined in the CPU port.
-  if (overlap && transparent==-1 && sy==y) return 0;
+  // The canonical CPU backend uses memmove for unkeyed rows. Snapshot
+  // the entire row before writing; keyed copies retain left-to-right order.
   const unsigned char pixel[2]={0,1};
   unsigned mask=vd_gl_sprite_create(1,1,pixel);
   if (!mask) return 0;
@@ -863,7 +863,7 @@ int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
     // CPU visits rows top-to-bottom; transparent same-row overlap also
     // visits columns left-to-right. Snapshot before each dependent operation.
     for (int j=0;j<h && ok;++j) {
-      if (sy==y) {
+      if (sy==y && transparent!=-1) {
         for (int i=0;i<w && ok;++i)
           ok=scene_effect(mask,float(x+i),float(y+j),1,1,4,0,nullptr,0,sx-x,y-sy,transparent);
       } else {

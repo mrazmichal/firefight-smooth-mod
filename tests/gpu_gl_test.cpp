@@ -293,11 +293,10 @@ static int run(SDL_Window* window)
   // Same-root copy reference follows Screen::copy's exact row/pixel order.
   for (int key : {-1,0,17}) for (int dx : {-2,0,1,5}) for (int dy : {-2,0,1,5}) {
     int sx=3,sy=3,x=3+dx,y=3+dy,w=5,h=4;
-    if (key==-1 && dy==0 && dx!=0 && dx>-w && dx<w) continue;
     auto expected=initial;
     if (dx || dy) for (int j=0;j<h;++j) {
       if (key==-1) {
-        std::memcpy(expected.data()+(y+j)*root+x,expected.data()+(sy+j)*root+sx,w);
+        std::memmove(expected.data()+(y+j)*root+x,expected.data()+(sy+j)*root+sx,w);
       } else for (int i=0;i<w;++i) {
         unsigned char s=expected[(sy+j)*root+sx+i];
         if (s!=key) expected[(y+j)*root+x+i]=s;
