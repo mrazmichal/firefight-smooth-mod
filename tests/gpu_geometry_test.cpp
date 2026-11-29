@@ -35,5 +35,26 @@ int main()
   if(off.w || off.h) return 11;
   const auto frac=effectCopyBounds(100,80,10.25,20,5,4,0,0);
   if(frac.x || frac.y || frac.w!=100 || frac.h!=80) return 12;
+  // Native viewport math, independent of the CPU framebuffer scale.
+  ViewTransform native{};
+  for(int height : {1080,1440,2160}) {
+    const int width=height*16/9;
+    if(!drawable_view(65536,-65536,width,height,320,200,native)) return 13;
+    const auto origin=native.project(65536,-65536);
+    const auto corner=native.project(65536+320LL*65536,-65536+200LL*65536);
+    if(origin.x!=0 || origin.y!=0 ||
+       std::abs(corner.x-width)>1e-9 || std::abs(corner.y-height)>1e-9) return 14;
+    const auto sub=native.project(65536+8192,-65536);
+    if(std::abs(sub.x-width/2560.0)>1e-9) return 15;
+  }
+  // Letterbox-excluded 4:3 rectangle, expanded world extent for zoom.
+  if(!drawable_view(0,0,2880,2160,480,300,native)) return 16;
+  const auto zoom=native.project(240LL*65536,150LL*65536);
+  if(zoom.x!=1440 || zoom.y!=1080) return 17;
+  if(drawable_view(0,0,0,2160,320,200,native) ||
+     drawable_view(0,0,1920,1080,0,200,native) ||
+     drawable_view(0,0,1920,1080,NAN,200,native)) return 18;
+  // Invalid input must not overwrite the previously valid transform.
+  if(native.project(240LL*65536,150LL*65536).x!=1440) return 19;
   return 0;
 }

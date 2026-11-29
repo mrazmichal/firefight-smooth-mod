@@ -48,4 +48,18 @@ private:
     return -double(std::uint64_t(b) - std::uint64_t(a)) / 65536.0;
   }
 };
+// Physical destination extent excludes letterbox; world extent includes widescreen
+// columns. Local target coordinates start at zero; CPU Screen::k is irrelevant.
+// Reject invalid dimensions before constructing a transform.
+inline bool drawable_view(std::int64_t cx, std::int64_t cy,
+                          int drawable_w, int drawable_h,
+                          double world_w, double world_h, ViewTransform& result)
+{
+  if(drawable_w<=0 || drawable_h<=0 || !std::isfinite(world_w) ||
+     !std::isfinite(world_h) || world_w<=0 || world_h<=0) return false;
+  const double sx=drawable_w/world_w, sy=drawable_h/world_h;
+  if(!std::isfinite(sx)||!std::isfinite(sy)||sx<=0||sy<=0) return false;
+  result={cx,cy,sx,sy,0,0};
+  return true;
+}
 } // namespace ff_gpu
