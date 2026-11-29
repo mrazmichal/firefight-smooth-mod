@@ -2626,7 +2626,15 @@ int Header::header(void)
     {
       if (!disp) time=0;
       disp=1;
-      header_draw(Display::screen());
+      Screen &screen=Display::screen();
+      // Temporary opt-in R3 vertical slice. The complete title pass is sprite-only.
+      // CPU backing remains untouched until readback succeeds; replay on failure.
+      if (Cmd_line::get_int("gpu_sprite_pass",0) && screen.gpu_sprite_pass_begin())
+      {
+        header_draw(screen);
+        if (!screen.gpu_sprite_pass_end()) header_draw(screen);
+      }
+      else header_draw(screen);
       Display::copy2vga();
     }
   }
