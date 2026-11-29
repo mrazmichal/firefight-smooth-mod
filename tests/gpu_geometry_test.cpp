@@ -1,4 +1,5 @@
 #include "1sp_gpu_geometry.h"
+#include "1sp_gpu_terrain_math.h"
 #include <cmath>
 #include <iostream>
 int main()
@@ -102,5 +103,34 @@ int main()
         if(actual!=expected) return 36;
       }
     }
+  for(int k=1;k<=4;++k) {
+    for(int i=-64;i<=64;++i) {
+      double delta=i/16.0; int s=2*k;
+      int rounded=-int(std::ceil(delta*s));
+      if(std::abs(rounded+background_residual(delta,s,rounded,16)+delta*s)>1e-9) return 37;
+    }
+    if(background_residual(100,2*k,-32*k,16)!=0) return 38;
+  }
+  auto terrain_a=clip_copy({0,0,2,3,8,8},10,10);
+  if(terrain_a.sx!=0||terrain_a.sy!=0||terrain_a.dx!=2||terrain_a.dy!=3||terrain_a.w!=8||terrain_a.h!=7) return 39;
+  auto terrain_b=clip_copy({-2,1,1,-3,10,10},12,12);
+  if(terrain_b.sx!=0||terrain_b.sy!=4||terrain_b.dx!=3||terrain_b.dy!=0||terrain_b.w!=8||terrain_b.h!=7) return 40;
+  if(clip_copy({0,0,20,0,2,2},10,10).w) return 41;
+  // Verify clipped copies against independent per-pixel source/destination bounds.
+  for(int sx=-4;sx<=6;++sx) for(int sy=-4;sy<=6;++sy)
+    for(int dx=-4;dx<=6;++dx) for(int dy=-4;dy<=6;++dy) {
+      const auto clipped=clip_copy({sx,sy,dx,dy,4,3},5,5);
+      if(clipped.w && (clipped.sx-sx!=clipped.dx-dx ||
+                       clipped.sy-sy!=clipped.dy-dy)) return 42;
+      for(int j=0;j<3;++j) for(int i=0;i<4;++i) {
+        const bool expected=sx+i>=0 && sx+i<5 && sy+j>=0 && sy+j<5 &&
+                            dx+i>=0 && dx+i<5 && dy+j>=0 && dy+j<5;
+        const bool actual=clipped.w>0 && clipped.h>0 &&
+                          sx+i>=clipped.sx && sx+i<clipped.sx+clipped.w &&
+                          sy+j>=clipped.sy && sy+j<clipped.sy+clipped.h;
+        if(expected!=actual) return 43;
+      }
+    }
+  if(clip_copy({INT32_MIN,0,INT32_MAX,0,4,3},5,5).w) return 44;
   return 0;
 }

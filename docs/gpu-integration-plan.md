@@ -139,6 +139,8 @@ Phase 2 evidence: eabdd275 run [46309239187](https://github.com/mrazmichal/firef
 
 Phase 2 net3 diagnostic follow-up: distinguish sprite cache budget exhaustion, invalid dimensions/configuration, bounded RLE decode failure and GL texture creation failure; include occupied/budget bytes in strict acquisition errors. Add cache fixture assertions for failure reasons and clearing on success. No eviction policy or rendering behavior changed; net3 root cause not yet confirmed. Diagnostic run 46310900535 in progress at inspection; new fixture not yet executed.
 
+Independent Phase 4 preparation: extract GL-independent R6 background_residual and clip_copy from gpuConversion6, including its original fixtures in the registered gpu_geometry test. Add exhaustive paired-source/destination clipping oracle on small surfaces and extreme signed coordinates. No production terrain dispatch, simulation, or parity change; activation waits for Phase 2. Prior 53241d5 parity run 46310719599 completed build and synthetic/desktop/GLES step successfully; mission parity and net3 diagnostics still running at inspection. New terrain fixtures not yet executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
