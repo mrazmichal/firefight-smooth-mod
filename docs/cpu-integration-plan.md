@@ -121,6 +121,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 World::display accepts explicit presentation-only extra horizontal/vertical gather margins, passes them to read-only per-plane gathers in both smooth and stock paths and removes the margins from raster/fine origins. Existing callers default to zero; activation and object creation functions unchanged. A matching expanded scene/projection is still required before a live caller supplies nonzero margins. Standalone fixtures passed at 0274b74 (46315486995); full build/runtime verification pending.
 
+- CPU-7 native target world-pass scope: project world commands into a centered enlarged extent on the same physical indexed target, restore stock HUD projection by RAII, expand only full-root clips/clears, scale shadow displacement without centering, reject captures during zoom. Added world-edge and HUD fixtures. Screen-level preclipping, screen-space plane split, coverage and live session wiring remain outstanding; no activation. Standalone fixtures passed at 553943c (46315621411), new fixtures pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

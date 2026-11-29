@@ -10,12 +10,18 @@ namespace ff_render {
 class NativeCpuTarget final: public Backend {
   SurfaceView picture_,root_;
   CpuBackend backend_;
+  ZoomExtent worldZoom_{};
+  bool worldPass_=false;
   static int edgePixel(int64_t fixed) {
     const int64_t n=fixed-32768;
     return int(n/65536+(n%65536>0?1:0));
   }
   NativeQuad project(int64_t x,int64_t y,int64_t w,int64_t h) const {
-    return project_quad(x,y,w,h,picture_.rect.w,picture_.rect.h,root_.rect.w,root_.rect.h);
+    if(!worldPass_) return project_quad(x,y,w,h,picture_.rect.w,picture_.rect.h,root_.rect.w,root_.rect.h);
+    const auto l=project_zoom_edge(x,picture_.rect.w,worldZoom_.width,root_.rect.w);
+    const auto t=project_zoom_edge(y,picture_.rect.h,worldZoom_.height,root_.rect.h);
+    return {l,t,project_zoom_edge(x+w,picture_.rect.w,worldZoom_.width,root_.rect.w)-l,
+                project_zoom_edge(y+h,picture_.rect.h,worldZoom_.height,root_.rect.h)-t};
   }
   Rect mapRect(Rect r) const {
     const auto q=project(int64_t(r.x)*65536,int64_t(r.y)*65536,
@@ -36,6 +42,22 @@ public:
       throw std::invalid_argument("native CPU target dimensions or picture root");
     root_=SurfaceView(std::make_shared<SurfaceStorage>(drawable_w,drawable_h,drawable_w));
   }
+  // A world pass changes command geometry only. Its lifetime must end before HUD,
+  // capture or presentation. No allocation or resampling of the physical target.
+  class WorldPass {
+    NativeCpuTarget& target_;
+  public:
+    explicit WorldPass(NativeCpuTarget& target,int percent):target_(target) {
+      if(target_.worldPass_) throw std::logic_error("nested native world pass");
+      const auto z=zoom_extent(target_.picture_.rect.w,target_.picture_.rect.h,percent);
+      if(!z.valid()) throw std::invalid_argument("invalid native zoom extent");
+      target_.worldZoom_=z;
+      target_.worldPass_=z.percent!=100;
+    }
+    WorldPass(const WorldPass&)=delete;
+    WorldPass& operator=(const WorldPass&)=delete;
+    ~WorldPass() { target_.worldPass_=false; }
+  };
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }
   SurfaceView cpuPresentationView(const SurfaceView& view) override {
@@ -48,6 +70,7 @@ public:
   Rect captureBounds(const SurfaceView& view) override {
     picture_.validate(); view.validate();
     if(!view.aliases(picture_)) throw std::logic_error("invalid native capture view");
+    if(worldPass_) throw std::logic_error("capture during zoom world pass");
     const auto r=mapRect(view.rect);
     return {0,0,r.w,r.h};
   }
@@ -77,6 +100,7 @@ public:
     picture_.validate(); view.validate();
     if(!view.aliases(picture_) || !contains(picture_.rect,view.rect))
       throw std::logic_error("invalid native capture view");
+    if(worldPass_) throw std::logic_error("capture during zoom world pass");
     std::vector<uint8_t> out(size_t(view.rect.w)*view.rect.h);
     const auto* pixels=root_.cpuRead();
     const int stride=root_.storage->stride();
@@ -112,6 +136,19 @@ public:
     Command c=input;
     c.destination=root_; c.source=root_;
     c.clip=mapRect({v.x+input.clip.x,v.y+input.clip.y,input.clip.w,input.clip.h});
+    // Only an unclipped root command owns the full expanded world viewport.
+    // Nested views and explicit clips retain their projected local boundaries.
+    const bool fullWorld=worldPass_ && v.x==0 && v.y==0 &&
+      v.w==picture_.rect.w && v.h==picture_.rect.h &&
+      input.clip.x==0 && input.clip.y==0 && input.clip.w==v.w && input.clip.h==v.h;
+    if(fullWorld) c.clip=root_.rect;
+    if(fullWorld && input.op==Operation::clear) {
+      c.op=Operation::rectangle;
+      c.coordinates=Coordinates::parity;
+      c.area=root_.rect;
+      backend_.execute(c);
+      return;
+    }
     const auto a=input.op==Operation::clear?Rect{0,0,v.w,v.h}:input.area;
     if(input.coordinates==Coordinates::parity || input.op==Operation::clear) {
       if(a.w<0 || a.h<0) throw std::logic_error("invalid picture extent");
@@ -144,9 +181,9 @@ public:
         return fixed>=0?(fixed+32768)/65536:-((-fixed+32768)/65536);
       };
       const auto dx=nearest(project_edge(int64_t(input.shadowDx)*65536,
-                                          picture_.rect.w,root_.rect.w));
+                                          worldPass_?worldZoom_.width:picture_.rect.w,root_.rect.w));
       const auto dy=nearest(project_edge(int64_t(input.shadowDy)*65536,
-                                          picture_.rect.h,root_.rect.h));
+                                          worldPass_?worldZoom_.height:picture_.rect.h,root_.rect.h));
       c.shadowOffset=dy*root_.storage->stride()+dx;
     }
     if(input.op==Operation::copy || input.op==Operation::sampledEffect) {

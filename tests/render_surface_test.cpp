@@ -9,6 +9,32 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // One physical indexed target: zoomed world, then stock-space HUD.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));
+    NativeCpuTarget native(picture,12,6);
+    Command clear(Operation::clear,picture); clear.color=3;
+    Command fill(Operation::rectangle,picture); fill.color=7;
+    {
+      NativeCpuTarget::WorldPass world(native,150);
+      native.execute(clear);
+      fill.area={-2,-1,2,6}; native.execute(fill);
+      fill.area={8,-1,2,6}; native.execute(fill);
+      for(int y=0;y<6;++y) {
+        require(native.view().cpuRead()[y*12]==7);
+        require(native.view().cpuRead()[y*12+11]==7);
+        require(native.view().cpuRead()[y*12+6]==3);
+      }
+      rejects([&]{native.captureView(picture);});
+      rejects([&]{NativeCpuTarget::WorldPass nested(native,150);});
+    }
+    fill.area={0,0,2,2}; fill.color=9; native.execute(fill);
+    for(int y=0;y<3;++y) for(int x=0;x<3;++x)
+      require(native.view().cpuRead()[y*12+x]==9);
+    require(native.view().cpuRead()[3]==3);
+    require(native.captureView(picture).size()==32);
+  }
+
   // Zoom changes only world extent and preserves the center of the physical output.
   {
     const auto stock=zoom_extent(320,200,100);
