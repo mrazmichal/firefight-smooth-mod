@@ -9,6 +9,39 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Prediction is opt-in and cannot run outside a single timed local tick.
+  {
+    PredictionEligibility p;
+    require(!prediction_allowed(p));
+    p.requested=p.timed=p.consecutive=p.local_ship=p.focused=p.supported_motion=true;
+    p.tick_duration=0.03125;
+    require(prediction_allowed(p));
+    p.elapsed=p.tick_duration; require(prediction_allowed(p));
+    p.elapsed=0.04; require(!prediction_allowed(p));
+    p.elapsed=-0.01; require(!prediction_allowed(p));
+    p.elapsed=0.01;
+    for(auto flag : {&PredictionEligibility::demo,&PredictionEligibility::network,
+                     &PredictionEligibility::paused,&PredictionEligibility::menu}) {
+      p.*flag=true; require(!prediction_allowed(p)); p.*flag=false;
+    }
+    for(auto flag : {&PredictionEligibility::requested,&PredictionEligibility::timed,
+                     &PredictionEligibility::consecutive,&PredictionEligibility::local_ship,
+                     &PredictionEligibility::focused,&PredictionEligibility::supported_motion}) {
+      p.*flag=false; require(!prediction_allowed(p)); p.*flag=true;
+    }
+    require(prediction_fraction(-1,1)==0);
+    require(prediction_fraction(1,0)==0);
+    require(prediction_fraction(2,1)==1);
+    require(prediction_fraction(0.25,1)==0.25);
+    require(prediction_position(-65536,65536,0.25)==-32768);
+    require(prediction_position(65536,-65536,0.25)==32768);
+    require(prediction_position(10,20,-1)==10);
+    require(prediction_position(10,20,2)==20);
+    // Ship and camera retain their relative offset for equal motion.
+    require(prediction_position(65536,131072,0.5)-
+            prediction_position(-65536,0,0.5)==131072);
+  }
+
   // Dithered night mask side strips preserve their mirrored edge pattern.
   {
     const int columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};

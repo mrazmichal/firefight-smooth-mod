@@ -46,6 +46,30 @@ inline int night_edge_column(int distance) {
   const int phase=(distance-1)%6;
   return 1+(phase<=3?phase:6-phase);
 }
+// All conditions are supplied by the game; this policy never reads live state.
+struct PredictionEligibility {
+  bool requested=false, timed=false, consecutive=false, local_ship=false;
+  bool focused=false, demo=false, network=false, paused=false, menu=false;
+  bool supported_motion=false;
+  double elapsed=0, tick_duration=0;
+};
+inline bool prediction_allowed(const PredictionEligibility& p) {
+  return p.requested && p.timed && p.consecutive && p.local_ship && p.focused &&
+    !p.demo && !p.network && !p.paused && !p.menu && p.supported_motion &&
+    std::isfinite(p.elapsed) && std::isfinite(p.tick_duration) &&
+    p.tick_duration>0 && p.elapsed>=0 && p.elapsed<=p.tick_duration;
+}
+inline double prediction_fraction(double elapsed,double tick_duration) {
+  if(!std::isfinite(elapsed)||!std::isfinite(tick_duration)||tick_duration<=0) return 0;
+  return std::max(0.0,std::min(1.0,elapsed/tick_duration));
+}
+// Positions are signed 16.16 world units; the same fraction is used for camera and ship.
+inline std::int64_t prediction_position(std::int64_t origin,std::int64_t endpoint,double fraction) {
+  if(!std::isfinite(fraction)||fraction<=0) return origin;
+  if(fraction>=1) return endpoint;
+  // Fixed-point world coordinates are bounded by the game's signed integer positions.
+  return origin+static_cast<std::int64_t>((double(endpoint)-double(origin))*fraction);
+}
 struct CopyRect { int sx,sy,dx,dy,w,h; };
 inline CopyRect clip_copy(CopyRect r,int width,int height) {
   using I=std::int64_t;
