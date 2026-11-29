@@ -295,6 +295,17 @@ int main()
   // Both namespace spellings must resolve to the same implementation.
   if(&ff_gpu::background_residual!=&ff_render::background_residual ||
      &ff_gpu::clip_copy!=&ff_render::clip_copy) return 139;
+  // Shared projected edges must meet even at fractional scale, negative
+  // origins and odd physical dimensions. Compare against rational arithmetic.
+  for(int pw : {3,7,640}) for(int nw : {1,5,603,1728})
+    for(int i=-32;i<=32;++i) {
+      const int64_t x=int64_t(i)*4097,w=65536;
+      const auto a=ff_render::project_quad(x,x,w,w,pw,pw,nw,nw);
+      const auto b=ff_render::project_quad(x+w,x+w,w,w,pw,pw,nw,nw);
+      if(a.x!=x*nw/pw || a.y!=x*nw/pw ||
+         a.x+a.w!=b.x || a.y+a.h!=b.y ||
+         b.x!=(x+w)*nw/pw || a.w<=0 || a.h<=0) return 140;
+    }
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);

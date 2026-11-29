@@ -3,6 +3,7 @@
 #include "1sp_render.h"
 #include "1sp_gl.h"
 #include "1sp_gpu_geometry.h"
+#include "1sp_viewport.h"
 #include <string>
 #include <cmath>
 
@@ -145,6 +146,19 @@ inline bool project_native_legacy_command(const Command& logical,
   const double t=double(d.y)+(logical.logicalSpriteOrigin?
       double(logical.logicalY16)/65536.0:a.y);
   const double r=l+a.w,b=t+a.h;
+  auto physicalQuad=[&](NativeQuad& q) {
+    constexpr int64_t limit=int64_t(2147483647)*65536;
+    const int64_t ox=int64_t(d.x)*65536,oy=int64_t(d.y)*65536;
+    const int64_t x=logical.logicalSpriteOrigin?logical.logicalX16:int64_t(a.x)*65536;
+    const int64_t y=logical.logicalSpriteOrigin?logical.logicalY16:int64_t(a.y)*65536;
+    const int64_t w=int64_t(a.w)*65536,h=int64_t(a.h)*65536;
+    if(x < -limit || x>limit || y < -limit || y>limit ||
+       w>limit || h>limit || picture_w>32767 || picture_h>32767 ||
+       viewport.w<=0 || viewport.h<=0 || viewport.w>32767 || viewport.h>32767)
+      return false;
+    q=project_quad(x+ox,y+oy,w,h,picture_w,picture_h,viewport.w,viewport.h);
+    return true;
+  };
   const auto clip=logical.clip;
   const double cl=double(d.x)+clip.x,ct=double(d.y)+clip.y;
   const double cr=cl+clip.w,cb=ct+clip.h;
@@ -173,12 +187,13 @@ inline bool project_native_legacy_command(const Command& logical,
       } else {
         const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
         ff_gpu::CopyBounds sc{};
-        if(!ff_gpu::physical_fixed16(l*px,c.x16)||
-           !ff_gpu::physical_fixed16(t*py,c.y16)||
+        NativeQuad q{};
+        if(!physicalQuad(q)||
            !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
           return false;
+        c.x16=q.x; c.y16=q.y;
         c.coordinates=Coordinates::fractional16;
-        c.nativeW=a.w*px; c.nativeH=a.h*py;
+        c.nativeW=double(q.w)/65536.0; c.nativeH=double(q.h)/65536.0;
         c.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
       }
     }
@@ -207,11 +222,12 @@ inline bool project_native_legacy_command(const Command& logical,
     ff_gpu::NativeSpriteGeometry g{};
     ff_gpu::CopyBounds sc{};
     const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
-    if(!ff_gpu::physical_fixed16(l*px,g.x16)||
-       !ff_gpu::physical_fixed16(t*py,g.y16)||
+    NativeQuad q{};
+    if(!physicalQuad(q)||
        !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
       return false;
-    g.w=a.w*px; g.h=a.h*py;
+    g.x16=q.x; g.y16=q.y;
+    g.w=double(q.w)/65536.0; g.h=double(q.h)/65536.0;
     g.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
     if(!apply_native_sprite_geometry(c,viewport,g)) return false;
     c.logicalSpriteOrigin=false;
