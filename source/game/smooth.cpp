@@ -58,6 +58,12 @@ int frames_after_step=0,frames_between=0;  // for the log
 
 // The frame being drawn
 double alpha=1;
+// Opt-in diagnostics only. Independent of the rolling FPS HUD counters.
+bool frame_trace=false;
+unsigned long frame_trace_seq=0;
+unsigned frame_trace_ticks=0;
+double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
+double frame_trace_convert=0,frame_trace_present=0;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 double cam_x=0,cam_y=0; // the drawing camera, units
@@ -227,6 +233,9 @@ void Smooth::mission_end(void)
 void Smooth::mission_start(void)
 {
   init();
+  frame_trace=Cmd_line::get_int("frame_trace",0)!=0;
+  frame_trace_seq=frame_trace_ticks=0;
+  frame_trace_step=frame_trace_prev=frame_trace_interval=0;
   clear_step(steps[0]);
   clear_step(steps[1]);
   for (int i=0;i<IDS;i++)
@@ -316,6 +325,12 @@ void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
   last_frame=now_seconds();
+  if(frame_trace) {
+    frame_trace_interval=frame_trace_prev>0?last_frame-frame_trace_prev:0;
+    frame_trace_prev=last_frame;
+    frame_trace_convert=Video::t_convert;
+    frame_trace_present=Video::t_present;
+  }
   frame_active=0;
   blend=0;
   alpha=1;
@@ -636,6 +651,7 @@ void Smooth::fps_step(double seconds)
 {
   tm_step+=seconds;
   tm_steps++;
+  if(frame_trace) {frame_trace_step+=seconds; ++frame_trace_ticks;}
 }
 
 void Smooth::fps_frame(double draw_seconds)
@@ -643,6 +659,14 @@ void Smooth::fps_frame(double draw_seconds)
   tm_draw+=draw_seconds;
   tm_n++;
   double now=now_seconds();
+  if(frame_trace) {
+    MESSAGE("FRAMETRACE %lu %d %u %.6f %.3f %.3f %.3f %.3f %.3f",
+      ++frame_trace_seq,KbdStat::local_frame(),frame_trace_ticks,alpha,
+      frame_trace_interval*1000,frame_trace_step*1000,draw_seconds*1000,
+      (Video::t_convert-frame_trace_convert)*1000,
+      (Video::t_present-frame_trace_present)*1000);
+    frame_trace_ticks=0; frame_trace_step=0;
+  }
   if (tm_t0==0) tm_t0=now;
   if (now-tm_t0>=1.0)
   {

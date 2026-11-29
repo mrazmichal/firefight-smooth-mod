@@ -99,6 +99,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0/1 validation scheduling: exempt cpuIntegration from automatic cancellation of running full CI, matching the existing GPU integration exception. GitHub concurrency still permits only one pending run per group (newer pushes can replace pending runs); completed evidence must match the tested commit. Standalone renderer fixture workflow remains independent. No gameplay or activation changes.
 
+- CPU-5 opt-in frame_trace=1: emit FRAMETRACE rows (mission frame ordinal, local tick, consumed ticks since previous render, interpolation alpha, start-to-start interval ms, total simulation ms, draw ms, conversion ms, presentation ms). First interval is zero; diagnostic logging can perturb performance, and presentation time includes existing waits. No scheduler/rAF change. Parser and timed runtime verification pending; native gate stays closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
