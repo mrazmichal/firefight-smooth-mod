@@ -13,7 +13,7 @@ foreach(backend IN ITEMS cpu gpu)
     COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
       --fast --demo level1 --shot-every 60
       gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1 fullscreen=0
-      scale=1 smooth=0 widescreen=0 sos_none=1
+      scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1
     RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 240)
   file(WRITE "${PREF}/${backend}/run.log" "${log}")
   # Make crash diagnostics available in the CI console as well as artifacts.

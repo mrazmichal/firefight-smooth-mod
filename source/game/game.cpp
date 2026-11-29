@@ -21,6 +21,9 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+// Opt-in parity harness: keep real-time HUD/audio telemetry out of frame comparisons.
+static bool deterministic_replay_visuals=false;
+static unsigned replay_visual_ticks=0;
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -687,6 +690,14 @@ void Game::run_service(void)
   {
     Rand::unlock();
     timer+=KbdStat::time();
+    if (deterministic_replay_visuals)
+    {
+      // Advance only with the authoritative mission update, never on presentation.
+      const unsigned before=replay_visual_ticks++;
+      const unsigned frequency=Eem::get_frequency();
+      Sounds::advance_test_clock((unsigned)((1000ull*replay_visual_ticks)/frequency-
+                                            (1000ull*before)/frequency));
+    }
     if (Mp::DEBUG)
     {
       sfu_timer-=KbdStat::time();
@@ -851,10 +862,13 @@ void Game::display_service(Screen& screen)
 
 void Game::draw_snail(Screen &screen)
 {
-  int phs=Mysprites::snail.phases>0?(int)((long long)(Smooth::now()*30.0)%Mysprites::snail.phases):0;
-  if (Video::frame_rate<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
-  else if (Video::frame_rate<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
-  else if (Video::frame_rate<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
+  // Keep the snail visible in parity runs so its sprite path is still tested.
+  const int fps=deterministic_replay_visuals?9:Video::frame_rate;
+  const long long animation_tick=deterministic_replay_visuals?replay_visual_ticks:(long long)(Smooth::now()*30.0);
+  int phs=Mysprites::snail.phases>0?(int)(animation_tick%Mysprites::snail.phases):0;
+  if (fps<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
+  else if (fps<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
+  else if (fps<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
 }
 
                             
@@ -1103,6 +1117,13 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   cp.class_name="Firefight";
   cp.log_file="Firefght.log";
   Cwe::init(&cp);
+  deterministic_replay_visuals=Cmd_line::get_int("replay_visual_clock",0)!=0;
+  if (deterministic_replay_visuals)
+  {
+    CHECK(Cmd_line::get_int("fast",0)&&Cmd_line::get_int("sos_none",0));
+    Sounds::enable_test_clock();
+    replay_visual_ticks=0;
+  }
 
   Registry::set_mode(Registry::mode_Machine);
   unsigned tmp_len=sizeof(patch_path_buffer);

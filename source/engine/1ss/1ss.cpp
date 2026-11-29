@@ -17,6 +17,24 @@ static unsigned handle=0;
 static unsigned start_time;
 static unsigned sample_time;
 static unsigned handle_seed=1;
+static bool test_clock_enabled=false;
+static unsigned test_clock_ms=0;
+
+void Sounds::enable_test_clock()
+{
+  test_clock_enabled=true;
+  test_clock_ms=0;
+}
+
+void Sounds::advance_test_clock(unsigned milliseconds)
+{
+  if(test_clock_enabled) test_clock_ms+=milliseconds;
+}
+
+static unsigned sample_clock(int mode)
+{
+  return mode==SOS_NONE && test_clock_enabled ? test_clock_ms : GetTickCount();
+}
 
 int Sounds::extra_debug=0;
 int Sounds::active=0;
@@ -151,8 +169,9 @@ int Sounds::playing(Sample* sample)
   case SOS_WAVE:
     // check if current sample is still playing
     if(priority!=0) {
-      if(GetTickCount()<start_time) start_time=0;
-      unsigned elapsed=GetTickCount()-start_time;
+      const unsigned now=sample_clock(active_mode);
+      if(now<start_time) start_time=0;
+      unsigned elapsed=now-start_time;
       if(elapsed>sample_time) {
         DBG_MESSAGE("stopped sample detected in Sounds::playing");
         priority=0;
@@ -190,8 +209,9 @@ void Sounds::play(Sample* sample,int panning,int volume)
   case SOS_WAVE:
     // check if current sample is still playing
     if(priority!=0) {
-      if(GetTickCount()<start_time) start_time=0;
-      unsigned elapsed=GetTickCount()-start_time;
+      const unsigned now=sample_clock(active_mode);
+      if(now<start_time) start_time=0;
+      unsigned elapsed=now-start_time;
       if(elapsed>sample_time) {
         DBG_MESSAGE("stopped sample detected in Sounds::play");
         priority=0;
@@ -204,7 +224,7 @@ void Sounds::play(Sample* sample,int panning,int volume)
         Mix_PlayChannel(0,sample->chunk,0);  // was waveOutReset and waveOutWrite
       }
       sample_time=sample->time;
-      start_time=GetTickCount();
+      start_time=sample_clock(active_mode);
       // store current sample priority
       priority=sample->priority;
       // set unique play handle
