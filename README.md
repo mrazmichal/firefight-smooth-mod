@@ -1,3 +1,37 @@
+# Fire Fight – Smooth Mod
+
+![Fire Fight title screen](docs/screenshots/title.png)
+
+## About the mod
+
+Fire Fight – Smooth Mod is a modified version of the modern [Fire Fight port](https://github.com/tosiabunio/firefight-port), based on the original 1996 top-down shooter by Chaos Works.
+
+The main goal is to make the game feel smoother on modern hardware and displays, with a focus on smoother scrolling, rendering, frame pacing and responsiveness, while preserving the original gameplay, visual identity and simulation timing.
+
+## Development status
+
+**Work in progress.** Improvements are being developed and tested, including experimental rendering and timing changes.
+
+## Features & improvements
+
+*Coming soon — a detailed overview of the changes, technical improvements and configuration options will be added as development progresses.*
+
+## Credits & upstream project
+
+This mod builds on the work of **Maciej Miąsik** and his effort to preserve Fire Fight and bring it to modern platforms.
+
+- Original port: [tosiabunio/firefight-port](https://github.com/tosiabunio/firefight-port)
+- Original game: Chaos Works (1996)
+
+The original documentation is preserved below for reference. Its download links, status information and build instructions refer to the upstream project and may differ from this mod.
+
+---
+
+## Original README
+
+<details>
+<summary>Expand the original Fire Fight port README</summary>
+
 # Fire Fight
 
 ![Fire Fight title screen](docs/screenshots/title.png)
@@ -221,3 +255,5 @@ The port: Maciej Miąsik, with Claude Code (2026).
 
 - **The code written for the port** (2026 onwards) is under the [0BSD license](LICENSE): use it for anything, no conditions.
 - **The original Fire Fight** (the 1996 source code, data and soundtrack) is © 1996 Chaos Works, Electronic Arts and Epic MegaGames, as the game's own notice says. It comes with **no license**: it is here to preserve the game, and will be taken down if a rights holder asks (see [About this repository](#about-this-repository)).
+
+</details>
