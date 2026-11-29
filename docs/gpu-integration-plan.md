@@ -245,6 +245,8 @@ Phase 4 deterministic no-step render probe: under the explicit fast/visual-clock
 
 Phase 4 cross-mode determinism: use the smooth=0 CPU trace as a CTest fixture for smooth=1 and deterministic smooth=2 acceptance. Compare both CPU and native hashes against that reference, not merely against each other, so shared visual side effects cannot silently change simulation. Missing reference is fatal; fixture runs automatically for selected smooth tests. This adds a baseline dependency and may repeat baseline in separate CI invocations. New tests not executed; production simulation untouched.
 
+Phase 4 CI fixture reuse: run smooth=0, smooth=1 and deterministic smooth=2 in a single CTest invocation, so the shared baseline is executed once and fixture dependencies are respected. Keep resolution matrix independent even on failure. No acceptance criteria removed. New workflow not executed; dependent smooth tests are intentionally skipped if the reference fixture fails.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
