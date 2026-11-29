@@ -318,6 +318,17 @@ int main()
   if(ff_render::fixed_pixel_edge(INT64_MIN,603)!=0 ||
      ff_render::fixed_pixel_edge(INT64_MAX,603)!=603 ||
      ff_render::fixed_pixel_edge(65536,0)!=0) return 142;
+  // Independent rational pixel-center oracle for signed translations.
+  for(int pw=1;pw<=23;++pw) for(int nw=1;nw<=31;++nw)
+    for(int delta=-pw;delta<=pw;++delta) {
+      const int got=ff_render::project_translation(delta,pw,nw);
+      const int64_t twice=int64_t(2)*delta*nw+pw;
+      // The selected source index brackets the translated center.
+      if(int64_t(2)*pw*got>twice ||
+         int64_t(2)*pw*(got+1)<=twice) return 143;
+    }
+  if(ff_render::project_translation(-1,2,1)!=0 ||
+     ff_render::project_translation(1,2,1)!=1) return 144;
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);

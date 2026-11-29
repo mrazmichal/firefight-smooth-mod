@@ -144,6 +144,16 @@ inline int fixed_pixel_edge(int64_t edge,int limit) {
   const int64_t pixel=n/65536+(n%65536!=0);
   return int(std::min<int64_t>(pixel,limit));
 }
+// A translated destination pixel center samples floor(center + displacement).
+// Exact half ties select the increasing coordinate, including negative shifts.
+// Inputs are bounded integer picture displacements and positive dimensions.
+inline int project_translation(int displacement,int picture_extent,int native_extent) {
+  if(picture_extent<=0 || native_extent<=0) return 0;
+  const int64_t n=int64_t(displacement)*native_extent;
+  int64_t q=n/picture_extent,r=n%picture_extent;
+  if(r<0) { --q; r+=picture_extent; }
+  return int(q+(2*r>=picture_extent));
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

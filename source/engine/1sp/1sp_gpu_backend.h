@@ -4,6 +4,7 @@
 #include "1sp_gl.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_viewport.h"
+#include "1sp_visual_phase.h"
 #include <string>
 #include <cmath>
 
@@ -141,11 +142,6 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
   if(a.w<0||a.h<0) return false;
   if(logical.logicalSpriteOrigin && logical.op!=Operation::sprite) return false;
-  const double l=double(d.x)+(logical.logicalSpriteOrigin?
-      double(logical.logicalX16)/65536.0:a.x);
-  const double t=double(d.y)+(logical.logicalSpriteOrigin?
-      double(logical.logicalY16)/65536.0:a.y);
-  const double r=l+a.w,b=t+a.h;
   auto physicalQuad=[&](NativeQuad& q) {
     constexpr int64_t limit=int64_t(2147483647)*65536;
     const int64_t ox=int64_t(d.x)*65536,oy=int64_t(d.y)*65536;
@@ -188,16 +184,28 @@ inline bool project_native_legacy_command(const Command& logical,
     const auto s=logical.source.rect;
     const auto sa=logical.sourceArea;
     if(!contains({0,0,s.w,s.h},sa)) return false;
-    const double sx=double(s.x)+sa.x,sy=double(s.y)+sa.y;
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
-         !project_native_sampled_effect(c,viewport,l*ux,t*uy,r*ux,b*uy,
-           (sx+0.5)*ux,(sy+0.5)*uy)) return false;
+         c.lut.size()!=256) return false;
+      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
+      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
+      if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
+        return false;
+      c.sourceArea={int(sx/65536),int(sy/65536),1,1};
+      c.area=pixelRect(quad);
+      c.clip={0,0,viewport.w,viewport.h};
     } else {
       if(sa.w!=a.w||sa.h!=a.h) return false;
       if(logical.source.aliases(logical.destination)) {
-        if(!project_native_copy(c,viewport,sx*ux,sy*uy,l*ux,t*uy,a.w*ux,a.h*uy))
-          return false;
+        if(c.transparent < -1 || c.transparent > 255) return false;
+        const int ix=project_translation(s.x+sa.x-d.x-a.x,picture_w,viewport.w);
+        const int iy=project_translation(s.y+sa.y-d.y-a.y,picture_h,viewport.h);
+        const auto dest=pixelRect(quad);
+        const auto pair=clip_copy({dest.x+ix,dest.y+iy,dest.x,dest.y,dest.w,dest.h},
+                                   viewport.w,viewport.h);
+        c.area={pair.dx,pair.dy,pair.w,pair.h};
+        c.sourceArea={pair.sx,pair.sy,pair.w,pair.h};
+        c.clip={0,0,viewport.w,viewport.h};
       } else {
         c.x16=quad.x; c.y16=quad.y;
         c.coordinates=Coordinates::fractional16;
@@ -217,12 +225,10 @@ inline bool project_native_legacy_command(const Command& logical,
          logical.logicalShadowDy > picture_h ||
          logical.shadowOffset!=logical.logicalShadowDy*logical.destination.storage->stride()+
                                logical.logicalShadowDx) return false;
-      const double dx=double(logical.logicalShadowDx)*viewport.w/picture_w;
-      const double dy=double(logical.logicalShadowDy)*viewport.h/picture_h;
-      // Same pixel-center nearest-index contract as native rectangle copy.
-      // Quantize only the source displacement, not the sprite coverage.
-      if(!std::isfinite(dx)||!std::isfinite(dy)) return false;
-      const double ix=std::floor(dx+0.5),iy=std::floor(dy+0.5);
+      // Preserve the GPU pixel-center half-tie rule, using exact rational
+      // arithmetic rather than a floating point multiply/divide.
+      const int ix=project_translation(int(logical.logicalShadowDx),picture_w,viewport.w);
+      const int iy=project_translation(int(logical.logicalShadowDy),picture_h,viewport.h);
       if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
       c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
       c.shadowOffset=0;
