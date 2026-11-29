@@ -259,3 +259,22 @@ The port: Maciej Miąsik, with Claude Code (2026).
 - **The original Fire Fight** (the 1996 source code, data and soundtrack) is © 1996 Chaos Works, Electronic Arts and Epic MegaGames, as the game's own notice says. It comes with **no license**: it is here to preserve the game, and will be taken down if a rights holder asks (see [About this repository](#about-this-repository)).
 
 </details>
+
+## Renderer selection (experimental GPU branch)
+
+CPU rasterization remains the default. OpenGL presentation is independent of rasterization.
+In the `[Mods]` section of `settings.ini`, set `renderer=cpu`, `renderer=gpu`, or
+`renderer=auto` (the registry also accepts `renderer=str:gpu`). Override for one run:
+
+```sh
+firefight --renderer cpu --gl 0
+firefight --renderer auto
+firefight --renderer gpu --renderer-strict
+```
+
+Browser equivalents: `?renderer=cpu&gl=0`, `?renderer=auto`, and
+`?renderer=gpu&renderer-strict=1`. Command-line/query options override saved settings.
+`gl=0` disables GPU selection. Headless and Node remain CPU. Strict selection fails
+rather than silently falling back. The current prototype has no live GPU rasterizer,
+so GPU and auto requests fall back to CPU even if the capability probe succeeds.
+See [R8 integration report](docs/gpuConversion8-report.md).
