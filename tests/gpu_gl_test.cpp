@@ -61,6 +61,31 @@ static int mixed_commands()
   copy.copyOrder=CopyOrder::legacyRows; submit(copy);
   copy.sourceArea={1,2,5,1}; copy.area={2,2,5,1};
   copy.transparent=29; submit(copy);
+  copy.copyOrder=CopyOrder::snapshot;
+  copy.sourceArea={0,0,7,5}; copy.area={1,1,7,5};
+  submit(copy);
+  // Exercise the same command stream with the independent legacy walker.
+  Command sprite(Operation::sprite,SurfaceView(cpu));
+  sprite.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+  sprite.asset=0x100000; sprite.revision=1; sprite.artworkType=0x100;
+  sprite.rows=2; sprite.scale=2;
+  for(int mode : {0,1,2,3,5,6}) {
+    sprite.mode=mode; sprite.color=77; sprite.mirror=(mode%2)?2:0;
+    sprite.area={mode-2,mode+1,4,4};
+    sprite.lut.resize(mode==2 || mode==3?256:mode==5 || mode==6?65536:0);
+    for(size_t i=0;i<sprite.lut.size();++i)
+      sprite.lut[i]=static_cast<uint8_t>((3*(i/256)+5*(i%256))&255);
+    const auto a=sprite.area;
+    rle={a.x,a.y,a.w,a.h,sprite.mirror,0,sprite.definition.data(),17,19,23,cpu->cpuWrite()};
+    intptr_t uses=mode==1?reinterpret_cast<intptr_t>(&sprite.color):
+                  mode==0?0:reinterpret_cast<intptr_t>(sprite.lut.data());
+    _uniput_scaled(mode,uses,2,2);
+    rle.def=nullptr; rle.scr_adr=nullptr;
+    auto gpuSprite=sprite;
+    gpuSprite.destination=SurfaceView(gpu); gpuSprite.source=gpuSprite.destination;
+    backend.execute(gpuSprite);
+  }
+  vd_gl_asset_invalidate(sprite.asset,6);
   Command subclear(Operation::clear,view.subview({0,8,4,2}));
   subclear.color=91; submit(subclear);
   auto actual=backend.capture();

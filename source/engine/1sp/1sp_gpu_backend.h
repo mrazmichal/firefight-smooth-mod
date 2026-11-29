@@ -9,6 +9,35 @@ namespace ff_render {
 class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
+  // Legacy flags: hires=0x100; horizontal mirror is baked into the
+  // definition, while bit 1 reverses row traversal at draw time.
+  void sprite(const Command& c) {
+    const auto& d=c.destination;
+    const auto a=c.area;
+    if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 || c.mode==4 ||
+       c.scale<1 || c.rows<1 || a.w<=0 || a.h<=0 ||
+       a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
+       c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
+       !c.asset || c.definition.empty() || (c.mirror&~3) ||
+       c.lut.size()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
+      throw std::logic_error("unsupported GPU sprite");
+    // Until the GL helper exposes a scissor, only root clipping is safe.
+    if(d.rect.x || d.rect.y || d.rect.w!=root_.rect.w || d.rect.h!=root_.rect.h ||
+       c.clip.x || c.clip.y || c.clip.w!=d.rect.w || c.clip.h!=d.rect.h)
+      throw std::logic_error("GPU sprite view clipping not migrated");
+    const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
+    if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
+      throw std::logic_error("GPU asset ID overflow");
+    if(a.x>=d.rect.w || a.y>=d.rect.h ||
+       int64_t(a.x)+a.w<=0 || int64_t(a.y)+a.h<=0) return;
+    const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
+                                           c.definition.size(),a.w/c.scale,c.rows);
+    const bool flip=(c.mirror&2)!=0;
+    if(!texture || !vd_gl_scene_effect(texture,float(a.x),
+       float(int64_t(a.y)+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
+       c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size())))
+      throw std::logic_error("GPU sprite draw failed");
+  }
   void fail() {
     end();
     if(root_.storage) root_.storage->invalidateGpu();
@@ -50,6 +79,7 @@ public:
       const auto& d=c.destination;
       if(!d.aliases(root_) || c.coordinates!=Coordinates::parity)
         throw std::logic_error("unsupported GPU destination or coordinates");
+      if(c.op==Operation::sprite) { sprite(c); return; }
       const Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
       if(!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))
         throw std::logic_error("unresolved GPU command");
@@ -72,12 +102,9 @@ public:
            c.transparent < -1 || c.transparent > 255)
           throw std::logic_error("unsupported GPU copy source");
         const int sx=s.rect.x+b.x,sy=s.rect.y+b.y;
-        const bool overlap=x<sx+a.w && sx<x+a.w && y<sy+a.h && sy<y+a.h;
-        // The current GL copy helper implements legacy row traversal, not
-        // snapshot semantics for overlapping rectangles.
-        if(c.copyOrder==CopyOrder::snapshot && overlap && (x!=sx || y!=sy))
-          throw std::logic_error("GPU overlapping snapshot copy not migrated");
-        ok=vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);
+        ok=c.copyOrder==CopyOrder::snapshot
+          ?vd_gl_scene_copy_snapshot(sx,sy,x,y,a.w,a.h,c.transparent)
+          :vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);
       }
       if(!ok) throw std::logic_error("GL operation failed");
     } catch(...) {

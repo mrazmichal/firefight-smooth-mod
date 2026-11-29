@@ -21,6 +21,8 @@ Original v1.1 simulation remains authoritative: 33 ms ticks, physics, AI, collis
 
 Gate A implementation checkpoint after cac1dd8: added a strict single-visual-root GpuBackend pass for clear, rectangle, LUT effect and same-root copies, with nested views and explicit capture. Mixed-command fixture compares odd-width GPU output to a padded CPU oracle and checks fail-closed invalidation. CI/local execution not yet verified; sprites, overlapping snapshot copies, synchronized roots, context lifecycle and gameplay dispatch remain pending.
 
+Gate A follow-up after 198a3ab: canonical pass now draws cached hires sprite commands (modes 0/1/2/3/5/6, scale and vertical mirror, root clipping) and implements overlapping snapshot copies separately from legacy row copies. Extended mixed fixture with the real scaled walker and non-commutative LUTs. CI 46291886865 was still in progress at inspection; this follow-up is not locally executed. Nested sprite clipping, shcopy command dispatch, synchronized roots, context lifecycle and gameplay routing remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

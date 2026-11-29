@@ -844,6 +844,22 @@ int vd_gl_scene_shcopy(unsigned mask,int x,int y,int w,int h,int sx,int sy)
   return scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,y-sy,-1);
 }
 
+// Snapshot copy: one draw samples the pre-command indexed scene.
+int vd_gl_scene_copy_snapshot(int sx,int sy,int x,int y,int w,int h,int transparent)
+{
+  if (!scene_active || transparent < -1 || transparent > 255 ||
+      w<0 || h<0 || sx<0 || sy<0 || x<0 || y<0 ||
+      w>scene_w || h>scene_h || sx>scene_w-w || x>scene_w-w ||
+      sy>scene_h-h || y>scene_h-h) return 0;
+  if (!w || !h || (sx==x && sy==y)) return 1;
+  const unsigned char pixel[2]={0,1};
+  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  if (!mask) return 0;
+  int ok=scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,sy-y,transparent);
+  vd_gl_sprite_free(mask);
+  return ok;
+}
+
 int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
 {
   if (!scene_active || transparent < -1 || transparent > 255) return 0;
