@@ -1,6 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include "1sp_renderer_lifecycle.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -70,6 +71,7 @@ static int           fill_w, fill_h;
 // Mods: gl. Settings [Mods] gl: 1 = the palette and the scaling in a shader (default; 1sp_gl.cpp),
 // 0 = the SDL renderer, which converts the palette on the CPU. The engine switch gl=<n> overrides it
 // for one run. A GL that can't start (context, shaders) falls back to the renderer by itself.
+static RendererConfig::Lifecycle renderer_lifecycle;
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -204,6 +206,14 @@ static void open_window (void)
   int want_gl=(int)Registry::get_int("Mods","gl",1);
   Registry::set_int("Mods","gl",(unsigned)(want_gl!=0));
   want_gl=(int)Cmd_line::get_int("gl",want_gl);  // this run only, not saved
+  const char* saved_renderer=Registry::get_string("Mods","renderer","cpu");
+  const char* requested_renderer=Cmd_line::get_string("renderer",NULL);
+  auto options=RendererConfig::resolve(saved_renderer,requested_renderer,want_gl!=0,
+    Cmd_line::get_int("renderer_strict",0)!=0);
+  renderer_lifecycle.configure(options,false);
+  SYSINFO("video: requested renderer %s, gl=%d", (char*)RendererConfig::name(options.requested),want_gl);
+  if(renderer_lifecycle.state==RendererConfig::State::failed)
+    FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)renderer_lifecycle.reason);
   if(want_gl)
   {
     vd_gl_attributes();
@@ -224,6 +234,15 @@ static void open_window (void)
       SDL_GL_ResetAttributes();
     }
   }
+  if(renderer_lifecycle.state==RendererConfig::State::probing)
+  {
+    if(!gl_on) renderer_lifecycle.unavailable("GL initialization failed");
+    else if(!vd_gl_probe_integer()) renderer_lifecycle.unavailable("integer framebuffer or shader probe failed");
+    else renderer_lifecycle.ready(false); // R8: gameplay remains CPU-authoritative until backend integration.
+  }
+  SYSINFO("video: actual renderer cpu (%s)",(char*)renderer_lifecycle.reason);
+  if(renderer_lifecycle.state==RendererConfig::State::failed)
+    FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)renderer_lifecycle.reason);
   if(!gl_on)
   {
     sdl_window=SDL_CreateWindow(window_title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
@@ -293,6 +312,7 @@ void    VD_sdl::quit(int changemode)
   {
     if(gl_on)
     {
+      renderer_lifecycle.invalidate();
       vd_gl_quit();
       gl_on=0;
     }

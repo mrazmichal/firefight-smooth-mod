@@ -13,6 +13,7 @@
 
 #define FF_GL_FUNCTIONS(X) \
   X(GLenum, GetError, (void)) \
+  X(void, GetIntegerv, (GLenum, GLint*)) \
   X(const GLubyte*, GetString, (GLenum)) \
   X(GLuint, CreateShader, (GLenum)) \
   X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const*, const GLint*)) \
@@ -310,7 +311,10 @@ int vd_gl_init (SDL_Window *window, const char **error)
 #undef FF_GL_LOAD
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
-  snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
+  GLint max_texture=0, max_viewport[2]={0,0};
+  gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture);
+  gl.GetIntegerv(GL_MAX_VIEWPORT_DIMS,max_viewport);
+  snprintf(info, sizeof(info), "%s, %s; max texture %d, viewport %dx%d", version ? version : "?", renderer ? renderer : "?", (int)max_texture, (int)max_viewport[0], (int)max_viewport[1]);
 
   GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
   if (!vs)
@@ -701,5 +705,15 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
+  return ok;
+}
+
+// Startup-only probe: use the actual indexed target and its shaders, not a version string.
+int vd_gl_probe_integer()
+{
+  if (!vd_gl_scene_resize(4,4)) return 0;
+  const int ok=vd_gl_scene_begin(0);
+  if (ok) vd_gl_scene_end();
+  vd_gl_scene_free();
   return ok;
 }

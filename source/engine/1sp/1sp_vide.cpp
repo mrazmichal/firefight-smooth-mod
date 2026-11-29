@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include "1sp_renderer_lifecycle.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -15,6 +16,16 @@ static void choose_wide (void)
   if(chosen)
     return;
   chosen=1;
+  if(Comm::headless)
+  {
+    const char* saved=Registry::get_string("Mods","renderer","cpu");
+    const char* requested=Cmd_line::get_string("renderer",NULL);
+    RendererConfig::Lifecycle lifecycle;
+    lifecycle.configure(RendererConfig::resolve(saved,requested,false,Cmd_line::get_int("renderer_strict",0)!=0),true);
+    SYSINFO("video: headless requested renderer %s, actual cpu (%s)",(char*)RendererConfig::name(lifecycle.options.requested),(char*)lifecycle.reason);
+    if(lifecycle.state==RendererConfig::State::failed)
+      FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)lifecycle.reason);
+  }
   int req=(int)Registry::get_int("Mods","widescreen",1);
   Registry::set_int("Mods","widescreen",(unsigned)req);
   if(Comm::headless)
