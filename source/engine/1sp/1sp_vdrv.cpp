@@ -2,6 +2,7 @@
 #include "1sp_vide.h"
 #include "1sp_gl.h"
 #include "1sp_gpu_backend.h"
+#include "1sp_gpu_geometry.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -456,10 +457,18 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    if(indexed)
-      ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,out_w,out_h,
-                                            {dst.x,dst.y,dst.w,dst.h});
-    else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    if(indexed) {
+      // Share the physical presentation rectangle with the future native
+      // target. The existing parity pass still owns its legacy-sized root.
+      ff_gpu::RenderViewport viewport{};
+      if(ff_gpu::viewport_from_world(out_w,out_h,dst.x,dst.y,dst.w,dst.h,
+                                      screen_sx,screen_sy,viewport))
+        ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,
+          viewport.drawable_w,viewport.drawable_h,
+          {viewport.x,viewport.y,viewport.w,viewport.h});
+      else if(out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
+        throw std::logic_error("invalid indexed presentation viewport");
+    } else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).

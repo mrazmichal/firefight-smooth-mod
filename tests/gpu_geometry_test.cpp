@@ -151,5 +151,15 @@ int main()
      render_viewport(1920,1080,INT32_MAX,0,1440,1080,640,400,1,viewport) ||
      render_viewport(1920,1080,0,0,1440,1080,640,400,0,viewport) ||
      viewport.x!=240 || viewport.w!=1440) return 51;
+  // Device-facing contract uses logical dimensions directly, independent
+  // of low/high artwork and CPU scale. Preserve last valid layout on failure.
+  if(!viewport_from_world(3840,2160,192,0,3456,2160,320,200,viewport) ||
+     !viewport.transform(0,0,native) || viewport.world_w!=320 ||
+     std::abs(native.project(320LL*65536,200LL*65536).x-3456)>1e-9) return 52;
+  if(!viewport_from_world(2560,1440,0,0,2560,1440,400,200,viewport) ||
+     viewport.world_w!=400 || viewport.world_h!=200) return 53;
+  if(viewport_from_world(0,0,0,0,0,0,320,200,viewport) ||
+     viewport_from_world(100,100,10,0,100,100,320,200,viewport) ||
+     viewport.world_w!=400) return 54;
   return 0;
 }

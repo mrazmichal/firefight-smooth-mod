@@ -157,6 +157,8 @@ Phase 2/3 checkpoint: run 46312076909 at 732e8f1 passed build, synthetic/desktop
 
 Phase 3 viewport contract preparation: add GL-independent RenderViewport/render_viewport separating physical drawable and destination letterbox from legacy picture dimensions and world extent. Hires artwork scale is divided out exactly once; local scene projection excludes presentation offset. Test 1–4 legacy scales, HiDPI drawable, widescreen, 4:3 stretch and invalid/overflowing destination bounds. No production dispatch yet; full parity run 46312076909 passed net3, remaining suite still in progress at inspection. New fixture not built or executed.
 
+Phase 3 device contract: route strict indexed VD_sdl presentation through RenderViewport constructed from actual drawable layout and logical screen_sx/screen_sy, without inferring world dimensions from CPU scale. Existing parity root stays legacy-sized and presentation uses the same rectangle; zero-sized minimized output remains a no-op. Add geometry fixtures for device-facing logical extents and invalid layouts. No native target activation or simulation changes. Run 46312076909 net3 and synthetic steps passed; remaining suite in progress. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

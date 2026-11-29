@@ -89,6 +89,19 @@ inline bool render_viewport(int drawable_w,int drawable_h,
   out={drawable_w,drawable_h,x,y,w,h,picture_w/units,picture_h/units};
   return true;
 }
+// Map the legacy logical picture into the same physical destination used
+// by presentation. Keep the local native target origin at (0,0).
+// A minimized drawable has no renderable viewport.
+inline bool viewport_from_world(int drawable_w,int drawable_h,
+                                int x,int y,int w,int h,
+                                int world_w,int world_h,RenderViewport& out)
+{
+  if(drawable_w<=0||drawable_h<=0||x<0||y<0||w<=0||h<=0||
+     w>drawable_w||h>drawable_h||x>drawable_w-w||y>drawable_h-h||
+     world_w<=0||world_h<=0) return false;
+  out={drawable_w,drawable_h,x,y,w,h,double(world_w),double(world_h)};
+  return true;
+}
 // Native sprite geometry: position is world 16.16, extent is in world units,
 // not CPU framebuffer pixels. Clipping is a separate physical scissor; never
 // shrink the projected quad (that would change the artwork sampling phase).
