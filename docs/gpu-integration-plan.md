@@ -203,6 +203,8 @@ Phase 3 native independent copy: project CPU-authoritative source subviews to fr
 
 Phase 3 fractional same-root copy: define nearest indexed source by floor(destination pixel center + physical translation), ties toward increasing top-left coordinate. Pure translation reduces to a constant integer offset, preserving paired clipping and existing snapshot/ordered row GL operations. Extend synthetic fixture with both signs, half ties and overlap orders. This is native-only sampling, not a change to legacy parity. Fractional shadow projection still pending. New test not built or executed; previous synthetic regression unresolved.
 
+Regression fix: crash diagnostics 46316543480 built successfully but strict title and net3 aborted with GL operation failed. Source inspection found mode 10 branch accidentally inserted into prototype RGB sprite shader (undeclared uniforms/output), not indexed scene effect shader. Move it to scene_effect_fragment; legacy prototype unchanged. This is a concrete shader defect; rerun required to verify all failures resolved. Fractional shadow work deferred to prioritize parity.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

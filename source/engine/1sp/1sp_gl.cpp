@@ -152,7 +152,6 @@ const char *sprite_fragment_src =
   "  ivec2 n = textureSize(sprite, 0);\n"
   "  ivec2 p = clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n - 1);\n"
   "  uvec2 t = texelFetch(sprite, p, 0).rg;\n"
-  "  if (mode == 10) { index_out=t.r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
   "  color = texelFetch(palette, ivec2(int(t.r), 0), 0);\n"
   "}\n";
@@ -230,6 +229,7 @@ const char *scene_effect_fragment =
   "  ivec2 n = textureSize(sprite, 0);\n"
   "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
   "  if (mode == 8) { ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = ivec2(p.x, int(copy_delta.y)-1-p.y)+ivec2(external_origin); index_out=texelFetch(sprite,q,0).r; if (int(index_out)==transparent_index) discard; return; }\n"
+  "  if (mode == 10) { index_out=t.r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
   "  int s = int(t.r);\n"
   "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
