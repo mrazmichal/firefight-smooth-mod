@@ -115,6 +115,8 @@ Independent Phase 3 preparation while level1 parity runs: extract the R5 drawabl
 
 Independent Phase 6 preparation: extract only the GL-independent R9 AtlasAllocator from gpuConversion9 (not PackedSpriteCache or production dispatch). Extend gpu_cache fixture for page limits, shelf placement, pinned exhaustion, generation invalidation, stale releases and byte budget. No GL texture allocation or renderer activation changes; local execution pending. Level1 parity run 46306907863 still executing.
 
+Verified 643f3f2: [GPU parity run 46306907863](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46306907863) completed successfully, including release build, six synthetic/desktop tests, strict title and level1 full replay exact indexed/BMP parity, sync and transfer assertions. [Diagnostics 46306907876](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46306907876) also succeeded (workflow success is not proof of sanitizer cleanliness). Enable all eight original and four golden demo parity cases in the independent GPU workflow, retain per-demo capture/difference evidence, and extend its timeout for serial runs. Extended matrix and newer head remain unverified; do not close phase 2 yet.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -171,8 +173,8 @@ Sources: R1–R4, R6–R7 and existing Screen operation inventory.
 - [ ] Audit asset revisions, direct CPU visual borrows, shadow-copy callers and temporary source lifetimes; retain exact legacy row/snapshot ordering.
 - [ ] Complete GPU terrain/static/dynamic ordering, fog, snow, cloud, lightning, radar and special effects; preserve original LUT and covered-zero semantics.
 - [ ] Keep FLC decoding on CPU; upload only changed decoded regions through explicit ownership/commands. Complete font/capture/transition paths required for parity.
-- [ ] Pass title ten-frame raw index and BMP comparisons.
-- [ ] Pass level1 full replay with equal sparse raw index and BMP captures.
+- [x] Pass title ten-frame raw index and BMP comparisons (643f3f2, run 46306907863).
+- [x] Pass level1 full replay with equal sparse raw index and BMP captures (643f3f2, run 46306907863).
 - [ ] Extend strict GPU replay coverage to all eight original and existing golden demos; compare deterministic tick/RNG/checksum traces.
 - [ ] Verify no recurring whole CPU framebuffer uploads/readbacks; explicit captures and documented asset transfers only.
 
