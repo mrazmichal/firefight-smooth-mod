@@ -222,6 +222,36 @@ static int external_copy_commands()
   return 0;
 }
 
+extern "C" char font_hi;
+extern "C" void _font_put_char(void*,int,unsigned char*,int,int);
+extern "C" void _font_put_char_scaled(void*,int,unsigned char*,int,int,int);
+
+static int glyph_commands()
+{
+  using namespace ff_render;
+  auto cpu=std::make_shared<SurfaceStorage>(41,39,45);
+  auto gpu=std::make_shared<SurfaceStorage>(41,39,45,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),99);
+  for(int y=0;y<39;++y) std::memset(cpu->cpuWrite()+y*45,99,41);
+  for(int k : {1,2}) for(int flip : {0,2}) {
+    Command glyph(Operation::glyph,SurfaceView(gpu).subview({1,1,39,37}));
+    glyph.area={2+k,2+flip*8,8*k,8*k};
+    glyph.scale=k; glyph.mirror=flip; glyph.color=flip?17:0;
+    glyph.coverage.assign(64,0);
+    const int c=flip?164:65;
+    _font_put_char(&font_hi,c,glyph.coverage.data(),8,1);
+    auto* dst=cpu->cpuWrite()+(1+glyph.area.y+(flip?8*k-1:0))*45+1+glyph.area.x;
+    _font_put_char_scaled(&font_hi,c,dst,flip?-45:45,glyph.color,k);
+    backend.execute(glyph);
+  }
+  auto actual=backend.capture();
+  backend.end();
+  for(int y=0;y<39;++y)
+    if(!std::equal(actual.data()+y*41,actual.data()+(y+1)*41,cpu->cpuRead()+y*45)) return 56;
+  return 0;
+}
+
 static int run(SDL_Window* window)
 {
   using ReadPixels = void (APIENTRY *)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
@@ -545,6 +575,7 @@ int main(int argc, char** argv)
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
     if (!result) result=external_copy_commands();
+    if (!result) result=glyph_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

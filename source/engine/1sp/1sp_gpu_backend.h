@@ -141,6 +141,27 @@ public:
       if(!d.aliases(root_) || c.coordinates!=Coordinates::parity)
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
+      if(c.op==Operation::glyph) {
+        const auto a=c.area;
+        if(c.scale<1 || a.w<=0 || a.h<=0 || a.w%c.scale || a.h%c.scale ||
+           (c.mirror&~2) || !contains({0,0,d.rect.w,d.rect.h},a) ||
+           !contains(c.clip,a) ||
+           c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
+           c.coverage.size()>std::numeric_limits<size_t>::max()/2)
+          throw std::logic_error("invalid GPU glyph");
+        std::vector<uint8_t> pixels(c.coverage.size()*2);
+        for(size_t i=0;i<c.coverage.size();++i)
+          pixels[2*i+1]=c.coverage[i]?1:0;
+        const auto texture=vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
+        if(!texture) throw std::logic_error("GPU glyph upload failed");
+        const bool flip=(c.mirror&2)!=0;
+        const int x=d.rect.x+a.x,y=d.rect.y+a.y;
+        const int ok=vd_gl_scene_effect(texture,float(x),float(y+(flip?a.h:0)),
+                         float(a.w),flip?-float(a.h):float(a.h),1,c.color,nullptr,0);
+        vd_gl_sprite_free(texture);
+        if(!ok) throw std::logic_error("GPU glyph draw failed");
+        return;
+      }
       const Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
       if(!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))
         throw std::logic_error("unresolved GPU command");

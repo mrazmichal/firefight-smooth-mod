@@ -119,7 +119,7 @@ struct SurfaceView {
   bool aliases(const SurfaceView& other) const { return storage==other.storage; }
 };
 enum class Coordinates { parity, fractional16 };
-enum class Operation { clear, rectangle, copy, sprite, effect, present };
+enum class Operation { clear, rectangle, copy, sprite, effect, present, glyph };
 enum class CopyOrder { snapshot, legacyRows };
 struct Command {
   Operation op;
@@ -138,6 +138,8 @@ struct Command {
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut;
+  // Glyph: tightly packed one-byte coverage per unscaled pixel, independent of ink.
+  std::vector<uint8_t> coverage;
   Command(Operation o,SurfaceView d):op(o),destination(d),source(d),clip{0,0,d.rect.w,d.rect.h} {}
 };
 class Backend {
@@ -174,6 +176,22 @@ public:
     if(c.op==Operation::sprite) {
       if(!sprite_) throw std::logic_error("sprite executor unavailable");
       sprite_(c); return;
+    }
+    if(c.op==Operation::glyph) {
+      const auto a=c.area;
+      if(c.coordinates!=Coordinates::parity || c.scale<1 || a.w<=0 || a.h<=0 ||
+         a.w%c.scale || a.h%c.scale || (c.mirror&~2) ||
+         !contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a) ||
+         c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale))
+        throw std::logic_error("invalid glyph command");
+      auto* dst=d.cpuWrite();
+      const int stride=d.storage->stride(),w=a.w/c.scale,h=a.h/c.scale;
+      for(int y=0;y<a.h;++y) for(int x=0;x<a.w;++x) {
+        const int row=(c.mirror&2)?h-1-y/c.scale:y/c.scale;
+        if(c.coverage[size_t(row)*w+x/c.scale])
+          dst[size_t(a.y+y)*stride+a.x+x]=c.color;
+      }
+      return;
     }
     if(c.op==Operation::present) throw std::logic_error("presentation executor unavailable");
     Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;

@@ -31,6 +31,8 @@ Gate A/B prerequisite after 5235edb: canonical copy now accepts independent CPU-
 
 Gate B routing prerequisite after a1b0872: added a scoped backend binding for one explicitly GPU-authoritative visual root and routed Screen sprite, clear, rectangle, effect, copy and bound pixel plots through canonical dispatch. Removed the unnecessary early CPU write borrow in typed sprite dispatch; collision and pointer-offset shadow paths still use the legacy walker. CPU-only roots remain independent and GPU dispatch never falls back. Added backend-independent routing tests. No gameplay caller binds a visual root yet; fonts, pointer-offset shadows, frame presentation and capture still need migration. CI 46294528459 was queued at inspection; previous runs cancelled. No passing gate claimed.
 
+Gate B/D prerequisite after ede8ba2: bound Screen text emits canonical glyph coverage commands from the original compiled font rasterizer, with zero-valued ink, scale, reverse row order and nested destination support. CPU text path remains unchanged. Added GPU/legacy walker fixture with accented byte glyphs and padded roots. Glyph textures are temporary, not cached; gameplay frame binding, shadow routing and capture remain pending. CI 46294661003 was pending at inspection and previous runs cancelled; no test execution claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
