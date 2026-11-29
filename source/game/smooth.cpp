@@ -323,10 +323,26 @@ void Smooth::begin_frame(int after_step)
   if (steps[cur_step].frame!=frame)
     return;  // the step wasn't noted (a step outside Game::main_loop): draw as before
   frame_active=1;
-  blend=(smooth_mode==FRAMES)&&!Eem::untimed&&!Comm::headless&&(steps[prev_step].frame==frame-1);
+  // Explicit deterministic visual replay probe: sample the midpoint of
+  // consecutive recorded ticks, without scheduling extra simulation steps.
+  // Never enable this in ordinary timed or headless gameplay.
+  static const bool midpoint_probe=
+    Cmd_line::get_int("replay_visual_clock",0)!=0 &&
+    Cmd_line::get_int("replay_interpolation_probe",0)!=0 &&
+    Cmd_line::get_int("fast",0)!=0 && Cmd_line::get_int("sos_none",0)!=0;
+  const bool probe=midpoint_probe && Eem::untimed && !Comm::headless;
+  blend=(smooth_mode==FRAMES)&&(!Eem::untimed||probe)&&!Comm::headless&&
+    (steps[prev_step].frame==frame-1);
   if (blend)
   {
-    alpha=(now_seconds()-tick_time)/tick_seconds();
+    alpha=probe?0.5:(now_seconds()-tick_time)/tick_seconds();
+    if(probe) {
+      static bool reported=false;
+      if(!reported) {
+        MESSAGE("deterministic replay interpolation midpoint active");
+        reported=true;
+      }
+    }
     if (alpha<0) alpha=0;
     if (alpha>1) alpha=1;
   }

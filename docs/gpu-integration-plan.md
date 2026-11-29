@@ -237,6 +237,8 @@ Phase 4 production acceptance: register gpu_native_level1_smooth as a separate C
 
 Phase 4 production smooth diagnostics: add independent bounded GDB native level1 replay with smooth=1 to crash diagnostics, distinct logs/captures and activation/completion checks, even if preceding native replay fails. Preserve smooth=0 and legacy checks. No production changes. New diagnostic not executed; smooth=2 and complete acceptance remain pending.
 
+Phase 4 deterministic interpolation probe: explicit replay_interpolation_probe=1, gated by fast, replay_visual_clock, sos_none, untimed/non-headless and smooth=2, samples alpha=0.5 only with consecutive tick snapshots. No extra render scheduling or simulation steps. Add CPU/native midpoint acceptance with mandatory activation marker and existing trace/transfer assertions. Timed smooth=2 scheduling and actual intermediate-frame cadence still untested. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

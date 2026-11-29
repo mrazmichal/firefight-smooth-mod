@@ -2,8 +2,12 @@
 if(NOT DEFINED SMOOTH_MODE)
   set(SMOOTH_MODE 0)
 endif()
-if(NOT SMOOTH_MODE MATCHES "^[01]$")
-  message(FATAL_ERROR "Native deterministic replay requires smooth=0 or smooth=1")
+if(NOT SMOOTH_MODE MATCHES "^[012]$")
+  message(FATAL_ERROR "Invalid native replay smooth mode")
+endif()
+set(interpolation_probe 0)
+if(SMOOTH_MODE EQUAL 2)
+  set(interpolation_probe 1)
 endif()
 file(REMOVE_RECURSE "${PREF}")
 foreach(backend IN ITEMS cpu native)
@@ -27,7 +31,7 @@ foreach(backend IN ITEMS cpu native)
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=${SMOOTH_MODE} widescreen=0
-    sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
+    sos_none=1 replay_visual_clock=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
@@ -45,6 +49,9 @@ foreach(backend IN ITEMS cpu native)
   if(NOT "${result}" STREQUAL "0" OR NOT log MATCHES "in sync to the end" OR
      NOT log MATCHES "video: OpenGL " OR log MATCHES "using the SDL renderer|video: SDL renderer|execution failed")
     message(FATAL_ERROR "${backend} replay failed (${result}); see ${PREF}/${backend}/stderr.log\n${log}")
+  endif()
+  if(interpolation_probe AND NOT log MATCHES "deterministic replay interpolation midpoint active")
+    message(FATAL_ERROR "${backend}: midpoint interpolation was not exercised")
   endif()
   string(REGEX MATCHALL "FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=-?[0-9]+" trace "${stdout_log}")
   list(LENGTH trace count)
