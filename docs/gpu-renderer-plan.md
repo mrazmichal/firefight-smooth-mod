@@ -163,3 +163,7 @@ Variant B is selected. The primary product goal in section 0 is mandatory. Curre
 | R10 | Full CPU/GPU regression matrix, all original/golden demos, LAN/relay, desktop/browser, native 1080p/1440p/4K and high-refresh visual tests; document results and limitations | Section 11 acceptance gates met before considering auto default or merging |
 
 Do not equate committed code with verified functionality. Prioritize a real playable vertical slice after R1/R2 rather than adding isolated optimizations. Keep main unchanged pending review. 8K and 240 Hz remain stretch targets; release performance thresholds require measured baseline. The strict test presently checks final RGB from synthetic sprites, not exhaustive index parity or real gameplay. Current effects snapshot the whole GPU target and upload LUT bytes per draw; optimize only after correctness is established.
+
+## Integration handoff
+
+See [GPU renderer integration and presentation roadmap](gpu-integration-plan.md) for source branches, pinned commits, current integration status, implementation gates, and future subpixel, prediction, zoom and frame-pacing work.
