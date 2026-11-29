@@ -2746,6 +2746,12 @@ void Myship::draw_object(Screen& screen,int plane)
 void Myship::draw_hud(Screen& screen)
 {
   if(id!=world->get_current_displayed()) return;
+  // Active world zoom defines HUD scale. Do not nest the independent
+  // half-size diagnostic inside that projection.
+  if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
+    dispinfo->draw_object(screen,9);
+    return;
+  }
   // Keep exact legacy rendering available. The half-size panel is opt-in
   // until the visual and demo regression gates have passed.
   if(Cmd_line::get_int("hud_scale",100)==50 && screen.type==Spr::hires &&

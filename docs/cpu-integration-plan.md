@@ -151,6 +151,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - HUD task: add native half-size HUD command scope, independent of world zoom, with centered horizontal transform and top/bottom anchors. Draw indexed primitives directly into physical target, preserving LUT effects and original texel sampling without scratch compositing. Reject overlapping scopes and unsupported commands. Ship panel uses it for hud_scale=50; other overlays and live validation remain pending. Added native scope/geometry/LUT fixtures. Latest previous HUD fixture workflow still running at inspection.
 
+- HUD zoom clarification: honor world-linked HUD scale (091f8fe/dc86c2f) before the independent hud_scale=50 diagnostic so combining options cannot nest incompatible scopes or shrink twice. Assert separate HUD pass acquisition, add centered zoomed HUD and stock overlay regression fixture. Menu, fade, debug, messages and other overlays intentionally retain stock projection per updated user task. Native half-HUD fixtures passed 5986bce (46317859024); new fixture and runtime pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

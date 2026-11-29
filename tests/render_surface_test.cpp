@@ -9,6 +9,26 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Ship panel projection matches world scale, not an extra half-size pass.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(12,8,12));
+    NativeCpuTarget native(picture,18,12);
+    ScopedRenderTarget binding(picture,native,ScopedRenderTarget::Kind::nativeCpu);
+    Command clear(Operation::clear,picture); clear.color=3; native.execute(clear);
+    {
+      NativeCpuTarget::WorldPass hud(native,150);
+      Command panel(Operation::rectangle,picture);
+      panel.area={2,0,8,2}; panel.color=9; native.execute(panel);
+      rejects([&]{ScopedRenderTarget::HalfHudScope nested(picture);});
+    }
+    const auto* px=native.view().cpuRead();
+    require(px[2*18+5]==9&&px[3*18+12]==9);
+    require(px[2*18+4]==3&&px[2*18+13]==3&&px[1*18+5]==3);
+    Command overlay(Operation::rectangle,picture);
+    overlay.area={0,0,2,2}; overlay.color=7; native.execute(overlay);
+    require(px[0]==7&&px[2*18+2]==7);
+  }
+
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(12,8,12));
     NativeCpuTarget native(picture,24,16);

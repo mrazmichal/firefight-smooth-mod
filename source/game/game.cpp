@@ -845,6 +845,7 @@ void Game::display_service(Screen& screen)
       bool active;
       ~HudPassGuard() { if(active) Video::end_native_world(); }
     } hud{Video::begin_native_world(screen,hud_extra_x,hud_extra_y)};
+    if(!hud.active) throw std::logic_error("native HUD projection unavailable after world pass");
     View::run_hud(screen);
   }
   // Input mapping follows the composed frame, not the transient world scope.
