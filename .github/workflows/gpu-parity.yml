@@ -45,6 +45,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1$' --no-tests=error --output-on-failure
+      - name: Native subpixel gameplay replay
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1_smooth$' --no-tests=error --output-on-failure
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

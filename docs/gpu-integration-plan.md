@@ -233,6 +233,8 @@ Native replay evidence hardening: write stdout, stderr and process result before
 
 Native replay evidence: independent GDB step in run 46318895624 (0ee2c6b) succeeded, confirming native activation and replay completion with smooth=0 at default window size. Full workflow still running at observation; no trace/transfer/resolution acceptance inferred. Allow 480 seconds for software-GL native replay and 720 at 2160p, retain 240 seconds CPU budget, increase CTest enclosing limits accordingly. This is a bounded harness adjustment, not a confirmed root cause of earlier failures; no logs available for those failures yet. New harness not executed. Correct prior relative-motion fixture count: 15 cases * 1200 pixels = 18000 comparisons (not 14400).
 
+Phase 4 production acceptance: register gpu_native_level1_smooth as a separate CPU/native deterministic replay with smooth=1 (fine positions, not wall-clock inter-frame scheduling). Reuse full trace, frame-set, dimensions and transfer assertions and collect artifacts through existing native glob. CI runs it even if preceding native replay fails. Existing smooth=0 baseline retained. New test not built or executed; no acceptance claim; smooth=2 scheduling still needs separate coverage.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

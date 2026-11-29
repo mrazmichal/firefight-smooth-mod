@@ -1,4 +1,10 @@
 # Native replay acceptance: simulation parity, not legacy pixel parity.
+if(NOT DEFINED SMOOTH_MODE)
+  set(SMOOTH_MODE 0)
+endif()
+if(NOT SMOOTH_MODE MATCHES "^[01]$")
+  message(FATAL_ERROR "Native deterministic replay requires smooth=0 or smooth=1")
+endif()
 file(REMOVE_RECURSE "${PREF}")
 foreach(backend IN ITEMS cpu native)
   set(native_enabled 0)
@@ -20,7 +26,7 @@ foreach(backend IN ITEMS cpu native)
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
-    shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0
+    shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=${SMOOTH_MODE} widescreen=0
     sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")
