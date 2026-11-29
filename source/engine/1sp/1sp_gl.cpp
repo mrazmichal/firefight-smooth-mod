@@ -6,6 +6,9 @@
 #include <SDL_opengl.h>
 #include <string.h>
 #include <stdio.h>
+#include <cmath>
+#include <algorithm>
+#include <array>
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -67,6 +70,9 @@ GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
 bool scene_active;
+std::array<unsigned char,65536> last_lut{};
+unsigned last_lut_size = 0;
+bool last_lut_valid = false;
 GLint sprite_origin, sprite_extent, sprite_view;
 GLint  u_size, u_sharp;
 int    tex_w, tex_h;
@@ -550,6 +556,7 @@ void vd_gl_scene_free()
     if (scene_lut) gl.DeleteTextures(1, &scene_lut);
   }
   scene_scratch = scene_lut = 0;
+  last_lut_valid = false;
   scene_fbo = scene_image = 0;
   scene_w = scene_h = 0;
   scene_active = false;
@@ -664,6 +671,8 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
+      !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) ||
+      !std::isfinite(x+w) || !std::isfinite(y+h) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==5 || mode==6))
     return 0;
   const unsigned required = mode==1 ? 0 : (mode<=3 ? 256 : 65536);
@@ -675,14 +684,41 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2);
   if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
-  if (mode==3 || mode==5 || mode==6)
-    gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,scene_w,scene_h);
+  if (mode==3 || mode==5 || mode==6) {
+    // Conservative pixel bounds; scratch uses the same GL coordinates as the scene.
+    const auto bound = [](double v, int limit) {
+      return int(std::max(0.0, std::min(v, double(limit))));
+    };
+    const int l=bound(std::floor(double(x)),scene_w);
+    const int r=bound(std::ceil(double(x+w)),scene_w);
+    const int t=bound(std::floor(double(y)),scene_h);
+    const int b=bound(std::ceil(double(y+h)),scene_h);
+    if (r>l && b>t)
+      gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,l,scene_h-b,l,scene_h-b,r-l,b-t);
+  }
+  const bool scratch_ok = gl.GetError()==GL_NO_ERROR;
   gl.ActiveTexture(GL_TEXTURE3);
   unsigned char zero=0;
-  effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);
+  const bool changed = !last_lut_valid || last_lut_size != required ||
+    (required && memcmp(last_lut.data(),lut,required)!=0);
+  if (changed) {
+    if (scene_lut && last_lut_valid && last_lut_size==required) {
+      gl.BindTexture(GL_TEXTURE_2D,scene_lut);
+      gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,required ? 256 : 1,
+                       required==65536 ? 256 : 1,GL_RED_INTEGER,GL_UNSIGNED_BYTE,
+                       required ? lut : &zero);
+    } else {
+      effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);
+    }
+    last_lut_valid = gl.GetError()==GL_NO_ERROR;
+    if (last_lut_valid) {
+      last_lut_size = required;
+      if (required) memcpy(last_lut.data(),lut,required);
+    }
+  } else gl.BindTexture(GL_TEXTURE_2D,scene_lut);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
-  bool ok = gl.GetError()==GL_NO_ERROR;
+  bool ok = gl.GetError()==GL_NO_ERROR && last_lut_valid && scratch_ok;
   if (ok) {
     gl.UseProgram(scene_effect_program);
     gl.BindVertexArray(vao);
