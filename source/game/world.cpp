@@ -91,7 +91,11 @@ void World::display(Screen& screen,int nine_plane)
     int b=level.buf[1].orgy;
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
     if (Smooth::active())
-      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+    {
+      double dx,dy;
+      Smooth::prepared_plane_sample_offset(plane,dx,dy);
+      screen.set_fine(a-e,b,fx,fy,-dx,-dy);
+    }
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
