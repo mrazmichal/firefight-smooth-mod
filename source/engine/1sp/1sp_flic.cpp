@@ -88,15 +88,6 @@ typedef unsigned short int word;
 static File ff;
 struct FLIC_DESC flic_desc;
 
-// FLC chunk words may begin at odd byte offsets after packed packets.
-// Read little-endian words without alignment or typed-pointer assumptions.
-static word read_flic_word(byte *&buf)
-{
-  const word value=(word)(unsigned(buf[0]) | (unsigned(buf[1])<<8));
-  buf+=2;
-  return value;
-}
-
 // Validate compressed input before reading or writing each packet.
 struct FlicReader {
   const byte* p;
@@ -179,94 +170,45 @@ static void decode_delta_fli(byte* buf,size_t size,void* screen)
   }
 }
 
-static void decode_delta_flc (byte *data, void *screen)
+static void decode_delta_flc(byte* data,size_t size,void* screen)
 {
-  int xorg=0;
-  int yorg=0;
-  int width=flic_desc.x_size;
-  int x,y;
-  short int lp_count;
-  short int opcount;
-  short int psize;
-  byte *packet;
-  int lastx;
-
-  byte *scr;
-
-  scr=(byte *)screen;
-  lastx=xorg+width-1;
-  packet=data;
-  lp_count=(short int)read_flic_word(packet);
-  y=yorg;
-
-  goto LPACK;
-
-SKIPLINES:      /* Advance over some lines. */
-  y-=opcount;
-
-LPACK:          // do next line
-  if ((opcount=(short int)read_flic_word(packet))>=0) goto DO_SS2OPS;
-
-  if (((unsigned short int)opcount)&0x4000) goto SKIPLINES; // skip lines
-
-  *(scr+y*width+lastx)=(byte)opcount;
-
-  if ((opcount=(short int)read_flic_word(packet))==0)
-  {
-    ++y;
-    if (--lp_count>0) goto LPACK;
-    goto LEAVEPROC;
-  }
-
-DO_SS2OPS:
-  x=xorg;
-
-PPACK:                          /* do next packet */
-  x+=*packet++;
-
-  signed char sc;
-  sc=(signed char)*packet++;
-  psize=(short int)sc;
-
-  if ((psize=(short)(psize+psize))>=0)
-  {
-    byte *p, *s;
-    p=packet;
-    s=scr+y*width+x;
-    for (int cntr=psize; cntr>0; cntr--)
-      *s++=*p++;
-
-    x+=psize;
-    packet+=psize;
-
-    if (--opcount!=0) goto PPACK;
-    ++y;
-    if (--lp_count>0) goto LPACK;
-  }
-  else
-  {
-    psize=(short)-psize;
-
-    // FLC word runs can start on odd byte offsets in both buffers.
-    const byte* p=packet;
-    byte* s=scr+y*width+x;
-    for (int cntr=psize>>1; cntr>0; cntr--) {
-      memcpy(s,p,2);
-      s+=2;
+  FlicReader in{data,size};
+  const unsigned width=flic_desc.x_size,height=flic_desc.y_size;
+  unsigned rows=in.next_word(),y=0;
+  if(rows>height) FAILURE("FLC delta exceeds height");
+  while(rows) {
+    unsigned op=in.next_word();
+    // Negative words are line skips or last-pixel opcodes.
+    while(op&0x8000) {
+      if(op&0x4000) {
+        const unsigned skip=65536-op;
+        if(y>height || skip>height-y) FAILURE("FLC delta line skip exceeds height");
+        y+=skip;
+      } else {
+        if(y>=height || !width) FAILURE("invalid FLC last pixel");
+        ((byte*)screen)[size_t(y)*width+width-1]=byte(op);
+      }
+      op=in.next_word();
     }
-
-    packet+=2;
-    x+=psize;
-
-    if (--opcount!=0) goto PPACK;
+    if(y>=height) FAILURE("FLC delta exceeds height");
+    byte* dst=(byte*)screen+size_t(y)*width;
+    unsigned x=0;
+    for(unsigned j=0;j<op;++j) {
+      x+=in.next();
+      const unsigned len=in.next();
+      const unsigned count=2*(len&128?256-len:len);
+      if(x>width || count>width-x) FAILURE("FLC delta exceeds row");
+      if(len&128) {
+        const byte a=in.next(),b=in.next();
+        for(unsigned i=0;i<count;i+=2) { dst[x++]=a; dst[x++]=b; }
+      } else {
+        for(unsigned i=0;i<count;++i) dst[x++]=in.next();
+      }
+    }
     ++y;
-    if (--lp_count>0) goto LPACK;
+    --rows;
   }
-
-LEAVEPROC:
-  return;
 }
-
 
 void open_flic (char *name)
 {
@@ -320,7 +262,7 @@ void get_frame (void *frame_buffer, void *palette)
       switch (chunk.type)
       {
         case DELTA_FLC:
-          decode_delta_flc (buf, frame_buffer);
+          decode_delta_flc(buf,payload,frame_buffer);
           break;
         case PSTAMP:
           break;
