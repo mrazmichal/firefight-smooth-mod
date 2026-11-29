@@ -75,7 +75,7 @@ int game_main(char *command_line)
   // Release the video context and its C++ ownership state before static
   // destruction. Video::quit is idempotent; the registered Spr::quit callback
   // can still run later. Keep the legacy heap/log alive for static destructors.
-  try { Spr::quit(); }
+  try { Spr::shutdown_video(); }
   catch (Failure) { WARNING("WinMain() - Video quit failed."); Game::raise_failure_detection(); }
   return 0;
 }

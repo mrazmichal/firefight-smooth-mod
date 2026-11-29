@@ -12,6 +12,7 @@ on:
       - 'source/game/world.cpp'
       - 'source/game/game.cpp'
       - 'source/game/myweap.cpp'
+      - 'source/game/alienwea.cpp'
       - 'source/engine/1sp/**'
 jobs:
   diagnose:

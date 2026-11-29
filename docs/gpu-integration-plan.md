@@ -103,6 +103,8 @@ Verified Release parity run [46303213911](https://github.com/mrazmichal/firefigh
 
 Verified run [46303392796](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303392796) on 530e007: build and six synthetic/desktop tests (including sampledEffect fixture) passed; title parity passed; level1 advanced from last capture 540 to 960 before another CPU authority exception. Audit found two identical LIGHT16 check/plot pairs in alienwea.cpp; migrate both to plot_sampled. These are confirmed unsupported visual CPU accesses, but exact next throw site awaits GDB run 46303664706. Do not claim mission completion. Debug title teardown revision 3b0588c not yet verified.
 
+Runs [46303664691](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303664691) and [46303664706](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303664706) failed to compile 3b0588c because Spr::quit is private. Add public narrowly scoped Spr::shutdown_video(), called by game_main and the private registered quit callback; Video::quit retains its initialized guard. Include alienwea.cpp in diagnostic triggers. No runtime results from those runs; previous successful title parity remains historical evidence. New build pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

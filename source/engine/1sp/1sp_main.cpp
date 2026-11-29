@@ -50,9 +50,14 @@ void Spr::init (Spr::work_modes work_mode, int use_320x200, int use_640x400)
   Comm::quit_me(quit,"*spr","log mmu xio");
 }
 
-void Spr::quit (void)
+void Spr::shutdown_video()
 {
   Video::quit();
+}
+
+void Spr::quit (void)
+{
+  shutdown_video();
 }
 
 extern "C" int _pconv (unsigned char *def, Tool &t);

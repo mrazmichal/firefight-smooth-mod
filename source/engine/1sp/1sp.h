@@ -45,6 +45,8 @@ public:
   enum work_modes   {work_normal, work_debug, work_safe };
   static HWND       create_window (work_modes work_mode, HINSTANCE hinstance, char *class_name, char *window_name);
   static void       init          (work_modes work_mode, int use_320x200=0, int use_640x400=0);
+  // Close video before static destruction; registered quit remains private.
+  static void       shutdown_video();
 
   //----- metody
   static void       load_prologue (int toload=-1);
