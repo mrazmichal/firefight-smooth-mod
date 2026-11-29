@@ -557,7 +557,7 @@ public:
   char palette_name[max_sprname+1];
 
   void look_at (int x, int y, int sx, int sy, char *gplanes="1123456789",
-    int byes=1, int oyes=1, int wide=0, const int *lmin=0);  // mods: was (..., byes, oyes)
+    int byes=1, int oyes=1, int wide=0, const int *lmin=0, int tall=0);  // mods: was (..., byes, oyes)
   //
   // pierwszy znak planes to numer poziomu, nastepne to numery planow
   // jesli w stringu wystapi '*' to nastepny znak to znowu numer poziomu

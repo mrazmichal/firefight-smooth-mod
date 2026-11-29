@@ -117,6 +117,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 zoom geometry: extract centered presentation-only extent (100–150%, widescreen composition, half-unit margins), world projection/inverse and conservative gather margins with standalone fixtures. Stock HUD projection and simulation dimensions remain independent. No live zoom activation or expanded gather yet; fixture execution pending. Dormant entities cannot be promised outside activation bounds.
 
+- CPU-7 terrain gather preparation: extend Level::look_at with optional symmetric vertical margin, reject nonzero vertical margins on builder/non-render calls, enlarge the existing scratch buffer to 65536 entries as in the zoom reference and check capacity before writes including terminators. Default callers and activation bounds unchanged; no live zoom caller yet. Geometry fixture run 46315372685 passed; full build/runtime validation pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
