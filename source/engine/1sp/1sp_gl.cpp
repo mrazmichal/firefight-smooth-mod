@@ -390,7 +390,9 @@ int vd_gl_init (SDL_Window *window, const char **error)
 
 static ff_gpu::SpriteCache &asset_cache()
 {
-  static ff_gpu::SpriteCache cache(64u*1024u*1024u, vd_gl_sprite_create, vd_gl_sprite_free);
+  // Both canonical and diagnostic callers draw immediately after acquisition.
+  // GL retains deleted textures for already-submitted draws; no queued CPU handles.
+  static ff_gpu::SpriteCache cache(64u*1024u*1024u, vd_gl_sprite_create, vd_gl_sprite_free, true);
   return cache;
 }
 

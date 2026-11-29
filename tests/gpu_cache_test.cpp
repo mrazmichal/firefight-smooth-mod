@@ -59,5 +59,18 @@ int main() {
   if(atlas.allocate(5,1,a)||atlas.allocate(0,1,a)) return 26;
   ff_gpu::AtlasAllocator tiny(4,4,31);
   if(tiny.allocate(1,1,a)||tiny.bytes()!=0) return 27;
+  // Immediate-use cache: a hit refreshes recency, budget stays bounded.
+  ff_gpu::SpriteCache lru(4,upload,release,true);
+  const auto first=lru.get(10,1,data,sizeof(data),1,1);
+  const auto second=lru.get(11,1,data,sizeof(data),1,1);
+  if(!first || !second || lru.get(10,1,data,sizeof(data),1,1)!=first) return 31;
+  const auto before=freed;
+  if(lru.get(12,1,data,1,1,1) || freed!=before || lru.bytes()!=4) return 32;
+  if(lru.get(12,1,data,sizeof(data),3,1) || freed!=before) return 33;
+  if(!lru.get(12,1,data,sizeof(data),1,1) || freed!=before+1 || lru.bytes()!=4) return 34;
+  if(lru.get(10,1,data,sizeof(data),1,1)!=first) return 35;
+  if(lru.get(11,1,data,sizeof(data),1,1)==second || freed!=before+2 || lru.bytes()!=4) return 36;
+  lru.clear();
+  if(lru.bytes() || freed!=before+4) return 37;
   return 0;
 }
