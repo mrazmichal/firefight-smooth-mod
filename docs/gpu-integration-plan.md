@@ -117,6 +117,8 @@ Independent Phase 6 preparation: extract only the GL-independent R9 AtlasAllocat
 
 Verified 643f3f2: [GPU parity run 46306907863](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46306907863) completed successfully, including release build, six synthetic/desktop tests, strict title and level1 full replay exact indexed/BMP parity, sync and transfer assertions. [Diagnostics 46306907876](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46306907876) also succeeded (workflow success is not proof of sanitizer cleanliness). Enable all eight original and four golden demo parity cases in the independent GPU workflow, retain per-demo capture/difference evidence, and extend its timeout for serial runs. Extended matrix and newer head remain unverified; do not close phase 2 yet.
 
+Phase 2 FLC portability follow-up: replace the remaining packed palette/FLI count and signed FLC delta word reads with memcpy-based cursor reads, eliminating the typed word-pointer union while retaining byte order, signed delta interpretation and cursor advancement. This is a decoder-only alignment cleanup, not a new rendering path. Current full replay matrix 46307369443 was pending at inspection; new changes require build, sprite golden, title/replay parity and sanitizer verification.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
