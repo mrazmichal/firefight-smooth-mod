@@ -384,12 +384,16 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    vd_gl_upload(screen_buf,argb);
+    const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
+    if(!indexed) vd_gl_upload(screen_buf,argb);
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    if(indexed)
+      ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,out_w,out_h,
+                                            {dst.x,dst.y,dst.w,dst.h});
+    else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
@@ -398,6 +402,8 @@ void    VD_sdl::present (void)
   }
   else
   {
+    if(ff_render::ScopedRenderTarget::owns(last_screen.render_view()))
+      throw std::logic_error("GPU scene requires GL presentation");
     void *pixels;
     int pitch;
     if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
@@ -507,12 +513,20 @@ void    VD_sdl::dump_frame (void)
   // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
   // block, and only if every block is one colour (the scale invariance tests compare it with a
   // frame drawn at k=1).
+  std::vector<uint8_t> captured;
+  const unsigned char* frame=screen_buf;
+  if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
+    captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
+    if(captured.size()!=size_t(width)*height)
+      throw std::logic_error("GPU frame capture size mismatch");
+    frame=captured.data();
+  }
   int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
   int sw=width/k, sh=height/k;
   if(k>1)
     for (int y=0; y<height; y++)
     {
-      const unsigned char *row=screen_buf+y*width, *top=screen_buf+(y/k*k)*width;
+      const unsigned char *row=frame+y*width, *top=frame+(y/k*k)*width;
       for (int x=0; x<width; x++)
         if(row[x]!=top[x/k*k])
         {
@@ -526,7 +540,7 @@ void    VD_sdl::dump_frame (void)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=screen_buf+(y*k)*width;
+    const unsigned char *src=frame+(y*k)*width;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
     for (int x=0; x<sw; x++)
       dst[x]=argb[src[x*k]];
@@ -561,7 +575,10 @@ void    VD_sdl::show_screen (HDC hdc)
 void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
-  if(screen_buf)
+  if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
+    ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
+    ff_render::executeScreenCommand(clear);
+  } else if(screen_buf)
     memset(screen_buf,0,(size_t)width*height);
   present();
 }

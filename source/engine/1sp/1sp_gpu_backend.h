@@ -133,6 +133,23 @@ public:
     if(!vd_gl_scene_read_indices(bytes.data(),bytes.size())) fail();
     return bytes;
   }
+  void presentView(const SurfaceView& view,const unsigned* palette,
+                   int out_w,int out_h,Rect dst) override {
+    validatePass();
+    view.validate();
+    if(!view.aliases(root_) || view.rect.x || view.rect.y ||
+       view.rect.w!=root_.rect.w || view.rect.h!=root_.rect.h || !palette)
+      throw std::logic_error("presentation requires full GPU root");
+    if(out_w<=0 || out_h<=0 || dst.w<=0 || dst.h<=0) return;
+    // Temporarily detach the indexed target for palette resolution.
+    // Resume the same scene without clearing, seeding or readback.
+    vd_gl_scene_end();
+    active_=false;
+    vd_gl_palette(palette);
+    if(!vd_gl_scene_present(out_w,out_h,dst.x,dst.y,dst.w,dst.h) ||
+       !vd_gl_scene_begin_seeded()) fail();
+    active_=true;
+  }
   std::vector<uint8_t> captureView(const SurfaceView& view) override {
     validatePass();
     view.validate();

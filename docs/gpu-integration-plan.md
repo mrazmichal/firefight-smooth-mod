@@ -35,6 +35,8 @@ Gate B/D prerequisite after ede8ba2: bound Screen text emits canonical glyph cov
 
 Gate B/D follow-up after 38c6881: explicit backend capture now supports nested GPU views without CPU ownership transition; Screen::capture uses a packed snapshot for both CPU and bound GPU views, zeroes BMP row padding and updates the file size for actual dimensions. Added a strict capture fixture verifying view coordinates, covered zero, independent snapshots and continued GPU writes. Capture is deliberately a diagnostic full-root readback, not a per-frame transfer. Gameplay frame binding, presentation and shadow call-site routing remain pending. CI 46294773705 was in progress; no local execution or passing gate claimed.
 
+Gate B/D follow-up after 35e90c0: explicit bound-root presentation resolves the indexed scene directly to the drawable, then resumes the same GL pass without clearing or framebuffer transfers. VD_sdl chooses this path only for an explicitly bound last_screen; frame dumps capture on demand and clear dispatches to the bound backend. Existing CPU presentation is unchanged. GPU presentation currently uses nearest indexed resolve, not sharp RGB reconstruction; no gameplay caller binds last_screen yet. CI 46294952810 was in progress at inspection; no local runtime validation claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

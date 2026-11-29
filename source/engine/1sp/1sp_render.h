@@ -148,6 +148,9 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  virtual void presentView(const SurfaceView&,const unsigned*,int,int,Rect) {
+    throw std::logic_error("backend presentation unavailable");
+  }
   // Explicit diagnostic capture, not an implicit CPU ownership transition.
   virtual std::vector<uint8_t> captureView(const SurfaceView&) {
     throw std::logic_error("backend capture unavailable");
@@ -262,6 +265,13 @@ public:
   ScopedRenderTarget& operator=(const ScopedRenderTarget&)=delete;
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
+  }
+  static void present(const SurfaceView& view,const unsigned* palette,
+                      int out_w,int out_h,Rect dst) {
+    view.validate();
+    if(!owns(view)) throw std::logic_error("no bound presentation target");
+    current_->root_.validate();
+    current_->backend_.presentView(view,palette,out_w,out_h,dst);
   }
   static std::vector<uint8_t> capture(const SurfaceView& view) {
     view.validate();
