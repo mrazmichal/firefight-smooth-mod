@@ -748,6 +748,16 @@ Fog::~Fog(void)
 
 void Fog::run(void)
 {
+  if (Video::mode_flag==Spr::hires)
+  {
+    xsize=get_spr_phase(0).hires.r-get_spr_phase(0).hires.l;
+    ysize=get_spr_phase(0).hires.d-get_spr_phase(0).hires.u;
+  }
+  else
+  {
+    xsize=get_spr_phase(0).lores.r-get_spr_phase(0).lores.l;
+    ysize=get_spr_phase(0).lores.d-get_spr_phase(0).lores.u;
+  }
   if (first)
   {
     wx=(int)((double)mx*world->get_x());  // port: x87 kept the product exact
@@ -785,16 +795,7 @@ void Fog::run(void)
 void Fog::draw_object(Screen& screen,int plane)
 {
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
-  if (Video::mode_flag==Spr::hires)
-  {
-    xsize=get_spr_phase(0).hires.r-get_spr_phase(0).hires.l;
-    ysize=get_spr_phase(0).hires.d-get_spr_phase(0).hires.u;
-  }
-  else
-  {
-    xsize=get_spr_phase(0).lores.r-get_spr_phase(0).lores.l;
-    ysize=get_spr_phase(0).lores.d-get_spr_phase(0).lores.u;
-  }
+
 
   int ox=screen.ox;
   int oy=screen.oy;
@@ -1085,7 +1086,9 @@ void Rain::run(void)
   }
 
   if (lflag)ltime=1;
-  counter=1;
+  // Publish the lightning phase once per update, never consume it in drawing.
+  counter=tool[0]&&ltime>0&&weather_level>dottsize;
+  lflag=counter&&ltime>75;
   log_to_view(8);
 }
 
@@ -1110,14 +1113,11 @@ void Rain::draw_object(Screen& screen,int plane)
     if (ltime>75)
     {
       screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
-      lflag=1;
     }
     else
     {
       screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
-      lflag=0;
     }
-    counter=0;
   }
   else
   {

@@ -450,8 +450,7 @@ void Game::main_loop(void)
       double step_t0=Smooth::now();
       run_service();
       Smooth::fps_step(Smooth::now()-step_t0);
-      Smooth::tick_done();
-      // Keep the legacy checksum/snapshot before activation and the post-service pause/menu gate.
+      // Keep the legacy checksum before activation and the post-service pause/menu gate.
       // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
       // changed in this experiment and must be checked with timed replays and activation traces.
       if (fixed_builders&&!paused&&!Menu::in_use())
@@ -460,6 +459,7 @@ void Game::main_loop(void)
         world->activate_display_layers();
         work_mode=OTHER;
       }
+      Smooth::tick_done();
       stepped=1;
       Smooth::fps_note_tick();
     }
