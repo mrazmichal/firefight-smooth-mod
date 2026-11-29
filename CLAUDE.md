@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides detailed repository guidance. For current work start with [AGENTS.md](AGENTS.md), then [the single active GPU integration plan](docs/gpu-integration-plan.md). See [documentation index](docs/README.md) for other references. Historical proposals do not override the active plan.
 
 ## What this is
 
