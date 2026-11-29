@@ -360,7 +360,7 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
   ff_render::executeScreenCommand(c);
 }
 
-void Screen::copy (Screen &scr, int x, int y)
+void Screen::copy (Screen &scr, int x, int y, bool cache_source)
 {
   x=scr.convert(x)+scr.real_ox;
   int l=maxv(0,x);
@@ -377,6 +377,7 @@ void Screen::copy (Screen &scr, int x, int y)
   ff_render::Command c(ff_render::Operation::copy,scr.render_view());
   c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
   c.copyOrder=ff_render::CopyOrder::legacyRows;
+  c.cacheCopySource=cache_source;
   ff_render::executeScreenCommand(c);
 }
 

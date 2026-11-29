@@ -72,6 +72,9 @@ GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
+GLuint scene_copy_source;
+int scene_copy_w,scene_copy_h;
+std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
 bool scene_active;
 std::uint64_t scene_generation=1;
@@ -569,6 +572,26 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 
 std::uint64_t vd_gl_scene_generation() { return scene_generation; }
 
+unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,std::size_t size)
+{
+  if(!scene_active || !pixels || w<=0 || h<=0 ||
+     size>8u*1024u*1024u || size%2 ||
+     size/2/std::size_t(w)!=std::size_t(h) ||
+     (size/2)%std::size_t(w)!=0) return 0;
+  if(scene_copy_source && w==scene_copy_w && h==scene_copy_h &&
+     size==scene_copy_bytes.size() &&
+     std::equal(scene_copy_bytes.begin(),scene_copy_bytes.end(),pixels))
+    return scene_copy_source;
+  std::vector<unsigned char> snapshot(pixels,pixels+size);
+  const auto texture=vd_gl_sprite_create(w,h,pixels);
+  if(!texture) return 0;
+  vd_gl_sprite_free(scene_copy_source);
+  scene_copy_source=texture;
+  scene_copy_w=w; scene_copy_h=h;
+  scene_copy_bytes.swap(snapshot);
+  return texture;
+}
+
 void vd_gl_scene_free()
 {
   ++scene_generation;
@@ -583,6 +606,10 @@ void vd_gl_scene_free()
     if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
     if (scene_lut) gl.DeleteTextures(1, &scene_lut);
   }
+  vd_gl_sprite_free(scene_copy_source);
+  scene_copy_source=0;
+  scene_copy_w=scene_copy_h=0;
+  std::vector<unsigned char>().swap(scene_copy_bytes);
   scene_scratch = scene_lut = 0;
   scene_fbo = scene_image = 0;
   scene_w = scene_h = 0;

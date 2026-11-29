@@ -135,6 +135,8 @@ struct Command {
   // Signed root byte offset for sprite mode 4 (legacy ordered shadow copy).
   int64_t shadowOffset=0;
   bool keyedCopy=false;
+  // Opt-in reuse of an independent CPU source when exact packed bytes match.
+  bool cacheCopySource=false;
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut;

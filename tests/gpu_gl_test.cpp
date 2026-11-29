@@ -202,6 +202,7 @@ static int external_copy_commands()
   Command copy(Operation::copy,view);
   copy.source=SurfaceView(src).subview({1,2,8,6});
   copy.sourceArea={2,1,5,4}; copy.area={1,1,5,4};
+  copy.cacheCopySource=true;
   for(int key : {-1,0,7}) {
     copy.transparent=key; copy.keyedCopy=key>=0;
     copy.copyOrder=key<0?CopyOrder::snapshot:CopyOrder::legacyRows;
@@ -209,8 +210,8 @@ static int external_copy_commands()
     auto draw=copy;
     draw.destination=SurfaceView(gpu).subview({2,3,12,9});
     backend.execute(draw);
-    // Mutate the source between commands: a temporary upload must see
-    // the new bytes, not a cached texture from an earlier copy.
+    backend.execute(draw); // unchanged source must remain reusable
+    // Mutate the source between commands: the cache must see the new bytes.
     src->cpuWrite()[3*15+3]=static_cast<uint8_t>(40+key);
     ++copy.area.x;
   }

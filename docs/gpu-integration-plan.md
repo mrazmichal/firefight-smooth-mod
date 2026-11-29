@@ -53,6 +53,8 @@ Gate B verification follow-up: optional FF_GPU_GAMEPLAY_TEST now registers gpu_d
 
 Gate A/B/D device ownership follow-up: strict VD_sdl initializes and binds the visual GPU root at video-mode initialization, rather than first screen acquisition. It no longer allocates a redundant CPU framebuffer or legacy upload texture, and present/capture accept the GPU-only device; missing strict scene cannot fall back to an upload. CPU mode unchanged. Statistics backgrounds still copy CPU assets; direct redraw needs frozen pattern phase and clipping audit. CI 46297278463 queued at inspection; no local build or GL execution.
 
+Gate B/D statistics background follow-up: opaque Screen::copy accepts an opt-in CPU source cache hint, used by both statistics background copies. A single scene-local texture retains exact packed index/coverage bytes (up to 8 MiB); equal dimensions/bytes reuse it, mutations replace it, scene destruction releases it, larger sources use the existing temporary upload. No change to CPU rendering, frozen pattern phase or clipping. CPU packing/comparison still occurs; this is not an atlas or general transfer-free gameplay claim. Extended external-copy fixture for repeated and mutated sources. CI 46297458576 in progress at inspection; local build/GL tests not run.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

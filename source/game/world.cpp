@@ -712,7 +712,7 @@ void Statistics::drawNet(Screen& screen,Tool& tool)
   if (!Menu::in_use())
   {
     if (rent) put_netback();
-    backscreen->copy(screen);
+    backscreen->copy(screen,0,0,true);
     int size=Mysprites::level_pictures[0].r-Mysprites::level_pictures[0].l+Layout::STATSPRITEW;
     int ysize=Mysprites::level_pictures[0].d-Mysprites::level_pictures[0].u;
     int levels_numb=NoNet::get_levels_number();
@@ -1281,7 +1281,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
   {
     if (rent) put_singleback();
     //screen.copy(*backscreen);
-    backscreen->copy(screen);
+    backscreen->copy(screen,0,0,true);
     int levels_numb=GameManager::level_descript.size("Missions_order");
     int size=(Mysprites::missions_pics_nor[0].d-Mysprites::missions_pics_nor[0].u+3)*MAX_SINGLELEVEL;
     int sizew=Mysprites::missions_pics_nor[0].r-Mysprites::missions_pics_nor[0].l;

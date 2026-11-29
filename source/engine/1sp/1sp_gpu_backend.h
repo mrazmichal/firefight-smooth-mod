@@ -238,10 +238,13 @@ public:
             pixels[i]=bytes[size_t(b.y+row)*stride+b.x+col];
             pixels[i+1]=1;
           }
-          unsigned texture=vd_gl_sprite_create(a.w,a.h,pixels.data());
+          const bool cached=c.cacheCopySource && pixels.size()<=8u*1024u*1024u;
+          unsigned texture=cached
+            ?vd_gl_scene_cached_copy_source(a.w,a.h,pixels.data(),pixels.size())
+            :vd_gl_sprite_create(a.w,a.h,pixels.data());
           if(!texture) throw std::logic_error("GPU copy source upload failed");
           ok=vd_gl_scene_copy_texture(texture,a.w,a.h,0,0,x,y,a.w,a.h,c.transparent);
-          vd_gl_sprite_free(texture);
+          if(!cached) vd_gl_sprite_free(texture);
         }
       }
       if(!ok) throw std::logic_error("GL operation failed");

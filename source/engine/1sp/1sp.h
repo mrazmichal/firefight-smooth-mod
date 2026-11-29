@@ -244,7 +244,7 @@ public:
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
-  void copy (Screen &dst, int x=0, int y=0);
+  void copy (Screen &dst, int x=0, int y=0, bool cache_source=false);
   void copy (int key_color, Screen &dst, int x=0, int y=0);
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
