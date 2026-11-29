@@ -1112,6 +1112,8 @@ void GameManager::check_restart(void)
     DBG_CHECK(!NoNet::is_network_mode());
     if (!fadeing)
     {
+      if(Cmd_line::get_int("restart_trace",0))
+        MESSAGE("RESTARTTRACE fade-start %d reason %d",KbdStat::local_frame(),restart);
       SManager::flush();
       Sound::st_play(&Mysound::speech_misnfailed);
       SManager::lock();

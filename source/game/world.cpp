@@ -327,7 +327,11 @@ void Update::realase(World* world,GameManager* gm)
   SManager::unlock();
   Rand::lock();
   Display::clear_vga(gamemanager->get_sublevel());
-  if(trace) MESSAGE("RESTARTTRACE restored %d",KbdStat::local_frame());
+  if(trace) {
+    MESSAGE("RESTARTTRACE restored %d",KbdStat::local_frame());
+    extern void restart_trace_arm_present();
+    restart_trace_arm_present();
+  }
 }
 
 void Update::quit(void)

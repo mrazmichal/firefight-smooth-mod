@@ -193,12 +193,16 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
                     raise RuntimeError("browser error before restart: " + str(errors + missing))
                 begins = [i for i, line in enumerate(logs)
                           if "RESTARTTRACE begin " in line and f"reason {reason}" in line]
-                if begins and any("RESTARTTRACE restored " in line for line in logs[begins[0]+1:]):
-                    break
+                if begins:
+                    restored = next((i for i in range(begins[0]+1, len(logs))
+                                     if "RESTARTTRACE restored " in logs[i]), None)
+                    if restored is not None and any("RESTARTTRACE gameplay-present " in line
+                                                    for line in logs[restored+1:]):
+                        break
                 page.wait_for_timeout(100)
             else:
-                raise RuntimeError("expected in-place restart did not complete")
-            # Allow fade-out; require a visible, nonuniform gameplay canvas.
+                raise RuntimeError("expected restart restoration and post-fade gameplay present did not complete")
+            # The engine has completed a post-fade gameplay present; now check actual canvas pixels.
             for _ in range(100):
                 if errors or missing:
                     raise RuntimeError("browser error after restart: " + str(errors + missing))

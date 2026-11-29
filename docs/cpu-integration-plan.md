@@ -167,6 +167,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1 timed browser matrix now requests and compares STATETRACE independently of SIMTRACE, saves both trace files, validates unsigned hash/count fields and fails on malformed/truncated records. Added parser fixtures. Diagnostic workflow also triggers on relevant harness and CLI forwarding changes, so this commit reruns the previously failed browser jobs on the new exact SHA. Standalone fixtures passed f1998b7 (46319305569); full build and replay results pending. No engine or activation changes.
 
+- CPU-0 restart regression hardening: add opt-in fade-start and post-fade gameplay-present markers; arm the latter only after in-place restoration, consume once after display/copy and fade completion. Browser death/restart harness now requires ordered begin/restored/gameplay-present evidence before checking canvas pixels; a nonblank restart caption alone cannot satisfy it. No default behavior or activation change. Latest 1fc8deb fixtures passed (46319498529), corrected browser and full CI still running at inspection. Actual restart scenario pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

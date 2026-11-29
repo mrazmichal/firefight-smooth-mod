@@ -21,6 +21,9 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+// Diagnostic marker is armed by in-place restoration, consumed only after a gameplay present.
+static bool restart_present_pending=false;
+void restart_trace_arm_present() { restart_present_pending=true; }
 // Opt-in diagnostic only; counts existing checksum publications per mission.
 static unsigned long simulation_trace_tick=0;
 static bool simulation_trace_enabled=false;
@@ -571,6 +574,11 @@ void Game::render_frame(int stepped)
   }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
+  if(restart_present_pending && !Fade::in_use(0) &&
+     !Fade::in_use(world->get_current_displayed()) && !Menu::in_use()) {
+    restart_present_pending=false;
+    MESSAGE("RESTARTTRACE gameplay-present %d",KbdStat::local_frame());
+  }
 }
 
 void Game::header_net(void)
@@ -1175,6 +1183,7 @@ void Game::_clear_flags(void)
 {
   Game::capt=IDLE;
   screenshot_complete=false;
+  restart_present_pending=false;
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
