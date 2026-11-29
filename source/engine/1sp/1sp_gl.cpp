@@ -53,6 +53,7 @@
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
@@ -630,7 +631,7 @@ int vd_gl_scene_begin(unsigned color)
 
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
 {
-  if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0)) return 0;
+  if (!scene_active || !texture || texture == scene_image || !(w > 0) || h == 0) return 0;
   gl.UseProgram(scene_draw_program);
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
@@ -689,7 +690,7 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
-  if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
+  if (!scene_active || !texture || texture == scene_image || !(w>0) || h==0 ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==5 || mode==6))
     return 0;
   const unsigned required = mode==1 ? 0 : (mode<=3 ? 256 : 65536);
@@ -728,4 +729,32 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
   return ok;
+}
+
+int vd_gl_scene_seed(const unsigned char *buf, int stride)
+{
+  if (!scene_active || !buf || stride<scene_w) return 0;
+  std::vector<unsigned char> packed(size_t(scene_w)*scene_h);
+  for (int y=0; y<scene_h; ++y)
+    memcpy(packed.data()+size_t(scene_h-1-y)*scene_w,buf+size_t(y)*stride,scene_w);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,scene_image);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,scene_w,scene_h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,packed.data());
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+int vd_gl_scene_read(unsigned char *buf, int stride)
+{
+  if (!scene_active || !buf || stride<scene_w) return 0;
+  // RGBA_INTEGER/UNSIGNED_INT is the portable ES integer readback format.
+  std::vector<GLuint> packed(size_t(scene_w)*scene_h*4);
+  gl.PixelStorei(GL_PACK_ALIGNMENT,1);
+  gl.ReadPixels(0,0,scene_w,scene_h,GL_RGBA_INTEGER,GL_UNSIGNED_INT,packed.data());
+  if (gl.GetError()!=GL_NO_ERROR) return 0;
+  for (int y=0; y<scene_h; ++y)
+    for (int x=0; x<scene_w; ++x)
+      buf[size_t(y)*stride+x]=static_cast<unsigned char>(packed[(size_t(scene_h-1-y)*scene_w+x)*4]);
+  return 1;
 }

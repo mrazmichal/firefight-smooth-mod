@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gl.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -35,6 +36,31 @@ static int shape_functions []={UPshape,UPshtool,-1,-1,UPshcopy};
 
 static inline int maxv (int a, int b) { return ((a)>(b))?(a):(b); }
 static inline int minv (int a, int b) { return ((a)<(b))?(a):(b); }
+
+// Temporary adapter: only an explicitly selected, whole, root visual screen.
+static Screen *gpu_pass_screen=NULL;
+static bool gpu_pass_ok=false;
+
+bool Screen::gpu_sprite_pass_begin()
+{
+  if (gpu_pass_screen || onscreen || type!=Spr::hires || debug_origins ||
+      !adr || real_sx<=0 || real_sy<=0 || real_llen<real_sx) return false;
+  if (!vd_gl_scene_resize(real_sx,real_sy) || !vd_gl_scene_begin(0)) return false;
+  if (!vd_gl_scene_seed(adr,real_llen)) { vd_gl_scene_end(); return false; }
+  gpu_pass_screen=this;
+  gpu_pass_ok=true;
+  return true;
+}
+
+bool Screen::gpu_sprite_pass_end()
+{
+  if (gpu_pass_screen!=this) return false;
+  const bool ok=gpu_pass_ok && vd_gl_scene_read(adr,real_llen);
+  vd_gl_scene_end();
+  gpu_pass_screen=NULL;
+  gpu_pass_ok=false;
+  return ok;
+}
 
 //----- uniwersalny put sprite -----------------------------------------------
 
@@ -94,6 +120,32 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
 
   rle.scr_llen=scr.real_llen;
   rle.scr_adr=scr.adr;
+
+  if (gpu_pass_screen==&scr && doit!=UPcoll)
+  {
+    if (!gpu_pass_ok) return;
+    const unsigned char *bytes=NULL;
+    size_t size=0;
+    uint64_t id=0, revision=0;
+    if (doit==UPshcopy || (doit!=UPsprite && !uses) ||
+        !s.gpu_definition_key(p,scr.type,m,id,revision) ||
+        !s.gpu_definition_span(p,scr.type,m,bytes,size)) {
+      gpu_pass_ok=false; return;
+    }
+    unsigned tex=vd_gl_asset_texture(id,revision,bytes,size,rle.sx/k,rle.sy/k);
+    if (!tex) { gpu_pass_ok=false; return; }
+    const bool flip=(rle.mirror&Spr::vmirror)!=0;
+    const float yy=float(rle.y+(flip?rle.sy:0)), hh=float(flip?-rle.sy:rle.sy);
+    if (doit==UPsprite)
+      gpu_pass_ok=vd_gl_scene_sprite(tex,float(rle.x),yy,float(rle.sx),hh)!=0;
+    else {
+      const unsigned char *arg=(const unsigned char*)uses;
+      gpu_pass_ok=vd_gl_scene_effect(tex,float(rle.x),yy,float(rle.sx),hh,
+        doit,doit==UPshape?*arg:0,doit==UPshape?NULL:arg,
+        doit==UPshape?0u:(doit<=UPshtool?256u:65536u))!=0;
+    }
+    return;
+  }
 
   if(k>1)
   {

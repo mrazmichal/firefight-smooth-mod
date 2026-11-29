@@ -241,6 +241,9 @@ public:
   //----- metody kopiowania ekranu
   void copy (Screen &dst, int x=0, int y=0);
   void copy (int key_color, Screen &dst, int x=0, int y=0);
+  // Temporary isolated visual sprite-only pass; on false, replay the whole pass on CPU.
+  bool gpu_sprite_pass_begin();
+  bool gpu_sprite_pass_end();
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
