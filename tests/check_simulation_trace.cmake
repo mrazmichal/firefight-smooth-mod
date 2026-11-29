@@ -1,12 +1,19 @@
 # Compare existing checksum publications, not rendered frames or wall-clock time.
 file(REMOVE_RECURSE "${PREF}")
-foreach(cadence IN ITEMS 1 10 0)
+if(NOT DEFINED DEMO)
+  set(DEMO level1)
+endif()
+if(NOT DEFINED CADENCES)
+  set(CADENCES 1 2 3 10 0 -1)
+endif()
+foreach(cadence IN LISTS CADENCES)
   execute_process(
     COMMAND ${EMULATOR} "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${cadence}"
-      --headless --fast --demo level1 smooth=2 simulation_trace=1 mission_render_every=${cadence}
+      --headless --fast --demo "${DEMO}" smooth=2 simulation_trace=1 mission_render_every=${cadence}
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
-    ERROR_VARIABLE output)
+    ERROR_VARIABLE output
+    TIMEOUT 180)
   file(MAKE_DIRECTORY "${PREF}")
   file(WRITE "${PREF}/cadence_${cadence}.log" "${output}")
   if(NOT "${result}" STREQUAL "0" OR NOT output MATCHES "in sync to the end" OR output MATCHES "without object_deleted")

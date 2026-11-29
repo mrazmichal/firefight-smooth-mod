@@ -439,6 +439,10 @@ void Game::main_loop(void)
   // Diagnostic only: skip mission frames without bypassing the tick/activation path.
   const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
   unsigned batches=0;
+  // Diagnostic irregular render suppression; no changes to tick polling or rAF.
+  const bool irregular_render=render_every==-1;
+  static const unsigned irregular_gaps[]={1,3,2,7,1,4,9,2};
+  unsigned irregular_index=0,irregular_left=1;
   // Explicit one-shot lifecycle test, never active in recordings or multiplayer.
   const int restart_test_tick=Cmd_line::get_int("restart_test_tick",0);
   bool restart_test_requested=false;
@@ -475,8 +479,13 @@ void Game::main_loop(void)
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
-      render_frame(stepped);
+    bool draw=render_every==1||(render_every>1&&++batches%(unsigned)render_every==0);
+    if(irregular_render && stepped && --irregular_left==0) {
+      draw=true;
+      irregular_index=(irregular_index+1)%(sizeof(irregular_gaps)/sizeof(irregular_gaps[0]));
+      irregular_left=irregular_gaps[irregular_index];
+    }
+    if(draw) render_frame(stepped);
   } while (1);
 }
 

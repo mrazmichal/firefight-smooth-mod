@@ -446,7 +446,15 @@ add_test(NAME simulation_trace_level1
           -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
           -DPREF=${FF_TEST_BIN}/simulation_trace_level1
           -P ${CMAKE_SOURCE_DIR}/tests/check_simulation_trace.cmake)
-set_tests_properties(simulation_trace_level1 PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+set_tests_properties(simulation_trace_level1 PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
+# Exercise a distinct port-recorded mission with the same irregular draw schedule.
+add_test(NAME simulation_trace_green3
+  COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+          -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
+          -DDEMO=!${FF_TEST_DEMOS}/green3.rec
+          -DPREF=${FF_TEST_BIN}/simulation_trace_green3
+          -P ${CMAKE_SOURCE_DIR}/tests/check_simulation_trace.cmake)
+set_tests_properties(simulation_trace_green3 PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
 
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.
 # The sound system must start, the mission's soundtrack track play and the output not be silent,
