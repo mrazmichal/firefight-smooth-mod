@@ -242,6 +242,16 @@ target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)
 add_test(NAME gpu_cache COMMAND gpu_cache_test)
 
+# Real GL context required. Opt-in so existing headless CI remains unchanged.
+option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" OFF)
+if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
+  add_executable(gpu_gl_test ${CMAKE_SOURCE_DIR}/tests/gpu_gl_test.cpp engine/1sp/1sp_gl.cpp)
+  target_include_directories(gpu_gl_test PRIVATE engine/1sp)
+  target_link_libraries(gpu_gl_test PRIVATE ff::sdl2)
+  ff_modern_options(gpu_gl_test)
+  add_test(NAME gpu_gl COMMAND gpu_gl_test)
+endif()
+
 # Tests that run the game from a script (tests/check_*.cmake) start it through EMULATOR: Node.js
 # for the Emscripten build, whose firefight is a .js file; nothing on the desktop. Tests that run
 # a target directly get the emulator from CMake.
