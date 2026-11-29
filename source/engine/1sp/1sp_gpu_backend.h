@@ -74,7 +74,7 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite texture unavailable: asset="+std::to_string(c.asset)+
         " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision)+
         " width="+std::to_string(a.w/c.scale)+" rows="+std::to_string(c.rows)+
-        " definition bytes="+std::to_string(c.definition.size()));
+        " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
     if(!vd_gl_scene_effect_clipped(texture,float(x),
        float(y+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
        c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),

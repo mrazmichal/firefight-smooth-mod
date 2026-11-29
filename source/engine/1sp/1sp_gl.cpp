@@ -401,6 +401,18 @@ unsigned vd_gl_asset_texture(uint64_t id, uint64_t revision, const unsigned char
   return asset_cache().get(id,revision,bytes,size,w,h);
 }
 
+const char* vd_gl_asset_error()
+{
+  static char diagnostic[256];
+  const auto& cache=asset_cache();
+  const char* reason=cache.failure();
+  snprintf(diagnostic,sizeof(diagnostic),"%s (cache bytes=%llu budget=%llu)",
+           !context?"no GL context":reason?reason:"invalid dimensions or unknown failure",
+           static_cast<unsigned long long>(cache.bytes()),
+           static_cast<unsigned long long>(cache.budget()));
+  return diagnostic;
+}
+
 void vd_gl_asset_invalidate(uint64_t first, uint64_t count)
 {
   if (!context) return;

@@ -137,6 +137,8 @@ Independent Phase 3 verification preparation: extend gpu_geometry with an exhaus
 
 Phase 2 evidence: eabdd275 run [46309239187](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46309239187) passed all seven synthetic/desktop/GLES tests, title, all eight original demos, gray1/gray2/green3 and sparse level1 (13/14 real-game cases). net3 GPU aborted after capture 1200 with GPU sprite draw failed. Separate texture acquisition failure from GL draw failure, reporting asset, phase, revision, dimensions and definition length; add exact net3 replay to existing GDB diagnostics. Cache capacity, decode and GL failure remain possible causes; do not claim a fix before evidence. No fallback, no changed goldens. New changes not yet built or executed.
 
+Phase 2 net3 diagnostic follow-up: distinguish sprite cache budget exhaustion, invalid dimensions/configuration, bounded RLE decode failure and GL texture creation failure; include occupied/budget bytes in strict acquisition errors. Add cache fixture assertions for failure reasons and clearing on success. No eviction policy or rendering behavior changed; net3 root cause not yet confirmed. Diagnostic run 46310900535 in progress at inspection; new fixture not yet executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

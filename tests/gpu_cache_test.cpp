@@ -1,5 +1,6 @@
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_atlas.h"
+#include <cstring>
 static unsigned created, freed;
 static bool reject_upload;
 static unsigned upload(int w,int h,const unsigned char* p) {
@@ -14,6 +15,7 @@ int main() {
   if (cache.get(1,1,data,sizeof(data),1,1) != 1) return 1;
   if (cache.get(1,1,data,sizeof(data),1,1) != 1 || created != 1) return 2;
   if (cache.get(2,1,data,sizeof(data),1,1) || cache.bytes()!=2) return 3;
+  if(!cache.failure() || std::strcmp(cache.failure(),"sprite cache byte budget exhausted") || cache.budget()!=2) return 28;
   if (cache.get(1,2,data,sizeof(data),1,1) != 2 || freed!=1) return 4;
   cache.abandon();
   if (freed!=1 || cache.bytes()!=0) return 5;
@@ -22,8 +24,9 @@ int main() {
   if (freed!=2 || cache.bytes()!=0) return 7;
   reject_upload=true;
   if (cache.get(3,1,data,sizeof(data),1,1) || cache.bytes()!=0) return 8;
+  if(!cache.failure() || std::strcmp(cache.failure(),"sprite texture creation failed")) return 29;
   reject_upload=false;
-  if (cache.get(3,1,data,sizeof(data),1,1)!=4) return 9;
+  if (cache.get(3,1,data,sizeof(data),1,1)!=4 || cache.failure()) return 9;
   // Invalidation must release exactly once and allow re-upload of the same revision.
   cache.invalidate(3);
   cache.invalidate(3);
@@ -31,7 +34,8 @@ int main() {
   if (cache.get(3,1,data,sizeof(data),1,1)!=5) return 11;
   // Failed revision replacement must not return stale texture data.
   if (cache.get(3,2,data,1,1,1) || cache.bytes()!=0 || freed!=4) return 12;
-  if (cache.get(3,2,data,sizeof(data),1,1)!=6) return 13;
+  if(!cache.failure() || std::strcmp(cache.failure(),"sprite definition decode failed")) return 30;
+  if (cache.get(3,2,data,sizeof(data),1,1)!=6 || cache.failure()) return 13;
   cache.clear();
   cache.clear();
   if (freed!=5 || cache.bytes()!=0) return 14;

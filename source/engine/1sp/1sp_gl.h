@@ -105,5 +105,6 @@ unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,
 // Canonical R2 asset IDs reserve six slots per phase (type and definition mirror).
 unsigned vd_gl_asset_texture(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,
                              std::size_t size,int w,int h);
+const char* vd_gl_asset_error();
 void vd_gl_asset_invalidate(std::uint64_t first,std::uint64_t count);
 void vd_gl_asset_abandon();
