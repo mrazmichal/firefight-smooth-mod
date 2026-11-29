@@ -55,3 +55,6 @@ int vd_gl_probe_integer();
 // Context loss: discard names without deleting them; restore on the owning thread.
 void vd_gl_abandon_resources();
 int vd_gl_restore(SDL_Window *window, const char **error);
+
+// Check submission errors at the CPU-authoritative presentation boundary.
+int vd_gl_frame_ok();

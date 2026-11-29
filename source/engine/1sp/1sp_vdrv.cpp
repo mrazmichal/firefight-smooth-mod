@@ -88,6 +88,9 @@ static char          window_title[256];
 static void open_window (void);
 static void output_size (int *w, int *h);
 
+// Render-thread generation for backend-owned caches and queued commands.
+unsigned long long vd_sdl_renderer_generation() { return renderer_lifecycle.generation; }
+
 // The 20 colours Windows reserved in an 8-bit palette. The DirectDraw device kept them at
 // indices 0-9 and 246-255 (GetSystemPaletteEntries), so those indices always showed these
 // colours whatever the game palette said.
@@ -285,6 +288,42 @@ static void output_size (int *w, int *h)
     SDL_GetRendererOutputSize(sdl_renderer,w,h);
 }
 
+// CPU-authoritative presentation only: retain the engine framebuffer and palette.
+static void fallback_presentation(int w, int h, const char* reason)
+{
+  SYSINFO("video: GL presentation failed (%s)",(char*)reason);
+  if(renderer_lifecycle.options.strict || renderer_lifecycle.state==RendererConfig::State::gpu)
+    FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)reason);
+#ifdef FF_BROWSER
+  // A canvas that already owns WebGL cannot reliably acquire another context type.
+  FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)reason);
+#else
+  int ww=0,wh=0,wx=0,wy=0;
+  SDL_GetWindowSize(sdl_window,&ww,&wh);
+  SDL_GetWindowPosition(sdl_window,&wx,&wy);
+  Uint32 flags=SDL_GetWindowFlags(sdl_window)&(SDL_WINDOW_FULLSCREEN_DESKTOP|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
+  renderer_lifecycle.invalidate();
+  renderer_lifecycle.unavailable(reason);
+  vd_gl_quit();
+  gl_on=0;
+  SDL_DestroyWindow(sdl_window);
+  sdl_window=NULL;
+  SDL_GL_ResetAttributes();
+  sdl_window=SDL_CreateWindow(window_title,wx,wy,ww,wh,flags);
+  if(!sdl_window)
+    FAILURE2(Spr_error::ddraw_failure,"cannot recreate window: %s",(char*)SDL_GetError());
+  sdl_renderer=SDL_CreateRenderer(sdl_window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
+  if(!sdl_renderer) sdl_renderer=SDL_CreateRenderer(sdl_window,-1,0);
+  if(!sdl_renderer)
+    FAILURE2(Spr_error::ddraw_failure,"cannot recreate renderer: %s",(char*)SDL_GetError());
+  sdl_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,w,h);
+  if(!sdl_texture)
+    FAILURE2(Spr_error::ddraw_failure,"cannot recreate texture: %s",(char*)SDL_GetError());
+  memset(&mouse_rect,0,sizeof(mouse_rect));
+  SYSINFO("video: actual renderer cpu, SDL presentation fallback");
+#endif
+}
+
 void    VD_sdl::init(int x, int y)
 {
   width=x;
@@ -297,8 +336,8 @@ void    VD_sdl::init(int x, int y)
     &&!web_context_lost
 #endif
     &&!vd_gl_texture(x,y))
-    FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
-  if(sdl_renderer)
+    fallback_presentation(x,y,"GL framebuffer allocation failed");
+  if(sdl_renderer&&!sdl_texture)
   {
     sdl_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,x,y);
     if(!sdl_texture)
@@ -461,6 +500,13 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     layout(width,height,out_w,out_h,&dst,&sharp);
     vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    if(!vd_gl_frame_ok())
+    {
+      fallback_presentation(width,height,"GL upload or draw failed");
+      // Drop this presentation. The next frame uses SDL; no additional simulation step.
+      browser_next_frame();
+      return;
+    }
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).

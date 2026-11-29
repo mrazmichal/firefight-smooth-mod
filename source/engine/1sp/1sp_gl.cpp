@@ -740,3 +740,8 @@ int vd_gl_probe_integer()
   gl.UseProgram(program);
   return ok;
 }
+
+int vd_gl_frame_ok()
+{
+  return context && gl.GetError && gl.GetError()==GL_NO_ERROR;
+}
