@@ -224,6 +224,7 @@ void Smooth::mission_end(void)
     const auto stats=ff_subpixel::statistics();
     MESSAGE("subpixel: frames attempted=%u matched=%u presented=%u fallback=%u",
             stats.attempted,stats.matched,stats.presented,stats.fallback);
+    MESSAGE("subpixel: bitmap reuses=%u peak_pixels=%u",stats.bitmap_reuses,stats.peak_bitmap_pixels);
   }
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",

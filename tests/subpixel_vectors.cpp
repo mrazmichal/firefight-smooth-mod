@@ -83,6 +83,27 @@ static void capture_vectors() {
   cancel();
   set_backend_available(false);
   check(!begin(root),"disabled backend");
+
+  // Repeated identical definitions must share bitmap storage even at distinct
+  // positions, while changed bytes must never alias the old command.
+  set_backend_available(true);
+  reset_statistics();
+  screen.fill(12);
+  check(begin(root),"begin bitmap reuse");
+  std::uint8_t changing[]={7,0,1,0,0,0,255,255,77,255,255};
+  sprite(root,1,1,1,1,1,false,changing,0,nullptr);
+  sprite(root,2,1,1,1,1,false,changing,0,nullptr);
+  changing[8]=99;
+  sprite(root,3,1,1,1,1,false,changing,0,nullptr);
+  screen[pitch+1]=77; screen[pitch+2]=77; screen[pitch+3]=99;
+  finish(root);
+  check(ready(),"bitmap reuse parity");
+  check(frame().pixels.size()==2,"identical coverage stored once");
+  check(frame().commands[0].params[2]==frame().commands[1].params[2],"shared offset");
+  check(frame().commands[2].params[2]!=frame().commands[0].params[2],"mutated definition distinct");
+  check(statistics().bitmap_reuses==1&&statistics().peak_bitmap_pixels==2,"bitmap reuse statistics");
+  cancel();
+  set_backend_available(false);
 }
 
 int main() {

@@ -39,3 +39,9 @@ CI for 6bddb8c: Linux GCC, Linux Clang and Node/Emscripten (including browser bu
 The mission renderer now reports attempted, matched, presented and fallback frame counts. A graphics smoke test must require actual GPU presentation rather than merely a successful process exit. The separate opt-in CI smoke test uses software Mesa under Xvfb; it is not a hardware performance benchmark.
 
 The GL mission smoke is now wired into a separate Linux GCC Release CI job, using Xvfb and Mesa. It publishes the full diagnostic log even on failure, and prints the capture/presentation ratio. The initial minimum of ten GPU frames is a smoke gate, not production acceptance; later raise it after real mission fallback causes are understood. The separate job does not depend on the full regression matrix finishing.
+
+## First real mission result and sprite storage optimization
+
+CI run 46282589038, job subpixel-gl: 343 attempted frames, 133 matched and presented, 210 fallbacks (38.8% GPU presentation). The first reported fallback reason was sprite capture budget. The initial smoke gate passed, but this is unacceptable for production. Linux GCC and Clang passed as well. Other platform jobs were still running at inspection.
+
+The capture now interns identical decoded coverage/index bitmaps within each frame by content hash plus exact equality, independent of draw position, transform, effect table or sprite pointer. This preserves mutations and ordering; collisions cannot alias different content. Commands reuse bitmap offsets and logs include peak stored pixels and reuse counts. The 8 Mi-entry budget is unchanged. Tests include pointer reuse with mutated definitions. Effectiveness must be measured in the next GL job; no claim that every fallback is fixed yet.

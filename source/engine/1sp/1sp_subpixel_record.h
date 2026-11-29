@@ -37,6 +37,7 @@ struct Frame {
 
 struct Statistics {
   unsigned attempted=0, matched=0, presented=0, fallback=0;
+  unsigned bitmap_reuses=0, peak_bitmap_pixels=0;
 };
 void reset_statistics();
 Statistics statistics();

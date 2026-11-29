@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <unordered_map>
 
 namespace ff_subpixel {
 namespace {
@@ -15,6 +16,34 @@ const char* reason="";
 Statistics counters;
 struct TableEntry { std::size_t offset,size; };
 std::vector<TableEntry> table_entries;
+// Intern by content, not by sprite pointer: definitions and tools can be mutated
+// or reused within a frame. A hash collision is always resolved by exact comparison.
+void fail(const char* why);
+struct BitmapEntry { std::size_t offset,size; };
+std::unordered_multimap<std::uint64_t,BitmapEntry> bitmap_entries;
+std::uint64_t bitmap_hash(const std::vector<std::uint16_t>& bitmap) {
+  std::uint64_t h=14695981039346656037ull;
+  for (auto v:bitmap) { h^=v; h*=1099511628211ull; }
+  return h;
+}
+int intern_bitmap(const std::vector<std::uint16_t>& bitmap) {
+  const auto hash=bitmap_hash(bitmap);
+  const auto range=bitmap_entries.equal_range(hash);
+  for (auto it=range.first;it!=range.second;++it) {
+    const auto& e=it->second;
+    if (e.size==bitmap.size()&&std::equal(bitmap.begin(),bitmap.end(),current.pixels.begin()+e.offset)) {
+      ++counters.bitmap_reuses;
+      return static_cast<int>(e.offset);
+    }
+  }
+  if (bitmap.size()>max_pixels-current.pixels.size()) {
+    fail("sprite capture budget"); return -1;
+  }
+  const auto offset=current.pixels.size();
+  current.pixels.insert(current.pixels.end(),bitmap.begin(),bitmap.end());
+  bitmap_entries.emplace(hash,BitmapEntry{offset,bitmap.size()});
+  return static_cast<int>(offset);
+}
 
 void fail(const char* why) {
   if (valid) { valid=false; reason=why; }
@@ -90,10 +119,11 @@ void add(const Target& t,int x,int y,int w,int h,int block,Operation op,std::uin
   if (current.commands.size()>=max_commands) { fail("draw command budget"); return; }
   int p=-1;
   if (bitmap) {
-    if (w%block||h%block||bitmap->size()!=static_cast<std::size_t>(w/block)*(h/block)||
-        current.pixels.size()+bitmap->size()>max_pixels) { fail("sprite capture budget"); return; }
-    p=static_cast<int>(current.pixels.size());
-    current.pixels.insert(current.pixels.end(),bitmap->begin(),bitmap->end());
+    if (w%block||h%block||bitmap->size()!=static_cast<std::size_t>(w/block)*(h/block)) {
+      fail("invalid bitmap dimensions"); return;
+    }
+    p=intern_bitmap(*bitmap);
+    if (p<0) return;
   }
   const int lut=table_offset(op,table);
   if (!valid) return;
@@ -170,7 +200,7 @@ bool begin(const Target& t) {
     std::memcpy(current.base.data()+static_cast<std::size_t>(y)*t.width,t.data+static_cast<std::size_t>(y)*t.pitch,t.width);
   current.reference=current.base;
   current.commands.clear(); current.pixels.clear(); current.tables.clear();
-  current.bins.clear(); current.refs.clear(); table_entries.clear();
+  current.bins.clear(); current.refs.clear(); table_entries.clear(); bitmap_entries.clear();
   reason=""; valid=recording=true; ++counters.attempted; return true;
 }
 void finish(const Target& t) {
@@ -185,6 +215,7 @@ void finish(const Target& t) {
     }
   if (valid&&!current.build_bins()) fail("tile command budget");
   complete=valid;
+  counters.peak_bitmap_pixels=std::max(counters.peak_bitmap_pixels,static_cast<unsigned>(current.pixels.size()));
   if (valid) ++counters.matched; else ++counters.fallback;
 }
 void cancel() { recording=valid=complete=false; root={}; }
