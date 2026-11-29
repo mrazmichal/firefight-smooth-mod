@@ -1,3 +1,5 @@
+#include "1sp_viewport.h"
+#include "1sp_visual_phase.h"
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_gpu_terrain_math.h"
@@ -236,5 +238,61 @@ int main()
   const auto count=spans.size();
   if(native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
      16,16,0,0,16,16,-10,0,spans)||spans.size()!=count) return 67;
+  {
+  // Independent plane phases: integer raster + geometry residual reconstructs exact position.
+  for (int k : {1,2,3,4}) for (double m : {0.0,0.25,0.5,1.0,1.5})
+    for (int i=-65;i<=65;++i) {
+      const double exact=ff_render::exact_plane_camera(i*4096,2*k,m);
+      const int raster=int(std::ceil(exact));
+      const auto phase=ff_render::from_raster(exact,raster);
+      if(std::abs(raster+phase.sample_offset()-exact)>1e-12 ||
+         phase.geometry_offset<0 || phase.geometry_offset>=1) return 117;
+      const double delta=i/16.0;
+      const int rounded=-int(std::ceil(delta*2*k));
+      if(std::abs(rounded+ff_render::background_residual(delta,2*k,rounded,16)+delta*2*k)>1e-12) return 118;
+    }
+  if(ff_render::background_residual(100,2,-32,16)!=0) return 119;
+  const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
+  if(clipped.sx!=0||clipped.sy!=4||clipped.dx!=3||clipped.dy!=0||clipped.w!=8||clipped.h!=7) return 120;
+  if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 121;
+  // Different cloud velocities retain independent exact geometry.
+  for(double velocity : {0.25,0.5,1.0,1.5}) {
+    const double delta=0.375;
+    const int rounded=-int(std::floor(6*velocity*delta+0.5));
+    const auto residual=ff_render::parallax_residual(delta,6,velocity,rounded);
+    if(std::abs(rounded+residual+6*velocity*delta)>1e-12) return 122;
+    if(std::abs(double(ff_render::residual_fixed(residual))/65536-residual)>1.0/65536) return 123;
+  }
+  if(ff_render::wrap_visual_anchor(0,100,2,0,-0.25)!=100) return 124;
+  if(ff_render::wrap_visual_anchor(100,100,2,0,-0.25)!=100) return 125;
+  if(ff_render::wrap_visual_anchor(100,100,2,0,0.25)!=0) return 126;
+  if(ff_render::wrap_visual_anchor(-200,100,2,0,0.25)!=0) return 127;
+  using ff_render::picture_viewport;
+  const auto hd=picture_viewport(640,400,1920,1080,false,true);
+  if(hd.x!=96 || hd.y!=0 || hd.w!=1728 || hd.h!=1080 || hd.sharp!=3) return 128;
+  const auto integer=picture_viewport(640,400,1920,1080,false,false);
+  if(integer.x!=320 || integer.y!=140 || integer.w!=1280 || integer.h!=800 || integer.sharp) return 129;
+  const auto stretch=picture_viewport(640,400,1920,1080,true,true);
+  if(stretch.x!=240 || stretch.y!=0 || stretch.w!=1440 || stretch.h!=1080) return 130;
+  if(picture_viewport(640,400,0,1080,false,true).valid()) return 131;
+  const auto odd_view=picture_viewport(640,400,1001,701,false,true);
+  if(!odd_view.valid() || odd_view.w>1001 || odd_view.h>701) return 132;
+  // Two adjoining source quads share exactly one projected boundary.
+  const auto left=ff_render::project_quad(-32768,0,65536,65536,640,400,1728,1080);
+  const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);
+  if(left.x+left.w!=right.x || left.x>=0 || left.w<=0) return 133;
+  if(ff_render::project_edge(640LL*65536,640,1728)!=1728LL*65536) return 134;
+  // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
+  const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
+      320,200,320,200,150,603,303,800,400);
+  if(input.x!=133||input.y!=66||input.w!=533||input.h!=267) return 135;
+  const auto odd_input=ff_render::stock_input_viewport({3,7,601,301,0},
+      320,200,320,200,150,611,317,777,401);
+  if(odd_input.x!=131||odd_input.y!=72||odd_input.w!=509||odd_input.h!=254) return 136;
+  if(ff_render::stock_input_viewport({-1,0,603,303,0},
+      320,200,320,200,150,603,303,800,400).valid()||
+     ff_render::stock_input_viewport({1,0,603,303,0},
+      320,200,320,200,150,603,303,800,400).valid()) return 137;
+  }
   return 0;
 }

@@ -24,6 +24,8 @@ P0-2 standalone gate: donor tip rechecked, unchanged at 6396392. Import donor fr
 
 P0-2 cadence follow-up: current donor unchanged at 6396392; port diagnostic irregular batch suppression and selected scalar state hash after activation from donor 5d970af/f1998b7, retain FF_SYNC, separate stdout STATETRACE and preserve no-step replay probe. Register original level1 and golden green3 headless 1/2/3/10/0/-1 matrix; strict GPU demo/atlas/batch comparisons also require equal contiguous scalar state traces. This is not a complete state hash or timed FPS acceptance. CI 46324860604/parity 46324860653 pending, independent fixture 46324860617 in progress on 6b453c6; new tests not executed.
 
+P0-3 shared geometry first slice: donor rechecked unchanged at 6396392. Import exact backend-neutral 1sp_viewport.h and 1sp_visual_phase.h; SDL layout now delegates to shared picture_viewport for both CPU and GPU (native acquisition already uses layout). Extend existing GPU geometry fixture with donor phase/clip/wrap/viewport/adjacent-edge and latest fractional HiDPI input tests a0fe0eb/d531590. No live zoom input or prediction activation, no changes to native command projection or Smooth phase dispatch yet. Verified previous standalone sanitizer workflows succeeded on 6b453c6 (46324860617) and f2a28fa (46324992866); full CI 46324992820 and parity 46324992856 pending on f2a28fa. New geometry patch unexecuted. Next reconcile native command projection and shared phase callsites against CPU oracle.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
