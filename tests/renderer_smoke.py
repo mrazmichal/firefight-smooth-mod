@@ -179,7 +179,7 @@ def restart_completed(logs, reason):
     return False
 
 
-def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
+def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=None):
     """Exercise the real in-place restoration, not a page reload.
     Start a single-player mission using the normal game menus. The default
     requests a one-shot restart after 120 active ticks; manual mode waits
@@ -235,9 +235,18 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
                 raise RuntimeError("restart SDL presentation not proven")
             if page.locator("#status").text_content() == "The game has ended.":
                 raise RuntimeError("mission exited instead of restarting")
+            if output:
+                output.mkdir(parents=True, exist_ok=True)
+                page.locator("#canvas").screenshot(path=str(output / "gameplay.png"), timeout=10000)
             print("PASS: in-place restart completed and nonblank canvas observed")
         finally:
-            print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2))
+            evidence = {"console": logs, "page_errors": errors, "failed_requests": missing,
+                        "engine": engine, "asyncify": asyncify, "gl": gl,
+                        "manual_death": manual_death}
+            if output:
+                output.mkdir(parents=True, exist_ok=True)
+                (output / "restart.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+            print(json.dumps(evidence, indent=2))
             instance.close()
     return 0
 
@@ -256,6 +265,7 @@ def main():
     p.add_argument("--restart", action="store_true", help="verify browser reload returns to Ready")
     p.add_argument("--mission-restart", action="store_true", help="headed single-player in-place restart test")
     p.add_argument("--manual-death", action="store_true", help="require real player death instead of test restart request")
+    p.add_argument("--restart-output", type=Path, help="save mission restart console evidence and successful canvas screenshot")
     p.add_argument("--timeout", type=int, default=300, help="mission restart observation seconds")
     a = p.parse_args()
     if a.mode == "desktop":
@@ -268,7 +278,7 @@ def main():
     if a.timed_matrix:
         return timed_matrix(a.url, a.engine, a.asyncify, a.timed_matrix, a.headed, a.refresh_hz)
     if a.mission_restart or a.manual_death:
-        return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death)
+        return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death, a.restart_output)
     return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart, headed=a.headed)
 
 if __name__ == "__main__":
