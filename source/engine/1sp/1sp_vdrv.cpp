@@ -543,6 +543,7 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   const auto& picture=last_screen.render_view();
   const bool native=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
+  if(!native) native_session.invalidateCompleted();
   bool submission_ok=true;
   const bool indexed=ff_render::ScopedRenderTarget::owns(picture) && !native;
   const unsigned char* frame=screen_buf;
