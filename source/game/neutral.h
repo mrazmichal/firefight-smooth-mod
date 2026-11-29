@@ -213,6 +213,7 @@ public Visible
    void look_at(Screen &screen,int x,int y,int dx,int dy,Tool *tool);
    enum {smooth_margin=16};  // mods: smooth scrolling, units drawn past each edge
    int visual_fx,visual_fy;
+   long long visual_rx16,visual_ry16;
    int smooth_fine(double mul,int w,int vertical);  // mods: smooth scrolling
   public:
    Background(void);
@@ -235,6 +236,7 @@ public Visible
    int vx,vy,plane;
    int time,count;
    int visual_x,visual_y,visual_fx,visual_fy;
+   long long visual_rx16,visual_ry16;
    Tool *tools[30];
    int first;
   public:
@@ -361,7 +363,7 @@ public Visible
      int x,y,spr;
      float vx,vy;
    }* cloud;
-   struct VisualOffset { int fx,fy; } *visual_offsets;
+   struct VisualOffset { int fx,fy; long long rx16,ry16; } *visual_offsets;
    int overscan;
    int max,plane;
    int wx,wy;

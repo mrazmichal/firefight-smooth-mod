@@ -20,6 +20,19 @@ inline double background_residual(double delta,int scale,int rounded,int margin)
   const double limit=double(scale)*margin;
   return std::max(-limit,std::min(limit,-delta*scale))-rounded;
 }
+// Convert a bounded geometry residual to signed 16.16 picture pixels.
+inline std::int64_t residual_fixed(double residual) {
+  return static_cast<std::int64_t>(std::round(residual*65536.0));
+}
+inline double parallax_residual(double delta,int scale,double velocity,int rounded) {
+  return -double(scale)*velocity*delta-rounded;
+}
+// Normalize the exact displayed anchor rather than its rounded proxy.
+inline int wrap_visual_anchor(int anchor,int period,int scale,int rounded,double residual) {
+  if(period<=0 || scale<=0) return anchor;
+  const double position=double(anchor)+(double(rounded)+residual)/scale;
+  return anchor-int(std::floor(position/period))*period;
+}
 struct CopyRect { int sx,sy,dx,dy,w,h; };
 inline CopyRect clip_copy(CopyRect r,int width,int height) {
   using I=std::int64_t;

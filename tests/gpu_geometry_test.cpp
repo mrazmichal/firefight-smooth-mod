@@ -69,5 +69,17 @@ int main()
   const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
   if(clipped.sx!=0||clipped.sy!=4||clipped.dx!=3||clipped.dy!=0||clipped.w!=8||clipped.h!=7) return 20;
   if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 21;
+  // Different cloud velocities retain independent exact geometry.
+  for(double velocity : {0.25,0.5,1.0,1.5}) {
+    const double delta=0.375;
+    const int rounded=-int(std::floor(6*velocity*delta+0.5));
+    const auto residual=ff_render::parallax_residual(delta,6,velocity,rounded);
+    if(std::abs(rounded+residual+6*velocity*delta)>1e-12) return 22;
+    if(std::abs(double(ff_render::residual_fixed(residual))/65536-residual)>1.0/65536) return 23;
+  }
+  if(ff_render::wrap_visual_anchor(0,100,2,0,-0.25)!=100) return 24;
+  if(ff_render::wrap_visual_anchor(100,100,2,0,-0.25)!=100) return 25;
+  if(ff_render::wrap_visual_anchor(100,100,2,0,0.25)!=0) return 26;
+  if(ff_render::wrap_visual_anchor(-200,100,2,0,0.25)!=0) return 27;
   return 0;
 }

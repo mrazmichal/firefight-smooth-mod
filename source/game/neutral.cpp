@@ -1,3 +1,4 @@
+#include <1sp_visual_phase.h>
 #include "headers.h"
 
 //KLASA EXPLODE
@@ -660,6 +661,12 @@ void Background::prepare_visual(void)
 {
   visual_fx=smooth_fine(mx,wx,0);
   visual_fy=smooth_fine(my,wy,1);
+  visual_rx16=visual_ry16=0;
+  if(Smooth::subpixel_active()) {
+    const int s=Smooth::pixels_per_unit();
+    visual_rx16=ff_render::residual_fixed(ff_render::background_residual(Smooth::parallax_delta(mx,wx,0),s,visual_fx,smooth_margin));
+    visual_ry16=ff_render::residual_fixed(ff_render::background_residual(Smooth::parallax_delta(my,wy,1),s,visual_fy,smooth_margin));
+  }
 }
 
 void Background::draw_object(Screen& screen,int plane)
@@ -688,8 +695,10 @@ void Background::draw_object(Screen& screen,int plane)
   int y=this->y-m;
   if (y<0) y+=ysize;
   screen.origin(-e,-m);
-  if (m)
+  if (m) {
     screen.set_fine(-e,-m,visual_fx,visual_fy);
+    if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_rx16,visual_ry16);
+  }
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
@@ -802,15 +811,25 @@ void Fog::prepare_visual(void)
 {
   visual_x=x; visual_y=y;
   visual_fx=visual_fy=0;
+  visual_rx16=visual_ry16=0;
   if (Smooth::active())
   {
     visual_fx=Smooth::parallax_fine(mx,wx,0);
     visual_fy=Smooth::parallax_fine(my,wy,1);
     int s=Smooth::pixels_per_unit();
-    if (s*visual_x+visual_fx>=s*xsize) visual_x-=xsize;
-    if (s*visual_x+visual_fx<0) visual_x+=xsize;
-    if (s*visual_y+visual_fy>=s*ysize) visual_y-=ysize;
-    if (s*visual_y+visual_fy<0) visual_y+=ysize;
+    if(Smooth::subpixel_active()) {
+      const double dx=ff_render::parallax_residual(Smooth::parallax_delta(mx,wx,0),s,1,visual_fx);
+      const double dy=ff_render::parallax_residual(Smooth::parallax_delta(my,wy,1),s,1,visual_fy);
+      visual_rx16=ff_render::residual_fixed(dx);
+      visual_ry16=ff_render::residual_fixed(dy);
+      visual_x=ff_render::wrap_visual_anchor(visual_x,xsize,s,visual_fx,double(visual_rx16)/65536);
+      visual_y=ff_render::wrap_visual_anchor(visual_y,ysize,s,visual_fy,double(visual_ry16)/65536);
+    } else {
+      if (s*visual_x+visual_fx>=s*xsize) visual_x-=xsize;
+      if (s*visual_x+visual_fx<0) visual_x+=xsize;
+      if (s*visual_y+visual_fy>=s*ysize) visual_y-=ysize;
+      if (s*visual_y+visual_fy<0) visual_y+=ysize;
+    }
   }
 }
 
@@ -822,8 +841,10 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
-  if (Smooth::active())
+  if (Smooth::active()) {
     screen.set_fine(0,0,visual_fx,visual_fy);
+    if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_rx16,visual_ry16);
+  }
   for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1273,8 +1294,10 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   y-=m;
   if (y<0) y+=back->ysize;
   screen.origin(-e,-m);
-  if (m)
+  if (m) {
     screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    if(Smooth::subpixel_active()) screen.set_fractional_residual(back->visual_rx16,back->visual_ry16);
+  }
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -1471,6 +1494,12 @@ void Cloud::prepare_visual(void)
   {
     visual_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
     visual_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
+    visual_offsets[i].rx16=visual_offsets[i].ry16=0;
+    if(Smooth::subpixel_active()) {
+      const int s=Smooth::pixels_per_unit();
+      visual_offsets[i].rx16=ff_render::residual_fixed(ff_render::parallax_residual(dx,s,cloud[i].vx,visual_offsets[i].fx));
+      visual_offsets[i].ry16=ff_render::residual_fixed(ff_render::parallax_residual(dy,s,cloud[i].vy,visual_offsets[i].fy));
+    }
   }
 }
 
@@ -1485,8 +1514,10 @@ void Cloud::draw_object(Screen& screen,int plane)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
-    if (Smooth::active())
+    if (Smooth::active()) {
       screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
+      if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_offsets[i].rx16,visual_offsets[i].ry16);
+    }
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();

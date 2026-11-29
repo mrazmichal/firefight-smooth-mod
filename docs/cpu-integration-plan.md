@@ -31,6 +31,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-4 live experimental sprite dispatch [560ce66](https://github.com/mrazmichal/firefight-smooth-mod/commit/560ce66976e75c349ccb3d1f596a85e05bc0eae7): opt-in cpu_subpixel=1 / --cpu_subpixel 1 / browser ?cpu_subpixel=1. Screen stores view-local 16.16 residual only for explicitly prepared fine origin, resets on set_fine/clear_fine/init, reverses vertical residual for upside-down presentation. World planes 1–8 use independent prepared phase; moving object residual uses exact camera-relative anchor, stationary objects retain legacy artwork anchor. Collision, shadow-copy, other primitives, background/fog/cloud and HUD retain existing paths. Existing framebuffer dimensions and pacing unchanged; not native drawable acceptance. Full compile, demo and visual verification pending. Next extend background/fog/cloud and other visual primitives, audit prepared object cache coherence, then native drawable surface integration.
 
+- [x] CPU-4 opt-in background/fog/cloud/snow sprite phases: use the existing background margin clamp, exact fog wrapping, individual cloud velocity residuals and the same snowy backdrop transform. Added pure geometry tests. No simulation or scheduling edits; still uses the existing framebuffer and unsupported copy/shadow paths remain legacy. Compile and real browser validation pending. 
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
