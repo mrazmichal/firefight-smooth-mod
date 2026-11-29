@@ -6,6 +6,9 @@
 #include <SDL_opengl.h>
 #include <string.h>
 #include <stdio.h>
+#include <vector>
+#include <algorithm>
+#include <limits>
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -44,6 +47,9 @@
   X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
   X(void, Clear, (GLbitfield)) \
+  X(void, Enable, (GLenum)) \
+  X(void, Scissor, (GLint, GLint, GLsizei, GLsizei)) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(void, Disable, (GLenum)) \
   X(void, GenFramebuffers, (GLsizei, GLuint*)) \
   X(void, DeleteFramebuffers, (GLsizei, const GLuint*)) \
@@ -67,6 +73,10 @@ GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
 bool scene_active;
+// Immutable font textures, indexed by font family and byte character.
+struct UiGlyph { GLuint texture; unsigned char coverage[64]; };
+UiGlyph ui_glyphs[2][256];
+GLuint ui_solid;
 GLint sprite_origin, sprite_extent, sprite_view;
 GLint  u_size, u_sharp;
 int    tex_w, tex_h;
@@ -376,6 +386,13 @@ void vd_gl_quit (void)
   if (context)
   {
     vd_gl_scene_free();
+    if (gl.DeleteTextures) {
+      for (auto& family : ui_glyphs) for (auto& glyph : family)
+        if (glyph.texture) gl.DeleteTextures(1, &glyph.texture);
+      if (ui_solid) gl.DeleteTextures(1, &ui_solid);
+    }
+    memset(ui_glyphs, 0, sizeof(ui_glyphs));
+    ui_solid = 0;
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
     if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);
     if (gl.DeleteProgram && scene_effect_program) gl.DeleteProgram(scene_effect_program);
@@ -701,5 +718,93 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
+  return ok;
+}
+
+ 
+// R7 adapter: all coordinates are resolved top-left scene pixels.
+namespace {
+bool ui_region(int x, int y, int w, int h)
+{
+  return scene_fbo && x>=0 && y>=0 && w>0 && h>0 &&
+         x<=scene_w && y<=scene_h && w<=scene_w-x && h<=scene_h-y;
+}
+int ui_mask_draw(unsigned texture, float x, float y, float w, float h,
+                 unsigned ink, int cx, int cy, int cw, int ch)
+{
+  if (!scene_active || !texture || ink>255 || !ui_region(cx,cy,cw,ch)) return 0;
+  gl.Enable(GL_SCISSOR_TEST);
+  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
+  int ok=vd_gl_scene_effect(texture,x,y,w,h,1,ink,nullptr,0);
+  gl.Disable(GL_SCISSOR_TEST);
+  return ok;
+}
+}
+
+int vd_gl_ui_glyph(int family, unsigned code, const unsigned char* mask,
+                   float x, float y, float w, float h, unsigned ink,
+                   int cx, int cy, int cw, int ch)
+{
+  if (!scene_active || family<0 || family>1 || code>255 || !mask) return 0;
+  auto& glyph=ui_glyphs[family][code];
+  if (glyph.texture && memcmp(glyph.coverage,mask,64)!=0) {
+    vd_gl_sprite_free(glyph.texture);
+    glyph.texture=0;
+  }
+  if (!glyph.texture) {
+    unsigned char rg[128];
+    for (int i=0;i<64;++i) { rg[2*i]=0; rg[2*i+1]=mask[i]?1:0; }
+    glyph.texture=vd_gl_sprite_create(8,8,rg);
+    if (!glyph.texture) return 0;
+    memcpy(glyph.coverage,mask,64);
+  }
+  return ui_mask_draw(glyph.texture,x,y,w,h,ink,cx,cy,cw,ch);
+}
+
+int vd_gl_ui_rect(float x, float y, float w, float h, unsigned ink,
+                  int cx, int cy, int cw, int ch)
+{
+  if (!scene_active) return 0;
+  if (!ui_solid) {
+    const unsigned char rg[]={0,1};
+    ui_solid=vd_gl_sprite_create(1,1,rg);
+  }
+  return ui_mask_draw(ui_solid,x,y,w,h,ink,cx,cy,cw,ch);
+}
+
+int vd_gl_ui_upload(int x,int y,int w,int h,const unsigned char* pixels,int stride)
+{
+  if (!scene_active || !ui_region(x,y,w,h) || !pixels || stride<w ||
+      size_t(h)>std::numeric_limits<size_t>::max()/size_t(stride)) return 0;
+  // One explicit dirty-region transfer. Reverse CPU top-left rows for the FBO.
+  std::vector<unsigned char> packed(size_t(w)*size_t(h));
+  for (int row=0;row<h;++row)
+    memcpy(packed.data()+size_t(h-1-row)*w,pixels+size_t(row)*stride,w);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,scene_image);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,x,scene_h-y-h,w,h,GL_RED_INTEGER,
+                   GL_UNSIGNED_BYTE,packed.data());
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+int vd_gl_ui_capture(int x,int y,int w,int h,unsigned char* pixels,int stride)
+{
+  if (!context || !ui_region(x,y,w,h) || !pixels || stride<w ||
+      size_t(h)>std::numeric_limits<size_t>::max()/size_t(stride) ||
+      size_t(w)>std::numeric_limits<size_t>::max()/4/sizeof(GLuint)) return 0;
+  // Explicit screenshot only. RGBA_INTEGER/UNSIGNED_INT is the portable
+  // unsigned integer attachment read format on ES3/WebGL2.
+  std::vector<GLuint> row(size_t(w)*4);
+  gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+  gl.PixelStorei(GL_PACK_ALIGNMENT,1);
+  bool ok=true;
+  for (int i=0;i<h && ok;++i) {
+    gl.ReadPixels(x,scene_h-y-1-i,w,1,GL_RGBA_INTEGER,GL_UNSIGNED_INT,row.data());
+    ok=gl.GetError()==GL_NO_ERROR;
+    if (ok) for (int j=0;j<w;++j) pixels[size_t(i)*stride+j]=static_cast<unsigned char>(row[4*size_t(j)]);
+  }
+  if (!scene_active) gl.BindFramebuffer(GL_FRAMEBUFFER,0);
   return ok;
 }

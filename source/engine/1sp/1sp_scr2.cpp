@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gpu_ui_adapter.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -214,7 +215,17 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
 oops:
       if ((unsigned(x)<=unsigned(sx-Spr::font_sx)) && (unsigned(y)<=unsigned(sy-Spr::font_sy)))
-        put_char(font,*c,p,ll,col);
+      {
+        bool handled=false;
+        if (ff_gpu::ui_glyph_sink) {
+          unsigned char mask[64]={};
+          _font_put_char(font,*c,mask,8,1);
+          handled=ff_gpu::ui_glyph_sink(*this,font==&font_hi?1:0,*c,mask,
+                                        convert(x),convert(y),Screen::k,
+                                        static_cast<unsigned char>(col));
+        }
+        if (!handled) put_char(font,*c,p,ll,col);
+      }
       x+=Spr::font_sx;
       p+=stepx;
       c++;

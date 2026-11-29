@@ -48,3 +48,19 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
 int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size);
+
+// R7 temporary indexed-scene adapter. Calls are synchronous and ordered.
+// Glyph mask is 8x8, top-left, zero = uncovered. Family 0=lo, 1=hi.
+// Low glyphs occupy the upper-left 4x5 of the padded mask; use the same
+// pixel scale for both axes (extent = 8*scale). Ink zero remains opaque.
+// Clip is a resolved scene-pixel rectangle, already intersected with the target.
+int vd_gl_ui_glyph(int family,unsigned code,const unsigned char* mask,
+                   float x,float y,float w,float h,unsigned ink,
+                   int cx,int cy,int cw,int ch);
+int vd_gl_ui_rect(float x,float y,float w,float h,unsigned ink,
+                  int cx,int cy,int cw,int ch);
+// Upload only explicit CPU-authored regions (e.g. decoded FLC frame).
+// Requires an active scene pass. Capture works during or after a pass.
+// Both take top-left rows and positive byte stride; caller owns palette ordering.
+int vd_gl_ui_upload(int x,int y,int w,int h,const unsigned char* pixels,int stride);
+int vd_gl_ui_capture(int x,int y,int w,int h,unsigned char* pixels,int stride);

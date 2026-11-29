@@ -113,6 +113,30 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // R7: asymmetric video rows, transparent mask, opaque index zero,
+  // scaled glyph clipping, cached recolor and on-demand indexed capture.
+  if (!vd_gl_scene_begin(13)) return 14;
+  const unsigned char video[]={2,3,99,4,5,99};
+  if (!vd_gl_ui_upload(1,2,2,2,video,3)) return 15;
+  unsigned char mask[64]={};
+  mask[0]=mask[1]=mask[8]=1;
+  if (!vd_gl_ui_glyph(1,65,mask,0,0,16,16,0,1,0,3,4) ||
+      !vd_gl_ui_glyph(1,65,mask,8,0,8,8,7,0,0,w,h) ||
+      !vd_gl_ui_rect(5,5,2,2,9,0,0,w,h)) return 16;
+  vd_gl_scene_end();
+  std::vector<unsigned char> indices(size_t(w+1)*h,255);
+  if (!vd_gl_ui_capture(0,0,w,h,indices.data(),w+1)) return 17;
+  for (int y=0;y<h;++y) {
+    for (int x=0;x<w;++x) {
+      unsigned expected=13;
+      if (x>=1 && x<3 && y>=2 && y<4) expected=video[(y-2)*3+x-1];
+      if (x>=1 && ((y<2 && x<4)||(y>=2 && y<4 && x<2))) expected=0;
+      if ((y==0 && (x==8||x==9)) || (y==1 && x==8)) expected=7;
+      if (x>=5 && x<7 && y>=5 && y<7) expected=9;
+      if (indices[size_t(y)*(w+1)+x]!=expected) return 18;
+    }
+    if (indices[size_t(y)*(w+1)+w]!=255) return 19;
+  }
   return 0;
 }
 int main()
