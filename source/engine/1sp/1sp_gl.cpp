@@ -6,12 +6,15 @@
 #include <SDL_opengl.h>
 #include <string.h>
 #include <stdio.h>
+#include <vector>
+#include <algorithm>
 
 #ifndef APIENTRY
 #define APIENTRY
 #endif
 
 #define FF_GL_FUNCTIONS(X) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(GLenum, GetError, (void)) \
   X(const GLubyte*, GetString, (GLenum)) \
   X(GLuint, CreateShader, (GLenum)) \
@@ -126,9 +129,6 @@ const char *sprite_vertex_src =
   "  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
   "}\n";
 const char *sprite_fragment_src =
-#ifdef __EMSCRIPTEN__
-  "precision highp usampler2D;\n"
-#endif
   "uniform usampler2D sprite;\n"
   "uniform sampler2D palette;\n"
   "in vec2 uv;\n"
@@ -141,11 +141,7 @@ const char *sprite_fragment_src =
   "  color = texelFetch(palette, ivec2(int(t.r), 0), 0);\n"
   "}\n";
 
-#ifdef __EMSCRIPTEN__
-const char *header = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
-#else
 const char *header = "#version 330 core\n";
-#endif
 
 GLuint compile (GLenum type, const char *src)
 {
@@ -196,9 +192,6 @@ bool init_sprite_program()
 }
 
 const char *scene_fragment =
-#ifdef __EMSCRIPTEN__
-  "precision highp usampler2D;\n"
-#endif
   "uniform usampler2D sprite;\n"
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
@@ -210,9 +203,6 @@ const char *scene_fragment =
   "}\n";
 
 const char *scene_effect_fragment =
-#ifdef __EMSCRIPTEN__
-  "precision highp usampler2D;\n"
-#endif
   "uniform usampler2D sprite, previous, lut;\n"
   "uniform int mode, constant_color;\n"
   "in vec2 uv;\n"
@@ -230,9 +220,6 @@ const char *scene_effect_fragment =
   "}\n";
 
 const char *scene_present_fragment =
-#ifdef __EMSCRIPTEN__
-  "precision highp usampler2D;\n"
-#endif
   "uniform usampler2D scene;\n"
   "uniform sampler2D palette;\n"
   "in vec2 uv;\n"
@@ -257,7 +244,10 @@ GLuint link_scene_program(const char *vertex, const char *fragment)
   gl.DeleteShader(fs);
   GLint ok = 0;
   gl.GetProgramiv(p, GL_LINK_STATUS, &ok);
-  if (!ok) { gl.DeleteProgram(p); return 0; }
+  if (!ok) {
+    gl.GetProgramInfoLog(p, sizeof(error_text), NULL, error_text);
+    gl.DeleteProgram(p); return 0;
+  }
   return p;
 }
 
@@ -310,6 +300,12 @@ int vd_gl_init (SDL_Window *window, const char **error)
 #undef FF_GL_LOAD
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
+  header = version && strstr(version, "OpenGL ES") ?
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\n" :
+    "#version 330 core\n";
+#ifdef __EMSCRIPTEN__
+  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\n";
+#endif
   snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
 
   GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
@@ -624,6 +620,28 @@ void vd_gl_scene_end()
   if (!scene_active) return;
   gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
   scene_active = false;
+}
+
+const char* vd_gl_scene_error() { return error_text; }
+
+int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
+{
+  if (!context || !scene_fbo || scene_active || !out ||
+      w != scene_w || h != scene_h) return 0;
+  // RGBA_INTEGER/UNSIGNED_INT is the portable ES/WebGL integer read pair.
+  // Desktop also supports it for unsigned integer attachments.
+  std::vector<GLuint> pixels(std::size_t(w)*h*4);
+  gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+  gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
+  gl.ReadPixels(0, 0, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_INT, pixels.data());
+  gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
+  gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  if (gl.GetError() != GL_NO_ERROR) return 0;
+  for (int y=0; y<h; ++y)
+    for (int x=0; x<w; ++x)
+      out[std::size_t(y)*w+x] = static_cast<unsigned char>(
+        pixels[4*(std::size_t(h-1-y)*w+x)]);
+  return 1;
 }
 
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)

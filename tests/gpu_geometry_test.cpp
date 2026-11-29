@@ -13,5 +13,15 @@ int main()
   const ViewTransform large{INT64_MAX - 1, INT64_MIN, 65536, 65536, 0, 0};
   const auto q = large.project(INT64_MAX, INT64_MIN + 1);
   if (q.x != 1 || q.y != 1) return 3;
+  const ViewTransform negative{INT64_MIN+1,INT64_MAX,65536,65536,0,0};
+  const auto r=negative.project(INT64_MIN,INT64_MAX-1);
+  if (r.x!=-1 || r.y!=-1) return 4;
+  const ViewTransform wide{0,0,4,12,100,-20};
+  const auto w=wide.project(-8192,16384);
+  if (w.x!=99.5 || w.y!=-17) return 5;
+  // Cross the full signed range without signed subtraction overflow.
+  const ViewTransform extremes{INT64_MIN,INT64_MAX,1,1,0,0};
+  const auto e=extremes.project(INT64_MAX,INT64_MIN);
+  if (e.x!=281474976710656.0 || e.y!=-281474976710656.0) return 6;
   return 0;
 }
