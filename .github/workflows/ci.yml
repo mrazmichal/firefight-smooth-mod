@@ -3,9 +3,19 @@ name: CI
 on:
   push:
     branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '**/*.rst'
+      - 'LICENSE'
+      - '.github/workflows/pages.yml'
   pull_request:
-  schedule:
-    - cron: '0 3 * * *'   # nightly: includes macOS
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '**/*.rst'
+      - 'LICENSE'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +27,7 @@ jobs:
   #   push to a branch         -> Windows + Linux (with the Emscripten builds: Node, browser)
   #   pull request             -> macOS only (the push run already covers Windows + Linux
   #                               for the same commit, and its checks show on the PR)
-  #   push to main, nightly,
+  #   push to main,
   #   manual run               -> everything
   # Day-to-day macOS testing happens on a local Mac.
   matrix:
