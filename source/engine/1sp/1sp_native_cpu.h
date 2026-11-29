@@ -229,6 +229,7 @@ class NativeCpuSession {
   std::unique_ptr<NativeCpuTarget> target_;
   std::unique_ptr<ScopedRenderTarget> binding_;
   bool completed_=false;
+  std::unique_ptr<NativeCpuTarget::WorldPass> world_;
 public:
   NativeCpuSession()=default;
   NativeCpuSession(const NativeCpuSession&)=delete;
@@ -270,8 +271,20 @@ public:
     completed_=false;
     return true;
   }
+  bool beginWorld(const SurfaceView& picture,int percent) {
+    if(!binding_ || !target_ || !ScopedRenderTarget::nativeCpuOwns(picture)) return false;
+    if(world_) throw std::logic_error("nested session world pass");
+    const auto& root=target_->pictureView();
+    if(picture.rect.x || picture.rect.y || picture.rect.w!=root.rect.w || picture.rect.h!=root.rect.h)
+      throw std::logic_error("world pass requires picture root");
+    if(percent<=100) return false;
+    world_=std::make_unique<NativeCpuTarget::WorldPass>(*target_,percent);
+    return true;
+  }
+  void endWorld() noexcept { world_.reset(); }
   // Only a successfully presented frame may be handed back to legacy code.
   void endFrame(bool presented=false) {
+    endWorld();
     if(binding_) completed_=presented;
     binding_.reset();
   }

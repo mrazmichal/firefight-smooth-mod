@@ -360,6 +360,8 @@ public:
   // Mission presentation only; returns false while the native gate is closed.
   static bool begin_native_frame(Screen& picture,int clear_index);
   static void end_native_frame(bool presented=false);
+  static bool begin_native_world(Screen& picture,int &extra_x,int &extra_y);
+  static void end_native_world() noexcept;
   static void restore_legacy_frame();
   static void set_mode (int mode_flag);
   static void show_screen (void);

@@ -9,6 +9,26 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Session owns world projection only within a bound frame.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));
+    NativeCpuSession session;
+    require(!session.beginWorld(picture,150));
+    require(session.beginFrame(picture,12,6));
+    require(!session.beginWorld(picture,100));
+    require(session.beginWorld(picture,150));
+    require(ScopedRenderTarget::expandedWorld(picture));
+    rejects([&]{session.beginWorld(picture,150);});
+    session.endWorld();
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    require(session.beginWorld(picture,150));
+    session.endFrame();
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    require(session.beginFrame(picture,12,6));
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    session.endFrame();
+  }
+
   // Only a bound, full-root native zoom world pass bypasses stock clipping.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(8,4,8));

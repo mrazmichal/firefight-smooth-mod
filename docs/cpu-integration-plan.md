@@ -127,6 +127,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 HUD separation preparation: extract ship panel draw into Myship::draw_hud and registered plane-9 HUD traversal into View::run_hud. Only expanded native world root suppresses inline panels; radar and aim markers remain world-projected. Stock drawing order unchanged. The post-world HUD traversal must be called by the future scoped live compositor, only when plane 9 is enabled and zoom is expanded. Native zoom/HUD backend fixtures passed at fb478d4 (46315766278); gameplay compilation and runtime validation pending.
 
+- CPU-7 mission compositor wiring: NativeCpuSession owns the world-pass scope; Video supplies explicit logical gather margins and Game::display_service ends world projection before the registered HUD traversal, with exception-safe cleanup and automatic reset on frame end. zoom=100 retains the old path; zoom>100 is behind a separate false validation gate in addition to the native gate. Added session lifecycle fixtures. Standalone renderer workflow passed at c93a124 (46316032617); new fixtures/full build and environmental/input validation pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

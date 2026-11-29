@@ -479,6 +479,25 @@ bool Video::begin_native_frame(Screen& picture,int clear_index)
   return native_session.beginFrame(root,dst.w,dst.h,static_cast<uint8_t>(clear_index));
 }
 
+bool Video::begin_native_world(Screen& picture,int &extra_x,int &extra_y)
+{
+  extra_x=extra_y=0;
+  // Environmental coverage and input alignment still require validation.
+  constexpr bool validated_zoom=false;
+  if(!validated_zoom || !ff_render::ScopedRenderTarget::nativeCpuOwns(picture.render_view())) return false;
+  const int percent=int(Cmd_line::get_int("zoom",100));
+  const auto extent=ff_render::zoom_extent(320+2*wide_extra,200,percent);
+  if(!extent.valid() || extent.percent==100) return false;
+  if(!native_session.beginWorld(picture.render_view(),extent.percent)) return false;
+  extra_x=extent.gatherExtraX(); extra_y=extent.gatherExtraY();
+  return true;
+}
+
+void Video::end_native_world() noexcept
+{
+  native_session.endWorld();
+}
+
 void Video::end_native_frame(bool presented)
 {
   native_session.endFrame(presented);

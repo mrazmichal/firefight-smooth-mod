@@ -826,7 +826,17 @@ void Game::display_service(Screen& screen)
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
-  world->display(screen,display_nine);
+  bool expanded_world=false;
+  {
+    int extra_x=0,extra_y=0;
+    struct WorldPassGuard {
+      bool active;
+      ~WorldPassGuard() { if(active) Video::end_native_world(); }
+    } pass{Video::begin_native_world(screen,extra_x,extra_y)};
+    expanded_world=pass.active;
+    world->display(screen,display_nine,extra_x,extra_y);
+  }
+  if(expanded_world && display_nine) View::run_hud(screen);
   if (display_nine)
   {
     Debuginfo::draw(screen);
