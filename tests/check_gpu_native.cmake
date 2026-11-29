@@ -1,4 +1,5 @@
 # Native replay acceptance: simulation parity, not legacy pixel parity.
+cmake_minimum_required(VERSION 3.16)
 if(NOT DEFINED SMOOTH_MODE)
   set(SMOOTH_MODE 0)
 endif()
@@ -28,6 +29,9 @@ foreach(backend IN ITEMS cpu native)
     list(APPEND window_args gpu_test_window_w=${DRAWABLE_W} gpu_test_window_h=${DRAWABLE_H} fill=1)
   endif()
   file(MAKE_DIRECTORY "${PREF}/${backend}")
+  message(STATUS "Native replay: backend=${backend}, gpu_native=${native_enabled}, smooth=${SMOOTH_MODE}, window=${window_args}")
+  file(WRITE "${PREF}/${backend}/configuration.txt"
+    "backend=${backend}\ngpu_native=${native_enabled}\nsmooth=${SMOOTH_MODE}\nwindow=${window_args}\n")
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=${SMOOTH_MODE} widescreen=0
@@ -40,7 +44,7 @@ foreach(backend IN ITEMS cpu native)
   # Validate the selected backend immediately, rather than discovering a
   # wrong configuration only after both long replays have finished.
   if(native_enabled)
-    if(NOT log MATCHES "experimental native indexed GPU scene active")
+    if(NOT "${log}" MATCHES "experimental native indexed GPU scene active")
       message(FATAL_ERROR "Native backend not activated (result=${result})\n${stderr_log}\n${stdout_log}")
     endif()
   elseif(log MATCHES "experimental native indexed GPU scene active")

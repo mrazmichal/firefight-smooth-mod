@@ -251,6 +251,8 @@ Build regression repair: diagnostic runs 46320179991 and 46320030011 failed debu
 
 Phase 4 relative-motion fixture: use even logical Y origins to avoid exact outer-edge pixel-center ties at 2.5x with zero camera displacement. Preserve all 15 camera/object motion combinations and 18000 pixel comparisons; report first mismatch with camera, motion, physical pixel and both indices. This isolates the geometry oracle rather than changing production rasterization; exact-edge coverage policy remains separate. New fixture not executed; the prior synthetic failure has not yet been attributed conclusively to this tie.
 
+Native acceptance harness: explicitly set modern CMake script policies (3.16 minimum) so quoted backend name comparisons are not implicitly dereferenced by legacy CMP0054 behavior. Record backend, gpu_native flag, smooth mode and window args before each replay in both CI output and configuration.txt. Explicitly match native activation against the log value. This improves reproducibility of activation failures; prior failure not conclusively attributed to CMake policies. New script not executed; no production changes.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
