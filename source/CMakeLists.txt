@@ -45,6 +45,7 @@ add_library(cwengine STATIC
   engine/1sp/1sp_pale.cpp
   engine/1sp/1sp_scr1.cpp
   engine/1sp/1sp_scr2.cpp
+  engine/1sp/1sp_subpixel_record.cpp
   engine/1sp/1sp_vdrv.cpp
   engine/1sp/1sp_vide.cpp
   engine/1ss/1ss.cpp
@@ -298,7 +299,8 @@ add_test(NAME sprite_build
 set_tests_properties(sprite_build PROPERTIES TIMEOUT 300)
 
 # Pure render-side subpixel math and indexed effect reference.
-add_executable(subpixel_vectors ${CMAKE_SOURCE_DIR}/tests/subpixel_vectors.cpp)
+add_executable(subpixel_vectors ${CMAKE_SOURCE_DIR}/tests/subpixel_vectors.cpp
+  engine/1sp/1sp_subpixel_record.cpp)
 ff_modern_options(subpixel_vectors)
 add_test(NAME subpixel_vectors COMMAND subpixel_vectors)
 
