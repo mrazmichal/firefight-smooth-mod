@@ -23,6 +23,7 @@ int Game::capt=Game::IDLE;
 static bool screenshot_complete=false;
 // Diagnostic marker is armed by in-place restoration, consumed only after a gameplay present.
 static bool restart_present_pending=false;
+static bool restart_gameplay_drawn=false;
 void restart_trace_arm_present() { restart_present_pending=true; }
 // Opt-in diagnostic only; counts existing checksum publications per mission.
 static unsigned long simulation_trace_tick=0;
@@ -567,6 +568,7 @@ void Game::render_frame(int stepped)
   double draw_t1;
   {
     NativeFrameGuard native{Video::begin_native_frame(picture,world->get_cls_color())};
+    restart_gameplay_drawn=false;
     display_service(picture);
     draw_t1=Smooth::now();
     Display::copy2vga();
@@ -574,8 +576,7 @@ void Game::render_frame(int stepped)
   }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
-  if(restart_present_pending && !Fade::in_use(0) &&
-     !Fade::in_use(world->get_current_displayed()) && !Menu::in_use()) {
+  if(restart_present_pending && restart_gameplay_drawn) {
     restart_present_pending=false;
     MESSAGE("RESTARTTRACE gameplay-present %d",KbdStat::local_frame());
   }
@@ -896,6 +897,8 @@ void Game::display_service(Screen& screen)
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
+  // Record the actual draw decision, not fade/menu state re-read after present.
+  restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
   bool expanded_world=false;
   {
     int extra_x=0,extra_y=0;
@@ -1184,6 +1187,7 @@ void Game::_clear_flags(void)
   Game::capt=IDLE;
   screenshot_complete=false;
   restart_present_pending=false;
+  restart_gameplay_drawn=false;
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
