@@ -7,6 +7,9 @@ on:
       - '.github/workflows/gpu-diagnostics.yml'
       - 'source/regdata/1regdata.cpp'
       - 'source/engine/1io/1io_txt.cpp'
+      - 'source/engine/1lg/**'
+      - 'source/game/main.cpp'
+      - 'source/game/world.cpp'
 jobs:
   diagnose:
     if: github.ref == 'refs/heads/gpuConversionIntegration'
