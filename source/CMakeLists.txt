@@ -252,6 +252,11 @@ add_executable(gpu_cache_test ${CMAKE_SOURCE_DIR}/tests/gpu_cache_test.cpp)
 target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)
 add_test(NAME gpu_cache COMMAND gpu_cache_test)
+add_executable(gpu_optimization_test ${CMAKE_SOURCE_DIR}/tests/gpu_optimization_test.cpp)
+target_include_directories(gpu_optimization_test PRIVATE engine/1sp)
+ff_modern_options(gpu_optimization_test)
+add_test(NAME gpu_optimization COMMAND gpu_optimization_test)
+
 
 # Real GL context required. Opt-in so existing headless CI remains unchanged.
 option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" OFF)

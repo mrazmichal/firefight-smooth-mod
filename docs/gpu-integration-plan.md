@@ -273,6 +273,8 @@ Phase 5 renderer selection: port case-insensitive configuration parser from pinn
 
 Phase 5 headless configuration: resolve saved GPU preference to CPU for headless runs, reject explicit GPU CLI/legacy GPU flags without drawable, and freeze resolved selection on first device use to avoid repeated registry/command-line parsing during draws. Extend context-free config tests for six headless cases. CI 46322948303/parity 46322948383 pending on 0341c54; new code not built or executed. Actual Node runtime rejection still needs integration validation.
 
+Phase 6/R9 performance prerequisite: port pinned 5003c5b shelf allocator, packed sprite cache, contiguous batch planner and optimization fixture. Add terminal cache abandonment for lost context and mock upload tests for covered zero, cache hit, page reuse, pin exhaustion, stale generations and no stale deletes. Register context-free CTest. Production GL still uses individual textures; shader atlas coordinates, upload callbacks and actual batching remain to integrate. CI 46323045024/parity 46323045064 pending on 0c555ba; new fixture not executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -1,0 +1,63 @@
+#include "../source/engine/1sp/1sp_gpu_atlas.h"
+#include "../source/engine/1sp/1sp_gpu_batch.h"
+#include <chrono>
+#include <cstdio>
+#include <vector>
+using namespace ff_gpu;
+static unsigned creates=0, releases=0, writes=0;
+static unsigned create(int w,int h) { return w==2&&h==2?++creates:0; }
+static bool upload(unsigned texture,int x,int y,int w,int h,const unsigned char* p) {
+  if(!texture||x<0||y<0||x+w>2||y+h>2||w!=1||h!=1||p[0]!=0||p[1]!=1) return false;
+  ++writes; return true;
+}
+static void release(unsigned) { ++releases; }
+int main() {
+  AtlasAllocator a(64,32,2048);
+  AtlasAllocator::Handle h,j,k;
+  if (a.side()!=32 || !a.allocate(16,32,h) || !a.pin(h) ||
+      !a.allocate(16,32,j) || a.allocate(1,1,k) ||
+      !a.release(h) || !a.allocate(32,32,k) || a.valid(h) ||
+      !a.valid(k) || a.bytes()!=2048 || a.allocate(33,1,j)) return 1;
+  const unsigned char def[]={7,0,1,0,0,0,1,0,0,255,255};
+  {
+    PackedSpriteCache cache(2,2,8,create,upload,release);
+    PackedSpriteCache::Handle first, other;
+    if(!cache.get(1,1,def,sizeof(def),1,1,first)||
+       !cache.get(1,1,def,sizeof(def),1,1,other)||
+       cache.hits()!=1||cache.uploads()!=1||writes!=1||!cache.pin(first)) return 4;
+    for(unsigned id=2;id<=4;++id)
+      if(!cache.get(id,1,def,sizeof(def),1,1,other)) return 5;
+    if(cache.get(5,1,def,sizeof(def),1,1,other)||!cache.release(first)) return 6;
+    if(!cache.get(5,1,def,sizeof(def),1,1,other)||cache.texture(first)||
+       !cache.texture(other)||creates!=1||writes!=5) return 7;
+    cache.abandon();
+    if(cache.texture(other)||cache.bytes()||cache.pin(other)||
+       cache.get(6,1,def,sizeof(def),1,1,first)||releases) return 8;
+  }
+  if(releases) return 9;
+  {
+    PackedSpriteCache cache(2,2,8,create,upload,release);
+    PackedSpriteCache::Handle h;
+    if(!cache.get(1,1,def,sizeof(def),1,1,h)) return 10;
+  }
+  if(releases!=1) return 11;
+  std::vector<BatchKey> keys={{1,false},{1,false},{1,true},{1,false},{2,false}};
+  std::vector<std::size_t> sizes;
+  contiguous_batches(keys.size(),[&](std::size_t i){return keys[i];},
+    [&](std::size_t begin,std::size_t count){
+      if (begin+count<=keys.size()) sizes.push_back(count);
+    });
+  if (sizes!=std::vector<std::size_t>{2,1,1,1}) return 2;
+  keys.assign(100000,{1,false});
+  for (std::size_t i=0;i<keys.size();i+=100) keys[i].barrier=true;
+  std::size_t batches=0,commands=0;
+  const auto start=std::chrono::steady_clock::now();
+  for (int run=0;run<100;++run)
+    contiguous_batches(keys.size(),[&](std::size_t i){return keys[i];},
+      [&](std::size_t,std::size_t count){++batches;commands+=count;});
+  const auto us=std::chrono::duration_cast<std::chrono::microseconds>(
+    std::chrono::steady_clock::now()-start).count();
+  if (commands!=10000000 || batches!=200000) return 3;
+  std::printf("CPU batch planner: %zu commands, %zu batches, %lld us\n",
+    commands,batches,static_cast<long long>(us));
+}
