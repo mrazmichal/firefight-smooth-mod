@@ -479,9 +479,14 @@ bool Video::begin_native_frame(Screen& picture,int clear_index)
   return native_session.beginFrame(root,dst.w,dst.h,static_cast<uint8_t>(clear_index));
 }
 
-void Video::end_native_frame()
+void Video::end_native_frame(bool presented)
 {
-  native_session.endFrame();
+  native_session.endFrame(presented);
+}
+
+void Video::restore_legacy_frame()
+{
+  native_session.restoreLegacy(last_screen.render_view());
 }
 
 void    VD_sdl::present (void)

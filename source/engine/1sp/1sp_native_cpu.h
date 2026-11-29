@@ -186,6 +186,7 @@ public:
 class NativeCpuSession {
   std::unique_ptr<NativeCpuTarget> target_;
   std::unique_ptr<ScopedRenderTarget> binding_;
+  bool completed_=false;
 public:
   NativeCpuSession()=default;
   NativeCpuSession(const NativeCpuSession&)=delete;
@@ -209,6 +210,7 @@ public:
     // Construct first: a failed allocation leaves the previous target intact.
     auto replacement=std::make_unique<NativeCpuTarget>(picture,w,h);
     target_=std::move(replacement);
+    completed_=false;
     return true;
   }
   bool beginFrame(const SurfaceView& picture,int w,int h,uint8_t clearIndex=0) {
@@ -223,12 +225,38 @@ public:
     const auto& physical=target_->view();
     std::memset(physical.cpuWrite(),clearIndex,size_t(physical.rect.w)*physical.rect.h);
     binding_=std::move(binding);
+    completed_=false;
     return true;
   }
-  void endFrame() { binding_.reset(); }
+  // Only a successfully presented frame may be handed back to legacy code.
+  void endFrame(bool presented=false) {
+    if(binding_) completed_=presented;
+    binding_.reset();
+  }
+  // Explicit one-time transition, not a per-frame synchronization. Preserve
+  // stride padding and never copy a frame into a different picture generation.
+  bool restoreLegacy(const SurfaceView& picture) {
+    if(ScopedRenderTarget::active())
+      throw std::logic_error("cannot restore legacy picture during a render scope");
+    if(!completed_ || !target_) return false;
+    picture.validate();
+    const auto& old=target_->pictureView();
+    if(!old.aliases(picture) || old.generation!=picture.generation ||
+       picture.rect.x || picture.rect.y || picture.rect.w!=old.rect.w ||
+       picture.rect.h!=old.rect.h)
+      throw std::logic_error("native transition picture mismatch");
+    const auto pixels=target_->captureView(picture);
+    auto* dst=picture.cpuWrite();
+    for(int y=0;y<picture.rect.h;++y)
+      std::memcpy(dst+size_t(y)*picture.storage->stride(),
+                  pixels.data()+size_t(y)*picture.rect.w,picture.rect.w);
+    completed_=false;
+    return true;
+  }
   void reset() {
     endFrame();
     target_.reset();
+    completed_=false;
   }
 };
 }

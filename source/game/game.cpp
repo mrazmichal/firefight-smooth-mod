@@ -491,7 +491,8 @@ void Game::render_frame(int stepped)
   // Ownership spans draw, capture and present; unwind before simulation.
   struct NativeFrameGuard {
     bool bound;
-    ~NativeFrameGuard() { if(bound) Video::end_native_frame(); }
+    bool presented=false;
+    ~NativeFrameGuard() { if(bound) Video::end_native_frame(presented); }
   };
   double draw_t1;
   {
@@ -499,6 +500,7 @@ void Game::render_frame(int stepped)
     display_service(picture);
     draw_t1=Smooth::now();
     Display::copy2vga();
+    native.presented=true;
   }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();

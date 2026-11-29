@@ -359,7 +359,8 @@ public:
   static void release_screen (void);
   // Mission presentation only; returns false while the native gate is closed.
   static bool begin_native_frame(Screen& picture,int clear_index);
-  static void end_native_frame();
+  static void end_native_frame(bool presented=false);
+  static void restore_legacy_frame();
   static void set_mode (int mode_flag);
   static void show_screen (void);
   static void clear_screen();

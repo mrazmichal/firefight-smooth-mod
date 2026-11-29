@@ -358,6 +358,29 @@ int main() {
     SurfaceView replacement(std::make_shared<SurfaceStorage>(4,2,6));
     require(session.prepare(replacement,9,5));
   }
+  // Explicit transition copies completed pixels once, preserving padding.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    std::memset(picture.cpuWrite(),99,12);
+    NativeCpuSession session;
+    require(session.beginFrame(picture,7,5,23));
+    rejects([&]{session.restoreLegacy(picture);});
+    session.endFrame(false);
+    require(!session.restoreLegacy(picture) && picture.cpuRead()[0]==99);
+    require(session.beginFrame(picture,7,5,17));
+    session.endFrame(true);
+    require(picture.cpuRead()[0]==99);
+    require(session.restoreLegacy(picture));
+    for(int y=0;y<2;++y) for(int x=0;x<6;++x)
+      require(picture.cpuRead()[y*6+x]==(x<4?17:99));
+    require(!session.restoreLegacy(picture));
+    require(session.beginFrame(picture,7,5,31));
+    session.endFrame(true);
+    SurfaceView unrelated(std::make_shared<SurfaceStorage>(4,2,6));
+    rejects([&]{session.restoreLegacy(unrelated);});
+    session.reset();
+    require(!session.restoreLegacy(picture));
+  }
   // Non-integer and downscaled capture uses the same center mapping as reads.
   for(int width : {3,7}) {
     SurfaceView picture(std::make_shared<SurfaceStorage>(4,3,6));

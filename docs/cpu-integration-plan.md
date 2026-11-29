@@ -81,6 +81,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-2/3 fractional alias copies: native projected copies retain explicit snapshot versus legacy row ordering. Opaque overlapping rows snapshot only their sampled source row; keyed copies observe preceding writes, including same-row overlap. Reject visible copies whose downscaled source has no physical coverage. Added noninteger native overlap fixture; exact legacy path unchanged. CI and runtime verification pending; native gate remains closed.
 
+- CPU-3 transition groundwork: NativeCpuSession tracks completed frames separately from abandoned draws and exposes a one-shot center-sampled restore into the matching logical picture, preserving row padding. Mission guard reports successful return from copy2vga; Video exposes explicit restoration. Transition call sites and actual presentation-success signaling still need audit before activation. No per-frame copy, default or pacing change. Added isolated transition fixtures; CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
