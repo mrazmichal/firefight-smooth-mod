@@ -56,6 +56,10 @@
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
+  X(void, GetIntegerv, (GLenum, GLint*)) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
+  X(void, DrawArraysInstanced, (GLenum, GLint, GLsizei, GLsizei)) \
+  X(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
@@ -66,7 +70,7 @@ struct Gl { FF_GL_FUNCTIONS(FF_GL_DECLARE) } gl;
 
 SDL_GLContext context;
 GLuint program, vao, image, palette;
-GLuint sprite_program;
+GLuint sprite_program, atlas_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
 int scene_w, scene_h;
@@ -202,6 +206,35 @@ bool init_sprite_program()
   gl.UseProgram(program);
   return true;
 }
+
+// Bounded uniform-array instances avoid temporary vertex buffer ownership.
+constexpr int atlas_batch_capacity = 32;
+const char *atlas_vertex =
+  "uniform vec4 dest[32], source_rect[32];\n"
+  "uniform vec2 view;\n"
+  "out vec2 uv;\n"
+  "flat out ivec4 rect;\n"
+  "void main() {\n"
+  "  uv=vec2(float(gl_VertexID & 1),float(gl_VertexID >> 1));\n"
+  "  vec4 d=dest[gl_InstanceID];\n"
+  "  rect=ivec4(source_rect[gl_InstanceID]);\n"
+  "  vec2 p=(d.xy+uv*d.zw)/view;\n"
+  "  gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
+  "}\n";
+const char *atlas_fragment =
+#ifdef __EMSCRIPTEN__
+  "precision highp usampler2D;\n"
+#endif
+  "uniform usampler2D sprite;\n"
+  "in vec2 uv;\n"
+  "flat in ivec4 rect;\n"
+  "layout(location=0) out uint index_out;\n"
+  "void main() {\n"
+  "  ivec2 p=rect.xy+clamp(ivec2(floor(uv*vec2(rect.zw))),ivec2(0),rect.zw-1);\n"
+  "  uvec2 t=texelFetch(sprite,p,0).rg;\n"
+  "  if(t.g==0u) discard;\n"
+  "  index_out=t.r;\n"
+  "}\n";
 
 const char *scene_fragment =
 #ifdef __EMSCRIPTEN__
@@ -384,6 +417,7 @@ void vd_gl_quit (void)
   if (context)
   {
     vd_gl_scene_free();
+    if (gl.DeleteProgram && atlas_program) gl.DeleteProgram(atlas_program);
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
     if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);
     if (gl.DeleteProgram && scene_effect_program) gl.DeleteProgram(scene_effect_program);
@@ -399,6 +433,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
+  atlas_program = 0;
   scene_draw_program = scene_present_program = scene_effect_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
@@ -624,6 +659,7 @@ int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "extent"), w, h);
   gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "view"), float(scene_w), float(scene_h));
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  ++scene_stats.draw_calls;
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
   return gl.GetError() == GL_NO_ERROR;
@@ -762,3 +798,96 @@ ff_gpu::PerformanceCounters vd_gl_scene_counters()
   return result;
 }
 void vd_gl_scene_reset_counters() { scene_stats = {}; }
+
+int vd_gl_texture_limit()
+{
+  GLint limit=0;
+  if(context) gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
+  return limit;
+}
+
+unsigned vd_gl_atlas_create(int w,int h)
+{
+  const int limit=vd_gl_texture_limit();
+  if(w<=0 || h<=0 || w>limit || h>limit) return 0;
+  GLuint texture=0;
+  gl.GenTextures(1,&texture);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  gl.TexImage2D(GL_TEXTURE_2D,0,GL_RG8UI,w,h,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  if(gl.GetError()!=GL_NO_ERROR) {
+    if(texture) gl.DeleteTextures(1,&texture);
+    return 0;
+  }
+  return texture;
+}
+
+bool vd_gl_atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned char* data)
+{
+  if(!context || !texture || !data || x<0 || y<0 || w<=0 || h<=0) return false;
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,x,y,w,h,GL_RG_INTEGER,GL_UNSIGNED_BYTE,data);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+int vd_gl_scene_atlas_batch(unsigned texture,const VdAtlasInstance* instances,std::size_t count)
+{
+  if(!scene_active || !texture || texture==scene_image || (!instances && count)) return 0;
+  for(std::size_t i=0;i<count;++i) {
+    const auto& a=instances[i];
+    if(!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(a.w) ||
+       !std::isfinite(a.h) || !(a.w>0) || !(a.h>0) ||
+       a.sx<0 || a.sy<0 || a.sw<=0 || a.sh<=0) return 0;
+  }
+  if(!count) return 1;
+  if(!atlas_program) atlas_program=link_scene_program(atlas_vertex,atlas_fragment);
+  if(!atlas_program) return 0;
+  gl.UseProgram(atlas_program);
+  gl.BindVertexArray(vao);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.Uniform1i(gl.GetUniformLocation(atlas_program,"sprite"),0);
+  gl.Uniform2f(gl.GetUniformLocation(atlas_program,"view"),float(scene_w),float(scene_h));
+  const auto dest=gl.GetUniformLocation(atlas_program,"dest[0]");
+  const auto source=gl.GetUniformLocation(atlas_program,"source_rect[0]");
+  for(std::size_t start=0;start<count;) {
+    const int n=int(std::min(count-start,std::size_t(atlas_batch_capacity)));
+    GLfloat d[atlas_batch_capacity*4],s[atlas_batch_capacity*4];
+    for(int i=0;i<n;++i) {
+      const auto& a=instances[start+std::size_t(i)];
+      d[i*4]=a.x; d[i*4+1]=a.y; d[i*4+2]=a.w; d[i*4+3]=a.h;
+      s[i*4]=float(a.sx); s[i*4+1]=float(a.sy); s[i*4+2]=float(a.sw); s[i*4+3]=float(a.sh);
+    }
+    gl.Uniform4fv(dest,n,d);
+    gl.Uniform4fv(source,n,s);
+    gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,n);
+    ++scene_stats.draw_calls;
+    start+=std::size_t(n);
+  }
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  gl.UseProgram(program);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+// Debug readback only; native GL bottom-up rows, no palette conversion.
+int vd_gl_scene_read_indices(unsigned char* out,std::size_t size)
+{
+  if(!context || !scene_fbo || scene_active || !out ||
+     size<std::size_t(scene_w)*std::size_t(scene_h)) return 0;
+  gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+  gl.PixelStorei(GL_PACK_ALIGNMENT,1);
+  gl.ReadPixels(0,0,scene_w,scene_h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,out);
+  gl.PixelStorei(GL_PACK_ALIGNMENT,4);
+  gl.BindFramebuffer(GL_FRAMEBUFFER,0);
+  ++scene_stats.readbacks;
+  scene_stats.readback_bytes+=std::uint64_t(scene_w)*std::uint64_t(scene_h);
+  return gl.GetError()==GL_NO_ERROR;
+}

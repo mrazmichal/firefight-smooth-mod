@@ -1,6 +1,7 @@
 // Strict desktop GL integration test: no CPU fallback and no game assets required.
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
+#include "1sp_gpu_atlas.h"
 #include "1sp_gpu_geometry.h"
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -70,6 +71,31 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // Packed page and overlapping opaque instance parity against standalone draws.
+  ff_gpu::PackedSpriteCache packed(32,vd_gl_texture_limit(),2048,
+      vd_gl_atlas_create,vd_gl_atlas_upload,vd_gl_sprite_free);
+  ff_gpu::PackedSpriteCache::Handle a,b;
+  if(!packed.get(1,1,data,sizeof(data),2,2,a) || !packed.pin(a) ||
+     !packed.get(2,1,data,sizeof(data),2,2,b) || !packed.pin(b) ||
+     packed.texture(a)!=packed.texture(b)) return 20;
+  std::vector<unsigned char> reference(std::size_t(w)*h),actual(reference.size());
+  if(!vd_gl_scene_begin(11)) return 21;
+  for(int i=0;i<40;++i)
+    if(!vd_gl_scene_sprite(sprite,float(i%9-2),float(i%7),8,8)) return 22;
+  vd_gl_scene_end();
+  if(!vd_gl_scene_read_indices(reference.data(),reference.size())) return 23;
+  std::vector<VdAtlasInstance> instances;
+  for(int i=0;i<40;++i) {
+    const auto& q=i%2?a:b;
+    instances.push_back({float(i%9-2),float(i%7),8,8,q.x,q.y,q.w,q.h});
+  }
+  if(!vd_gl_scene_begin(11)) return 24;
+  vd_gl_scene_reset_counters();
+  if(!vd_gl_scene_atlas_batch(packed.texture(a),instances.data(),instances.size())) return 25;
+  vd_gl_scene_end();
+  if(!vd_gl_scene_read_indices(actual.data(),actual.size()) || actual!=reference ||
+     vd_gl_scene_counters().draw_calls!=2) return 26;
+  if(!packed.release(a) || !packed.release(b)) return 27;
   // Non-commutative LUT exposes reversed source/destination indexing.
   unsigned char lut[65536];
   for (unsigned a=0;a<256;++a)

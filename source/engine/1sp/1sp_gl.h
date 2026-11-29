@@ -53,3 +53,14 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
 // Counts scene draws and attempted LUT transfers/copies; resident bytes exclude driver overhead.
 ff_gpu::PerformanceCounters vd_gl_scene_counters();
 void vd_gl_scene_reset_counters();
+
+// Atlas cache callbacks; destroy caches before context teardown.
+int vd_gl_texture_limit();
+unsigned vd_gl_atlas_create(int w,int h);
+bool vd_gl_atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned char* data);
+struct VdAtlasInstance { float x,y,w,h; int sx,sy,sw,sh; };
+// Caller pins every handle until submission, supplies one compatible page,
+// and splits at effects, clears, copies or any other state boundary.
+int vd_gl_scene_atlas_batch(unsigned texture,const VdAtlasInstance* instances,std::size_t count);
+// Debug-only raw bottom-up index readback; desktop GL baseline.
+int vd_gl_scene_read_indices(unsigned char* out,std::size_t size);
