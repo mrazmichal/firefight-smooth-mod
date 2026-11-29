@@ -719,6 +719,23 @@ int main() {
     session.reset();
     require(!session.restoreLegacy(picture));
   }
+  // A later legacy presentation supersedes the previously completed native frame.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuSession session;
+    require(session.beginFrame(picture,7,5,31));
+    session.endFrame(true);
+    std::memset(picture.cpuWrite(),77,12);
+    session.invalidateCompleted();
+    require(!session.restoreLegacy(picture));
+    for(int i=0;i<12;++i) require(picture.cpuRead()[i]==77);
+    // Reuse of the allocation must still allow a later successful transition.
+    require(session.beginFrame(picture,7,5,42));
+    session.endFrame(true);
+    require(session.restoreLegacy(picture));
+    for(int y=0;y<2;++y) for(int x=0;x<6;++x)
+      require(picture.cpuRead()[y*6+x]==(x<4?42:77));
+  }
   // Non-integer and downscaled capture uses the same center mapping as reads.
   for(int width : {3,7}) {
     SurfaceView picture(std::make_shared<SurfaceStorage>(4,3,6));
