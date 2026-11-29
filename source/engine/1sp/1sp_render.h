@@ -199,7 +199,7 @@ inline Rect fractionalBounds(const Command& c) {
      c.w16<0 || c.h16<0 || c.w16>limit || c.h16>limit ||
      !contains({0,0,c.destination.rect.w,c.destination.rect.h},c.clip))
     throw std::logic_error("invalid fractional geometry");
-  auto edge=[](int64_t v) {
+  auto edge=[unit, half](int64_t v) {
     const int64_t n=v-half;
     return n/unit+(n%unit>0?1:0);
   };

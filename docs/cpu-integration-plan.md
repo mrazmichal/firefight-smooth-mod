@@ -55,6 +55,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0 regression gate: CI run 46310025450 failed all four build jobs because 0122ea8 duplicated the picture-sized NativeCpuTarget::captureView override already added by b15a216. Removed the duplicate, retaining the existing optimized picture capture and new physical capture. Pages build 46310025387 succeeded but does not establish standalone test compilation. Re-run CI before further native activation.
 
+- CPU-0 regression gate: CI [46310318942](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46310318942) on 22c1bb5 reports MSVC C3493 in fractionalBounds (local constants used by a captureless lambda). Explicitly capture the constants; arithmetic and raster behavior unchanged. Pages [46310318855](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46310318855) succeeded for 22c1bb5. Linux/Node jobs were still running at inspection. Rebuild and regression acceptance remain pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
