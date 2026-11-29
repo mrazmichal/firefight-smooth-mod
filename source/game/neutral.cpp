@@ -1183,11 +1183,11 @@ static bool draw_native_weather(Screen& screen,int color,const Particle* particl
       c.w16=c.h16=int64_t(scale)*65536;
       ff_render::executeScreenCommand(c);
       };
-      if(expanded || ex) {
-        ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
-          ff_render::weather_repeats(y,Mp::SY,-zy-1,Mp::SY+zy,[&](double py) { draw(px,py); });
-        });
-      } else draw(x,y);
+      // A fractional one-unit dot can straddle a torus seam even in the
+      // stock viewport. Draw both clipped portions, not only its normalized anchor.
+      ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
+        ff_render::weather_repeats(y,Mp::SY,-zy-1,Mp::SY+zy,[&](double py) { draw(px,py); });
+      });
     }
   }
   return true;
