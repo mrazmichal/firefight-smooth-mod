@@ -357,6 +357,9 @@ public:
   //----- metody wspolpracy z ekranami
   static Screen *get_screen (void);
   static void release_screen (void);
+  // Mission presentation only; returns false while the native gate is closed.
+  static bool begin_native_frame(Screen& picture);
+  static void end_native_frame();
   static void set_mode (int mode_flag);
   static void show_screen (void);
   static void clear_screen();

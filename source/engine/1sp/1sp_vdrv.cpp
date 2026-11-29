@@ -1,4 +1,5 @@
 #include "1sp_viewport.h"
+#include "1sp_native_cpu.h"
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
@@ -76,6 +77,8 @@ static int           fill_w, fill_h;
 static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
 static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
+// Explicitly destroyed on video-mode teardown, before the borrowed picture.
+static ff_render::NativeCpuSession native_session;
 static bool strict_indexed (void)
 {
   // CPU integration: GL is only a presentation backend, never a rasterizer.
@@ -304,6 +307,7 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  native_session.reset();
   indexed_binding.reset();
   indexed_backend.reset();
   if(indexed_root.storage) {
@@ -455,6 +459,29 @@ static void ensure_picture_texture(int w,int h)
     sdl_texture=replacement;
   }
   texture_w=w; texture_h=h;
+}
+
+// Keep the activation gate closed until CPU-0/1 and raw-access audits pass.
+// This is intentionally not a user-selectable option yet.
+bool Video::begin_native_frame(Screen& picture)
+{
+  constexpr bool validated_native_mission=false;
+  if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
+     !sdl_window || (!gl_on && !sdl_renderer))
+    return false;
+  if(&picture!=&last_screen)
+    throw std::logic_error("native mission requires video picture root");
+  int out_w,out_h,sharp;
+  SDL_Rect dst;
+  output_size(&out_w,&out_h);
+  const auto& root=picture.render_view();
+  layout(root.rect.w,root.rect.h,out_w,out_h,&dst,&sharp);
+  return native_session.beginFrame(root,dst.w,dst.h);
+}
+
+void Video::end_native_frame()
+{
+  native_session.endFrame();
 }
 
 void    VD_sdl::present (void)

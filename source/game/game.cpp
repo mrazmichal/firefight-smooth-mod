@@ -487,9 +487,19 @@ void Game::render_frame(int stepped)
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
-  display_service(Display::screen());
-  double draw_t1=Smooth::now();
-  Display::copy2vga();
+  Screen& picture=Display::screen();
+  // Ownership spans draw, capture and present; unwind before simulation.
+  struct NativeFrameGuard {
+    bool bound;
+    ~NativeFrameGuard() { if(bound) Video::end_native_frame(); }
+  };
+  double draw_t1;
+  {
+    NativeFrameGuard native{Video::begin_native_frame(picture)};
+    display_service(picture);
+    draw_t1=Smooth::now();
+    Display::copy2vga();
+  }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
 }

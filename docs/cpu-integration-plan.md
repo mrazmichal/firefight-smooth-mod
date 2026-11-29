@@ -69,6 +69,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 native framebuffer lifecycle groundwork: NativeCpuSession owns mode-local allocation and frame-scoped dispatch; reuses exact picture identity/generation and dimensions, suspends zero-sized drawable acquisition, replaces allocation transactionally on resize and releases binding before storage. A replacement requires a complete redraw (no stale framebuffer resampling). Added lifecycle fixtures for reuse, resize, allocation rejection, nested scope, zero size and mode identity. Live driver binding and redraw scheduling remain pending; no activation, pacing or default changes. CI pending.
 
+- CPU-3 mission lifecycle wiring: Game::render_frame acquires the normal picture before a scoped native binding, retains ownership through display/capture/presentation, and releases it on normal or exceptional exit. Video driver owns the session and resets it before mode storage teardown. A compile-time closed validation gate prevents any runtime native activation; no user option or default change. Full redraw coverage, zero-size behavior, raw access and regression validation still required before opening the gate. CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
