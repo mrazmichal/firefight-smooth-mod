@@ -154,6 +154,13 @@ void Video::load_palette (char *fname, int update_tsp)
       // palette's "target" file (.spp) and rebuilt it, with a progress bar, when it was missing.
       char pal[256][3];
       open_flic("source");
+      // The palette animation uses the closest-color table as scratch.
+      // Reject dimensions that would exceed that independent allocation.
+      if(flic_desc.x_size<=0 || flic_desc.y_size<=0 ||
+         (unsigned long long)flic_desc.x_size*flic_desc.y_size>cc_size) {
+        close_flic();
+        FAILURE("palette FLC exceeds scratch buffer");
+      }
       for(int f=0; f<10; f++)
       {
         get_frame(tmp,pal);
