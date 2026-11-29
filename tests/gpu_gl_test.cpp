@@ -1,5 +1,6 @@
 // Strict GL/GLES integration test: no CPU fallback and no game assets required.
 #include "1sp_gl.h"
+#include "1sp_gpu_backend.h"
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_geometry.h"
 #define SDL_MAIN_HANDLED
@@ -30,6 +31,52 @@ extern "C" void _uniput_scaled(int,intptr_t,int,int);
 #ifndef APIENTRY
 #define APIENTRY
 #endif
+
+static int mixed_commands()
+{
+  using namespace ff_render;
+  auto cpu=std::make_shared<SurfaceStorage>(17,19,23);
+  auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::visual);
+  CpuBackend reference;
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),29);
+  Command clear(Operation::clear,SurfaceView(cpu));
+  clear.color=29; reference.execute(clear);
+  auto submit=[&](Command c) {
+    reference.execute(c);
+    c.destination.storage=gpu; c.destination.generation=gpu->generation();
+    c.source.storage=gpu; c.source.generation=gpu->generation();
+    backend.execute(c);
+  };
+  auto view=SurfaceView(cpu).subview({2,3,12,13}).subview({1,1,10,11});
+  Command rect(Operation::rectangle,view);
+  rect.area={0,0,8,5}; rect.color=7; submit(rect);
+  rect.area={2,1,3,3}; rect.color=0; submit(rect);
+  Command effect(Operation::effect,view);
+  effect.area={1,0,6,4}; effect.lut.resize(256);
+  for(int i=0;i<256;++i) effect.lut[i]=static_cast<uint8_t>(255-i);
+  submit(effect);
+  Command copy(Operation::copy,view);
+  copy.sourceArea={0,0,6,4}; copy.area={1,2,6,4};
+  copy.copyOrder=CopyOrder::legacyRows; submit(copy);
+  copy.sourceArea={1,2,5,1}; copy.area={2,2,5,1};
+  copy.transparent=29; submit(copy);
+  Command subclear(Operation::clear,view.subview({0,8,4,2}));
+  subclear.color=91; submit(subclear);
+  auto actual=backend.capture();
+  for(int y=0;y<19;++y)
+    if(!std::equal(actual.data()+y*17,actual.data()+(y+1)*17,
+                   cpu->cpuRead()+y*23)) return 40;
+  // Unsupported operations fail closed and invalidate outstanding views.
+  auto stale=SurfaceView(gpu);
+  try {
+    backend.execute(Command(Operation::present,stale));
+    return 41;
+  } catch(const std::logic_error&) {}
+  if(gpu->authority()!=Authority::invalid) return 42;
+  try { stale.validate(); return 43; } catch(const std::logic_error&) {}
+  return 0;
+}
 
 static int run(SDL_Window* window)
 {
@@ -350,6 +397,7 @@ int main(int argc, char** argv)
       if (driver.find(name)!=std::string::npos) software=true;
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
+    if (!result) result=mixed_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

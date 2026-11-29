@@ -19,6 +19,8 @@ Original v1.1 simulation remains authoritative: 33 ms ticks, physics, AI, collis
 | R10 | Verification/benchmark scripts imported; actual GPU trace/capture provider missing. |
 | CI | 2c0adc9 failed; c031703 fixes Cmd_line include/log format, 1065689 fixes MSVC math guard. Subsequent runs cancelled or in progress at audit; recheck latest Actions before work. No integrated passing gate claimed. |
 
+Gate A implementation checkpoint after cac1dd8: added a strict single-visual-root GpuBackend pass for clear, rectangle, LUT effect and same-root copies, with nested views and explicit capture. Mixed-command fixture compares odd-width GPU output to a padded CPU oracle and checks fail-closed invalidation. CI/local execution not yet verified; sprites, overlapping snapshot copies, synchronized roots, context lifecycle and gameplay dispatch remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
