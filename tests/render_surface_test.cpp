@@ -83,6 +83,19 @@ int main() {
     const auto wide=stock_input_viewport({0,0,1440,600,0},480,200,320,200,150,1440,600,1440,600);
     require(wide.x==400&&wide.y==100&&wide.w==640&&wide.h==400);
     require(!stock_input_viewport(dst,320,200,320,200,150,0,800,600,400).valid());
+    // At 150%, a 603-pixel drawable has a left edge of 100.5.
+    // Scaling to an 800-point window must retain that half pixel.
+    const auto fractional=stock_input_viewport({0,0,603,303,0},
+        320,200,320,200,150,603,303,800,400);
+    require(fractional.x==133 && fractional.y==66 &&
+            fractional.w==533 && fractional.h==267);
+    const auto odd=stock_input_viewport({3,7,601,301,0},
+        320,200,320,200,150,611,317,777,401);
+    require(odd.x==131 && odd.y==72 && odd.w==509 && odd.h==254);
+    require(!stock_input_viewport({-1,0,603,303,0},
+        320,200,320,200,150,603,303,800,400).valid());
+    require(!stock_input_viewport({1,0,603,303,0},
+        320,200,320,200,150,603,303,800,400).valid());
   }
 
   {
