@@ -25,6 +25,30 @@ inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport
   return true;
 }
 
+// Convert logical rectangle coverage to physical pixel-center coverage.
+// Unlike sprites, solid fills have no sampling phase to retain. Keep the
+// command in parity coordinates because the resulting rectangle is integral.
+inline bool project_native_rectangle(Command& c,const ff_gpu::RenderViewport& viewport,
+                                     double left,double top,double right,double bottom)
+{
+  if((c.op!=Operation::rectangle && c.op!=Operation::effect) ||
+     c.coordinates!=Coordinates::parity || !c.destination.storage ||
+     c.destination.rect.x || c.destination.rect.y ||
+     c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
+     c.destination.storage->bounds().w!=viewport.w ||
+     c.destination.storage->bounds().h!=viewport.h) return false;
+  c.destination.validate();
+  ff_gpu::ViewTransform view{};
+  ff_gpu::CopyBounds bounds{};
+  if(!viewport.transform(0,0,view) ||
+     !ff_gpu::drawable_scissor(viewport.w,viewport.h,
+       left*view.pixels_per_unit_x,top*view.pixels_per_unit_y,
+       right*view.pixels_per_unit_x,bottom*view.pixels_per_unit_y,bounds)) return false;
+  c.area={bounds.x,viewport.h-bounds.y-bounds.h,bounds.w,bounds.h};
+  c.clip={0,0,viewport.w,viewport.h};
+  return true;
+}
+
 // Single indexed scene, one owning render thread/context. The caller must end
 // the pass before resizing/destroying the GL context or using legacy GL paths.
 // A new pass clears the scene; capture is explicit, never per command.

@@ -157,6 +157,38 @@ static int native_sprite_commands()
   return 0;
 }
 
+// Native rectangle coverage shares pixel-center rules with sprite clips.
+static int native_rectangle_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,10,10,viewport)) return 117;
+  Command rect(Operation::rectangle,SurfaceView(gpu));
+  rect.color=37;
+  if(!project_native_rectangle(rect,viewport,-1,1.2,6.3,8.1)) return 118;
+  backend.execute(rect);
+  Command effect(Operation::effect,SurfaceView(gpu));
+  effect.lut.resize(256);
+  for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
+  if(!project_native_rectangle(effect,viewport,4.1,0,12,4.2)) return 119;
+  backend.execute(effect);
+  const auto raw=backend.capture();
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const double wx=(x+0.5)*10/19, wy=(y+0.5)*10/13;
+    unsigned expected=wx>=-1 && wx<6.3 && wy>=1.2 && wy<8.1?37:11;
+    if(wx>=4.1 && wx<12 && wy>=0 && wy<4.2) expected=255-expected;
+    if(raw[size_t(y)*19+x]!=expected) return 120;
+  }
+  const auto old=rect.area;
+  if(project_native_rectangle(rect,viewport,3,0,2,1) ||
+     rect.area.x!=old.x || rect.area.w!=old.w) return 121;
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -840,6 +872,7 @@ int main(int argc, char** argv)
     if (!result) result=cache_eviction_commands();
     if (!result) result=native_target_commands();
     if (!result) result=native_sprite_commands();
+    if (!result) result=native_rectangle_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

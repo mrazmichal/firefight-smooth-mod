@@ -167,6 +167,8 @@ Phase 3 command adapter: apply_native_sprite_geometry bridges projected geometry
 
 Phase 3 end-to-end fixture: fractional canonical sprite GL/GLES test now uses native_sprite_geometry with signed world/camera coordinates, native viewport, original texel dimensions and logical clip, then apply_native_sprite_geometry and GpuBackend. Independent expected physical bounds and mirrored pixel-center oracle; scale 3 decode remains separate. Production emitter still disabled. Diagnostics at e6613bc completed successfully, but not full parity evidence; remaining parity suite 46312076909 still running. New fixture not built or executed.
 
+Phase 3 native rectangle/effect slice: project_native_rectangle converts logical half-open rectangle to clipped physical pixel-center coverage for canonical rectangle and indexed LUT effect commands. Full native root required; invalid geometry rejected before mutation. GL/GLES fixture checks nonuniform scale, overlapping ordered LUT, offscreen clipping and failure preservation against independent per-pixel world oracle. No production native activation; run 46312076909 remaining suite still running. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
