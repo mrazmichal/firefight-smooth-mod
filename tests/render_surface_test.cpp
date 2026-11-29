@@ -295,6 +295,25 @@ int main() {
               (x>=6&&x<10&&y>=2&&y<6?9:0));
     for(int i=0;i<12;++i) require(picture.cpuRead()[i]==0);
   }
+  // A one-unit weather dot crossing both periodic seams must preserve all
+  // sixteen physical pixels at 4x, including the opposite corner.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuTarget native(picture,16,8);
+    weather_repeats(3.5,4,-1,4,[&](double x) {
+      weather_repeats(1.5,2,-1,2,[&](double y) {
+        Command dot(Operation::rectangle,picture);
+        dot.coordinates=Coordinates::fractional16;
+        dot.x16=residual_fixed(x); dot.y16=residual_fixed(y);
+        dot.w16=dot.h16=65536; dot.color=9;
+        native.execute(dot);
+      });
+    });
+    for(int y=0;y<8;++y) for(int x=0;x<16;++x)
+      require(native.view().cpuRead()[y*16+x]==
+              ((x<2||x>=14)&&(y<2||y>=6)?9:0));
+    for(int i=0;i<12;++i) require(picture.cpuRead()[i]==0);
+  }
   // Fractional sprite: two rows, [covered 0, transparent, covered 7],
   // [covered 9, covered 9, transparent]. Distinct coverage and index zero.
   {
