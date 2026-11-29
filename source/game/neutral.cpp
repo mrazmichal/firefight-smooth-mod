@@ -969,6 +969,7 @@ Visible(View::NEXPL)
     dott[i].x=rnd[i].x=RAND%Mp::SX;
     dott[i].y=rnd[i].y=RAND%Mp::SY;//-movesize2;
     dott[i].count=RAND%movesize;
+    dott[i].visual_dx=dott[i].visual_dy=0;
   }
 
   make_tool();
@@ -1081,8 +1082,10 @@ void Rain::run(void)
   for (int i=0;i<dottsize;i++)
   {
     t=&dott[i];
-    t->x+=move[t->count].x-_x;
-    t->y+=move[t->count].y-_y;
+    t->visual_dx=move[t->count].x-_x;
+    t->visual_dy=move[t->count].y-_y;
+    t->x+=t->visual_dx;
+    t->y+=t->visual_dy;
     if (t->x<0)  t->x+=Mp::SX;
     if (t->x>=Mp::SX)  t->x-=Mp::SX;
 
@@ -1095,6 +1098,7 @@ void Rain::run(void)
       t->x=rnd[i].x;
       t->y=rnd[i].y;
       t->count=0;
+      t->visual_dx=t->visual_dy=0;
     }
   }
   time+=KbdStat::time();
@@ -1119,6 +1123,36 @@ void Rain::run(void)
   counter=tool[0]&&ltime>0&&weather_level>dottsize;
   lflag=counter&&ltime>75;
   log_to_view(8);
+}
+
+template<class Particle>
+static bool draw_native_weather(Screen& screen,int color,const Particle* particles,int tsize)
+{
+  if(!Smooth::subpixel_active() ||
+     !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
+  {
+    const double remaining=1.0-Smooth::visual_fraction();
+    const int scale=screen.convert(1);
+    const auto wrap=[](double v,int extent) {
+      return v-double(Smooth::ifloor(v/extent))*extent;
+    };
+    for(int i=0;i<tsize;++i) {
+      const auto& t=particles[i];
+      const double x=wrap(t.x-remaining*t.visual_dx,Mp::SX);
+      const double y=wrap(t.y-remaining*t.visual_dy,Mp::SY);
+      // Keep the original one-unit dot size and clip at the physical target.
+      ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
+      c.coordinates=ff_render::Coordinates::fractional16;
+      c.color=static_cast<unsigned char>(color);
+      c.x16=int64_t(screen.real_ox)*65536+int64_t(x*scale*65536+0.5);
+      const int64_t py=int64_t(y*scale*65536+0.5);
+      c.y16=Video::upside_down?int64_t(screen.real_sy-screen.real_oy-scale)*65536-py:
+                              int64_t(screen.real_oy)*65536+py;
+      c.w16=c.h16=int64_t(scale)*65536;
+      ff_render::executeScreenCommand(c);
+    }
+  }
+  return true;
 }
 
 void Rain::draw_object(Screen& screen,int plane)
@@ -1150,10 +1184,8 @@ void Rain::draw_object(Screen& screen,int plane)
   }
   else
   {
-    for (int i=0;i<tsize;i++)
-    {
-      screen.plot(color,dott[i].x,dott[i].y);
-    }
+    if(!draw_native_weather(screen,color,dott,tsize))
+      for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
   }
   screen.origin(ox,oy);
 }
@@ -1408,31 +1440,8 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  if(Smooth::subpixel_active() &&
-     ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
-    const double remaining=1.0-Smooth::visual_fraction();
-    const int scale=screen.convert(1);
-    const auto wrap=[](double v,int extent) {
-      return v-double(Smooth::ifloor(v/extent))*extent;
-    };
-    for(int i=0;i<tsize;++i) {
-      const auto& t=dott[i];
-      const double x=wrap(t.x-remaining*t.visual_dx,Mp::SX);
-      const double y=wrap(t.y-remaining*t.visual_dy,Mp::SY);
-      // Keep the original one-unit dot size and clip at the physical target.
-      ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
-      c.coordinates=ff_render::Coordinates::fractional16;
-      c.color=static_cast<unsigned char>(color);
-      c.x16=int64_t(screen.real_ox)*65536+int64_t(x*scale*65536+0.5);
-      const int64_t py=int64_t(y*scale*65536+0.5);
-      c.y16=Video::upside_down?int64_t(screen.real_sy-screen.real_oy-scale)*65536-py:
-                              int64_t(screen.real_oy)*65536+py;
-      c.w16=c.h16=int64_t(scale)*65536;
-      ff_render::executeScreenCommand(c);
-    }
-  } else {
+  if(!draw_native_weather(screen,color,dott,tsize))
     for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
-  }
   screen.origin(ox,oy);
 }
 
