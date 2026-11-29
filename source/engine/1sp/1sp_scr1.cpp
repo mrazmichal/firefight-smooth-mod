@@ -1,3 +1,4 @@
+#include "1sp_subpixel_record.h"
 #include "1sp_hdrs.h"
 
 //----- komunikaty -----------------------------------------------------------
@@ -35,6 +36,15 @@ static int shape_functions []={UPshape,UPshtool,-1,-1,UPshcopy};
 
 static inline int maxv (int a, int b) { return ((a)>(b))?(a):(b); }
 static inline int minv (int a, int b) { return ((a)<(b))?(a):(b); }
+
+// Fractional geometry follows the same origin as the existing integer fine shift.
+static ff_subpixel::Target capture_target(Screen& s)
+{
+  const bool fine=s.fine_on&&s.ox==s.fine_refx&&s.oy==s.fine_refy;
+  return {s.adr,s.real_sx,s.real_sy,s.real_llen,
+          fine?s.fine_subpixel_x:0.0,
+          fine?(Video::upside_down?-s.fine_subpixel_y:s.fine_subpixel_y):0.0};
+}
 
 //----- uniwersalny put sprite -----------------------------------------------
 
@@ -75,6 +85,11 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     rle.y=scr.real_sy-rle.y-rle.sy;
     rle.mirror^=Spr::vmirror;
   }
+
+  if (ff_subpixel::active()&&doit!=UPcoll)
+    ff_subpixel::sprite(capture_target(scr),rle.x,rle.y,rle.sx,rle.sy,k,
+                         (rle.mirror&Spr::vmirror)!=0,rle.def,doit,
+                         reinterpret_cast<const unsigned char*>(uses));
 
   rle.eos=0;
 
@@ -160,6 +175,9 @@ void Screen::plot (int color, int x, int y)
     return;
   if ((type==Spr::hires)&&((x>real_sx-convert(1))||(y>real_sy-convert(1))))
     return;  // mods: smooth scrolling, an odd position (the 2x2 dot would pass the edge)
+  if (ff_subpixel::active())
+    ff_subpixel::rectangle(capture_target(*this),x,y,convert(1),convert(1),
+                           ff_subpixel::Operation::opaque,(unsigned char)color);
   if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
   {
     int b=convert(1);
@@ -184,6 +202,9 @@ void Screen::plotnc (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
+  if (ff_subpixel::active())
+    ff_subpixel::rectangle(capture_target(*this),x,y,convert(1),convert(1),
+                           ff_subpixel::Operation::opaque,(unsigned char)color);
   if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
   {
     int b=convert(1);
@@ -243,6 +264,8 @@ void Screen::rectangle (int color,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
+  if (ff_subpixel::active())
+    ff_subpixel::rectangle(capture_target(*this),x,y,w,h,ff_subpixel::Operation::opaque,(unsigned char)color);
   unsigned char *dst=adr+y*real_llen+x;
   for (int i=0; i<h; i++)
   {
@@ -276,6 +299,8 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
+  if (ff_subpixel::active())
+    ff_subpixel::rectangle(capture_target(*this),x,y,w,h,ff_subpixel::Operation::destination_tool,0,t.conv);
   unsigned char *dst=adr+y*real_llen+x;
   for (int i=0; i<h; i++)
   {
@@ -300,6 +325,8 @@ void Screen::copy (Screen &scr, int x, int y)
 
   unsigned char *src=adr+(u-y)*real_llen+(l-x);
   unsigned char *dst=scr.adr+u*scr.real_llen+l;
+  if (ff_subpixel::active())
+    ff_subpixel::copy(capture_target(scr),l,u,w,h,src,real_llen);
   for (int i=0; i<h; i++)
   {
     memcpy(dst,src,w);  // was x86 asm: 8-byte blocks, then the remaining bytes
@@ -324,6 +351,8 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
 
   unsigned char *src=adr+(u-y)*real_llen+(l-x);
   unsigned char *dst=scr.adr+u*scr.real_llen+l;
+  if (ff_subpixel::active())
+    ff_subpixel::copy(capture_target(scr),l,u,w,h,src,real_llen,transparent);
   for (int i=0; i<h; i++)
   {
     for (int j=0; j<w; j++)
@@ -338,6 +367,11 @@ void Screen::cls (int screen_color)
 {
   if(screen_color==-1)
     screen_color=Color::black;
+  if (ff_subpixel::active())
+  {
+    auto t=capture_target(*this); t.dx=t.dy=0;
+    ff_subpixel::rectangle(t,0,0,real_sx,real_sy,ff_subpixel::Operation::opaque,(unsigned char)screen_color);
+  }
   unsigned char *dst=adr;
   for (int y=0; y<real_sy; y++)
   {
@@ -369,13 +403,15 @@ void Screen::origin (int _ox,int _oy)
 
 // Mods: smooth scrolling. Shifts what is drawn at the origin (refx, refy) by (fx, fy) real
 // pixels, also after the origin was changed and set back; other origins aren't shifted.
-void Screen::set_fine (int refx, int refy, int fx, int fy)
+void Screen::set_fine (int refx, int refy, int fx, int fy, double dx, double dy)
 {
   fine_on=1;
   fine_refx=refx;
   fine_refy=refy;
   fine_x=fx;
   fine_y=fy;
+  fine_subpixel_x=dx;
+  fine_subpixel_y=dy;
   origin(ox,oy);
 }
 
@@ -412,6 +448,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->crsx=s->crsy=0;
   s->base_ox=0;  // mods
   s->fine_on=0;  // mods: smooth scrolling
+  s->fine_subpixel_x=s->fine_subpixel_y=0;
   s->origin(0,0);
 
   if(os==NULL)
