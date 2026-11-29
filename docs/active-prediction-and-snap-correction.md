@@ -110,6 +110,24 @@ Mojang's [Bedrock player movement overview](https://mojang.github.io/bedrock-pro
 
 Minecraft's normal simulation runs at 20 Hz (50 ms). Java Edition uses partial-tick rendering/interpolation and local player movement; Bedrock's network protocol includes client movement prediction and authoritative corrections with input replay. These are architectural inspirations, not evidence that Minecraft uses the exact proposed per-render-frame Fire Fight algorithm. Network reconciliation across multiple ticks is a different problem from a local one-tick visual forecast. No particular Minecraft version's correction implementation has been independently audited for this document.
 
+## Minecraft-inspired hybrid: interpolated position, responsive orientation
+
+Minecraft Java's partial-tick approach illustrates a useful alternative to predicting translation: interpolate confirmed positions between the previous and current ticks while handling selected visual input (notably mouse look) at render cadence. This is distinct from network movement prediction and reconciliation. Exact behavior varies by version and entity; see the [Fabric rendering concepts documentation](https://docs.fabricmc.net/develop/rendering/basic-concepts) for render tick progress. This analogy is not a claim that every Minecraft subsystem uses the same timing.
+
+For Fire Fight, add an optional comparison mode D (proposed name: `interpolate-responsive-heading`):
+
+| Component | Mode D |
+|---|---|
+| Ship position | A: interpolate confirmed positions |
+| Camera translation | A: interpolate coherently with ship position |
+| Ship orientation | Read-only, input-aware visual prediction; respect original turn rate and angle wrapping |
+| Other objects | A by default |
+| Firing, collisions, damage, AI | Authoritative simulation only |
+
+Advantages: potentially faster perceived steering response without speculative camera translation, wall penetration or translation snap artifacts. Drawbacks: translation still has approximately one tick (33 ms) of presentation delay; predicted heading may disagree with travel direction, sprite orientation or actual firing direction. Discrete sprite angles may limit visible improvements. Do not directly map mouse position to heading if the original controls impose turn-rate constraints. Use snap for initial heading correction, then evaluate alternative angular correction modes if necessary.
+
+Compare D with A/B/C under identical recorded inputs, especially sharp turns, stationary rotation, braking and firing while turning. Measure heading error, input-to-visible response, camera jitter and perceived mismatch between heading and motion. Keep D optional; do not replace the agreed C + snap baseline or change the authoritative input protocol.
+
 ## Implementation and validation plan
 
 - [ ] Establish a deterministic reference on main; verify the merged scheduler and builder ordering.
@@ -119,6 +137,7 @@ Minecraft's normal simulation runs at 20 Hz (50 ms). Java Edition uses partial-t
 - [ ] Add telemetry: prediction errors in world units and screen pixels (mean, p95, max), correction frequency, frame times, input-to-visible latency, tick backlog.
 - [ ] Compare A/B/C at 60/120/144/240 Hz, constant speed, turns, acceleration, braking, walls, boundaries, stalls, pause/resume and respawn.
 - [ ] Verify original and golden demos, per-tick checksums and broader state, same input-to-tick assignment, render-disabled versus rendered paths, JSPI/Asyncify and desktop. Keep multiplayer on validated legacy behavior initially.
+- [ ] Evaluate optional mode D (interpolated translation + responsive visual heading) independently of C.
 - [ ] Evaluate whether snap artifacts justify adding adaptive correction; select default mode based on measurements.
 
 No gameplay code is changed by this document. All performance and quality expectations are hypotheses until tested.
