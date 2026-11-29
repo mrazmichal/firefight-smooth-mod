@@ -103,6 +103,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     c.area={rle.x,rle.y,rle.sx,rle.sy};
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
+    c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
     const auto extent=s.definition_extent(scr.type,rle.def);
     size_t n=0;
     // Capture exact definition, including terminator. Bounds are allocation-relative.
@@ -138,7 +139,7 @@ void Screen::put (int x, int y, Sprite &s, int p, int function, void *with)
 {
   int m=function&Spr::mirror_mask;
   int f=function>>4;
-  if((f>sizeof(put_functions)/sizeof(put_functions[1]))||((f=put_functions[f])==-1))
+  if((f<0 || size_t(f)>=sizeof(put_functions)/sizeof(put_functions[1]))||((f=put_functions[f])==-1))
     FAILURE(F_invfunc,function,"put sprite");
   uniput (*this, f, (intptr_t)with, x, y, s, p, m);
   if(debug_origins)
@@ -155,7 +156,7 @@ void Screen::shape (int x, int y, Sprite &s, int p, int function, void *with)
 {
   int m=function&Spr::mirror_mask;
   int f=function>>4;
-  if((f>sizeof(shape_functions)/sizeof(shape_functions[1]))||((f=shape_functions[f])==-1))
+  if((f<0 || size_t(f)>=sizeof(shape_functions)/sizeof(shape_functions[1]))||((f=shape_functions[f])==-1))
     FAILURE(F_invfunc,function,"put sprite shape");
   uniput (*this, f, (intptr_t)with, x, y, s, p, m);
   if(debug_origins)
@@ -343,7 +344,7 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
 
   ff_render::Command c(ff_render::Operation::copy,scr.render_view());
   c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
-  c.copyOrder=ff_render::CopyOrder::legacyRows; c.transparent=transparent;
+  c.copyOrder=ff_render::CopyOrder::legacyRows; c.transparent=transparent; c.keyedCopy=true;
   ff_render::CpuBackend().execute(c);
 }
 

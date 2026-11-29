@@ -122,7 +122,9 @@ struct Command {
   int64_t x16=0,y16=0;
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
-  int rows=0;
+  uint64_t sequence=0;
+  int rows=0, phase=0, artworkType=0, definitionMirror=0;
+  bool keyedCopy=false;
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut;
@@ -137,8 +139,9 @@ public:
 };
 class Queue {
   std::vector<Command> commands_;
+  uint64_t nextSequence_=0;
 public:
-  void submit(Command c) { c.destination.validate(); c.source.validate(); commands_.push_back(std::move(c)); }
+  void submit(Command c) { c.destination.validate(); c.source.validate(); c.sequence=++nextSequence_; commands_.push_back(std::move(c)); }
   void flush(Backend& backend) {
     // Remove batch before execution: a failed batch must not be replayed.
     auto batch=std::move(commands_); commands_.clear();
@@ -188,7 +191,7 @@ public:
     if(c.copyOrder==CopyOrder::legacyRows) {
       auto dst=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
       for(int y=0;y<a.h;++y) {
-        if(c.transparent<0) std::memmove(dst,src,size_t(a.w));
+        if(!c.keyedCopy && c.transparent<0) std::memmove(dst,src,size_t(a.w));
         else for(int x=0;x<a.w;++x) if(int(src[x])!=c.transparent) dst[x]=src[x];
         if(y+1<a.h) { src+=s.storage->stride(); dst+=d.storage->stride(); }
       }

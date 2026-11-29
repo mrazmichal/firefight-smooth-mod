@@ -23,6 +23,15 @@ int main() {
   for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+1);
   q.submit(effect); effect.lut[7]=99; q.flush(cpu);
   require(root->cpuRead()[2*12+3]==8);
+  // Legacy keyed copies observe preceding writes in the same row.
+  auto line=std::make_shared<SurfaceStorage>(5,1,5);
+  SurfaceView lv(line);
+  for(int i=0;i<5;++i) lv.cpuWrite()[i]=uint8_t(i+1);
+  Command overlap(Operation::copy,lv);
+  overlap.sourceArea={0,0,4,1}; overlap.area={1,0,4,1};
+  overlap.copyOrder=CopyOrder::legacyRows; overlap.keyedCopy=true;
+  cpu.execute(overlap);
+  for(int i=0;i<5;++i) require(lv.cpuRead()[i]==1);
   auto old=b; a=SurfaceView(std::make_shared<SurfaceStorage>(4,4,4)); root.reset();
   require(!old.aliases(a) && old.storage->cpuRead()[2*12+3]==8);
   uint8_t external[32]={};
@@ -31,7 +40,9 @@ int main() {
   auto extChild=extRoot.subview({2,1,3,2});
   extChild.cpuWrite()[0]=12;
   require(external[10]==12);
+  Command pending(Operation::clear,extChild); q.submit(pending);
   ext->invalidateExternal();
+  rejects([&]{q.flush(cpu);}); require(q.empty());
   rejects([&]{extChild.cpuRead();});
   rejects([&]{extRoot.cpuWrite();});
   auto sync=std::make_shared<SurfaceStorage>(4,4,4,Role::synchronized);
