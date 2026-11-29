@@ -480,6 +480,24 @@ int main() {
     rejects([&]{native.execute(unrelated);});
     rejects([&]{NativeCpuTarget oversized(p,32767,32767);});
   }
+  // A downscaled alias source can have no physical coverage. Invisible
+  // destinations are harmless; visible destinations must reject atomically.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,4,6));
+    NativeCpuTarget native(picture,2,2);
+    auto physical=native.view();
+    std::memset(physical.cpuWrite(),37,4);
+    Command copy(Operation::copy,picture);
+    copy.sourceArea={1,0,1,1};
+    copy.area={0,-4,4,2};
+    native.execute(copy);
+    copy.area={-4,0,2,4};
+    native.execute(copy);
+    copy.area={0,0,4,4};
+    rejects([&]{native.execute(copy);});
+    for(int i=0;i<4;++i) require(physical.cpuRead()[i]==37);
+    for(int i=0;i<24;++i) require(picture.cpuRead()[i]==0);
+  }
   // Fractional overlapping copies: opaque rows snapshot independently;
   // keyed copies observe earlier writes within the same row.
   {
