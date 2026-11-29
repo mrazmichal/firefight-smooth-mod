@@ -111,6 +111,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-6 gated Smooth integration: apply detached local ship and camera forecast together from the current confirmed snapshot, use the tested eligibility policy and reject discontinuities in both confirmed and predicted coordinates. presentation=2 remains behind a compile-time false validation gate; visual heading and forecast-error telemetry are not yet connected. Standalone policy fixtures passed at 91d54c5 (run 46314920528); full build and gameplay validation pending. No scheduler change.
 
+- CPU-6 visual heading: extract reference shortest-angle interpolation and directional sprite phase selection. Apply only to Myship drawing (normal/cloak/exhaust/shadow); collision and stored trail phases still use authoritative get_phase. Clear forecast heading at every frame start; activation remains behind the false validation gate. Build and runtime verification pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

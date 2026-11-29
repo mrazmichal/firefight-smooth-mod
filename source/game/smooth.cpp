@@ -63,6 +63,7 @@ bool frame_trace=false;
 // Activation remains closed until CPU-0/1 and native gameplay validation.
 constexpr bool validated_prediction=false;
 bool prediction_requested=false;
+int forecast_heading=-1;
 unsigned long frame_trace_seq=0;
 unsigned frame_trace_ticks=0;
 double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
@@ -338,6 +339,7 @@ void Smooth::begin_frame(int after_step)
   frame_active=0;
   blend=0;
   alpha=1;
+  forecast_heading=-1;
   if (smooth_mode==OFF)
     return;
   int frame=KbdStat::local_frame();
@@ -422,6 +424,8 @@ void Smooth::begin_frame(int after_step)
               ship_fine.y=ff_render::prediction_position(n.ship[id].y,target.y,f);
               c.x=ff_render::prediction_position(n.camera[id].x,camera.x,f);
               c.y=ff_render::prediction_position(n.camera[id].y,camera.y,f);
+              const int delta=Turn::sub_angle(ship->get_angle(),heading);
+              forecast_heading=(ship->get_angle()+int(delta*f)+Mp::TURNQUALITY)%Mp::TURNQUALITY;
             }
           }
         }
@@ -726,4 +730,11 @@ const char *Smooth::fps_timing(void)
 double Smooth::now(void)
 {
   return now_seconds();
+}
+
+int Smooth::ship_phase(Visible *ship,int original,int first,int dirs)
+{
+  if (!frame_active||ship!=ship_v||forecast_heading<0||dirs<=0) return original;
+  int a=(forecast_heading+Mp::TURNQUALITY/dirs/2)%Mp::TURNQUALITY;
+  return first+((a*((dirs<<16)/Mp::TURNQUALITY))>>16);
 }
