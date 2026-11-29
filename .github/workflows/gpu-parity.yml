@@ -36,7 +36,7 @@ jobs:
           cmake --build --preset linux-gcc-release
       - name: Synthetic, desktop GL and GLES tests
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
       - name: Strict net3 parity (current blocker)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

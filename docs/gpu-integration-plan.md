@@ -253,6 +253,8 @@ Phase 4 relative-motion fixture: use even logical Y origins to avoid exact outer
 
 Native acceptance harness: explicitly set modern CMake script policies (3.16 minimum) so quoted backend name comparisons are not implicitly dereferenced by legacy CMP0054 behavior. Record backend, gpu_native flag, smooth mode and window args before each replay in both CI output and configuration.txt. Explicitly match native activation against the log value. This improves reproducibility of activation failures; prior failure not conclusively attributed to CMake policies. New script not executed; no production changes.
 
+Native configuration regression: add gpu_native_configuration, a no-game/no-GL CMake script probe of the actual replay configuration loop, asserting CPU/native flag selection, smooth=2 interpolation flag, and native-only 1920x1080 window arguments. Probe avoids deleting or writing replay directories. Include in synthetic CI selection. New test not executed; activation of the real renderer remains a separate acceptance requirement.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

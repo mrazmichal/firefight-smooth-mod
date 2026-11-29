@@ -322,6 +322,10 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
   # Native acceptance is independently opt-in while the experimental path matures.
   option(FF_GPU_NATIVE_REPLAY_TEST "Register experimental native replay test" OFF)
   if(FF_GPU_NATIVE_REPLAY_TEST)
+    add_test(NAME gpu_native_configuration
+      COMMAND ${CMAKE_COMMAND} -DCONFIGURATION_ONLY=ON -DSMOOTH_MODE=2
+        -DDRAWABLE_W=1920 -DDRAWABLE_H=1080
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
     add_test(NAME gpu_native_level1
       COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1
