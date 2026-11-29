@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <vector>
 #include <limits>
+#include <unordered_map>
+#include "1sp_gpu_rle.h"
 
 namespace ff_gpu {
 // GL-independent shelf allocator. A page is recycled only when all queued
@@ -81,5 +83,72 @@ private:
   int side_;
   std::size_t page_bytes_=0,max_pages_=0;
   std::vector<Page> pages_;
+};
+
+// Owns packed RG8UI pages. All calls must run on the owning render thread.
+// A queued command pins its handle before another cache operation can evict it.
+// Page texture contents are overwritten only after pins are released.
+class PackedSpriteCache {
+public:
+  using Handle = AtlasAllocator::Handle;
+  using Create = unsigned (*)(int,int);
+  using Upload = bool (*)(unsigned,int,int,int,int,const unsigned char*);
+  using Free = void (*)(unsigned);
+  PackedSpriteCache(int side,int limit,std::size_t budget,Create create,Upload upload,Free release)
+    : alloc_(side,limit,budget),create_(create),upload_(upload),free_(release) {}
+  PackedSpriteCache(const PackedSpriteCache&)=delete;
+  PackedSpriteCache& operator=(const PackedSpriteCache&)=delete;
+  ~PackedSpriteCache() { if (free_) for (auto t:textures_) if(t) free_(t); }
+  bool get(std::uint64_t id,std::uint64_t revision,const std::uint8_t* data,
+           std::size_t size,int w,int h,Handle& out) {
+    out={};
+    auto it=entries_.find(id);
+    if(it!=entries_.end() && it->second.revision==revision &&
+       it->second.handle.w==w && it->second.handle.h==h &&
+       alloc_.valid(it->second.handle)) {
+      out=it->second.handle; ++hits_; return true;
+    }
+    ++misses_;
+    if(!create_ || !upload_ || !free_ || w<=0 || h<=0 ||
+       w>alloc_.side() || h>alloc_.side()) return false;
+    IndexedSprite decoded;
+    if(!decode_sprite(data,size,std::size_t(w),std::size_t(h),
+                      std::size_t(w)*std::size_t(h),decoded)) return false;
+    Handle next;
+    if(!alloc_.allocate(w,h,next)) return false;
+    // Prune entries only on page reuse, or on mutation of this asset.
+    for(auto e=entries_.begin();e!=entries_.end();) {
+      if(!alloc_.valid(e->second.handle)) e=entries_.erase(e);
+      else ++e;
+    }
+    if(textures_.size()<=next.page) textures_.resize(next.page+1,0);
+    auto& texture=textures_[next.page];
+    if(!texture) texture=create_(alloc_.side(),alloc_.side());
+    if(!texture || !upload_(texture,next.x,next.y,w,h,decoded.pixels.data())) return false;
+    entries_.insert_or_assign(id,Entry{revision,next});
+    ++uploads_; uploaded_bytes_+=decoded.pixels.size();
+    out=next;
+    return true;
+  }
+  unsigned texture(const Handle& h) const {
+    return alloc_.valid(h) && h.page<textures_.size()?textures_[h.page]:0;
+  }
+  bool pin(const Handle& h) { return texture(h) && alloc_.pin(h); }
+  bool release(const Handle& h) { return alloc_.release(h); }
+  void invalidate(std::uint64_t id) { entries_.erase(id); }
+  std::size_t bytes() const { return alloc_.bytes(); } // reserved page bytes
+  std::uint64_t hits() const { return hits_; }
+  std::uint64_t misses() const { return misses_; }
+  std::uint64_t uploads() const { return uploads_; }
+  std::uint64_t uploaded_bytes() const { return uploaded_bytes_; }
+private:
+  struct Entry { std::uint64_t revision; Handle handle; };
+  AtlasAllocator alloc_;
+  Create create_;
+  Upload upload_;
+  Free free_;
+  std::vector<unsigned> textures_;
+  std::unordered_map<std::uint64_t,Entry> entries_;
+  std::uint64_t hits_=0,misses_=0,uploads_=0,uploaded_bytes_=0;
 };
 } // namespace ff_gpu
