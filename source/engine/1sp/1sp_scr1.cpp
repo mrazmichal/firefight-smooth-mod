@@ -96,7 +96,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   if((rle.scr_sx|rle.scr_sy)==0) return;
 
   rle.scr_llen=scr.real_llen;
-  rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
+  rle.scr_adr=nullptr; // borrow only in the immediate legacy walker below
 
   // Collision and pointer-offset shcopy remain immediate legacy operations.
   if(doit!=UPcoll && doit!=UPshcopy && scr.type!=Spr::collis)
@@ -126,7 +126,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     }
     // Opt-in correctness checkpoint; never change the default CPU path.
     static const unsigned gpu=Cmd_line::get_int("gpu_sprite_pass",0);
-    if(gpu && scr.type==Spr::hires) {
+    if(gpu && scr.type==Spr::hires && !ff_render::ScopedRenderTarget::owns(c.destination)) {
       if(ff_render::tryGpuSprite(c,gpu==2)) {
         static bool reported=false;
         if(!reported) {
@@ -138,9 +138,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       }
       if(gpu==2) FAILURE("R3 strict GPU sprite transaction failed");
     }
-    ff_render::CpuBackend(ff_render::executeLegacySprite).execute(c);
+    ff_render::executeScreenCommand(c);
     return;
   }
+  rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
   if(k>1)
   {
     if(doit==UPcoll)
@@ -206,6 +207,13 @@ void Screen::plot (int color, int x, int y)
     return;
   if ((type==Spr::hires)&&((x>real_sx-convert(1))||(y>real_sy-convert(1))))
     return;  // mods: smooth scrolling, an odd position (the 2x2 dot would pass the edge)
+  if(ff_render::ScopedRenderTarget::owns(render_view())) {
+    const int block=type==Spr::hires?convert(1):1;
+    ff_render::Command c(ff_render::Operation::rectangle,render_view());
+    c.area={x,y,block,block}; c.color=(unsigned char)color;
+    ff_render::executeScreenCommand(c);
+    return;
+  }
   if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
   {
     int b=convert(1);
@@ -230,6 +238,13 @@ void Screen::plotnc (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
+  if(ff_render::ScopedRenderTarget::owns(render_view())) {
+    const int block=type==Spr::hires?convert(1):1;
+    ff_render::Command c(ff_render::Operation::rectangle,render_view());
+    c.area={x,y,block,block}; c.color=(unsigned char)color;
+    ff_render::executeScreenCommand(c);
+    return;
+  }
   if((type==Spr::hires)&&(k>1))  // mods: scale, a 2k*2k dot
   {
     int b=convert(1);
@@ -291,7 +306,7 @@ void Screen::rectangle (int color,int x,int y,int w,int h)
 
   ff_render::Command c(ff_render::Operation::rectangle,render_view());
   c.area={x,y,w,h}; c.color=(unsigned char)color;
-  ff_render::CpuBackend().execute(c);
+  ff_render::executeScreenCommand(c);
 }
 
 extern "C" void _fast_xlat (unsigned char *dst,unsigned char *tool,int len);
@@ -321,7 +336,7 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
 
   ff_render::Command c(ff_render::Operation::effect,render_view());
   c.area={x,y,w,h}; c.lut.assign(t.conv,t.conv+256);
-  ff_render::CpuBackend().execute(c);
+  ff_render::executeScreenCommand(c);
 }
 
 void Screen::copy (Screen &scr, int x, int y)
@@ -341,7 +356,7 @@ void Screen::copy (Screen &scr, int x, int y)
   ff_render::Command c(ff_render::Operation::copy,scr.render_view());
   c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
   c.copyOrder=ff_render::CopyOrder::legacyRows;
-  ff_render::CpuBackend().execute(c);
+  ff_render::executeScreenCommand(c);
 }
 
 void Screen::copy (int transparent, Screen &scr, int x, int y)
@@ -361,7 +376,7 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
   ff_render::Command c(ff_render::Operation::copy,scr.render_view());
   c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
   c.copyOrder=ff_render::CopyOrder::legacyRows; c.transparent=transparent; c.keyedCopy=true;
-  ff_render::CpuBackend().execute(c);
+  ff_render::executeScreenCommand(c);
 }
 
 void Screen::cls (int screen_color)
@@ -370,7 +385,7 @@ void Screen::cls (int screen_color)
     screen_color=Color::black;
   ff_render::Command c(ff_render::Operation::clear,render_view());
   c.color=(unsigned char)screen_color;
-  ff_render::CpuBackend().execute(c);
+  ff_render::executeScreenCommand(c);
   crsx=crsy=0;
 }
 

@@ -53,5 +53,29 @@ int main() {
   require(sync->cpuRead()[0]==5);
   auto visual=std::make_shared<SurfaceStorage>(4,4,4,Role::visual);
   visual->gpuWritten(); rejects([&]{visual->cpuRead();});
+  struct RecordingBackend final: Backend {
+    int calls=0;
+    bool fail=false;
+    void execute(const Command&) override {
+      ++calls;
+      if(fail) throw std::logic_error("strict failure");
+    }
+  } recorder;
+  {
+    SurfaceView vr(visual);
+    ScopedRenderTarget binding(vr,recorder);
+    Command draw(Operation::clear,vr.subview({1,1,2,2}));
+    ScopedRenderTarget::execute(draw,cpu); require(recorder.calls==1);
+    Command cpuDraw(Operation::clear,a); cpuDraw.color=42;
+    ScopedRenderTarget::execute(cpuDraw,cpu);
+    require(a.cpuRead()[0]==42 && recorder.calls==1);
+    rejects([&]{ScopedRenderTarget nested(vr,recorder);});
+    Command readGpu(Operation::copy,a); readGpu.source=vr;
+    rejects([&]{ScopedRenderTarget::execute(readGpu,cpu);});
+    recorder.fail=true;
+    rejects([&]{ScopedRenderTarget::execute(draw,cpu);});
+    require(recorder.calls==2);
+  }
+  rejects([&]{ScopedRenderTarget::execute(Command(Operation::clear,SurfaceView(visual)),cpu);});
   visual->invalidateGpu(); require(visual->authority()==Authority::invalid);
 }
