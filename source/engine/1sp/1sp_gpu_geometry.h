@@ -16,14 +16,13 @@ inline CopyBounds effectCopyBounds(int sw,int sh,double x,double y,double w,doub
   const double right=x+w, bottom=y+h;
   if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(right)||!std::isfinite(bottom))
     return {0,0,sw,sh};
-  // Fractional geometry retains the original full snapshot until validated.
-  if(std::floor(x)!=x || std::floor(y)!=y ||
-     std::floor(right)!=right || std::floor(bottom)!=bottom)
-    return {0,0,sw,sh};
-  // Include one guard texel for floating-point viewport transformation.
-  const double l=std::max(0.0,x-1), r=std::min(double(sw),right+1);
-  const double b=std::max(0.0,double(sh)-std::max(y,bottom)-1);
-  const double t=std::min(double(sh),double(sh)-std::min(y,bottom)+1);
+  // Round fractional quad edges outward before applying the same one-texel
+  // guard as integer geometry. The shader reads integer framebuffer texels,
+  // so the conservative bounds also cover mirrored quads and half-pixel ties.
+  const double l=std::max(0.0,std::floor(std::min(x,right))-1);
+  const double r=std::min(double(sw),std::ceil(std::max(x,right))+1);
+  const double b=std::max(0.0,double(sh)-std::ceil(std::max(y,bottom))-1);
+  const double t=std::min(double(sh),double(sh)-std::floor(std::min(y,bottom))+1);
   if(l>=r || b>=t) return {0,0,0,0};
   const double sl=std::max(0.0,l+dx), sr=std::min(double(sw),r+dx);
   const double sb=std::max(0.0,b+dy), st=std::min(double(sh),t+dy);

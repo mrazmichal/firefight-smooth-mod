@@ -257,6 +257,8 @@ Native configuration regression: add gpu_native_configuration, a no-game/no-GL C
 
 Native resolution acceptance follow-up: enforce the square-pixel 640x400 replay aspect and expected letterboxed extent (one-pixel truncation tolerance) for requested physical drawable sizes. Extend the existing no-GL configuration probe with 1080p/1440p/2160p, pillarbox/letterbox and negative stretched/undersized cases. Test-only change; no production rendering or goldens modified. At inspection HEAD 63fc4fc CI 46321004598 and GPU parity 46321004547 were pending; diagnostics 46321004544 running. Current-head acceptance remains unverified.
 
+Phase 6 fractional scratch follow-up: replace full-scene snapshots for fractional dependent effects with outward-rounded quad bounds plus existing one-texel guard, keeping original scratch coordinates and signed source offsets. Integer positive-width behavior unchanged. Geometry test checks signed fractional/mirrored quads, edge clipping and translations against an independent pixel-center containment oracle and bounds a small 4K effect. Production optimization is experimental until strict GL/GLES and replay tests pass; no physical GPU speedup claimed. Diagnostics 46320814750 succeeded on 2640732; parity for later revisions still pending at inspection.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

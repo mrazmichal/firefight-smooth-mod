@@ -36,7 +36,28 @@ int main()
   const auto off=effectCopyBounds(100,80,200,20,5,4,0,0);
   if(off.w || off.h) return 11;
   const auto frac=effectCopyBounds(100,80,10.25,20,5,4,0,0);
-  if(frac.x || frac.y || frac.w!=100 || frac.h!=80) return 12;
+  if(frac.x!=9 || frac.y!=55 || frac.w!=8 || frac.h!=6) return 12;
+  // Every potentially sampled texel must be inside the copied region.
+  // Independent pixel-center oracle, with signed translations, mirrored
+  // geometry, fractional positions and clipping at all four edges.
+  for(int ix=-8;ix<=24;ix+=2) for(int iy=-8;iy<=24;iy+=2)
+    for(int iw : {-13,-4,1,7,13}) for(int ih : {-11,-4,1,7,11})
+      for(int dx : {-3,0,3}) for(int dy : {-2,0,2}) {
+        const double x=ix/4.0,y=iy/4.0,w=iw/4.0,h=ih/4.0;
+        const auto region=effectCopyBounds(6,5,x,y,w,h,dx,dy);
+        if(region.x<0||region.y<0||region.w<0||region.h<0||
+           region.x+region.w>6||region.y+region.h>5) return 68;
+        for(int py=0;py<5;++py) for(int px=0;px<6;++px) {
+          if(px+0.5<std::min(x,x+w)||px+0.5>std::max(x,x+w)||
+             py+0.5<std::min(y,y+h)||py+0.5>std::max(y,y+h)) continue;
+          const int sx=px+dx,sy=4-py+dy;
+          if(sx<0||sx>=6||sy<0||sy>=5) continue;
+          if(sx<region.x||sx>=region.x+region.w||
+             sy<region.y||sy>=region.y+region.h) return 69;
+        }
+      }
+  const auto small=effectCopyBounds(3456,2160,100.25,200.75,10.5,8.5,0,0);
+  if(small.w!=13||small.h!=12) return 70;
   // Native viewport math, independent of the CPU framebuffer scale.
   ViewTransform native{};
   for(int height : {1080,1440,2160}) {
