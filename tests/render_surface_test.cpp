@@ -772,6 +772,29 @@ int main() {
     }
     require(picture.cpuRead()[0]==0);
   }
+  // Compare every stock picture center against an independent rational
+  // projection, including nested views, odd output dimensions and zoom.
+  for(int w : {1,3,7,13}) for(int h : {1,5,9}) {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(5,3,8));
+    NativeCpuTarget native(picture,w,h);
+    auto physical=native.view();
+    for(int i=0;i<w*h;++i) physical.cpuWrite()[i]=uint8_t(i+1);
+    const auto nested=picture.subview({1,0,4,3}).subview({1,1,3,2});
+    for(int percent : {100,125,150}) {
+      NativeCpuTarget::WorldPass pass(native,percent);
+      const int ew=(5*percent+50)/100,eh=(3*percent+50)/100;
+      for(int y=0;y<3;++y) for(int x=0;x<5;++x) {
+        const int px=(2*x+1+ew-5)*w/(2*ew);
+        const int py=(2*y+1+eh-3)*h/(2*eh);
+        require(native.sampleView(picture,x,y)==physical.cpuRead()[py*w+px]);
+      }
+      for(int y=0;y<2;++y) for(int x=0;x<3;++x)
+        require(native.sampleView(nested,x,y)==native.sampleView(picture,x+2,y+1));
+      rejects([&]{native.sampleView(nested,-1,0);});
+      rejects([&]{native.sampleView(nested,0,2);});
+    }
+    for(int i=0;i<24;++i) require(picture.cpuRead()[i]==0);
+  }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);
   auto b=a.subview({1,1,6,4}).subview({2,1,3,2});
