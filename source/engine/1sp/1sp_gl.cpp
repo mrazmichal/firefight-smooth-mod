@@ -510,6 +510,7 @@ void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
   gl.BindTexture(GL_TEXTURE_2D, image);
   ++frame_transfers.legacy_uploads;
   frame_transfers.uploaded_pixels+=std::uint64_t(tex_w)*tex_h;
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1); // packed physical rows may have odd widths
   gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RED, GL_UNSIGNED_BYTE, buf);
 }
 
@@ -524,6 +525,17 @@ void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_
   gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
   gl.Uniform1i(u_sharp, sharp);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+// Checked CPU presentation only. Do not poll GL errors in the legacy hot path.
+bool vd_gl_cpu_submission_ok()
+{
+  if (!context || !image || !palette || !program || !vao || !gl.GetError)
+    return false;
+  if (gl.GetError() == GL_NO_ERROR) return true;
+  // A failed palette upload must be retried even if its bytes are unchanged.
+  palette_valid = 0;
+  return false;
 }
 
 void vd_gl_swap (SDL_Window *window)
