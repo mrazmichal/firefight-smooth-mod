@@ -93,6 +93,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 shadow fixtures: add noninteger native projection, rounded displacement, clipped ordered reads, and atomic invalid-source rejection coverage. Legacy pixels remain untouched. No raster algorithm change; CI and mission shadow parity pending, native gate remains closed.
 
+- CPU-0/2 fast validation: add a standalone Linux GCC/Clang renderer-surface workflow, compiling the header-only regression fixture directly with C++17 and ASan/UBSan. No SDL, vcpkg, game assets or full game build required. Push runs do not cancel earlier runs; full platform CI remains required. Workflow execution pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
