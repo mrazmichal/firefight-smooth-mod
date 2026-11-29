@@ -43,6 +43,8 @@ int vd_gl_scene_resize(int w, int h);
 void vd_gl_scene_free();
 // Changes whenever the indexed scene is destroyed (including context teardown).
 std::uint64_t vd_gl_scene_generation();
+// Query before acquiring a pass; a rejected acquisition must not touch its owner.
+bool vd_gl_scene_active();
 int vd_gl_scene_begin(unsigned color);
 int vd_gl_scene_seed(const unsigned char* pixels, int w, int h);
 int vd_gl_scene_begin_seeded();

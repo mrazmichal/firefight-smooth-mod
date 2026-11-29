@@ -574,6 +574,7 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 }
 
 std::uint64_t vd_gl_scene_generation() { return scene_generation; }
+bool vd_gl_scene_active() { return scene_active; }
 
 unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,std::size_t size)
 {

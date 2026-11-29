@@ -65,6 +65,8 @@ Gate D performance follow-up: cache exact LUT contents separately for 256 and 65
 
 Gate A/D lifecycle follow-up: VD_sdl mode teardown unbinds and ends the owning strict backend, then explicitly frees the indexed scene and mode-local mask/LUT/copy textures even when the GL context is retained. Replacement modes receive a new scene generation, including same-size recreation. CPU path unchanged. Existing ownership fixture covers scene destruction and stale views; device-level mode switch and browser context restoration remain unverified. CI 46298264636 pending at inspection; no local build or runtime result.
 
+Gate A ownership follow-up: check active GL scene and GPU authority before acquiring either cleared or seeded backend passes, so a rejected second backend never invalidates the first root or touches its scene. Ownership fixture attempts same-root and independent seeded acquisitions, then verifies original generation, contents and continued rendering. Single render thread contract unchanged. Local build and GL execution not performed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

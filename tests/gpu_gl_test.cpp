@@ -164,6 +164,19 @@ static int ownership_commands()
   GpuBackend backend;
   backend.beginSeeded(root);
   if(storage->authority()!=Authority::gpu) return 45;
+  {
+    const auto generation=storage->generation();
+    const auto scene=vd_gl_scene_generation();
+    GpuBackend contender;
+    auto other=std::make_shared<SurfaceStorage>(9,7,9,Role::synchronized);
+    auto otherView=SurfaceView(other);
+    otherView.cpuWrite()[0]=123;
+    try { contender.begin(root,0); return 71; } catch(const std::logic_error&) {}
+    try { contender.beginSeeded(otherView); return 72; } catch(const std::logic_error&) {}
+    if(storage->generation()!=generation || vd_gl_scene_generation()!=scene ||
+       storage->authority()!=Authority::gpu || otherView.cpuRead()[0]!=123 ||
+       backend.capture()[0]!=0) return 73;
+  }
   try { root.cpuRead(); return 46; } catch(const std::logic_error&) {}
   Command rect(Operation::rectangle,root);
   rect.area={1,2,4,2}; rect.color=77; backend.execute(rect);

@@ -22,8 +22,11 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU pass lost authority");
   }
   void validateRoot(const SurfaceView& root) {
-    if(active_) throw std::logic_error("GPU pass already active");
+    if(active_ || vd_gl_scene_active())
+      throw std::logic_error("GPU pass already active");
     root.validate();
+    if(root.storage->authority()==Authority::gpu)
+      throw std::logic_error("GPU root already owned");
     const auto bounds=root.storage->bounds();
     if(root.storage->role()==Role::cpu || root.rect.x || root.rect.y ||
        root.rect.w!=bounds.w || root.rect.h!=bounds.h)
