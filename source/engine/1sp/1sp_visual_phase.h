@@ -39,6 +39,13 @@ inline double weather_anchor(int current,int displacement,double alpha,int perio
   const double v=double(current)-(1.0-std::max(0.0,std::min(1.0,alpha)))*displacement;
   return period>0?v-std::floor(v/period)*period:v;
 }
+// Enumerate periodic visual copies intersecting a half-open interval.
+// The original simulation particle and its period are never modified.
+template<class F> inline void weather_repeats(double anchor,int period,double low,double high,F emit) {
+  if(period<=0||!std::isfinite(anchor)||!std::isfinite(low)||!std::isfinite(high)||high<=low) return;
+  const double first=anchor+std::ceil((low-anchor)/period)*period;
+  for(double v=first;v<high;v+=period) emit(v);
+}
 // Mirror the three interior columns next to the dithered night mask edge.
 // Distance zero is the join; subsequent distances repeat 1,2,3,4,3,2.
 inline int night_edge_column(int distance) {

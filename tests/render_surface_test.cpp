@@ -9,6 +9,19 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  {
+    std::vector<double> copies;
+    weather_repeats(10.5,320,-80,400,[&](double v){copies.push_back(v);});
+    require(copies.size()==2&&copies[0]==10.5&&copies[1]==330.5);
+    copies.clear();
+    weather_repeats(310,320,-80,400,[&](double v){copies.push_back(v);});
+    require(copies.size()==2&&copies[0]==-10&&copies[1]==310);
+    copies.clear();
+    weather_repeats(0,200,0,200,[&](double v){copies.push_back(v);});
+    require(copies.size()==1&&copies[0]==0);
+    weather_repeats(0,0,0,200,[&](double){require(false);});
+  }
+
   // Reflected night masks operate on destination indices, including corners.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(8,8,8));

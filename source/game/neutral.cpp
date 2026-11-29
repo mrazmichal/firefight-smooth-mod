@@ -1158,25 +1158,36 @@ void Rain::run(void)
 template<class Particle>
 static bool draw_native_weather(Screen& screen,int color,const Particle* particles,int tsize)
 {
-  if(!Smooth::subpixel_active() ||
-     !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
+  if(!ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
+  const bool expanded=ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
+  const bool fine=Smooth::subpixel_active();
+  if(!fine && !expanded) return false;
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
+  const int ex=Video::wide_extra+zx;
   {
-    const double alpha=Smooth::visual_fraction();
+    const double alpha=fine?Smooth::visual_fraction():1.0;
     const int scale=screen.convert(1);
     for(int i=0;i<tsize;++i) {
       const auto& t=particles[i];
       const double x=ff_render::weather_anchor(t.x,t.visual_dx,alpha,Mp::SX);
       const double y=ff_render::weather_anchor(t.y,t.visual_dy,alpha,Mp::SY);
       // Keep the original one-unit dot size and clip at the physical target.
+      const auto draw=[&](double px,double py_world) {
       ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
       c.coordinates=ff_render::Coordinates::fractional16;
       c.color=static_cast<unsigned char>(color);
-      c.x16=int64_t(screen.real_ox)*65536+int64_t(x*scale*65536+0.5);
-      const int64_t py=int64_t(y*scale*65536+0.5);
+      c.x16=int64_t(screen.real_ox)*65536+ff_render::residual_fixed(px*scale);
+      const int64_t py=ff_render::residual_fixed(py_world*scale);
       c.y16=Video::upside_down?int64_t(screen.real_sy-screen.real_oy-scale)*65536-py:
                               int64_t(screen.real_oy)*65536+py;
       c.w16=c.h16=int64_t(scale)*65536;
       ff_render::executeScreenCommand(c);
+      };
+      if(expanded) {
+        ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
+          ff_render::weather_repeats(y,Mp::SY,-zy-1,Mp::SY+zy,[&](double py) { draw(px,py); });
+        });
+      } else draw(x,y);
     }
   }
   return true;
@@ -1586,6 +1597,9 @@ void Cloud::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
+  const bool expanded=ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
+  int zx,zy; Video::native_world_margins(screen,zx,zy);
+  const int ex=Video::wide_extra+zx;
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
@@ -1593,7 +1607,18 @@ void Cloud::draw_object(Screen& screen,int plane)
       screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
       if(Smooth::subpixel_active()) screen.set_fractional_residual(visual_offsets[i].rx16,visual_offsets[i].ry16);
     }
-    screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+    if(expanded && (ex>overscan || zy>overscan)) {
+      // Repeat the existing toroidal cloud field; no new clouds or RNG.
+      // Include sprite overhang and smooth offset conservatively.
+      Phase &phase=get_sprite()[t->spr];
+      const int mx=maxv(abs(phase.l),abs(phase.r))+Background::smooth_margin;
+      const int my=maxv(abs(phase.u),abs(phase.d))+Background::smooth_margin;
+      ff_render::weather_repeats(t->x,Mp::SX+2*overscan,-ex-mx,Mp::SX+ex+mx,[&](double px) {
+        ff_render::weather_repeats(t->y,Mp::SY+2*overscan,-zy-my,Mp::SY+zy+my,[&](double py) {
+          screen.put(int(px),int(py),get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+        });
+      });
+    } else screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
