@@ -113,6 +113,46 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // Exhaustive input pairs, rendered into the integer target.
+  if (!vd_gl_scene_resize(256,256)) return 14;
+  std::vector<unsigned char> src(256*256*2), dst(src.size());
+  for (int s=0;s<256;++s) for (int d=0;d<256;++d) {
+    auto i=2*(s*256+d);
+    src[i]=static_cast<unsigned char>(s); dst[i]=static_cast<unsigned char>(d);
+    src[i+1]=dst[i+1]=1;
+  }
+  unsigned st=vd_gl_sprite_create(256,256,src.data()), dt=vd_gl_sprite_create(256,256,dst.data());
+  if (!st || !dt) return 15;
+  for (int mode : {0,1,2,3,5,6}) {
+    if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(dt,0,0,256,256)) return 16;
+    const auto* table=mode<=1?nullptr:(mode<=3?tool:lut);
+    if (!vd_gl_scene_effect(st,0,0,256,256,mode,11,table,mode<=1?0:(mode<=3?256:65536))) return 17;
+    vd_gl_scene_end();
+    if (!vd_gl_scene_present(256,256,0,0,256,256)) return 18;
+    std::vector<unsigned char> pixels(256*256*4);
+    read(0,0,256,256,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+    if (error()!=GL_NO_ERROR) return 19;
+    for (int s=0;s<256;++s) for (int d=0;d<256;++d) {
+      unsigned expected=mode==0?s:mode==1?11:mode==2?tool[s]:mode==3?tool[d]:mode==5?lut[s*256+d]:lut[d*256+s];
+      if (pixels[4*((255-s)*256+d)]!=expected) return 20;
+    }
+  }
+  vd_gl_sprite_free(st); vd_gl_sprite_free(dt);
+  if (!vd_gl_scene_begin(0) || !vd_gl_scene_clear(11) ||
+      !vd_gl_scene_plot(0,0,1,7,true) ||
+      !vd_gl_scene_copy(0,0,1,0,4,1,0) ||
+      !vd_gl_scene_rectangle(-1,1,3,1,9,nullptr) ||
+      !vd_gl_scene_rectangle(0,1,1,1,0,tool) ||
+      vd_gl_scene_copy(0,0,1,0,4,1) ||
+      !vd_gl_scene_shcopy(sprite,0,4,2,2,0,0)) return 21;
+  vd_gl_scene_end();
+  if (!vd_gl_scene_present(256,256,0,0,256,256)) return 22;
+  std::vector<unsigned char> out(256*256*4);
+  read(0,0,256,256,GL_RGBA,GL_UNSIGNED_BYTE,out.data());
+  if (error()!=GL_NO_ERROR) return 23;
+  for (int x=0;x<5;++x) if (out[4*(255*256+x)]!=7) return 24;
+  if (out[4*(254*256)]!=tool[9] || out[4*(254*256+1)]!=9 ||
+      out[4*(254*256+2)]!=11 || out[4*(251*256)]!=7) return 25;
   return 0;
 }
 int main()
@@ -121,7 +161,7 @@ int main()
   if (SDL_Init(SDL_INIT_VIDEO)!=0) { std::cerr<<SDL_GetError()<<"\n"; return 1; }
   vd_gl_attributes();
   SDL_Window* window=SDL_CreateWindow("GPU integration",SDL_WINDOWPOS_UNDEFINED,
-      SDL_WINDOWPOS_UNDEFINED,64,64,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
+      SDL_WINDOWPOS_UNDEFINED,256,256,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
   const char* reason=nullptr;
   int result=1;
   if (window && vd_gl_init(window,&reason)) {
