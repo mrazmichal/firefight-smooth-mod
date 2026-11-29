@@ -102,8 +102,6 @@ public:
   static int       debug;
 
   static void      quit_me (void (*quit_proc) (void), char *quit_id, char *ids_required);
-  // Run registered engine shutdown while all translation-unit statics are alive.
-  static void      shutdown();
   static void      failure (int ec);
   static void      failure1 (char *message, ...);
   static void      failure2 (int ec, char *message, ...);

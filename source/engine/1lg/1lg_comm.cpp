@@ -60,7 +60,6 @@ struct Quit_man
   char *quit_id_tab[max_quits];
   int  quit_prior_tab[max_quits];
   int quits;
-  bool full_quit_done=false;
 
   Quit_man ()
   {
@@ -75,8 +74,6 @@ struct Quit_man
 
   void do_quit (int prior)
   {
-    if(full_quit_done) return;
-    if(prior==0) full_quit_done=true;
     if(in_loadsection) Comm::end_load_section();
     if(in_runsection) Comm::end_run_section();
     unsigned app_time=timeGetTime()-app_starttime;
@@ -161,11 +158,6 @@ Comm_init::~Comm_init()
 {
   if(--comm_init_count==0)
     quit_man.~Quit_man();
-}
-
-void Comm::shutdown()
-{
-  quit_man.do_quit(0);
 }
 
 void Comm::quit_me (void (*quit_proc) (void), char *quit_id, char *ids_required)

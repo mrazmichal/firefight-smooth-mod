@@ -245,9 +245,6 @@ int main(int argc, char *argv[])
   }
 
   game_main(&line[0]);
-  // Run engine callbacks before C++ static destruction, including browser exit.
-  // The quit manager destructor remains a fallback.
-  Comm::shutdown();
   int exit_code = critical_error_occurred ? 1 : Comm::exit_code;
 #ifdef FF_BROWSER
   // The Asyncify build returns from main to the page at its first sleep, and Emscripten doesn't

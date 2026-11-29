@@ -10,6 +10,9 @@ on:
       - 'source/engine/1lg/**'
       - 'source/game/main.cpp'
       - 'source/game/world.cpp'
+      - 'source/game/game.cpp'
+      - 'source/game/myweap.cpp'
+      - 'source/engine/1sp/**'
 jobs:
   diagnose:
     if: github.ref == 'refs/heads/gpuConversionIntegration'
