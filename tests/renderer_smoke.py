@@ -158,6 +158,27 @@ def timed_matrix(url, engine, asyncify, output, headed, refresh_hz):
         print(f"PASS: timed gl={gl} checksum/RNG and expanded state traces match fast baseline")
     return 0
 
+def restart_completed(logs, reason):
+    """Require one ordered restart transaction with an exact reason."""
+    stage = 0
+    for line in logs:
+        marker = re.search(r"\bRESTARTTRACE\s+(fade-start|begin|restored|gameplay-present)\s+(-?\d+)(?:\s+reason\s+(\d+))?\s*$", line)
+        if not marker:
+            continue
+        event, _, actual_reason = marker.groups()
+        if event == "fade-start":
+            stage = 1 if actual_reason == str(reason) else 0
+        elif event == "begin":
+            stage = 2 if stage == 1 and actual_reason == str(reason) else 0
+        elif event == "restored":
+            stage = 3 if stage == 2 else 0
+        elif event == "gameplay-present":
+            if stage == 3:
+                return True
+            stage = 0
+    return False
+
+
 def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
     """Exercise the real in-place restoration, not a page reload.
     Start a single-player mission using the normal game menus. The default
@@ -191,14 +212,8 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
             while time.monotonic() < deadline:
                 if errors or missing:
                     raise RuntimeError("browser error before restart: " + str(errors + missing))
-                begins = [i for i, line in enumerate(logs)
-                          if "RESTARTTRACE begin " in line and f"reason {reason}" in line]
-                if begins:
-                    restored = next((i for i in range(begins[0]+1, len(logs))
-                                     if "RESTARTTRACE restored " in logs[i]), None)
-                    if restored is not None and any("RESTARTTRACE gameplay-present " in line
-                                                    for line in logs[restored+1:]):
-                        break
+                if restart_completed(logs, reason):
+                    break
                 page.wait_for_timeout(100)
             else:
                 raise RuntimeError("expected restart restoration and post-fade gameplay present did not complete")
