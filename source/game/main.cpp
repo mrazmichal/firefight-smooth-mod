@@ -205,7 +205,7 @@ int main(int argc, char *argv[])
       line += " stretch=1";
     else if ((arg == "--simulation_trace" || arg == "--frame_trace" ||
               arg == "--restart_trace" || arg == "--restart_test_tick" ||
-              arg == "--restart_test_autostart" ||
+              arg == "--restart_test_autostart" || arg == "--restart_test_death" ||
               arg == "--hud_scale" || arg == "--zoom" || arg == "--presentation" ||
               arg == "--prediction_stats" || arg == "--mission_render_every" ||
               arg == "--simulation_state_trace") && i + 1 < argc)
