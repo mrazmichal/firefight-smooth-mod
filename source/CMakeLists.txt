@@ -319,11 +319,25 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
       -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_title_parity
       -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_title.cmake)
   set_tests_properties(gpu_title_parity PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
-  add_test(NAME gpu_demo_level1_parity
-    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_parity
-      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
-  set_tests_properties(gpu_demo_level1_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
+  # Keep level1 as the first gate; extended cases are individually selectable.
+  option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)
+  set(gpu_replays level1)
+  if(FF_GPU_EXTENDED_REPLAY_TEST)
+    list(APPEND gpu_replays level2 level3 level4 level1C level2C level3C level4C
+                           !gray1 !net3 !green3 !gray2)
+  endif()
+  foreach(demo IN LISTS gpu_replays)
+    string(REPLACE "!" "" name "${demo}")
+    if(demo MATCHES "^!")
+      set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+    endif()
+    add_test(NAME gpu_demo_${name}_parity
+      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_${name}_parity
+        "-DDEMO=${demo}"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
+    set_tests_properties(gpu_demo_${name}_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
+  endforeach()
 endif()
 
 # Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the

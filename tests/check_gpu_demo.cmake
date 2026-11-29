@@ -1,6 +1,9 @@
 # Replay an original mission to completion, comparing sparse explicit captures.
 # A successful replay, strict binding, equal nonempty capture sets and equal
 # raw indices/BMPs are all required; a CPU fallback cannot satisfy this test.
+if(NOT DEFINED DEMO OR DEMO STREQUAL "")
+  set(DEMO level1)
+endif()
 file(REMOVE_RECURSE "${PREF}")
 foreach(backend IN ITEMS cpu gpu)
   if(backend STREQUAL "gpu")
@@ -11,7 +14,7 @@ foreach(backend IN ITEMS cpu gpu)
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   execute_process(
     COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
-      --fast --demo level1 --shot-every 60
+      --fast --demo "${DEMO}" --shot-every 60
       gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1 fullscreen=0
       scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1
     RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 240)
@@ -92,4 +95,4 @@ if(mismatch_count GREATER 0)
   list(GET mismatches 0 first_mismatch)
   message(FATAL_ERROR "${mismatch_count} of ${count} frame pairs x 2 formats differ; first: ${first_mismatch}; see ${PREF}/mismatches.txt")
 endif()
-message(STATUS "strict GPU level1 demo parity passed: ${count} captured frames")
+message(STATUS "strict GPU ${DEMO} demo parity passed: ${count} captured frames")
