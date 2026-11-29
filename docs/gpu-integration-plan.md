@@ -269,6 +269,8 @@ Phase 5 browser loss detection: install sticky webglcontextlost event flag in pr
 
 Phase 5 lifecycle follow-up: handle sticky WebGL loss during video teardown even if no render boundary runs first; abandon GL resources before backend destruction, force window teardown instead of retaining a dead context across mode switches, and reject opening a replacement on the same lost page. Tighten native physical root validation to reject partial top-left subviews, with synthetic regression. Automatic recovery of GPU-only scene remains blocked on complete redraw contract and actual browser tests; do not fabricate CPU authority. CI 46322611197 and parity 46322611200 pending on 480167e, preceding runs cancelled. New code unbuilt/untested.
 
+Phase 5 renderer selection: port case-insensitive configuration parser from pinned R8 with conservative auto=CPU policy; integrate desktop/browser SDL selection via [Mods] renderer and renderer CLI override, retain legacy parity/native diagnostic flags and reject explicit CPU conflicts. Explicit gpu selects native strict path; existing GL failure rules unchanged. Headless/Node device selection is unchanged; explicit renderer validation there remains pending. Add context-free parser test to CTest. CI 46322783376/parity 46322783373 pending on e4e3e08; new code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

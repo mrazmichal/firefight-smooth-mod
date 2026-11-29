@@ -243,6 +243,11 @@ add_executable(gpu_geometry_test ${CMAKE_SOURCE_DIR}/tests/gpu_geometry_test.cpp
 target_include_directories(gpu_geometry_test PRIVATE engine/1sp)
 ff_modern_options(gpu_geometry_test)
 add_test(NAME gpu_geometry COMMAND gpu_geometry_test)
+add_executable(renderer_config_test ${CMAKE_SOURCE_DIR}/tests/renderer_config_test.cpp)
+target_include_directories(renderer_config_test PRIVATE engine/1sp)
+ff_modern_options(renderer_config_test)
+add_test(NAME renderer_config COMMAND renderer_config_test)
+
 add_executable(gpu_cache_test ${CMAKE_SOURCE_DIR}/tests/gpu_cache_test.cpp)
 target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)

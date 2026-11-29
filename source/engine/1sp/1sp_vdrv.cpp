@@ -3,6 +3,7 @@
 #include "1sp_gl.h"
 #include "1sp_gpu_backend.h"
 #include "1sp_gpu_geometry.h"
+#include "1sp_renderer_config.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -77,10 +78,24 @@ static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
 static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
-static bool native_indexed() { return Cmd_line::get_int("gpu_native",0)!=0; }
+static RendererConfig::Backend selected_backend()
+{
+  // Copy CLI value before another Cmd_line call overwrites its shared buffer.
+  const char* cli=Cmd_line::get_string("renderer",NULL);
+  const bool explicit_mode=cli!=NULL;
+  const std::string requested=cli?cli:"";
+  const bool parity=Cmd_line::get_int("gpu_indexed",0)!=0;
+  const bool native=Cmd_line::get_int("gpu_native",0)!=0;
+  const char* saved=Registry::get_string("Mods","renderer","cpu");
+  const auto backend=RendererConfig::resolve(saved,explicit_mode?requested.c_str():NULL,parity,native);
+  if(backend==RendererConfig::Backend::invalid)
+    throw std::logic_error("invalid or conflicting renderer configuration");
+  return backend;
+}
+static bool native_indexed() { return selected_backend()==RendererConfig::Backend::native; }
 static bool strict_indexed (void)
 {
-  return native_indexed() || Cmd_line::get_int("gpu_indexed",0)!=0;
+  return selected_backend()!=RendererConfig::Backend::cpu;
 }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
