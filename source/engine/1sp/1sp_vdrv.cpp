@@ -279,7 +279,6 @@ void    VD_sdl::quit(int changemode)
   indexed_binding.reset();
   indexed_backend.reset();
   if(indexed_root.storage) {
-    indexed_root.storage->invalidateGpu();
     indexed_root=ff_render::SurfaceView();
   }
   if(screen_buf)

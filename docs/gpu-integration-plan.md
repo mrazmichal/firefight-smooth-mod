@@ -41,6 +41,8 @@ Gate B activation after 2d86612: VD_sdl now exposes opt-in strict gpu_indexed=1,
 
 Gate A/B follow-up after bdb8bf0: added explicit Screen::shadow_copy accepting a source Screen, resolving same-root offsets without CPU pointer borrows in the bound GPU path and retaining the legacy CPU walker. Existing pointer-based callers still need migration; independent GPU shadow sources are rejected. Corrected snapshot copy Y delta for bottom-up GL coordinates and adjusted the overlapping-row fixture to require success. CI 46295397624 was in progress; no local execution claimed.
 
+Gate A/D ownership follow-up after dfe0426: ending an indexed GPU pass now invalidates its root generation and authority; explicit synchronized readback closes the pass with CPU-only authority while preserving valid CPU views and bytes. Removed duplicate teardown invalidation. Extended the capture fixture to reject stale views and reinitialize a fresh generation. CI 46295530193 was still building on all four platforms at inspection; no local execution or passing gate claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

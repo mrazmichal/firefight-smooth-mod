@@ -164,7 +164,7 @@ static int ownership_commands()
   Command rect(Operation::rectangle,root);
   rect.area={1,2,4,2}; rect.color=77; backend.execute(rect);
   backend.endReadback();
-  if(storage->authority()!=Authority::both) return 47;
+  if(storage->authority()!=Authority::cpu) return 47;
   for(int y=0;y<5;++y) for(int x=0;x<11;++x) {
     const int expected=x>=7?199:(y>=2 && y<4 && x>=1 && x<5?77:y*7+x);
     if(root.cpuRead()[y*11+x]!=expected) return 48;
@@ -274,6 +274,14 @@ static int capture_commands()
     rect.color=77; ScopedRenderTarget::execute(rect,cpu);
     if(ScopedRenderTarget::capture(view)[4]!=77 || pixels[4]!=0) return 60;
   }
+  backend.end();
+  if(storage->authority()!=Authority::invalid) return 61;
+  bool stale=false;
+  try { root.validate(); } catch(const std::logic_error&) { stale=true; }
+  if(!stale) return 62;
+  auto fresh=SurfaceView(storage);
+  backend.begin(fresh,31);
+  if(backend.capture()[0]!=31) return 63;
   backend.end();
   return 0;
 }

@@ -73,8 +73,8 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite draw failed");
   }
   void fail() {
-    end();
-    if(root_.storage) root_.storage->invalidateGpu();
+    if(active_) end();
+    else if(root_.storage) root_.storage->invalidateGpu();
     throw std::logic_error("strict GPU command failed");
   }
 public:
@@ -112,8 +112,8 @@ public:
   void end() {
     if(!active_) return;
     if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
-    else root_.storage->invalidateGpu();
     active_=false;
+    root_.storage->invalidateGpu();
   }
   // Explicit CPU handoff; no per-command transfers. The pass is closed
   // before CPU bytes become authoritative again.
@@ -122,8 +122,12 @@ public:
     if(root_.storage->role()!=Role::synchronized)
       throw std::logic_error("readback requires synchronized root");
     auto bytes=capture();
-    end();
     root_.storage->readbackPacked(bytes);
+    vd_gl_scene_end();
+    active_=false;
+    // No GPU lease survives the handoff. Keep CPU bytes and existing CPU
+    // views valid; the scene may be reused by a different backend.
+    root_.storage->cpuWrite();
   }
   // Capture while the pass owns the scene; the returned bytes are tightly
   // packed and independent of the surface stride.
@@ -243,7 +247,6 @@ public:
       if(!ok) throw std::logic_error("GL operation failed");
     } catch(...) {
       end();
-      root_.storage->invalidateGpu();
       throw;
     }
   }
