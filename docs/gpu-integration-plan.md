@@ -243,6 +243,8 @@ Phase 4 midpoint replay evidence: count interpolated frames per mission and sepa
 
 Phase 4 deterministic no-step render probe: under the explicit fast/visual-clock/sos_none/untimed/non-headless smooth=2 diagnostic gate, render one additional frame per rendered simulation batch without polling input or advancing simulation. Sample alpha=0.25 after the step and alpha=0.75 on the no-step frame; require nonzero between-frame counts and matching CPU/native cadence. Existing midpoint test name/log retained for compatibility. No changes to ordinary timed scheduling. New code not built or executed; capture cadence, visual-only side effects and full trace invariance must pass before acceptance.
 
+Phase 4 cross-mode determinism: use the smooth=0 CPU trace as a CTest fixture for smooth=1 and deterministic smooth=2 acceptance. Compare both CPU and native hashes against that reference, not merely against each other, so shared visual side effects cannot silently change simulation. Missing reference is fatal; fixture runs automatically for selected smooth tests. This adds a baseline dependency and may repeat baseline in separate CI invocations. New tests not executed; production simulation untouched.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

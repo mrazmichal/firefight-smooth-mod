@@ -326,17 +326,21 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
       COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1
         -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1 PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE)
+    set_tests_properties(gpu_native_level1 PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE FIXTURES_SETUP gpu_native_reference)
     add_test(NAME gpu_native_level1_smooth
       COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_smooth
-        -DSMOOTH_MODE=1 -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1_smooth PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE)
+        -DSMOOTH_MODE=1
+        "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_native_level1/cpu/sync-trace.txt"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
+    set_tests_properties(gpu_native_level1_smooth PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_native_reference)
     add_test(NAME gpu_native_level1_midpoint
       COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_midpoint
-        -DSMOOTH_MODE=2 -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1_midpoint PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE)
+        -DSMOOTH_MODE=2
+        "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_native_level1/cpu/sync-trace.txt"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
+    set_tests_properties(gpu_native_level1_midpoint PROPERTIES TIMEOUT 780 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_native_reference)
     foreach(h IN ITEMS 1080 1440 2160)
       math(EXPR w "${h}*16/9")
       add_test(NAME gpu_native_level1_${h}
