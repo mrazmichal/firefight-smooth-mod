@@ -27,6 +27,15 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: /tmp/render_surface_test
 
+      - name: Compile and run FLC packet fixtures
+        env:
+          CXX: ${{ matrix.compiler }}
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: |
+          "$CXX" -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -I source/engine/1sp tests/flic_decode_test.cpp -o /tmp/flic_decode_test
+          /tmp/flic_decode_test
+
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
