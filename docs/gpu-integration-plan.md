@@ -223,6 +223,8 @@ Phase 4 terrain seam oracle strengthened: 80 distinct tile indices, forward and 
 
 Phase 4 relative motion fixture: two distinct RLE markers represent terrain and world object, projected through the logical exact-origin adapter at 2.5x drawable scale. Five signed camera residuals crossed with three independent object shifts; inverse world-coordinate oracle checks 14400 physical indices. Synthetic fixture does not exercise Smooth/World production emitters; gameplay replay remains required. New test not built or executed. No production changes.
 
+Native acceptance diagnostics: run 46317560473 on 7e690d7 passed release build, synthetic desktop GL/GLES and strict net3; experimental native replay and resolution matrix failed. Job log API returned 404 BlobNotFound, so exact failure is unknown. Extend native adapter projection and GPU execution logic-error messages with command geometry, mode, asset, shadow, source and root metadata; no fallback or render behavior changes. New code unbuilt/unexecuted; native acceptance remains blocked.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

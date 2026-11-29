@@ -1,3 +1,4 @@
+#include <sstream>
 #pragma once
 #include "1sp_render.h"
 #include "1sp_gl.h"
@@ -589,10 +590,37 @@ public:
   void execute(const Command& c) override {
     validate(c.destination);
     Command projected(Operation::rectangle,physical_);
+    auto describe=[&](const char* reason) {
+      std::ostringstream msg;
+      auto rect=[&](const char* name,const Rect& a) {
+        msg<<" "<<name<<"=["<<a.x<<","<<a.y<<","<<a.w<<","<<a.h<<"]";
+      };
+      msg<<"native command: "<<reason<<" op="<<int(c.op)
+         <<" mode="<<c.mode<<" scale="<<c.scale<<" rows="<<c.rows
+         <<" artwork="<<c.artworkType<<" phase="<<c.phase
+         <<" asset="<<c.asset<<" mirror="<<c.mirror
+         <<" coordinates="<<int(c.coordinates)
+         <<" exact="<<c.logicalSpriteOrigin
+         <<" origin16="<<c.logicalX16<<","<<c.logicalY16
+         <<" shadow="<<c.logicalShadow
+         <<" shadowDelta="<<c.logicalShadowDx<<","<<c.logicalShadowDy
+         <<" shadowOffset="<<c.shadowOffset
+         <<" aliases="<<c.source.aliases(c.destination)
+         <<" transparent="<<c.transparent
+         <<" definitionBytes="<<c.definition.size()<<" lutBytes="<<c.lut.size();
+      rect("destination",c.destination.rect); rect("source",c.source.rect);
+      rect("area",c.area); rect("sourceArea",c.sourceArea); rect("clip",c.clip);
+      rect("logicalRoot",logical_.rect); rect("physicalRoot",physical_.rect);
+      return msg.str();
+    };
     if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
                                      logical_.rect.h,projected))
-      throw std::logic_error("unsupported native logical command");
-    gpu_.execute(projected);
+      throw std::logic_error(describe("projection rejected"));
+    try {
+      gpu_.execute(projected);
+    } catch(const std::logic_error& e) {
+      throw std::logic_error(describe(e.what()));
+    }
   }
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);
