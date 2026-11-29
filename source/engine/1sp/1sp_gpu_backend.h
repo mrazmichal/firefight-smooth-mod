@@ -158,14 +158,38 @@ public:
       } else {
         const auto& s=c.source;
         const auto b=c.sourceArea;
-        if(!s.aliases(root_) || b.w!=a.w || b.h!=a.h ||
+        if(b.w!=a.w || b.h!=a.h ||
            !contains({0,0,s.rect.w,s.rect.h},b) ||
            c.transparent < -1 || c.transparent > 255)
           throw std::logic_error("unsupported GPU copy source");
         const int sx=s.rect.x+b.x,sy=s.rect.y+b.y;
-        ok=c.copyOrder==CopyOrder::snapshot
-          ?vd_gl_scene_copy_snapshot(sx,sy,x,y,a.w,a.h,c.transparent)
-          :vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);
+        if(s.aliases(root_)) {
+          // A keyed legacy copy with no excluded index still walks pixels,
+          // whereas the GL unkeyed path uses row memmove. Reject the unusual
+          // combination rather than silently changing overlapping semantics.
+          if(c.copyOrder==CopyOrder::legacyRows && c.keyedCopy && c.transparent<0)
+            throw std::logic_error("GPU keyed copy requires an index");
+          ok=c.copyOrder==CopyOrder::snapshot
+            ?vd_gl_scene_copy_snapshot(sx,sy,x,y,a.w,a.h,c.transparent)
+            :vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);
+        } else {
+          // Independent CPU-authoritative temporary source. Upload only the
+          // requested region, not its root or the destination scene.
+          const auto* bytes=s.cpuRead();
+          const auto stride=s.storage->stride();
+          if(size_t(a.w)>std::numeric_limits<size_t>::max()/2/size_t(a.h))
+            throw std::logic_error("GPU copy allocation overflow");
+          std::vector<uint8_t> pixels(size_t(a.w)*a.h*2);
+          for(int row=0;row<a.h;++row) for(int col=0;col<a.w;++col) {
+            auto i=2*(size_t(row)*a.w+col);
+            pixels[i]=bytes[size_t(b.y+row)*stride+b.x+col];
+            pixels[i+1]=1;
+          }
+          unsigned texture=vd_gl_sprite_create(a.w,a.h,pixels.data());
+          if(!texture) throw std::logic_error("GPU copy source upload failed");
+          ok=vd_gl_scene_copy_texture(texture,a.w,a.h,0,0,x,y,a.w,a.h,c.transparent);
+          vd_gl_sprite_free(texture);
+        }
       }
       if(!ok) throw std::logic_error("GL operation failed");
     } catch(...) {

@@ -185,6 +185,43 @@ static int ownership_commands()
   return 0;
 }
 
+static int external_copy_commands()
+{
+  using namespace ff_render;
+  auto src=std::make_shared<SurfaceStorage>(11,9,15);
+  auto cpu=std::make_shared<SurfaceStorage>(17,13,21);
+  auto gpu=std::make_shared<SurfaceStorage>(17,13,21,Role::visual);
+  for(int y=0;y<9;++y) for(int x=0;x<15;++x)
+    src->cpuWrite()[y*15+x]=static_cast<uint8_t>((x+3*y)%13);
+  CpuBackend reference;
+  Command clear(Operation::clear,SurfaceView(cpu)); clear.color=99;
+  reference.execute(clear);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),99);
+  auto view=SurfaceView(cpu).subview({2,3,12,9});
+  Command copy(Operation::copy,view);
+  copy.source=SurfaceView(src).subview({1,2,8,6});
+  copy.sourceArea={2,1,5,4}; copy.area={1,1,5,4};
+  for(int key : {-1,0,7}) {
+    copy.transparent=key; copy.keyedCopy=key>=0;
+    copy.copyOrder=key<0?CopyOrder::snapshot:CopyOrder::legacyRows;
+    reference.execute(copy);
+    auto draw=copy;
+    draw.destination=SurfaceView(gpu).subview({2,3,12,9});
+    backend.execute(draw);
+    // Mutate the source between commands: a temporary upload must see
+    // the new bytes, not a cached texture from an earlier copy.
+    src->cpuWrite()[3*15+3]=static_cast<uint8_t>(40+key);
+    ++copy.area.x;
+  }
+  auto actual=backend.capture();
+  backend.end();
+  for(int y=0;y<13;++y)
+    if(!std::equal(actual.data()+y*17,actual.data()+(y+1)*17,
+                   cpu->cpuRead()+y*21)) return 55;
+  return 0;
+}
+
 static int run(SDL_Window* window)
 {
   using ReadPixels = void (APIENTRY *)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
@@ -507,6 +544,7 @@ int main(int argc, char** argv)
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
+    if (!result) result=external_copy_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

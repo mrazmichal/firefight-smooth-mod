@@ -27,6 +27,8 @@ Gate A follow-up after cb80bef: added root-relative GL scissor for nested sprite
 
 Gate A follow-up after a6dea5b: synchronized roots now support explicit CPU seed and end-readback with stride padding retained; CPU access while GPU-authoritative is rejected. Scene generation changes on target destruction/GL teardown and an active pass detects stale generations before dispatch, invalidates views, and refuses stale CPU reseeding. Added strict ownership fixture including scene destruction and explicit recovery. This is not browser context-loss recovery or multi-root persistence; gameplay routing and hardware/CI acceptance remain pending. CI 46293454120 was in progress; earlier runs cancelled.
 
+Gate A/B prerequisite after 5235edb: canonical copy now accepts independent CPU-authoritative source views, uploads only the requested strided region as a temporary indexed texture, and preserves keyed/snapshot/legacy semantics for independent roots. Added a CPU/GPU fixture with nested views, padding, key zero and source mutation between copies. Gameplay Screen dispatch remains CPU; no claim of transfer-free gameplay or CI parity. CI 46294400214 was still in progress; earlier runs cancelled. The next gameplay routing work must audit raw CPU borrows, font/FLC and screen lifetimes before enabling a strict visual pass.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
