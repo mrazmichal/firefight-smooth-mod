@@ -688,8 +688,17 @@ void Background::draw_object(Screen& screen,int plane)
   int y=this->y-m;
   if (y<0) y+=ysize;
   screen.origin(-e,-m);
-  if (m)
-    screen.set_fine(-e,-m,visual_fx,visual_fy);
+  if (m) {
+    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+      const double s=Smooth::pixels_per_unit()*65536.0;
+      const double lim=s*smooth_margin;
+      const double dx=-s*Smooth::parallax_delta(mx,wx,0);
+      const double dy=-s*Smooth::parallax_delta(my,wy,1);
+      screen.set_fine_exact(-e,-m,visual_fx,visual_fy,
+        static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx),
+        static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy));
+    } else screen.set_fine(-e,-m,visual_fx,visual_fy);
+  }
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
@@ -822,8 +831,20 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
-  if (Smooth::active())
-    screen.set_fine(0,0,visual_fx,visual_fy);
+  if (Smooth::active()) {
+    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+      const double s=Smooth::pixels_per_unit()*65536.0;
+      const auto dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
+      const auto dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
+      // Re-evaluate the periodic anchor using the exact residual so the
+      // four wrapped draws cover the same domain across a fractional seam.
+      if(static_cast<long long>(x)*s+dx>=xsize*s) x-=xsize;
+      if(static_cast<long long>(x)*s+dx<0) x+=xsize;
+      if(static_cast<long long>(y)*s+dy>=ysize*s) y-=ysize;
+      if(static_cast<long long>(y)*s+dy<0) y+=ysize;
+      screen.set_fine_exact(0,0,visual_fx,visual_fy,dx,dy);
+    } else screen.set_fine(0,0,visual_fx,visual_fy);
+  }
   for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1485,8 +1506,15 @@ void Cloud::draw_object(Screen& screen,int plane)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
-    if (Smooth::active())
-      screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
+    if (Smooth::active()) {
+      const auto& offset=visual_offsets[i];
+      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+        const double s=Smooth::pixels_per_unit()*65536.0;
+        screen.set_fine_exact(0,0,offset.fx,offset.fy,
+          static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0)),
+          static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1)));
+      } else screen.set_fine(0,0,offset.fx,offset.fy);
+    }
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();
