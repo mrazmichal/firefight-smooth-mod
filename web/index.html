@@ -74,10 +74,34 @@
   [hidden] {
     display: none !important;
   }
+  #prediction-panel {
+    position: fixed; right: 8px; top: 8px; z-index: 5;
+    max-width: calc(100vw - 16px); max-height: 70vh; overflow: auto;
+    background: rgba(12,16,20,.92); color: #e7edf3;
+    padding: 8px 12px; border: 1px solid #677381; border-radius: 6px;
+    font: 12px/1.5 system-ui, sans-serif;
+  }
+  #prediction-panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #prediction-panel th, #prediction-panel td { padding: 2px 5px; text-align: right; }
+  #prediction-panel th:first-child { text-align: left; }
+  #prediction-panel button { font-size: 12px; padding: 3px 8px; margin: 5px 4px 0 0; }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
+<aside id="prediction-panel" hidden>
+  <details open>
+    <summary>Prediction C — next-tick accuracy</summary>
+    <div id="prediction-count">Waiting for gameplay samples…</div>
+    <table>
+      <thead><tr><th>Metric</th><th>Mean</th><th>RMS</th><th>P50</th><th>P95</th><th>P99</th><th>Max</th></tr></thead>
+      <tbody id="prediction-metrics"></tbody>
+    </table>
+    <div id="prediction-extra"></div>
+    <button id="prediction-export" type="button">Export CSV</button>
+    <button id="prediction-reset" type="button">Reset statistics</button>
+  </details>
+</aside>
 <div id="screen">
   <h1>FIRE FIGHT</h1>
   <p id="status">Loading</p>
@@ -99,6 +123,79 @@ const buttons = document.getElementById('buttons');
 
 let running = false;
 
+const predictionPanel = document.getElementById('prediction-panel');
+const predictionRows = [];
+const predictionEnabled = new URLSearchParams(location.search).get('presentation') === '2'
+  && new URLSearchParams(location.search).get('stats') !== '0';
+const maxSamples = 120000; // about 66 minutes at 30 Hz; statistics cover retained samples
+let evictedSamples = 0, lastMission = 0, latestDiscarded = 0;
+const columns = ['mission','tick','alpha','ship_dx','ship_dy','camera_dx','camera_dy','heading_deg',
+  'baseline_valid','b_ship_dx','b_ship_dy','b_camera_dx','b_camera_dy','jump','discarded',
+  'ship_error','camera_error','relative_error','heading_error','b_ship_error','b_camera_error','b_relative_error'];
+function predictionSample(mission,tick,alpha,dx,dy,cx,cy,deg,bValid,bx,by,bcx,bcy,jump,discarded) {
+  if (!predictionEnabled) return;
+  lastMission = mission; latestDiscarded = discarded;
+  const r = [mission,tick,alpha,dx,dy,cx,cy,deg,bValid,bValid?bx:null,bValid?by:null,
+    bValid?bcx:null,bValid?bcy:null,jump,discarded,
+    Math.hypot(dx,dy),Math.hypot(cx,cy),Math.hypot(dx-cx,dy-cy),Math.abs(deg),
+    bValid?Math.hypot(bx,by):null,bValid?Math.hypot(bcx,bcy):null,
+    bValid?Math.hypot(bx-bcx,by-bcy):null];
+  predictionRows.push(r);
+  if (predictionRows.length > maxSamples + 1000) {
+    predictionRows.splice(0,1000); evictedSamples += 1000;
+  }
+}
+function describe(values) {
+  if (!values.length) return Array(6).fill('—');
+  let sum=0, sq=0;
+  for(const v of values) { sum+=v; sq+=v*v; }
+  values.sort((a,b)=>a-b);
+  const q=p=>values[Math.max(0,Math.ceil(p*values.length)-1)];
+  return [sum/values.length,Math.sqrt(sq/values.length),q(.5),q(.95),q(.99),values[values.length-1]]
+    .map(v=>v.toFixed(3));
+}
+function refreshPrediction() {
+  if (!predictionEnabled || !predictionRows.length) return;
+  const n=predictionRows.length;
+  const metrics=[['C ship (u)',15],['C camera (u)',16],['C relative (u)',17],['C heading (°)',18],
+    ['B ship (u)',19],['B camera (u)',20],['B relative (u)',21]];
+  document.getElementById('prediction-count').textContent =
+    n+' samples · mission '+lastMission+' · unmatched in mission '+latestDiscarded;
+  const tbody=document.getElementById('prediction-metrics');
+  tbody.replaceChildren();
+  for(const [label,col] of metrics) {
+    const values=predictionRows.map(r=>r[col]).filter(v=>v!==null && Number.isFinite(v));
+    const tr=document.createElement('tr'), th=document.createElement('th');
+    th.textContent=label; tr.append(th);
+    for(const v of describe(values)) {const td=document.createElement('td');td.textContent=v;tr.append(td);}
+    tbody.append(tr);
+  }
+  let jumps=0, alphaSum=0, paired=0, wins=0, ties=0;
+  for(const r of predictionRows) {
+    jumps+=r[13];alphaSum+=r[2];
+    if(r[19]!==null){paired++;if(r[15]<r[19]-1e-6) wins++;else if(Math.abs(r[15]-r[19])<=1e-6) ties++;}
+  }
+  document.getElementById('prediction-extra').textContent =
+    'B paired: '+paired+' · C ship wins: '+(paired?(100*wins/paired).toFixed(1)+'%':'—')+
+    ' · ties: '+ties+' · jumps: '+jumps+' · mean alpha: '+(alphaSum/n).toFixed(3)+
+    ' · evicted: '+evictedSamples+' · u = world units; B = shadow linear forecast';
+}
+document.getElementById('prediction-export').addEventListener('click',()=>{
+  const csv=[columns.join(','),...predictionRows.map(r=>r.join(','))].join('\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='firefight-prediction-'+Date.now()+'.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  canvas.focus();
+});
+document.getElementById('prediction-reset').addEventListener('click',()=>{
+  predictionRows.length=0;evictedSamples=0;
+  document.getElementById('prediction-count').textContent='Waiting for new samples…';
+  document.getElementById('prediction-metrics').replaceChildren();
+  document.getElementById('prediction-extra').textContent='';
+  canvas.focus();
+});
+if(predictionEnabled) setInterval(refreshPrediction,2000);
+
 function show(text, withButtons) {
   screenDiv.hidden = false;
   statusText.textContent = text;
@@ -108,17 +205,18 @@ function show(text, withButtons) {
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
 // ?demo=level1&stretch gives --demo level1 --stretch. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
-const pageOptions = ['asyncify'];
+const pageOptions = ['asyncify','stats'];
 
 function argumentsFromUrl() {
   const args = [];
   for (const [key, value] of new URLSearchParams(location.search)) {
-    if (pageOptions.includes(key))
+    if (pageOptions.includes(key) || key.startsWith('utm_'))
       continue;
     args.push('--' + key);
     if (value !== '')
       args.push(value);
   }
+  if (predictionEnabled) args.push('--prediction-stats');
   return args;
 }
 
@@ -151,6 +249,7 @@ addEventListener('beforeunload', (event) => {
 
 var Module = {
   canvas: canvas,
+  ffPredictionSample: predictionSample,
   ffTracks: [@FF_WEB_TRACKS@],
   // The engine's log goes to stderr: all of it is console.log here, not errors.
   print: (text) => console.log(text),
@@ -177,6 +276,7 @@ var Module = {
   },
   ffFirstFrame: () => {
     screenDiv.hidden = true;
+    if (predictionEnabled) predictionPanel.hidden = false;
     canvas.focus();
   },
   // ffMessage: the engine's last error message (compat/browser.cpp), if any; its first line says
