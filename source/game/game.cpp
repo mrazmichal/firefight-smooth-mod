@@ -465,7 +465,17 @@ void Game::main_loop(void)
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
     if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
+    {
       render_frame(stepped);
+      // Explicit replay-only visual probe. Exercise the no-step render path
+      // once per rendered tick without polling input or advancing simulation.
+      if (stepped && render_every==1 && Eem::untimed && !Comm::headless &&
+          Smooth::smooth_mode==Smooth::FRAMES &&
+          Cmd_line::get_int("replay_interpolation_probe",0) &&
+          Cmd_line::get_int("replay_visual_clock",0) &&
+          Cmd_line::get_int("fast",0) && Cmd_line::get_int("sos_none",0))
+        render_frame(0);
+    }
   } while (1);
 }
 

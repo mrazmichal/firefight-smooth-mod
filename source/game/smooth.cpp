@@ -340,7 +340,7 @@ void Smooth::begin_frame(int after_step)
     (steps[prev_step].frame==frame-1);
   if (blend)
   {
-    alpha=probe?0.5:(now_seconds()-tick_time)/tick_seconds();
+    alpha=probe?(after_step?0.25:0.75):(now_seconds()-tick_time)/tick_seconds();
     if(probe) {
       if(!midpoint_frames)
         MESSAGE("deterministic replay interpolation midpoint active");

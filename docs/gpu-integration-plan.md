@@ -241,6 +241,8 @@ Phase 4 deterministic interpolation probe: explicit replay_interpolation_probe=1
 
 Phase 4 midpoint replay evidence: count interpolated frames per mission and separately count those without a preceding simulation step; reset at mission start/end and log totals. Require at least two midpoint frames, valid subset counts, and matching CPU/native cadence in the deterministic acceptance test. This does not require actual between-tick scheduling (untimed replay); timed scheduling remains open. New changes not built or executed.
 
+Phase 4 deterministic no-step render probe: under the explicit fast/visual-clock/sos_none/untimed/non-headless smooth=2 diagnostic gate, render one additional frame per rendered simulation batch without polling input or advancing simulation. Sample alpha=0.25 after the step and alpha=0.75 on the no-step frame; require nonzero between-frame counts and matching CPU/native cadence. Existing midpoint test name/log retained for compatibility. No changes to ordinary timed scheduling. New code not built or executed; capture cadence, visual-only side effects and full trace invariance must pass before acceptance.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
