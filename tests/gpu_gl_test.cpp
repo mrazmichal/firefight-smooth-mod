@@ -106,6 +106,39 @@ static int native_target_commands()
   return 0;
 }
 
+// Exercise fractional geometry through the canonical command stream,
+// rather than the low-level GL sprite primitive.
+static int native_sprite_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  Command c(Operation::sprite,SurfaceView(gpu));
+  c.coordinates=Coordinates::fractional16;
+  c.asset=0x6ffff000; c.revision=1; c.artworkType=0x100;
+  c.rows=2; c.scale=3; c.area={0,0,6,6};
+  c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+  c.x16=81920; c.y16=147456; c.nativeW=7; c.nativeH=5;
+  c.clip={2,3,6,5}; c.mirror=2;
+  backend.execute(c);
+  const auto raw=backend.capture();
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const double sx=(x+0.5-1.25)*2/7,sy=(7.25-y-0.5)*2/5;
+    unsigned expected=11;
+    if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
+      if(sy<1) expected=sx<1?0:7;
+      else if(sx>=1) expected=9;
+    }
+    if(raw[size_t(y)*19+x]!=expected) return 109;
+  }
+  c.mode=4;
+  try { backend.execute(c); return 110; } catch(const std::logic_error&) {}
+  if(gpu->authority()!=Authority::invalid) return 111;
+  vd_gl_asset_invalidate(c.asset,6);
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -788,6 +821,7 @@ int main(int argc, char** argv)
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) result=cache_eviction_commands();
     if (!result) result=native_target_commands();
+    if (!result) result=native_sprite_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

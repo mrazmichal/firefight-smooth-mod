@@ -127,7 +127,10 @@ struct Command {
   SurfaceView source;
   Rect area{}, sourceArea{}, clip{};
   Coordinates coordinates=Coordinates::parity;
+  // fractional16: root-local physical pixel origin in signed 16.16;
+  // area.w/h retain scaled artwork extent, nativeW/H are physical extents.
   int64_t x16=0,y16=0;
+  double nativeW=0,nativeH=0;
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   uint64_t sequence=0;

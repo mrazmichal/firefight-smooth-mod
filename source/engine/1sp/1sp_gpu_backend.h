@@ -2,6 +2,7 @@
 #include "1sp_render.h"
 #include "1sp_gl.h"
 #include <string>
+#include <cmath>
 
 namespace ff_render {
 // Single indexed scene, one owning render thread/context. The caller must end
@@ -48,9 +49,21 @@ class GpuBackend final : public Backend {
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
     const int cx=d.rect.x+c.clip.x,cy=d.rect.y+c.clip.y;
-    const int64_t x=int64_t(d.rect.x)+a.x,y=int64_t(d.rect.y)+a.y;
-    if(!c.clip.w || !c.clip.h || x>=int64_t(cx)+c.clip.w ||
-       y>=int64_t(cy)+c.clip.h || x+a.w<=cx || y+a.h<=cy) return;
+    const bool native=c.coordinates==Coordinates::fractional16;
+    if(native && (c.mode==4 || d.rect.x || d.rect.y ||
+       d.rect.w!=root_.rect.w || d.rect.h!=root_.rect.h ||
+       !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH) ||
+       c.nativeW<=0||c.nativeH<=0 ||
+       c.nativeW>std::numeric_limits<float>::max() ||
+       c.nativeH>std::numeric_limits<float>::max()))
+      throw std::logic_error("unsupported native GPU sprite geometry");
+    const double x=native?double(c.x16)/65536.0:double(int64_t(d.rect.x)+a.x);
+    const double y=native?double(c.y16)/65536.0:double(int64_t(d.rect.y)+a.y);
+    const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
+    if(!c.clip.w || !c.clip.h || x>=double(cx)+c.clip.w ||
+       y>=double(cy)+c.clip.h || x+w<=cx || y+h<=cy) return;
+    if(!std::isfinite(float(x+w)) || !std::isfinite(float(y+h)))
+      throw std::logic_error("GPU sprite projected bounds overflow");
     const bool flip=(c.mirror&2)!=0;
     if(c.mode==4) {
       // The GL span walker uses tightly packed root byte addresses.
@@ -76,7 +89,7 @@ class GpuBackend final : public Backend {
         " width="+std::to_string(a.w/c.scale)+" rows="+std::to_string(c.rows)+
         " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
     if(!vd_gl_scene_effect_clipped(texture,float(x),
-       float(y+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
+       float(y+(flip?h:0)),float(w),flip?-float(h):float(h),
        c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
        cx,cy,c.clip.w,c.clip.h))
       throw std::logic_error("GPU sprite draw failed");
@@ -179,7 +192,8 @@ public:
     try {
       c.destination.validate(); c.source.validate();
       const auto& d=c.destination;
-      if(!d.aliases(root_) || c.coordinates!=Coordinates::parity)
+      if(!d.aliases(root_) || (c.coordinates!=Coordinates::parity &&
+         (c.coordinates!=Coordinates::fractional16 || c.op!=Operation::sprite)))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
