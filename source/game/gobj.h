@@ -206,6 +206,7 @@ int Posit::y_offset(int angle,int dist)
 //KLASA TURN
 class Turn : public virtual Posit
 {
+   friend class Myship;
   private:
    int dirs;
    int restangle;
@@ -248,6 +249,7 @@ class Turn : public virtual Posit
 //KLASA MOVE
 class Move : public Turn
 {
+   friend class Myship;
    friend class Stale_memory;  // port: reads what the original left in memory (stale.h)
   public:
    enum KickPower
