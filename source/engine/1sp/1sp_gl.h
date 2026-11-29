@@ -24,6 +24,8 @@ void vd_gl_upload (const unsigned char *buf, const unsigned *argb);
 // around it. sharp>=2: scaled up by whole pixels to sharp times the framebuffer, then bilinear to
 // dst; otherwise nearest.
 void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_h, int sharp);
+// Checks CPU upload/draw submission; not a GPU completion fence.
+bool vd_gl_cpu_submission_ok();
 void vd_gl_swap (SDL_Window *window);
 
 // Experimental sprite primitives. Handles belong to the current GL context; free
