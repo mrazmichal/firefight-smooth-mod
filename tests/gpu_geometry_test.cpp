@@ -1,4 +1,5 @@
 #include "1sp_gpu_geometry.h"
+#include "1sp_visual_phase.h"
 #include <cmath>
 #include <iostream>
 #include <initializer_list>
@@ -52,5 +53,21 @@ int main()
   const auto odd=drawable_view(-65536,65536,1001,701,320,200);
   const auto half=odd.project(-32768,98304);
   if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 16;
+  // Independent plane phases: integer raster + geometry residual reconstructs exact position.
+  for (int k : {1,2,3,4}) for (double m : {0.0,0.25,0.5,1.0,1.5})
+    for (int i=-65;i<=65;++i) {
+      const double exact=ff_render::exact_plane_camera(i*4096,2*k,m);
+      const int raster=int(std::ceil(exact));
+      const auto phase=ff_render::from_raster(exact,raster);
+      if(std::abs(raster+phase.sample_offset()-exact)>1e-12 ||
+         phase.geometry_offset<0 || phase.geometry_offset>=1) return 17;
+      const double delta=i/16.0;
+      const int rounded=-int(std::ceil(delta*2*k));
+      if(std::abs(rounded+ff_render::background_residual(delta,2*k,rounded,16)+delta*2*k)>1e-12) return 18;
+    }
+  if(ff_render::background_residual(100,2,-32,16)!=0) return 19;
+  const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
+  if(clipped.sx!=0||clipped.sy!=4||clipped.dx!=3||clipped.dy!=0||clipped.w!=8||clipped.h!=7) return 20;
+  if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 21;
   return 0;
 }

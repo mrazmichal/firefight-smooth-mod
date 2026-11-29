@@ -2,6 +2,7 @@
 // MSVC needs the CRT math declarations before the legacy headers define _INC_MATH.
 #ifdef _MSC_VER
 #include <math.h>
+#include <1sp_visual_phase.h>
 #endif
 #include "headers.h"
 #include <SDL.h>
@@ -68,7 +69,7 @@ Spot ship_fine={0,0};
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
 VisualEntry visual[TABLE_SIZE];
-struct PlaneTransform { int origin[2]; int fx,fy; };
+struct PlaneTransform { int origin[2]; int fx,fy; double sample_x,sample_y; };
 PlaneTransform planes[9];
 void prepare_object(Visible *v);
 
@@ -376,9 +377,16 @@ void Smooth::begin_frame(int after_step)
   View::for_each(prepare_object);
   Level &level=world->get_level();
   for (int i=1;i<9;i++)
-    plane_origin(level.plane[gamemanager->get_sublevel()][i].mulx,
-                 level.plane[gamemanager->get_sublevel()][i].muly,
-                 planes[i].origin,planes[i].fx,planes[i].fy);
+  {
+    const float mx=level.plane[gamemanager->get_sublevel()][i].mulx;
+    const float my=level.plane[gamemanager->get_sublevel()][i].muly;
+    PlaneTransform &p=planes[i];
+    plane_origin(mx,my,p.origin,p.fx,p.fy);
+    // Recover the actual legacy raster camera from the prepared origin.
+    const int s=scale();
+    p.sample_x=ff_render::from_raster(ff_render::exact_plane_camera(cam.x,s,mx),s*p.origin[0]-p.fx).sample_offset();
+    p.sample_y=ff_render::from_raster(ff_render::exact_plane_camera(cam.y,s,my),s*p.origin[1]-p.fy).sample_offset();
+  }
 }
 
 void Smooth::end_frame(void)
@@ -523,6 +531,15 @@ void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
   const PlaneTransform &p=planes[plane];
   lmin[0]=p.origin[0]; lmin[1]=p.origin[1];
   fx=p.fx; fy=p.fy;
+}
+
+bool Smooth::prepared_plane_sample_offset(int plane,double &x,double &y)
+{
+  x=y=0;
+  if (!frame_active||plane<1||plane>=9) return false;
+  x=planes[plane].sample_x;
+  y=planes[plane].sample_y;
+  return true;
 }
 
 int Smooth::parallax_fine(double mul,int w,int vertical)
