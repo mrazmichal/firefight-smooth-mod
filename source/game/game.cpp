@@ -439,6 +439,10 @@ void Game::main_loop(void)
   // Diagnostic only: skip mission frames without bypassing the tick/activation path.
   const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
   unsigned batches=0;
+  // Explicit one-shot lifecycle test, never active in recordings or multiplayer.
+  const int restart_test_tick=Cmd_line::get_int("restart_test_tick",0);
+  bool restart_test_requested=false;
+  unsigned mission_ticks=0;
   do
   {
     int stepped=0;
@@ -457,6 +461,13 @@ void Game::main_loop(void)
       if (!step)
         break;
       double step_t0=Smooth::now();
+      if(restart_test_tick>0 && !restart_test_requested && !NoNet::is_network_mode() &&
+         !KbdStat::is_demo() && !paused && !Menu::in_use() && !Fade::in_use() &&
+         ++mission_ticks>=unsigned(restart_test_tick) && !gamemanager->get_restart()) {
+        restart_test_requested=true;
+        MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
+        gamemanager->set_restart(GameManager::RESTART);
+      }
       simulation_step();
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;

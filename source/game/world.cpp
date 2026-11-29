@@ -287,7 +287,7 @@ void Update::realase(World* world,GameManager* gm)
     throw TerminateMission();
   }
   const bool trace=Cmd_line::get_int("restart_trace",0)!=0;
-  if(trace) MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
+  if(trace) MESSAGE("RESTARTTRACE begin %d reason %d",KbdStat::local_frame(),gm->get_restart());
   // The view list and interpolation history borrow gameplay object pointers.
   // Invalidate both before destroying the old mission objects in place.
   View::flush();

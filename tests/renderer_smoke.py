@@ -87,6 +87,63 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
             instance.close()
     return 0
 
+def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
+    """Exercise the real in-place restoration, not a page reload.
+    Start a single-player mission using the normal game menus. The default
+    requests a one-shot restart after 120 active ticks; manual mode waits
+    for a real player death and requires the KILL restart reason.
+    """
+    import time
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        instance = getattr(p, engine).launch(headless=False)
+        logs, errors, missing = [], [], []
+        try:
+            page = instance.new_page()
+            page.on("console", lambda m: logs.append(m.text))
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda response: missing.append(f"{response.status} {response.url}")
+                    if response.status >= 400 else None)
+            page.on("requestfailed", lambda request: missing.append(f"{request.failure} {request.url}"))
+            page.goto(url.rstrip("/") + f"/?gl={gl}&smooth=2&restart_trace=1" +
+                      ("" if manual_death else "&restart_test_tick=120") +
+                      ("&asyncify" if asyncify else ""))
+            if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
+                print("UNAVAILABLE: JSPI unsupported")
+                return 77
+            page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
+            page.locator("#play").click(timeout=120000)
+            print("Start a single-player mission. " +
+                  ("Allow the player ship to die." if manual_death else "The test requests a restart after 120 active ticks."), flush=True)
+            deadline = time.monotonic() + timeout
+            reason = 2 if manual_death else 1
+            while time.monotonic() < deadline:
+                if errors or missing:
+                    raise RuntimeError("browser error before restart: " + str(errors + missing))
+                begins = [i for i, line in enumerate(logs)
+                          if "RESTARTTRACE begin " in line and f"reason {reason}" in line]
+                if begins and any("RESTARTTRACE restored " in line for line in logs[begins[0]+1:]):
+                    break
+                page.wait_for_timeout(100)
+            else:
+                raise RuntimeError("expected in-place restart did not complete")
+            # Allow fade-out; require a visible, nonuniform gameplay canvas.
+            for _ in range(100):
+                if errors or missing:
+                    raise RuntimeError("browser error after restart: " + str(errors + missing))
+                if page.locator("#canvas").is_visible() and nonblank_frame(page):
+                    break
+                page.wait_for_timeout(100)
+            else:
+                raise RuntimeError("mission restored but canvas remains blank")
+            if page.locator("#status").text_content() == "The game has ended.":
+                raise RuntimeError("mission exited instead of restarting")
+            print("PASS: in-place restart completed and nonblank canvas observed")
+        finally:
+            print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2))
+            instance.close()
+    return 0
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["desktop", "browser"])
@@ -97,6 +154,9 @@ def main():
     p.add_argument("--gl", type=int, choices=[0, 1], default=1, help="browser presentation backend")
     p.add_argument("--timed", action="store_true", help="browser real-time smooth replay and canvas check")
     p.add_argument("--restart", action="store_true", help="verify browser reload returns to Ready")
+    p.add_argument("--mission-restart", action="store_true", help="headed single-player in-place restart test")
+    p.add_argument("--manual-death", action="store_true", help="require real player death instead of test restart request")
+    p.add_argument("--timeout", type=int, default=300, help="mission restart observation seconds")
     a = p.parse_args()
     if a.mode == "desktop":
         if not a.exe:
@@ -105,6 +165,8 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
+    if a.mission_restart or a.manual_death:
+        return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death)
     return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart)
 
 if __name__ == "__main__":

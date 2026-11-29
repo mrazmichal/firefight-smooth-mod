@@ -153,6 +153,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - HUD zoom clarification: honor world-linked HUD scale (091f8fe/dc86c2f) before the independent hud_scale=50 diagnostic so combining options cannot nest incompatible scopes or shrink twice. Assert separate HUD pass acquisition, add centered zoomed HUD and stock overlay regression fixture. Menu, fade, debug, messages and other overlays intentionally retain stock projection per updated user task. Native half-HUD fixtures passed 5986bce (46317859024); new fixture and runtime pending.
 
+- CPU-0 restart regression: add opt-in one-shot restart_test_tick diagnostic (single-player non-demo only, after active ticks), restart reason trace, and headed Playwright --mission-restart / --manual-death scenarios requiring begin/restored markers and nonuniform canvas after restoration. Uses original restart/fade path, not page reload; synthetic request does not prove actual death trigger. Manual mission selection needed. Run with both JSPI/Asyncify and GL/SDL. Latest fixtures passed 9804580 (46317979512); new build and real browser execution pending. All activation gates remain closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
