@@ -523,6 +523,21 @@ foreach(render_every IN ITEMS 0 10)
   endforeach()
 endforeach()
 
+# Shared CPU-donor cadence oracle; headless remains CPU-only on every platform.
+foreach(demo IN ITEMS level1 green3)
+  if(demo STREQUAL "green3")
+    set(recording "!${FF_TEST_DEMOS}/green3.rec")
+  else()
+    set(recording level1)
+  endif()
+  add_test(NAME simulation_cadence_${demo}
+    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/simulation_cadence_${demo}
+      "-DDEMO=${recording}" "-DEMULATOR=${FF_EMULATOR}"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_simulation_cadence.cmake)
+  set_tests_properties(simulation_cadence_${demo} PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
+endforeach()
+
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.
 # The sound system must start, the mission's soundtrack track play and the output not be silent,
 # and the replay must stay in sync (tests/check_sound.cmake).

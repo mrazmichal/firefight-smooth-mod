@@ -26,6 +26,43 @@ static bool deterministic_replay_visuals=false;
 static unsigned replay_visual_ticks=0;
 static bool replay_sync_trace=false;
 static unsigned replay_sync_tick=0;
+static bool simulation_state_trace_enabled=false;
+static unsigned long simulation_state_tick=0;
+static void trace_authoritative_state()
+{
+  uint32_t hash=2166136261u;
+  auto add=[&](uint32_t v) {
+    for(unsigned i=0;i<4;++i) { hash^=(v>>(i*8))&255u; hash*=16777619u; }
+  };
+  add(Rand::curr_indx());
+  FOR_ALL_USERS(ID)
+  {
+    Myship* ship=NoNet::get_ship(ID);
+    add(ID);
+    add(ship!=NULL);
+    if(!ship) continue;
+    add(ship->get_fine_x()); add(ship->get_fine_y());
+    add(ship->get_angle()); add(ship->get_life());
+    add(world->get_x(ID)); add(world->get_y(ID));
+    User* user=ship->get_user();
+    add(user->get_weap_in_use());
+    for(int i=0;i<User::weap_num;++i) add(user->get_weap_ammo(i));
+    for(int i=User::MEDIKIT;i<User::_LAST;++i) add(user->item_numb(User::Invent(i)));
+  }
+  Level& level=world->get_level();
+  add(level.size);
+  unsigned active=0;
+  for(int i=1;i<level.size;++i) {
+    const Lobject& o=level[i];
+    add(o.active);
+    if(!o.active) continue;
+    ++active;
+    add(o.status); add(o.x); add(o.y); add(o.type); add(o.phase); add(o.sprite);
+  }
+  fprintf(stdout,"STATETRACE %lu %u %u\n",++simulation_state_tick,(unsigned)hash,active);
+  fflush(stdout);
+}
+
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -439,6 +476,9 @@ void Game::main_loop(void)
   // Diagnostic only: skip mission frames without bypassing the tick/activation path.
   const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
   unsigned batches=0;
+  const bool irregular_render=render_every==-1;
+  static const unsigned irregular_gaps[]={1,3,2,7,1,4,9,2};
+  unsigned irregular_index=0,irregular_left=1;
   do
   {
     int stepped=0;
@@ -464,7 +504,13 @@ void Game::main_loop(void)
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
+    bool draw=render_every==1||(render_every>1&&++batches%(unsigned)render_every==0);
+    if(irregular_render && stepped && --irregular_left==0) {
+      draw=true;
+      irregular_index=(irregular_index+1)%(sizeof(irregular_gaps)/sizeof(irregular_gaps[0]));
+      irregular_left=irregular_gaps[irregular_index];
+    }
+    if(draw)
     {
       render_frame(stepped);
       // Explicit replay-only visual probe. Exercise the no-step render path
@@ -491,6 +537,8 @@ void Game::simulation_step(void)
     world->activate_display_layers();
     work_mode=OTHER;
   }
+  if(simulation_state_trace_enabled && KbdStat::is_demo())
+    trace_authoritative_state();
   Smooth::tick_done();
 }
 
@@ -1138,6 +1186,8 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   Cwe::init(&cp);
   replay_sync_trace=Cmd_line::get_int("replay_sync_trace",0)!=0;
   replay_sync_tick=0;
+  simulation_state_tick=0;
+  simulation_state_trace_enabled=Cmd_line::get_int("simulation_state_trace",0)!=0;
   deterministic_replay_visuals=Cmd_line::get_int("replay_visual_clock",0)!=0;
   if (deterministic_replay_visuals)
   {

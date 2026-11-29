@@ -22,6 +22,8 @@ P0-1: 1sp_lreb.cpp is already byte-identical to donor; retain it. Extract bounde
 
 P0-2 standalone gate: donor tip rechecked, unchanged at 6396392. Import donor frame_trace.py and frame_trace_test.py verbatim (analysis consumer only; actual FRAMETRACE producer remains P1-6). Add independent GPU standalone GCC/Clang ASan/UBSan workflow covering existing branch-specific surface, geometry, RLE, cache, optimization, renderer configuration and FLC fixtures without SDL/GL or full dependency build; no concurrency cancellation policy. Keep GPU-specific fixtures, do not replace with incompatible NativeCpuTarget tests. CI 46324757826 and parity 46324757839 pending on c53db1c, prior runs cancelled. New workflow has not executed; no current engine or sanitizer acceptance. Next reconcile cadence trace producer and investigate actual CI results before enabling features.
 
+P0-2 cadence follow-up: current donor unchanged at 6396392; port diagnostic irregular batch suppression and selected scalar state hash after activation from donor 5d970af/f1998b7, retain FF_SYNC, separate stdout STATETRACE and preserve no-step replay probe. Register original level1 and golden green3 headless 1/2/3/10/0/-1 matrix; strict GPU demo/atlas/batch comparisons also require equal contiguous scalar state traces. This is not a complete state hash or timed FPS acceptance. CI 46324860604/parity 46324860653 pending, independent fixture 46324860617 in progress on 6b453c6; new tests not executed.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
