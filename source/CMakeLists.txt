@@ -327,6 +327,15 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1
         -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
     set_tests_properties(gpu_native_level1 PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
+    foreach(h IN ITEMS 1080 1440 2160)
+      math(EXPR w "${h}*16/9")
+      add_test(NAME gpu_native_level1_${h}
+        COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+          -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_${h}
+          -DDRAWABLE_W=${w} -DDRAWABLE_H=${h}
+          -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
+      set_tests_properties(gpu_native_level1_${h} PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
+    endforeach()
   endif()
   # Keep level1 as the first gate; extended cases are individually selectable.
   option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)

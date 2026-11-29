@@ -5,11 +5,15 @@ foreach(backend IN ITEMS cpu native)
   if(backend STREQUAL "native")
     set(native 1)
   endif()
+  set(window_args "")
+  if(native AND DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
+    list(APPEND window_args gpu_test_window_w=${DRAWABLE_W} gpu_test_window_h=${DRAWABLE_H} fill=1)
+  endif()
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0
-    sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1
+    sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
   set(log "${stdout_log}\n${stderr_log}")
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
@@ -83,6 +87,17 @@ foreach(name IN LISTS native_indices)
   math(EXPR pixels "${w}*${h}")
   if(w LESS 1 OR h LESS 1 OR NOT size EQUAL pixels)
     message(FATAL_ERROR "Native IDX/BMP dimensions disagree: ${name}")
+  endif()
+  if(DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
+    # Native target is the letterboxed picture, not the entire drawable.
+    # Validate against the logged physical allocation, including actual aspect.
+    math(EXPR min_w "${DRAWABLE_W}-1")
+    math(EXPR min_h "${DRAWABLE_H}-1")
+    if(w GREATER DRAWABLE_W OR h GREATER DRAWABLE_H OR
+       (NOT w EQUAL DRAWABLE_W AND NOT h EQUAL DRAWABLE_H AND
+        w LESS min_w AND h LESS min_h))
+      message(FATAL_ERROR "Native capture does not fill letterboxed drawable: ${w}x${h}")
+    endif()
   endif()
   math(EXPR total_pixels "${total_pixels}+${pixels}")
 endforeach()

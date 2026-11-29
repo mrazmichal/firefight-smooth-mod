@@ -210,6 +210,15 @@ static void open_window (void)
   if(desktop_mode.w>0)
     while((scale>1)&&((base_w*scale>desktop_mode.w*9/10)||(base_h*scale>desktop_mode.h*9/10)))
       scale--;
+  int window_w=base_w*scale,window_h=base_h*scale;
+  // Explicit test-only window size. Do not persist it or change simulation geometry.
+  const int test_w=Cmd_line::get_int("gpu_test_window_w",0);
+  const int test_h=Cmd_line::get_int("gpu_test_window_h",0);
+  if(test_w||test_h) {
+    if(!native_indexed()||Video::fullscreen||test_w<=0||test_h<=0)
+      throw std::logic_error("native test window requires positive dimensions and windowed mode");
+    window_w=test_w; window_h=test_h;
+  }
   Uint32 flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
   if(Video::fullscreen)
     flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -223,7 +232,7 @@ static void open_window (void)
   {
     vd_gl_attributes();
     sdl_window=SDL_CreateWindow(window_title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
-      base_w*scale,base_h*scale,flags|SDL_WINDOW_OPENGL);
+      window_w,window_h,flags|SDL_WINDOW_OPENGL);
     const char *error=SDL_GetError();
     if(sdl_window&&vd_gl_init(sdl_window,&error))
     {
@@ -277,6 +286,10 @@ static bool refresh_native_target(int picture_w,int picture_h)
   SDL_Rect dst;
   output_size(&dw,&dh);
   if(dw<=0||dh<=0) return false;
+  const int test_w=Cmd_line::get_int("gpu_test_window_w",0);
+  const int test_h=Cmd_line::get_int("gpu_test_window_h",0);
+  if((test_w||test_h)&&(dw!=test_w||dh!=test_h))
+    throw std::logic_error("native test drawable dimensions differ from request");
   layout(picture_w,picture_h,dw,dh,&dst,&sharp);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
