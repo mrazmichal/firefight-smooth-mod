@@ -14,28 +14,42 @@ class GpuBackend final : public Backend {
   void sprite(const Command& c) {
     const auto& d=c.destination;
     const auto a=c.area;
-    if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 || c.mode==4 ||
+    if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 ||
        c.scale<1 || c.rows<1 || a.w<=0 || a.h<=0 ||
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
-       !c.asset || c.definition.empty() || (c.mirror&~3) ||
+       (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
        c.lut.size()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
       throw std::logic_error("unsupported GPU sprite");
-    // Until the GL helper exposes a scissor, only root clipping is safe.
-    if(d.rect.x || d.rect.y || d.rect.w!=root_.rect.w || d.rect.h!=root_.rect.h ||
-       c.clip.x || c.clip.y || c.clip.w!=d.rect.w || c.clip.h!=d.rect.h)
-      throw std::logic_error("GPU sprite view clipping not migrated");
+    if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
+      throw std::logic_error("GPU sprite clip outside view");
+    const int cx=d.rect.x+c.clip.x,cy=d.rect.y+c.clip.y;
+    const int64_t x=int64_t(d.rect.x)+a.x,y=int64_t(d.rect.y)+a.y;
+    if(!c.clip.w || !c.clip.h || x>=int64_t(cx)+c.clip.w ||
+       y>=int64_t(cy)+c.clip.h || x+a.w<=cx || y+a.h<=cy) return;
+    const bool flip=(c.mirror&2)!=0;
+    if(c.mode==4) {
+      // The GL span walker uses tightly packed root byte addresses.
+      if(!c.source.aliases(root_) || root_.storage->stride()!=root_.rect.w ||
+         c.source.rect.x || c.source.rect.y ||
+         c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
+         x<std::numeric_limits<int>::min() || x>std::numeric_limits<int>::max() ||
+         y<std::numeric_limits<int>::min() || y>std::numeric_limits<int>::max() ||
+         !vd_gl_scene_shcopy_rle(c.definition.data(),c.definition.size(),
+           a.w/c.scale,c.rows,int(x),int(y),c.scale,flip,
+           cx,cy,c.clip.w,c.clip.h,c.shadowOffset))
+        throw std::logic_error("unsupported GPU shadow copy");
+      return;
+    }
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
-    if(a.x>=d.rect.w || a.y>=d.rect.h ||
-       int64_t(a.x)+a.w<=0 || int64_t(a.y)+a.h<=0) return;
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
-    const bool flip=(c.mirror&2)!=0;
-    if(!texture || !vd_gl_scene_effect(texture,float(a.x),
-       float(int64_t(a.y)+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
-       c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size())))
+    if(!texture || !vd_gl_scene_effect_clipped(texture,float(x),
+       float(y+(flip?a.h:0)),float(a.w),flip?-float(a.h):float(a.h),
+       c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
+       cx,cy,c.clip.w,c.clip.h))
       throw std::logic_error("GPU sprite draw failed");
   }
   void fail() {

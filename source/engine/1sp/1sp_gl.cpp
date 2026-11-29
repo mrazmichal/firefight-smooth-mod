@@ -49,6 +49,8 @@
   X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
   X(void, Clear, (GLbitfield)) \
+  X(void, Enable, (GLenum)) \
+  X(void, Scissor, (GLint, GLint, GLsizei, GLsizei)) \
   X(void, Disable, (GLenum)) \
   X(void, GenFramebuffers, (GLsizei, GLuint*)) \
   X(void, DeleteFramebuffers, (GLsizei, const GLuint*)) \
@@ -801,6 +803,22 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
   if (mode==4 || mode==8) return 0; // requires explicit backing coordinates
   return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1);
+}
+
+// Root-relative top-left clip; restore the pass's unscissored state even
+// when shader setup or drawing fails.
+int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
+                       int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
+                       int cx,int cy,int cw,int ch)
+{
+  if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
+     cx>scene_w || cy>scene_h || cw>scene_w-cx || ch>scene_h-cy) return 0;
+  if(!cw || !ch) return 1;
+  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
+  gl.Enable(GL_SCISSOR_TEST);
+  const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size);
+  gl.Disable(GL_SCISSOR_TEST);
+  return ok && gl.GetError()==GL_NO_ERROR;
 }
 
 int vd_gl_scene_clear(unsigned color)

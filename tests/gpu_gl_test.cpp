@@ -85,6 +85,19 @@ static int mixed_commands()
     gpuSprite.destination=SurfaceView(gpu); gpuSprite.source=gpuSprite.destination;
     backend.execute(gpuSprite);
   }
+  // Nested view clip cuts through scaled texels. The CPU walker receives
+  // the same clipped destination as its own local surface.
+  sprite.mode=0; sprite.lut.clear(); sprite.mirror=2;
+  auto inner=view.subview({2,2,4,3});
+  sprite.area={-1,-1,4,4};
+  rle={-1,-1,4,4,2,0,sprite.definition.data(),4,3,23,inner.cpuWrite()};
+  _uniput_scaled(0,0,2,2);
+  rle.def=nullptr; rle.scr_adr=nullptr;
+  auto clipped=sprite;
+  clipped.destination=SurfaceView(gpu).subview({3,4,10,11});
+  clipped.source=clipped.destination;
+  clipped.clip={2,2,4,3}; clipped.area={1,1,4,4};
+  backend.execute(clipped);
   vd_gl_asset_invalidate(sprite.asset,6);
   Command subclear(Operation::clear,view.subview({0,8,4,2}));
   subclear.color=91; submit(subclear);
@@ -100,6 +113,39 @@ static int mixed_commands()
   } catch(const std::logic_error&) {}
   if(gpu->authority()!=Authority::invalid) return 42;
   try { stale.validate(); return 43; } catch(const std::logic_error&) {}
+  return 0;
+}
+
+static int shadow_commands()
+{
+  using namespace ff_render;
+  constexpr int w=16,h=16;
+  auto cpu=std::make_shared<SurfaceStorage>(w,h,w);
+  auto gpu=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),0);
+  for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+    const auto v=static_cast<uint8_t>(y*w+x);
+    cpu->cpuWrite()[y*w+x]=v;
+    Command pixel(Operation::rectangle,SurfaceView(gpu));
+    pixel.area={x,y,1,1}; pixel.color=v; backend.execute(pixel);
+  }
+  Command shadow(Operation::sprite,SurfaceView(gpu));
+  shadow.mode=4; shadow.artworkType=0x100; shadow.rows=2; shadow.scale=2;
+  shadow.definition={13,0,2,0,0,0,2,0,3,8,1,0,254,255,9,
+                     7,0,1,0,0,0,251,255,4,255,255};
+  shadow.area={3,3,10,4};
+  for(int offset : {-17,-1,1,17}) for(int mirror : {0,2}) {
+    shadow.shadowOffset=offset; shadow.mirror=mirror;
+    auto* bytes=cpu->cpuWrite();
+    rle={3,3,10,4,mirror,4,shadow.definition.data(),w,h,w,bytes};
+    _uniput_scaled(4,reinterpret_cast<intptr_t>(bytes)+offset,2,2);
+    rle.def=nullptr; rle.scr_adr=nullptr;
+    backend.execute(shadow);
+    auto actual=backend.capture();
+    if(!std::equal(actual.begin(),actual.end(),cpu->cpuRead())) return 44;
+  }
+  backend.end();
   return 0;
 }
 
@@ -423,6 +469,7 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) result=mixed_commands();
+    if (!result) result=shadow_commands();
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

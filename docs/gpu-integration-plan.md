@@ -23,6 +23,8 @@ Gate A implementation checkpoint after cac1dd8: added a strict single-visual-roo
 
 Gate A follow-up after 198a3ab: canonical pass now draws cached hires sprite commands (modes 0/1/2/3/5/6, scale and vertical mirror, root clipping) and implements overlapping snapshot copies separately from legacy row copies. Extended mixed fixture with the real scaled walker and non-commutative LUTs. CI 46291886865 was still in progress at inspection; this follow-up is not locally executed. Nested sprite clipping, shcopy command dispatch, synchronized roots, context lifecycle and gameplay routing remain pending.
 
+Gate A follow-up after cb80bef: added root-relative GL scissor for nested sprite clips and canonical mode-4 shadow-copy dispatch with explicit signed root byte offset. The latter rejects padded roots and non-root sources rather than silently changing address semantics. Extended strict fixtures for scaled clipped sprites and ordered shadow copies against the original walker. CI 46292174912 was in progress; previous runs were cancelled, no passing gate claimed. Synchronized ownership, context lifecycle and gameplay routing remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

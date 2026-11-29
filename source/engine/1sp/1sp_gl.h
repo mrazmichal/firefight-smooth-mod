@@ -59,6 +59,9 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
 
 // Temporary single-scene R4 adapter: coordinates are resolved picture pixels.
 // Return 0 for unsupported operations; callers must retain CPU authority.
+int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
+                       int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
+                       int cx,int cy,int cw,int ch);
 int vd_gl_scene_clear(unsigned color);
 int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool);
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked);

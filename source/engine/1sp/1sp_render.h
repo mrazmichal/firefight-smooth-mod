@@ -124,6 +124,8 @@ struct Command {
   int mode=0, mirror=0, scale=1, transparent=-1;
   uint64_t sequence=0;
   int rows=0, phase=0, artworkType=0, definitionMirror=0;
+  // Signed root byte offset for sprite mode 4 (legacy ordered shadow copy).
+  int64_t shadowOffset=0;
   bool keyedCopy=false;
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
