@@ -2,6 +2,10 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_subpixel_record.h"
+#include "1sp_subpixel_shader.h"
+#include <algorithm>
+#include <vector>
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <string.h>
@@ -12,6 +16,7 @@
 #endif
 
 #define FF_GL_FUNCTIONS(X) \
+  X(void, GetIntegerv, (GLenum, GLint*)) \
   X(GLenum, GetError, (void)) \
   X(const GLubyte*, GetString, (GLenum)) \
   X(GLuint, CreateShader, (GLenum)) \
@@ -56,6 +61,11 @@ struct Gl { FF_GL_FUNCTIONS(FF_GL_DECLARE) } gl;
 SDL_GLContext context;
 GLuint program, vao, image, palette;
 GLint  u_size, u_sharp;
+GLuint subpixel_program;
+struct SubpixelTexture { GLuint id=0; int width=0,height=0; };
+SubpixelTexture subpixel_textures[6];
+GLint subpixel_size,subpixel_grid;
+int subpixel_max_texture;
 int    tex_w, tex_h;
 unsigned char rgba[256*4];
 int    palette_valid;
@@ -126,6 +136,119 @@ GLuint compile (GLenum type, const char *src)
     return 0;
   }
   return s;
+}
+
+
+// Separate opt-in program. Failure never prevents the legacy renderer from starting.
+bool init_subpixel()
+{
+  if (subpixel_program) return true;
+  GLuint vs=compile(GL_VERTEX_SHADER,vertex_src);
+  if (!vs) return false;
+  GLuint fs=compile(GL_FRAGMENT_SHADER,ff_subpixel_fragment);
+  if (!fs) { gl.DeleteShader(vs); return false; }
+  GLuint p=gl.CreateProgram();
+  gl.AttachShader(p,vs); gl.AttachShader(p,fs); gl.LinkProgram(p);
+  gl.DeleteShader(vs); gl.DeleteShader(fs);
+  GLint ok=0; gl.GetProgramiv(p,GL_LINK_STATUS,&ok);
+  if (!ok) {
+    gl.GetProgramInfoLog(p,sizeof(error_text),NULL,error_text);
+    gl.DeleteProgram(p); return false;
+  }
+  subpixel_program=p;
+  gl.UseProgram(p);
+  const char* names[]={"base_image","palette","commands","pixels","tables","bins","refs"};
+  for (int i=0;i<7;++i) gl.Uniform1i(gl.GetUniformLocation(p,names[i]),i);
+  subpixel_size=gl.GetUniformLocation(p,"size");
+  subpixel_grid=gl.GetUniformLocation(p,"grid");
+  gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&subpixel_max_texture);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+void release_subpixel()
+{
+  for (auto& t:subpixel_textures) {
+    if (t.id&&gl.DeleteTextures) gl.DeleteTextures(1,&t.id);
+    t={};
+  }
+  if (subpixel_program&&gl.DeleteProgram) gl.DeleteProgram(subpixel_program);
+  subpixel_program=0;
+}
+
+bool upload_subpixel(int slot,int unit,int w,int h,GLint internal,GLenum format,GLenum type,const void* data)
+{
+  if (w<=0||h<=0||w>subpixel_max_texture||h>subpixel_max_texture) return false;
+  auto& t=subpixel_textures[slot];
+  gl.ActiveTexture(GL_TEXTURE0+unit);
+  if (!t.id) gl.GenTextures(1,&t.id);
+  gl.BindTexture(GL_TEXTURE_2D,t.id);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  if (t.width!=w||t.height<h) {
+    int capacity=h;
+    while (capacity<subpixel_max_texture/2&&capacity<2*h) capacity*=2;
+    gl.TexImage2D(GL_TEXTURE_2D,0,internal,w,capacity,0,format,type,NULL);
+    t.width=w; t.height=capacity;
+  }
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,format,type,data);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+template<class T>
+bool upload_packed(int slot,int unit,const T* data,std::size_t count,int components,
+                   GLint internal,GLenum format,GLenum type)
+{
+  const int w=std::min(1024,subpixel_max_texture);
+  if (w<=0||components<=0||count%components) return false;
+  const auto texels=std::max<std::size_t>(1,count/components);
+  const auto rows=(texels+w-1)/w;
+  if (rows>static_cast<std::size_t>(subpixel_max_texture)) return false;
+  static std::vector<T> padded;
+  padded.resize(rows*w*components);
+  if (count) std::copy(data,data+count,padded.begin());
+  std::fill(padded.begin()+count,padded.end(),T{});
+  return upload_subpixel(slot,unit,w,static_cast<int>(rows),internal,format,type,padded.data());
+}
+
+bool draw_subpixel()
+{
+  if (!ff_subpixel::ready()) return false;
+  const auto& f=ff_subpixel::frame();
+  if (f.width!=tex_w||f.height!=tex_h) return false;
+  // Limit worst-case shader loops. An unusually dense frame falls back intact.
+  for (std::size_t i=1;i<f.bins.size();i+=2) if (f.bins[i]>1024) return false;
+  bool ok=init_subpixel();
+  if (ok) {
+    gl.UseProgram(subpixel_program);
+    gl.Uniform2f(subpixel_size,static_cast<float>(f.width),static_cast<float>(f.height));
+    gl.Uniform1i(subpixel_grid,4);
+    gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,palette);
+    // Command is exactly four RGBA32I texels; upload as raw signed integers.
+    // Copy object representations rather than type-punning across std::array members.
+    static std::vector<std::int32_t> command_data;
+    command_data.resize(f.commands.size()*16);
+    if (!command_data.empty()) memcpy(command_data.data(),f.commands.data(),command_data.size()*sizeof(std::int32_t));
+    ok=upload_subpixel(0,0,f.width,f.height,GL_R8,GL_RED,GL_UNSIGNED_BYTE,f.base.data())&&
+       upload_packed(1,2,command_data.data(),command_data.size(),4,GL_RGBA32I,GL_RGBA_INTEGER,GL_INT)&&
+       upload_packed(2,3,f.pixels.data(),f.pixels.size(),1,GL_R16UI,GL_RED_INTEGER,GL_UNSIGNED_SHORT)&&
+       upload_packed(3,4,f.tables.data(),f.tables.size(),1,GL_R8UI,GL_RED_INTEGER,GL_UNSIGNED_BYTE)&&
+       upload_subpixel(4,5,f.tiles_x,f.tiles_y,GL_RG32UI,GL_RG_INTEGER,GL_UNSIGNED_INT,f.bins.data())&&
+       upload_packed(5,6,f.refs.data(),f.refs.size(),1,GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT);
+    if (ok) {
+      gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+      ok=gl.GetError()==GL_NO_ERROR;
+    }
+  }
+  gl.UseProgram(program);
+  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+  if (!ok) {
+    fprintf(stderr,"subpixel GL unavailable: %s\n",error_text);
+    ff_subpixel::set_backend_available(false);
+    release_subpixel();
+  }
+  return ok;
 }
 
 int fail (const char *what)
@@ -235,13 +358,16 @@ int vd_gl_init (SDL_Window *window, const char **error)
 #endif
   // In a browser the swap does nothing: the canvas shows when the game waits for the next
   // animation frame (browser_next_frame), as with the SDL renderer.
+  ff_subpixel::set_backend_available(true);
   return 1;
 }
 
 void vd_gl_quit (void)
 {
+  ff_subpixel::set_backend_available(false);
   if (context)
   {
+    release_subpixel();
     vd_gl_free_texture();
     if (gl.DeleteTextures && palette)
       gl.DeleteTextures(1, &palette);
@@ -331,6 +457,7 @@ void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_
   gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   gl.Clear(GL_COLOR_BUFFER_BIT);
   gl.Viewport(dst_x, out_h - dst_y - dst_h, dst_w, dst_h);  // GL counts rows from the bottom
+  if (draw_subpixel()) return;
   gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
   gl.Uniform1i(u_sharp, sharp);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
