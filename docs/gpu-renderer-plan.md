@@ -1,0 +1,133 @@
+# GPU renderer — analysis and implementation plan
+
+Status: proposed architecture, 2026-11-29. Documentation only; no runtime changes.
+This consolidates two design proposals supplied in conversation with a targeted source review. It does not supersede the portability and determinism requirements in [CLAUDE.md](../CLAUDE.md) or [porting-plan.md](porting-plan.md). Coordinate implementation with the existing port phases.
+
+## 1. Decision and comparison
+
+Both proposals agree on OpenGL 3.3 core / GLES 3.0 / WebGL 2, an indexed sprite atlas, GPU compositing using the original lookup tables, CPU collision/simulation, software fallback and regression tests. The attached proposal adds explicit terrain, parallax, smooth scrolling, HUD, benchmarks and completion gates; the conversation proposal adds specific integer texture formats, mask semantics, mode-by-mode shader operations and batching. Combine these rather than selecting one wholesale.
+
+| Topic | Attached proposal | Conversation proposal | Decision |
+|---|---|---|---|
+| Backend | Existing GL | Existing GL | Reuse context, loader, present geometry |
+| Boundary | Shared renderer interface | Intercept blitter | Screen-level API with explicit surface ownership |
+| Sprites | Indexed atlas | RG8UI index + mask | RG8UI, cache keyed by asset identity and revision |
+| Effects | LUT/ping-pong | R8UI + exact LUT indexing | Exact integer compositing with snapshots |
+| Terrain / Smooth | Explicit phases | Later improvements | Preserve existing Smooth positions first; optimize terrain separately |
+| Configuration | renderer=auto | gpu=1 with gl | renderer=cpu/gpu/auto, default cpu during development; retain gl compatibility |
+| Performance | 240 Hz, 4K/8K goals | No measurements | Benchmark first; targets are aspirational |
+| Tests | Final phase | Final phase | Gate every phase, not just final integration |
+
+Non-goals: rewrite simulation, replace assets, change collision order, add modern lighting or new interpolation algorithms in first release, introduce Vulkan/WebGPU/SDL3. GPU does not own simulation state.
+
+## 2. Verified source observations and implications
+
+* [1sp_gl.cpp](../source/engine/1sp/1sp_gl.cpp) allocates normalized GL_R8 image and RGBA8 palette; vd_gl_upload uploads the indexed screen each present, palette only as needed. GL calls are loaded through SDL_GL_GetProcAddress. Existing output shader handles palette and sharp scaling.
+* [1sp_vdrv.cpp](../source/engine/1sp/1sp_vdrv.cpp): VD_sdl::present uploads screen_buf, calculates the picture rectangle and presents; screenshot logic includes scale-invariance checks. Preserve aspect, fill, mouse mapping and browser yield.
+* [1sp_asm.cpp](../source/engine/1sp/1sp_asm.cpp): RLE rows contain skip/count runs, literal or repeated pixels, 0xffff terminator. _uniput and _uniput_scaled are CPU implementations. Mode 7 scan order is simulation-visible; leave it intact. Legacy walker has clipping and zero-run quirks; reference tests, not an idealized decoder, define compatibility.
+* [1sp_scr1.cpp](../source/engine/1sp/1sp_scr1.cpp): Screen::put/shape/check route through uniput; plot, rectangle, copy, cls operate directly on adr. Screen::init can create a view sharing a parent's backing memory, stride and offset. GPU surfaces must preserve aliasing. Scale and fine origin are already applied here; do not apply twice. Collision scan on scaled screen is rejected.
+* [1sp_scr2.cpp](../source/engine/1sp/1sp_scr2.cpp): text/font path and capture need explicit migration.
+* [smooth.cpp](../source/game/smooth.cpp): existing 16.16 positions, floor/ceil conventions, prepared planes, fine origin, parallax and frame pacing already exist. Preserve exact rounding and frame scheduling. Do not move interpolation state or timing into shaders. GPU receives resolved render coordinates.
+* CLAUDE.md describes original and golden demos, lockstep, headless frame hashes and browser support. Treat these as mandatory regression gates, not evidence that a proposed GPU backend has passed.
+
+This is a targeted audit, not a full inventory of all direct memory access or measured hotspots. Before GPU ownership, search all uses of Screen::adr, screen_buf, row pointers, memcpy/memset, lock/unlock, FLC/video, palette, screenshot/capture, display_service and Display::copy2vga. Classify each read/write and alias, including game terrain and HUD callers. Record file:line, ownership, lifetime, access semantics and migration decision in a follow-up inventory. Do not assume all hires surfaces are visual-only.
+
+## 3. Architecture and ownership
+
+    simulation / collision / Smooth (CPU, unchanged)
+              |
+    Screen operations and resolved coordinates
+              |
+    ordered Render API (CPU reference or GL implementation)
+              |
+    indexed render surfaces + atlas + LUTs (GPU)
+              |
+    existing palette / sharp scaling / letterbox / swap
+
+Introduce explicit storage role: CPU-only, GPU visual, or transitional synchronized surface. A SurfaceStorage owns backing memory or GL texture/FBO, dimensions, stride (CPU), generation and validity. Screen views reference storage plus origin, bounds and clipping, not independent copied textures. Nested views share root ID and generation; preserve offsets and lifetime across reinit and resize. Collision and other simulation-visible reads always use CPU-authoritative storage; never read GPU collision data. A GPU visual surface may not expose a stale CPU pointer as valid.
+
+At transitional boundaries, flush ordered commands before reads or copies; track CPU/GPU dirty regions and authority, use explicit upload/readback only for known consumers. Do not silently mirror every operation forever. Prefer keeping an entire unsupported screen/pass on CPU early over alternating ownership per sprite. Screenshot/debug readback is allowed on demand; no regular framebuffer readback or upload in final GPU gameplay path. FLC/menu or other transitional uploads must be measured and documented separately.
+
+Define typed commands with destination/source surface and generation, resolved integer positions, source rect, clip, mode, mirror, scale, stable sprite ID, tool/LUT version, color and sequence number. Capture immutable parameters at enqueue time: never retain pointers to mutable global rle, tools or temporary Screen objects. Preserve painter order, clear/copy operations and overlapping views. Flush on resource mutation or snapshot state in commands. CPU implementation initially delegates to existing functions; no change in output. Render execution on owning GL thread; no GL calls from headless/Node simulation.
+
+## 4. Indexed sprite atlas and GPU drawing
+
+Decode RLE once per asset/frame/revision into GL_RG8UI (R=palette index, G=coverage 0/1). Skipped runs are transparent; index zero is not intrinsically transparent. Validate lengths, bounds and terminators; test literal/fill, empty rows, clipping and vertical mirror. Original horizontal mirror is ignored by the walker: preserve that behavior for compatibility. Retain source assets for recreation/fallback. Audit _pconv and sprite lifetime/reuse; pointer alone is not a stable cache key. Invalidate on in-place mutations, reload, free and context loss. Use nearest integer texelFetch, no mipmaps or linear filtering on indices. Atlas pages with bounded size, allocation budget, generation handles and eviction only after queued work completes. Query GL_MAX_TEXTURE_SIZE and memory budget; handle oversized assets/surfaces gracefully.
+
+Draw integer-aligned quads using instancing, integer attributes where appropriate, and scissor per view. Batch contiguous compatible commands only; do not sort across overlaps, clears, copies or LUT changes. Preserve original sprite bounds/origin/mirror, screen scale and clipping, including fine offsets. Initial target is exact legacy rasterization, not arbitrary subpixel filtering. CPU can still calculate camera and animation selection.
+
+Use GL_R8UI texture attachments for indexed surfaces, GL_RED_INTEGER / GL_UNSIGNED_BYTE uploads, usampler2D and uint fragment output, glClearBufferuiv for indexed clear; disable blending and dithering for indexed writes. Probe FBO completeness and shader support on actual desktop and WebGL contexts, not just advertised version. Handle GL pixel unpack/pack alignment (1), stride and top-left vs GL coordinates. GL loader needs FBO, integer clear, instancing and copy APIs. Keep ES 300 vs desktop 330 shader variants, precision qualifiers where needed.
+
+The existing GL_R8 normalized present shader cannot simply sample R8UI. Add an integer sampling variant (or explicit conversion if required) while retaining legacy R8 upload path. Keep palette lookup, gamma, sharp-bilinear interpolation of *resolved colors*, letterbox and input mapping unchanged. Never interpolate palette indices.
+
+## 5. Exact blitter semantics
+
+| Mode | Output at a covered pixel | Implementation |
+|---|---|---|
+| 0 sprite | src | direct indexed write |
+| 1 shape | constant | direct write |
+| 2 tool | tool[src] | 256x1 R8UI LUT |
+| 3 shtool | tool[dst] | read previous destination |
+| 4 shcopy | index from specified backing surface/offset | source snapshot if aliased |
+| 5 tr70 | tsp[src*256+dst] | 256x256 R8UI LUT, x=dst,y=src |
+| 6 tr30 | tsp[dst*256+src] | same LUT, x=src,y=dst |
+| 7 coll | ordered collision scan | unchanged CPU walker |
+
+Use original generated LUT bytes (including palette/gamma-dependent versions if relevant); no approximation with ordinary alpha blending. For mode 3/5/6, copy previous destination to a distinct scratch texture, then sample scratch while writing destination. Start with full copy for correctness if necessary; optimize to clipped dirty region with coordinate offset. Alternatively maintain ping-pong targets, but copy unchanged regions or maintain validity before swap. Never sample an attachment currently being written. For shcopy, audit original pointer-offset semantics and overlapping source/destination order; snapshot is correct only where equivalent to legacy behavior. Keep unsupported alias cases CPU until tested. Texture barrier, framebuffer fetch, compute or image load/store are not portable baseline solutions. Batching dependent effects is legal only if their read/write regions do not interfere; overlapping effects must observe preceding results. Benchmark copy bandwidth and draw-call count before optimizing.
+
+## 6. Terrain, scrolling and remaining draw paths
+
+First migrate generic Screen operations, then use measured workload to optimize terrain. Inventory actual tile, background and parallax paths; do not assume map format or invent layers. Cache immutable tiles/backgrounds as indexed textures. Existing Smooth prepared plane, camera rounding and object placement stay authoritative; GPU consumes positions/clip computed by current code. If scrolling currently copies a shared surface, use GPU copy with alias-safe semantics, then redraw dirty strips only when equivalent to legacy. Compare static and moving camera, wrap boundaries, parallax, screen edges, scale 1/2/3/4 where supported, widescreen and fine positions. Keep collision map separate.
+
+Migrate rectangle (solid and tool), plot/plotnc, clear, opaque/transparent copy, font glyph masks, HUD, menu and FLC/capture paths. Keep palette changes ordered. A final scene must not depend on a regular full CPU framebuffer upload. Dynamic source textures may still need explicit uploads. Preserve title/mission transitions, pause, resize and input rectangle.
+
+## 7. Settings, fallback and lifecycle
+
+Proposed [Mods] renderer=cpu|gpu|auto, command-line --renderer and browser query parity. During development default cpu, keeping existing gl=0/1 behavior. After acceptance, consider auto as default. CPU means software rasterization, with existing GL or SDL presentation selected by gl. GPU requires GL; if gl=0 explicitly, select CPU and log conflict (do not silently override). auto selects GPU only when compatible; explicit gpu may log and fall back on init failure, with a diagnostic strict mode for tests that must fail rather than hide GPU failure. Headless/Node always CPU unless dedicated GL test harness exists. Preserve smooth, scale, widescreen and fill semantics; do not change defaults in renderer commits.
+
+Context creation, mode switches, resize, destruction, browser context loss: invalidate GPU handles, rebuild atlas/LUT from CPU assets, recreate surfaces and redraw from an engine-defined safe boundary. Do not claim instant fallback from a GPU-only partially rendered frame: if authoritative data cannot be restored, drop the frame and rebuild at a safe boundary or fail cleanly. No simulation reset or change in input/tick order. Log requested/actual renderer, GL version, limits, fallback reason.
+
+## 8. Implementation sequence and exit criteria
+
+Each item is a separate reviewable commit or small series. No feature defaults changed until tests pass.
+
+| Phase | Work | Exit gate |
+|---|---|---|
+| P0 baseline | Audit direct access/aliases and terrain, add counters and benchmark scripts | reproducible CPU timings; all current tests pass |
+| P1 boundary | Surface identity/views and typed render API, CPU adapter only | identical golden hashes and all demos; no GPU dependencies in CPU path |
+| P2 vertical slice | GL capability probe, atlas decoder, indexed FBO/present, synthetic test and opt-in opaque sprite/shape/tool on isolated visual surface | exact index comparison, clipping/mirror/mutation tests, desktop + browser smoke |
+| P3 primitives | clear/rect/plot/copy/font and visual ownership; explicit synchronization; migrate one complete pass | CPU/GPU image parity, alias tests, no stale pointers |
+| P4 effects | LUTs and scratch copies, all dependent modes, ordering | exhaustive 256x256 LUT results, overlap/clip/copy regression, benchmark |
+| P5 gameplay | migrate measured terrain/background/scrolling paths and scene layers, retain Smooth math | deterministic demos, frame parity, scrolling and widescreen tests |
+| P6 completion | HUD/menu/title/FLC/capture and remaining visual operations | full GPU gameplay, no periodic whole-frame upload/readback, screenshot parity |
+| P7 optimization | contiguous batches, dirty regions, cache budgets, pacing | measured improvement and bounded resources; no regressions |
+| P8 rollout | platform matrix, context loss/fallback, docs, decide auto default | acceptance criteria below; main remains untouched until review |
+
+Testing starts at P0, not P8. First implementation PR should be P0/P1 only, or P2 as a tightly scoped opt-in vertical slice after P1. Do not combine this with new smooth algorithms or change legacy CPU code semantics.
+
+## 9. Proposed file layout
+
+Keep new files minimal initially: 1sp_render.h/.cpp (typed surface and operations, CPU adapter); 1sp_gpu.h/.cpp (backend and lifecycle); 1sp_gpu_atlas.cpp (decode/cache). Split 1sp_gpu_batch.cpp, 1sp_gpu_effects.cpp, 1sp_gpu_shaders.h when complexity justifies it. Modify 1sp_scr1.cpp and 1sp_scr2.cpp for dispatch, 1sp_gl.cpp/.h for GL loader and final presentation, 1sp_vdrv.cpp for lifecycle/present/capture, 1sp_vide.cpp for mode integration as needed. Retain 1sp_asm.cpp as reference; update source/CMakeLists.txt as necessary. Add tests under tests/ using current CMake/CTest conventions; document actual test names after inspection. No new external libraries.
+
+## 10. Benchmark protocol
+
+At base 640x400, scale 2 = 1280x800 (4x pixels), scale 3 = 1920x1200 (9x), scale 4 = 2560x1600 (16x). Widescreen adds width. These ratios are not measured CPU cost. Scale availability and auto scale must be verified against runtime. Moving rasterization reduces CPU pixel work, not GPU fill/copy cost. Two R8UI 2560x1600 surfaces alone are about 7.8 MiB excluding atlas, LUT, scratch and driver overhead.
+
+Use same recorded scene/input, executable configuration, hardware, viewport, scale, smooth settings and warmup; separate loading from steady state. Compare CPU+GL vs GPU+GL; also SDL baseline if useful. Repeat at least 3 runs, record median and p95/p99 frame times, CPU render time, simulation time, present/vsync time, GPU time where supported, atlas misses, draw calls, uploaded/readback/copied bytes, memory and dropped frames. Test vsync-off throughput only if supported and separate from normal frame pacing; browser rAF/vsync may cap FPS. GPU timers async (WebGL EXT_disjoint_timer_query_webgl2 if present, discard disjoint samples), no glFinish in normal rendering. CPU elapsed submission time is not GPU time. Include static title, busy mission, effect-heavy scene, scrolling/widescreen and multiple scales. Store results and hardware/browser/driver details in docs. Energy savings require actual measurement.
+
+Aspirational 240 Hz (4.17 ms/frame), 4K/8K are not promises. Set measurable release thresholds after baseline, including no meaningful regression at scale 1 and clear improvement at higher supported scales on target hardware; report tradeoffs on integrated GPUs and browsers. Independent render resolution and fractional positions are a separate post-parity project.
+
+## 11. Acceptance tests
+
+- Existing headless CPU title hash checks and original/golden demos remain unchanged on Windows, Linux, macOS, Node/WASM. Do not regenerate hashes to conceal a regression.
+- GPU-specific test context, strict GPU selection, compare raw indexed readbacks against CPU reference at identical ticks/settings; compare final RGBA separately (palette, gamma and scaling). Existing headless tests alone do not exercise GPU.
+- Unit fixtures: RLE literal/fill/empty/skips, index zero coverage, edge clipping, vertical mirror, scaled blocks, atlas invalidation, nested views, copy overlap, LUT 256x256, palette changes, fonts and clears. Test dependent effects in sequence and crossing views.
+- Rendered demos at fixed frame points, original and golden; all eight original demos retain deterministic sync, and existing golden demos too. Verify tick/checksum traces with CPU/GPU settings and render cadence variations.
+- Test smooth modes, widescreen, scale values, fill, resize, fullscreen, screenshot/downscale invariance where applicable, menus and gameplay. Browser Chrome/Firefox/Safari where supported (JSPI/Asyncify), desktop Windows/Linux/macOS on actual GL contexts; test context loss and fallback. Node remains CPU reference.
+- Multiplayer LAN/relay desktop and browser combinations as supported: identical simulation/checksum, no extra tick or input delay introduced by render changes.
+- Full GPU gameplay path has zero recurring whole CPU framebuffer uploads or readbacks; instrumentation verifies this, with explicit screenshot/debug exceptions and documented dynamic asset uploads.
+- Record benchmark comparison and known limitations; only then consider renderer=auto default.
+
+## 12. Open questions and risks
+
+Full direct-access and surface-alias inventory is the largest unknown. Terrain hotspots, exact shcopy overlap behavior, FLC ownership, sprite mutation lifetime and presentation timing need additional tracing. Ping-pong bandwidth can dominate on mobile GPUs, and GL/WebGL integer FBO support and driver behavior require runtime tests. Preserve existing phase ordering with project maintainers. No builds, GPU profiling, hardware tests or complete source audit were performed for this document; the formats, API names and staged settings are engineering proposals, not implemented features. The first deliverable is profiling + ownership audit, then CPU-only abstraction, then a small verified GPU slice.
