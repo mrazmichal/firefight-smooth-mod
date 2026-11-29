@@ -42,6 +42,8 @@ void vd_gl_palette(const unsigned *argb);
 int vd_gl_scene_resize(int w, int h);
 void vd_gl_scene_free();
 int vd_gl_scene_begin(unsigned color);
+int vd_gl_scene_seed(const unsigned char* pixels, int w, int h);
+int vd_gl_scene_begin_seeded();
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
 void vd_gl_scene_end();
 // Diagnostic readback after end: tightly packed top-left palette indices.

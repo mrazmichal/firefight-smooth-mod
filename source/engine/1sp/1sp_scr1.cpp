@@ -122,6 +122,19 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       auto lut=reinterpret_cast<const unsigned char*>(uses);
       c.lut.assign(lut,lut+((doit==UPtr70 || doit==UPtr30)?65536:256));
     }
+    // Opt-in correctness checkpoint; never change the default CPU path.
+    static const unsigned gpu=Cmd_line::get_int("gpu_sprite_pass",0);
+    if(gpu && scr.type==Spr::hires) {
+      if(ff_render::tryGpuSprite(c,gpu==2)) {
+        static bool reported=false;
+        if(!reported) {
+          MESSAGE(gpu==2?"R3 strict indexed sprite parity passed":"R3 GPU sprite transaction passed");
+          reported=true;
+        }
+        return;
+      }
+      if(gpu==2) FAILURE("R3 strict GPU sprite transaction failed");
+    }
     ff_render::CpuBackend(ff_render::executeLegacySprite).execute(c);
     return;
   }

@@ -614,6 +614,37 @@ int vd_gl_scene_resize(int w, int h)
   return 1;
 }
 
+// Seed an inactive scene from tightly packed top-down CPU indices.
+int vd_gl_scene_seed(const unsigned char* pixels, int w, int h)
+{
+  if (!context || !scene_image || scene_active || !pixels || w!=scene_w || h!=scene_h) return 0;
+  std::vector<unsigned char> bottom_up(std::size_t(w)*h);
+  for (int y=0;y<h;++y)
+    memcpy(bottom_up.data()+std::size_t(h-1-y)*w,pixels+std::size_t(y)*w,w);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D,scene_image);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bottom_up.data());
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT,4);
+  gl.BindTexture(GL_TEXTURE_2D,image);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+int vd_gl_scene_begin_seeded()
+{
+  if (!context || !scene_fbo || scene_active) return 0;
+  gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+  gl.Viewport(0,0,scene_w,scene_h);
+  gl.Disable(GL_BLEND);
+  gl.Disable(GL_DEPTH_TEST);
+  gl.Disable(GL_DITHER);
+  gl.Disable(GL_SCISSOR_TEST);
+  gl.Disable(GL_CULL_FACE);
+  if (gl.GetError()!=GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER,0); return 0; }
+  scene_active=true;
+  return 1;
+}
+
 int vd_gl_scene_begin(unsigned color)
 {
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
@@ -632,7 +663,7 @@ int vd_gl_scene_begin(unsigned color)
 
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
 {
-  if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0)) return 0;
+  if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0 || h < 0)) return 0;
   gl.UseProgram(scene_draw_program);
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
@@ -714,7 +745,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
                        int dx, int dy, int transparent, int ex=0, int ey=0)
 {
-  if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
+  if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8))
     return 0;
   const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 ? 256 : 65536);

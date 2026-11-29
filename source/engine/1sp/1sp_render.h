@@ -209,4 +209,6 @@ public:
 };
 // Engine adapter, implemented in 1sp_render.cpp; delegates to legacy RLE walkers.
 void executeLegacySprite(const Command&);
+// Transitional per-command GPU transaction; false leaves CPU bytes unchanged.
+bool tryGpuSprite(const Command&, bool verify);
 } // namespace ff_render

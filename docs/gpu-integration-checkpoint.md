@@ -1,0 +1,7 @@
+# Integration checkpoint: R3 shared command bridge
+
+Base: 66c53de4cab7427eb7a8ac7d0469d4f7101032f3. GPU sprite transactions now consume the canonical R2 Command instead of introducing a competing Screen API. Opt in with gpu_sprite_pass=1 (CPU fallback before committing bytes) or gpu_sprite_pass=2 (strict indexed comparison against the original walker, fail on unsupported or mismatched command). Default CPU remains unchanged. Only hires visual sprite modes 0/1/2/3/5/6 are attempted; collision and pointer-offset shcopy remain immediate CPU operations. The current view is seeded and read back in top-down order; only its visible rows are committed, preserving parent stride and aliases. Vertical mirror uses signed quad height. Cache keys reuse the six-slot phase convention.
+
+This is a correctness-first transitional per-sprite transaction, NOT full GPU gameplay, native-resolution smooth motion, or a performance improvement. It incurs a full view upload/readback per sprite and is intentionally off by default. Next: batch complete audited visual passes and retain indexed GPU ownership, then implement fractional coordinates and strict backend selection. No golden changes.
+
+Manual check on a configured GL machine: firefight --demo level1 --fast gl=1 gpu_sprite_pass=2 scale=1 smooth=0 (repeat scales 2–4 and widescreen). Require strict parity marker, no strict failure and replay sync. Do not use headless for this GPU test. Build and runtime verification not performed in the editing environment.
