@@ -25,6 +25,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-4 fractional sprite backend [c3015dd](https://github.com/mrazmichal/firefight-smooth-mod/commit/c3015dd8e27e4614a1a4e8ac8c32c069af8e5f9f): explicit view-local 16.16 origin/extent and source dimensions; exact integer pixel-center sampling with half-open boundaries, bounded shared RLE decode, coverage distinct from index zero, baked horizontal/explicit vertical mirror, original modes 0/1/2/3/5/6. CpuBackend dispatches fractional sprite commands without changing legacy commands. Mode 4 shadow copy and non-sprite fractional operations remain unsupported. Extended render_surface_test with nested view/stride, asymmetric LUTs, clipped negative origins, mirroring, adjacent tile effects and malformed input. No live Screen dispatch yet; no changes to scheduling or defaults. Local checkout failed (github.com DNS unavailable), so full build and tests await CI. Next: check actual CI results, add remaining fractional primitives and migrate live visual targets with explicit opt-in and parity tests.
 
+- Web Pages run [46307007246](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46307007246) failed compiling smooth.cpp on Emscripten: 1sp_visual_phase.h was inadvertently included inside the MSVC-only preprocessor guard. Fixed in [b845de4](https://github.com/mrazmichal/firefight-smooth-mod/commit/b845de426f589bd046a6e5b1d03daaf6236655ca), keeping the standard header before legacy headers on all platforms. Rebuild pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
