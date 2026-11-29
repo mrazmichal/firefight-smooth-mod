@@ -120,7 +120,18 @@ static int native_sprite_commands()
   c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 112;
-  const ff_gpu::NativeSpriteGeometry g{81920,147456,7,5,{2,3,6,5}};
+  // Project from actual world/camera coordinates, including fractional
+  // displacement and the original artwork anchor, before command conversion.
+  // A 2x2 texel sprite spans one world unit at hires.
+  viewport.world_w=19.0/7; viewport.world_h=13.0/5;
+  ff_gpu::NativeSpriteGeometry g{};
+  // Choose exact binary world coordinates and compare to an independent
+  // pixel-center oracle using the resulting physical origin (1.3125,2.1875).
+  if(!ff_gpu::native_sprite_geometry(viewport,65536+12288,65536+28672,
+       65536,65536,0,0,2,2,2.0/7,3.0/5,8.0/7,8.0/5,g)) return 115;
+  if(g.x16!=86016 || g.y16!=143360 ||
+     std::abs(g.w-7)>1e-9 || std::abs(g.h-5)>1e-9 ||
+     g.clip.x!=2||g.clip.y!=3||g.clip.w!=6||g.clip.h!=5) return 116;
   auto rejected=c;
   rejected.mode=4;
   if(apply_native_sprite_geometry(rejected,viewport,g) ||
@@ -131,7 +142,7 @@ static int native_sprite_commands()
   backend.execute(c);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-    const double sx=(x+0.5-1.25)*2/7,sy=(7.25-y-0.5)*2/5;
+    const double sx=(x+0.5-1.3125)*2/7,sy=(7.1875-y-0.5)*2/5;
     unsigned expected=11;
     if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
       if(sy<1) expected=sx<1?0:7;
