@@ -645,8 +645,19 @@ void    VD_sdl::dump_frame (void)
   // frame drawn at k=1).
   std::vector<uint8_t> captured;
   const unsigned char* frame=screen_buf;
-  if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
-    captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
+  const auto& picture=last_screen.render_view();
+  const bool native=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
+  int capture_w=width,capture_h=height;
+  if(native) {
+    const auto bounds=ff_render::ScopedRenderTarget::physicalCaptureBounds(picture);
+    capture_w=bounds.w; capture_h=bounds.h;
+    captured=ff_render::ScopedRenderTarget::capturePhysical(picture);
+    if(capture_w<=0 || capture_h<=0 ||
+       captured.size()!=size_t(capture_w)*capture_h)
+      throw std::logic_error("native frame capture size mismatch");
+    frame=captured.data();
+  } else if(ff_render::ScopedRenderTarget::owns(picture)) {
+    captured=ff_render::ScopedRenderTarget::capture(picture);
     if(captured.size()!=size_t(width)*height)
       throw std::logic_error("GPU frame capture size mismatch");
     frame=captured.data();
@@ -660,18 +671,19 @@ void    VD_sdl::dump_frame (void)
     sprintf(raw_name,"%sframe_%06d.idx",Comm::pref_path,Video::frames);
     FILE* raw=fopen(raw_name,"wb");
     if(!raw) throw std::logic_error("cannot open indexed frame capture");
-    const size_t count=size_t(width)*height;
+    const size_t count=size_t(capture_w)*capture_h;
     const size_t written=fwrite(frame,1,count,raw);
     const int closed=fclose(raw);
     if(written!=count || closed) throw std::logic_error("cannot save indexed frame capture");
   }
-  int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
-  int sw=width/k, sh=height/k;
+  // Native captures are already physical pixels; legacy block parity does not apply.
+  int k=(!native&&Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
+  int sw=capture_w/k, sh=capture_h/k;
   if(k>1)
-    for (int y=0; y<height; y++)
+    for (int y=0; y<capture_h; y++)
     {
-      const unsigned char *row=frame+y*width, *top=frame+(y/k*k)*width;
-      for (int x=0; x<width; x++)
+      const unsigned char *row=frame+size_t(y)*capture_w, *top=frame+size_t(y/k*k)*capture_w;
+      for (int x=0; x<capture_w; x++)
         if(row[x]!=top[x/k*k])
         {
           MESSAGE("frame %d not saved: the %dx%d block at %d,%d isn't one colour",
@@ -684,7 +696,7 @@ void    VD_sdl::dump_frame (void)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=frame+(y*k)*width;
+    const unsigned char *src=frame+size_t(y*k)*capture_w;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
     for (int x=0; x<sw; x++)
       dst[x]=argb[src[x*k]];
