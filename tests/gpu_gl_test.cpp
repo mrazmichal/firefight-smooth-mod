@@ -1,3 +1,4 @@
+#include <cstdio>
 // Strict GL/GLES integration test: no CPU fallback and no game assets required.
 #include "1sp_gl.h"
 #include "1sp_gpu_backend.h"
@@ -223,7 +224,9 @@ static int native_relative_motion()
     for(int motion : {0,8192,24576}) {
       Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
       for(int layer=0;layer<2;++layer) {
-        const int x=layer?8:4,y=layer?6:3;
+        // Even world origins avoid outer-edge pixel-center ties at 2.5x
+        // when the camera displacement is exactly zero.
+        const int x=layer?8:4,y=layer?8:4;
         const auto index=static_cast<uint8_t>(layer?43:27);
         Command sprite(Operation::sprite,l);
         sprite.area={x,y,2,2}; sprite.scale=1; sprite.rows=2;
@@ -243,9 +246,13 @@ static int native_relative_motion()
         const double wy=(y+0.5)/2.5-camera/65536.0;
         const double ox=wx-motion/65536.0;
         unsigned expected=11;
-        if(wx>=4&&wx<6&&wy>=3&&wy<5) expected=27;
-        if(ox>=8&&ox<10&&wy>=6&&wy<8) expected=43;
-        if(raw[size_t(y)*40+x]!=expected) return 179;
+        if(wx>=4&&wx<6&&wy>=4&&wy<6) expected=27;
+        if(ox>=8&&ox<10&&wy>=8&&wy<10) expected=43;
+        if(raw[size_t(y)*40+x]!=expected) {
+          std::fprintf(stderr,"native relative motion: camera=%d motion=%d pixel=(%d,%d) expected=%u actual=%u\n",
+                       camera,motion,x,y,expected,unsigned(raw[size_t(y)*40+x]));
+          return 179;
+        }
       }
     }
   backend.end();
