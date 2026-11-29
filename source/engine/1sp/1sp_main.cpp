@@ -56,6 +56,41 @@ void Spr::quit (void)
 
 extern "C" int _pconv (unsigned char *def, Tool &t);
 
+bool Sprite::gpu_definition_span(int p, int type, int mirror,
+    const unsigned char *&bytes, size_t &size) const
+{
+  bytes=NULL;
+  size=0;
+  if (!data || p<0 || p>=data->phases) return false;
+  int slot;
+  switch (type) {
+  case Spr::hires: slot=0; break;
+  case Spr::lores: slot=1; break;
+  case Spr::collis: slot=2; break;
+  default: return false;
+  }
+  const unsigned char *base=rledata[slot];
+  const size_t capacity=data->rle_sizes[slot];
+  if (!base || !capacity) return false;
+  const Phase::Type &t=slot==0 ? phase[p].hires : slot==1 ? phase[p].lores : phase[p].collis;
+  const unsigned char *def=t.def[mirror&1];
+  if (!def) return false;
+  // Integer addresses avoid relational comparisons of unrelated pointers.
+  const uintptr_t start=(uintptr_t)base, addr=(uintptr_t)def;
+  if (addr<start || addr-start>=capacity) return false;
+  size_t end=capacity;
+  for (int i=0; i<data->phases; ++i) {
+    const Phase::Type &other=slot==0 ? phase[i].hires : slot==1 ? phase[i].lores : phase[i].collis;
+    for (int j=0; j<2; ++j) {
+      const uintptr_t next=(uintptr_t)other.def[j];
+      if (next>addr && next-start<end) end=next-start;
+    }
+  }
+  bytes=def;
+  size=end-(addr-start);
+  return true;
+}
+
 void Sprite::convert (Tool &t)
 {
   for (int i=0; i<phases; i++)

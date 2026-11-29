@@ -163,6 +163,8 @@ public:
   //----- metody
   void load (char *file_name);
   void convert (Tool &t);
+  // Bounded view into the shared prepared allocation; valid until final free.
+  bool gpu_definition_span(int p, int type, int mirror, const unsigned char *&bytes, size_t &size) const;
 
 private:
 
@@ -176,6 +178,7 @@ private:
     Data          *prev,*next;
     Phase         *phase;
     int           phases;
+    size_t        rle_sizes[3];
   };
   Data *data;
   static Data first;
