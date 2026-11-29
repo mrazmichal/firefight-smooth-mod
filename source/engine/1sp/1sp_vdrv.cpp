@@ -272,8 +272,21 @@ void    VD_sdl::init(int x, int y)
   open_window();
   if(strict_indexed()&&(!gl_on||Video::headless))
     throw std::logic_error("strict indexed renderer requires a GL drawable");
-  screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
-  if(gl_on&&!vd_gl_texture(x,y))
+  if(strict_indexed()) {
+    if(Video::mode_flag!=Spr::hires)
+      throw std::logic_error("strict indexed renderer requires hires GL");
+    indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+      width,height,width,ff_render::Role::visual));
+    indexed_backend=std::make_unique<ff_render::GpuBackend>();
+    indexed_backend->begin(indexed_root,0);
+    indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+      indexed_root,*indexed_backend);
+    last_screen.init_visual(indexed_root,screen_sx,screen_sy,Video::mode_flag);
+    MESSAGE("strict indexed GPU scene active");
+  } else {
+    screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
+  }
+  if(!strict_indexed()&&gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
@@ -360,15 +373,8 @@ Screen *VD_sdl::get_screen (int mode)
   if(strict_indexed()) {
     if(!gl_on || mode!=Spr::hires || Video::headless)
       throw std::logic_error("strict indexed renderer requires hires GL");
-    if(!indexed_backend) {
-      indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-        width,height,width,ff_render::Role::visual));
-      indexed_backend=std::make_unique<ff_render::GpuBackend>();
-      indexed_backend->begin(indexed_root,0);
-      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
-        indexed_root,*indexed_backend);
-      MESSAGE("strict indexed GPU scene active");
-    }
+    if(!indexed_binding)
+      throw std::logic_error("strict indexed renderer has no scene");
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
   } else last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
   if(Video::wide_extra)
@@ -417,7 +423,7 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
 
 void    VD_sdl::present (void)
 {
-  if((!sdl_texture&&!gl_on)||!screen_buf)
+  if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
   Uint64 pc1;
@@ -426,7 +432,11 @@ void    VD_sdl::present (void)
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
     const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
-    if(!indexed) vd_gl_upload(screen_buf,argb);
+    if(!indexed) {
+      if(strict_indexed()||!screen_buf)
+        throw std::logic_error("strict indexed presentation requires GPU scene");
+      vd_gl_upload(screen_buf,argb);
+    }
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
@@ -533,7 +543,7 @@ void    VD_sdl::dump_frame (void)
 {
   static Uint32 next_shot=0;
   static int shots=0;
-  if(!screen_buf)
+  if(!screen_buf&&!indexed_binding)
     return;
   if(Video::shot_every>0)
   {

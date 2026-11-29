@@ -51,6 +51,8 @@ Gate A/B/D real-title verification follow-up: explicit shot_indices=1 saves pack
 
 Gate B verification follow-up: optional FF_GPU_GAMEPLAY_TEST now registers gpu_demo_level1_parity. It replays the original level1 demo on CPU+GL and strict indexed GPU, requires completion in sync and explicit GPU activation, compares identical nonempty sparse frame sets (every 60 presented frames), packed indices and BMP hashes. Captures/logs remain for diagnosis. This is a test harness, not evidence of mission rendering success; CI 46297174153 was in progress at inspection. No local build or actual GL execution performed.
 
+Gate A/B/D device ownership follow-up: strict VD_sdl initializes and binds the visual GPU root at video-mode initialization, rather than first screen acquisition. It no longer allocates a redundant CPU framebuffer or legacy upload texture, and present/capture accept the GPU-only device; missing strict scene cannot fall back to an upload. CPU mode unchanged. Statistics backgrounds still copy CPU assets; direct redraw needs frozen pattern phase and clipping audit. CI 46297278463 queued at inspection; no local build or GL execution.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
