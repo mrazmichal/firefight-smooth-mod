@@ -295,15 +295,10 @@ void vd_gl_attributes (void)
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 }
 
-int vd_gl_init (SDL_Window *window, const char **error)
+static int init_resources(const char **error)
 {
   error_text[0] = 0;
   *error = error_text;
-  context = SDL_GL_CreateContext(window);
-  if (!context)
-    return fail("cannot create the context");
-  if (SDL_GL_MakeCurrent(window, context) != 0)
-    return fail("cannot make the context current");
 #define FF_GL_LOAD(ret, name, args) \
   gl.name = (ret (APIENTRY *) args)SDL_GL_GetProcAddress("gl" #name); \
   if (!gl.name) { snprintf(error_text, sizeof(error_text), "no gl" #name); return fail(NULL); }
@@ -375,6 +370,36 @@ int vd_gl_init (SDL_Window *window, const char **error)
   return 1;
 }
 
+int vd_gl_init(SDL_Window *window, const char **error)
+{
+  *error=error_text;
+  context=SDL_GL_CreateContext(window);
+  if (!context) return fail("cannot create the context");
+  if (SDL_GL_MakeCurrent(window, context)!=0) return fail("cannot make the context current");
+  return init_resources(error);
+}
+
+// Forget invalid GL names without deleting them in a restored context.
+void vd_gl_abandon_resources()
+{
+  scene_draw_program=scene_present_program=scene_effect_program=0;
+  scene_fbo=scene_image=scene_scratch=scene_lut=0;
+  scene_w=scene_h=0;
+  scene_active=false;
+  palette=vao=program=image=sprite_program=0;
+  tex_w=tex_h=palette_valid=0;
+  memset(&gl,0,sizeof(gl));
+}
+
+int vd_gl_restore(SDL_Window *window, const char **error)
+{
+  vd_gl_abandon_resources();
+  *error=error_text;
+  if (!context || SDL_GL_MakeCurrent(window,context)!=0)
+    return fail("cannot make restored context current");
+  return init_resources(error);
+}
+
 void vd_gl_quit (void)
 {
   if (context)
@@ -395,10 +420,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
-  scene_draw_program = scene_present_program = scene_effect_program = 0;
-  palette = vao = program = image = sprite_program = 0;
-  tex_w = tex_h = 0;
-  memset(&gl, 0, sizeof(gl));
+  vd_gl_abandon_resources();
 }
 
 const char *vd_gl_info (void)
@@ -715,5 +737,6 @@ int vd_gl_probe_integer()
   const int ok=vd_gl_scene_begin(0);
   if (ok) vd_gl_scene_end();
   vd_gl_scene_free();
+  gl.UseProgram(program);
   return ok;
 }

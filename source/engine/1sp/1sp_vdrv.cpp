@@ -217,9 +217,9 @@ static void open_window (void)
   Registry::set_int("Mods","gl",(unsigned)(want_gl!=0));
   want_gl=(int)Cmd_line::get_int("gl",want_gl);  // this run only, not saved
   const char* saved_renderer=Registry::get_string("Mods","renderer","cpu");
+  const bool strict=Cmd_line::get_int("gpu_strict",0)!=0;
   const char* requested_renderer=Cmd_line::get_string("renderer",NULL);
-  auto options=RendererConfig::resolve(saved_renderer,requested_renderer,want_gl!=0,
-    Cmd_line::get_int("gpu_strict",0)!=0);
+  auto options=RendererConfig::resolve(saved_renderer,requested_renderer,want_gl!=0,strict);
   renderer_lifecycle.configure(options,false);
   SYSINFO("video: requested renderer %s, gl=%d", (char*)RendererConfig::name(options.requested),want_gl);
   if(renderer_lifecycle.state==RendererConfig::State::failed)
@@ -292,7 +292,11 @@ void    VD_sdl::init(int x, int y)
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   open_window();
-  if(gl_on&&!vd_gl_texture(x,y))
+  if(gl_on
+#ifdef FF_BROWSER
+    &&!web_context_lost
+#endif
+    &&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
@@ -322,7 +326,14 @@ void    VD_sdl::quit(int changemode)
     fill_texture=NULL;
   }
   if(gl_on)  // mods: gl
-    vd_gl_free_texture();
+  {
+#ifdef FF_BROWSER
+    if(web_context_lost) vd_gl_abandon_resources();
+    else
+#endif
+    { vd_gl_scene_free(); vd_gl_free_texture(); }
+    renderer_lifecycle.invalidate();
+  }
   if(!changemode)
   {
     if(gl_on)
@@ -423,11 +434,18 @@ void    VD_sdl::present (void)
     if(renderer_lifecycle.state!=RendererConfig::State::lost)
     {
       renderer_lifecycle.context_lost();
+      vd_gl_abandon_resources();
       SYSINFO("video: WebGL context lost; dropping presentation");
     }
     if(!web_context_restored) { browser_next_frame(); return; }
-    // SDL/WebGL context recreation is not yet verified. Fail rather than use stale names.
-    FAILURE2(Spr_error::ddraw_failure,"renderer: %s",(char*)"WebGL restored; restart required to recreate GL resources");
+    const char* error=nullptr;
+    if(!vd_gl_restore(sdl_window,&error))
+      FAILURE2(Spr_error::ddraw_failure,"renderer restore: %s",(char*)error);
+    if(!vd_gl_texture(width,height))
+      FAILURE2(Spr_error::ddraw_failure,"renderer restore: %s",(char*)"framebuffer allocation failed");
+    renderer_lifecycle.safe_boundary(true); // full CPU framebuffer will be uploaded below
+    web_context_lost=web_context_restored=false;
+    SYSINFO("video: WebGL restored, actual renderer cpu (%s)",(char*)vd_gl_info());
   }
 #endif
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -436,10 +454,11 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
+    output_size(&out_w,&out_h);
+    if(out_w<=0||out_h<=0) { browser_next_frame(); return; }
     vd_gl_upload(screen_buf,argb);
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
-    output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
     vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__

@@ -51,3 +51,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
 
 // Startup-only integer framebuffer and shader probe.
 int vd_gl_probe_integer();
+
+// Context loss: discard names without deleting them; restore on the owning thread.
+void vd_gl_abandon_resources();
+int vd_gl_restore(SDL_Window *window, const char **error);
