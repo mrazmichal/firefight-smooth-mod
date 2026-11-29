@@ -103,3 +103,5 @@ The shipped game data in data/!global/main.tdf declares OVERSCANX=150 and OVERSC
 Follow-up: the fog and night overlays now extend their existing visual patterns over the taller viewport. Added --zoom command-line alias, wider gather capacity and combined widescreen/scale demo regressions. These changes require build and visual verification.
 
 CI on the previous commit compiled GCC, Clang and Node/Emscripten; 13 of 14 zoom tests passed on each, with level3 timing out at 300 seconds (not a reported sync failure). Replace per-corner clipped sprite walks with a rasterized stock mask and reflected edge lookup; keep the legacy 100% path unchanged. The optimization requires a fresh CI run and visual comparison.
+
+CI for 4922f2f passed the full GCC, Clang and Node/Emscripten workflows (including the formerly timing-out level3). MSVC failed compiling neutral.cpp because <vector> pulled in <cstdlib> after legacy headers defined _INC_MATH, hiding fabs/fabsf/fabsl declarations. Include the standard header before headers.h. Re-run CI to confirm the Windows correction.

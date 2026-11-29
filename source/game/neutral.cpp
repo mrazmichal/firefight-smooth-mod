@@ -1,5 +1,5 @@
+#include <vector>  // include before legacy headers define _INC_MATH (MSVC)
 #include "headers.h"
-#include <vector>
 
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
