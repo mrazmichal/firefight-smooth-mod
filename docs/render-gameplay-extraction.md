@@ -6,6 +6,30 @@ Status: working design, 2026-11-29. Branch: experimental/mission-render-separati
 
 Preserve the relative order of original gameplay operations and separately preserve the order of draw operations. Move gameplay mutations and legacy tick-based visual updates into the update phase. Rendering reads completed state and writes only presentation-owned buffers. Initially retain one thread, the original Eem/Timer/KbdStat protocol, 33 ms ticks, RNG, checksum boundary, pause/menu conditions, activation camera and layer order. Do not restore ffRafLoop, add RNG, rewrite physics or require full world copies. Distinguish authoritative gameplay from cosmetic updates; both may run on the update side. Rendering must never consume a gameplay event.
 
+## Agreed responsibility split: Simulation, Presentation, Renderer
+
+There are two logical loops, not three threads or three independent schedulers. The fixed-step gameplay/update loop (~33 ms) produces confirmed game state. The independent frame loop first prepares a visual state (Presentation), then draws it (Renderer). Presentation is a preparation stage inside the frame loop, not a second simulation.
+
+1. Simulation controls the creation of effects.
+2. Simulation controls effect lifetime and destruction independently of drawing.
+3. Simulation controls the timing and phase of existing game animations; the renderer displays the selected sprite/frame. Any optional cosmetic-only visual refinement must not change the authoritative phase or lifecycle.
+4. Simulation determines actual object motion and the authoritative camera, publishing positions and other state needed for display.
+5. Presentation derives a smooth visual representation from confirmed simulation state: interpolation, extrapolation, optional input-based visual prediction, camera smoothing, and parallax transforms. None of these calculations feed back into gameplay.
+6. Renderer only draws prepared visual data in the original draw order. It never advances simulation, animation phase, effect lifetime, gameplay RNG, or authoritative state. It does not need to know the simulation tick frequency or how the supplied positions were calculated.
+
+| Operation | Simulation / update | Presentation (frame preparation) | Renderer (draw) |
+|---|---|---|---|
+| Objects, projectiles and camera | Authoritative positions, velocities, lifecycle | Visual positions for frame time, with discontinuities handled | Draw at supplied positions |
+| Existing animation | Advance phase at original cadence | Select/prepare sprite corresponding to confirmed phase; optional visual-only refinement | Draw supplied sprite |
+| Lightning / shotgun flash | Create, advance phases and expire effect by update time | Prepare intensity, sprite, and visual position | Draw while active; never consume event |
+| Parallax layers | Authoritative camera and existing layer parameters; any independent layer motion | Derive layer transforms from one common smooth visual camera, using original parallax coefficients and independent layer offsets where applicable | Draw layers at supplied transforms in original order |
+| Gameplay RNG and checksums | Preserve original calls and boundaries | No gameplay RNG or writes | No gameplay RNG or writes |
+| Graphics buffers and composition | No dependency on drawing | Prepare visual commands/state | Own framebuffer, graphics scratch buffers, clipping, compositing and output |
+
+For example, simulation supplies camera X=100 and X=108 on consecutive ticks. At interpolation fraction 0.5, Presentation supplies visual camera X=104 and calculates corresponding parallax layer transforms. Renderer draws the resulting frame without knowing those tick positions or the interpolation fraction. Use the same visual camera and coordinate conventions for every layer; do not independently smooth layers in a way that creates drift. Preserve original rounding/wrapping and layer coefficients when reproducing the legacy look. The activation camera and activation bounds remain authoritative and must not follow the predicted visual camera or widescreen viewport.
+
+The existing Smooth class is the natural starting point for Presentation. Initially this may remain a single-threaded refactoring using safe reads of live state between ticks; a full immutable snapshot or a separate thread is not a prerequisite. Preserve gameplay operation order and drawing order separately, auditing any dependencies across the old interleaving. A missed frame may hide an effect but cannot prolong, shorten, or otherwise change its simulation lifetime.
+
 ## Extraction inventory
 
 | Source / operation | Gameplay / update | Render | Caveat |
@@ -31,7 +55,7 @@ Preserve the relative order of original gameplay operations and separately prese
 | Game::draw_snail | None needed for gameplay | Presentation animation based on time | Avoid animation acceleration at high FPS |
 | ButtItem::draw / RButtItem::draw (item.cpp) | Existing menu selection/status logic | Derive label glyph in local buffer rather than mutate stored text | UI-only |
 | Menu, Fade, HUD, NetMsg, Debug, Print | Keep existing simulation/menu service and timers | Draw current state | Audit indirect helpers; no need for redesign |
-| Smooth, Screen, Video, SDL/WebGL | Capture existing position history after completed update; no predicted values fed back | Interpolation, subpixel transforms, culling, pixel operations, presentation | No new rAF loop; preserve rendering order; audit low-level calls |
+| Smooth, Screen, Video, SDL/WebGL | Capture existing position history after completed update; no predicted values fed back | Presentation (Smooth): interpolation, visual camera, parallax and subpixel transforms; Renderer (Screen/Video/backend): draw prepared data, clipping/culling, pixel operations and output | No new rAF loop; preserve rendering order; audit low-level calls |
 
 ## Lightning: proposed design
 
