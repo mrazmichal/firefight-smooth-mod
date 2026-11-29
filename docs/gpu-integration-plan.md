@@ -79,6 +79,8 @@ Verified CI evidence (daa53230f244bcaa58533e0aa7d03f5e02b718c5, run [46297637484
 
 Independent GPU verification workflow: `.github/workflows/gpu-parity.yml` runs Linux GCC Release with strict synthetic GL, desktop smoke and real title/level1 parity tests. It has a distinct concurrency group and preserves logs/captures even on failure; tests are blocking in this workflow. Push trigger restricted to gpuConversionIntegration; existing multiplatform CI remains unchanged. No runtime result claimed.
 
+Independent GPU parity run [46299898062](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46299898062) on 1671474 failed during Release build: tests/gpu_gl_test.cpp:305 conflicting declaration of `after` in capture_commands. Rename the second snapshot to after_captures; no production behavior or expected counters changed. Both runtime test steps were skipped. Rebuild required; no parity acceptance claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

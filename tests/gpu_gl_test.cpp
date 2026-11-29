@@ -302,10 +302,10 @@ static int capture_commands()
     if(storage->authority()!=Authority::gpu) return 59;
     rect.color=77; ScopedRenderTarget::execute(rect,cpu);
     if(ScopedRenderTarget::capture(view)[4]!=77 || pixels[4]!=0) return 60;
-    const auto after=vd_gl_frame_transfers();
-    if(after.scene_readbacks!=before.scene_readbacks+2 ||
-       after.readback_pixels!=before.readback_pixels+2*13*11 ||
-       after.uploaded_pixels!=before.uploaded_pixels) return 82;
+    const auto after_captures=vd_gl_frame_transfers();
+    if(after_captures.scene_readbacks!=before.scene_readbacks+2 ||
+       after_captures.readback_pixels!=before.readback_pixels+2*13*11 ||
+       after_captures.uploaded_pixels!=before.uploaded_pixels) return 82;
   }
   backend.end();
   if(storage->authority()!=Authority::invalid) return 61;
