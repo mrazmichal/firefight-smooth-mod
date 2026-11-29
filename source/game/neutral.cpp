@@ -1,3 +1,4 @@
+#include <1sp_visual_phase.h>
 #include "headers.h"
 
 //KLASA EXPLODE
@@ -1125,6 +1126,23 @@ void Rain::run(void)
   log_to_view(8);
 }
 
+// Render-only repetition of the stock weather torus across widescreen strips.
+// Do not allocate extra simulation particles, advance RNG or change their period.
+// Screen::plot retains the active indexed command target and normal clipping.
+template<class Particle>
+static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
+{
+  const int ex=Video::wide_extra;
+  for(int i=0;i<count;++i) {
+    if(!ex) {
+      screen.plot(color,particles[i].x,particles[i].y);
+      continue;
+    }
+    ff_render::weather_repeats(particles[i].x,Mp::SX,-ex,Mp::SX+ex,
+      [&](double x) { screen.plot(color,int(x),particles[i].y); });
+  }
+}
+
 void Rain::draw_object(Screen& screen,int plane)
 {
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
@@ -1154,10 +1172,7 @@ void Rain::draw_object(Screen& screen,int plane)
   }
   else
   {
-    for (int i=0;i<tsize;i++)
-    {
-      screen.plot(color,dott[i].x,dott[i].y);
-    }
+    draw_weather_wide(screen,color,dott,tsize);
   }
   screen.origin(ox,oy);
 }
@@ -1406,7 +1421,7 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
+  draw_weather_wide(screen,color,dott,tsize);
   screen.origin(ox,oy);
 }
 

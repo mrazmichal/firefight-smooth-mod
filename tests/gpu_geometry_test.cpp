@@ -329,6 +329,21 @@ int main()
     }
   if(ff_render::project_translation(-1,2,1)!=0 ||
      ff_render::project_translation(1,2,1)!=1) return 144;
+  // Widescreen weather repeats only visual anchors, including multiple
+  // periods, exact seam ties and fractional anchors.
+  for(int ex : {0,80,320,640}) for(int x : {0,1,159,319}) {
+    std::vector<int> actual,expected;
+    ff_render::weather_repeats(x,320,-ex,320+ex,[&](double v){actual.push_back(int(v));});
+    for(int p=-ex;p<320+ex;++p)
+      if(((p%320)+320)%320==x) expected.push_back(p);
+    if(actual!=expected) return 145;
+  }
+  std::vector<double> weather;
+  ff_render::weather_repeats(319.5,320,-1,320,[&](double v){weather.push_back(v);});
+  if(weather!=std::vector<double>{-0.5,319.5}) return 146;
+  if(ff_render::weather_anchor(0,2,0.5,320)!=319 ||
+     ff_render::weather_anchor(17,0,0.5,320)!=17 ||
+     ff_render::weather_anchor(319,-2,0.5,320)!=0) return 147;
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);
