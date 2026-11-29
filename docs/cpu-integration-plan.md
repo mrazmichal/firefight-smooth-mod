@@ -169,6 +169,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0 restart regression hardening: add opt-in fade-start and post-fade gameplay-present markers; arm the latter only after in-place restoration, consume once after display/copy and fade completion. Browser death/restart harness now requires ordered begin/restored/gameplay-present evidence before checking canvas pixels; a nonblank restart caption alone cannot satisfy it. No default behavior or activation change. Latest 1fc8deb fixtures passed (46319498529), corrected browser and full CI still running at inspection. Actual restart scenario pending.
 
+- CPU-0 restart regression: require an ordered fade-start / begin / restored / gameplay-present transaction with exact restart reason ([1926797](https://github.com/mrazmichal/firefight-smooth-mod/commit/19267971c8f2660c962107bc5829fa569a4ee2cf)); add six parser assertions ([fbd23b4](https://github.com/mrazmichal/firefight-smooth-mod/commit/fbd23b45e75139466a8ae4e184b379c2d9e3d610)). Fixtures not yet executed. Next verify fixture discovery in CI, run real death/restart in JSPI and Asyncify with GL and SDL, and preserve console evidence. Do not consider the black-screen fix accepted until actual gameplay pixels return. No engine, activation or pacing changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
