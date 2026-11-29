@@ -2,6 +2,8 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_gpu_effects.h"
+#include <vector>
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <string.h>
@@ -55,6 +57,7 @@
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
+  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
@@ -205,15 +208,20 @@ const char *scene_fragment =
 const char *scene_effect_fragment =
   "uniform usampler2D sprite, previous, lut;\n"
   "uniform int mode, constant_color;\n"
+  "uniform vec2 copy_delta;\n"
+  "uniform vec2 external_origin;\n"
+  "uniform int transparent_index;\n"
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
   "  ivec2 n = textureSize(sprite, 0);\n"
   "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  if (mode == 8) { ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = ivec2(p.x, int(copy_delta.y)-1-p.y)+ivec2(external_origin); index_out=texelFetch(sprite,q,0).r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
   "  int s = int(t.r);\n"
   "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
   "  if (mode == 2) { index_out = texelFetch(lut, ivec2(s,0),0).r; return; }\n"
+  "  if (mode == 4) { index_out = texelFetch(previous, ivec2(gl_FragCoord.xy)+ivec2(copy_delta),0).r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  int d = int(texelFetch(previous, ivec2(gl_FragCoord.xy),0).r);\n"
   "  ivec2 q = mode == 3 ? ivec2(d,0) : (mode == 5 ? ivec2(d,s) : ivec2(s,d));\n"
   "  index_out = texelFetch(lut,q,0).r;\n"
@@ -678,13 +686,14 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 }
 }
 
-int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
-                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
+static int scene_effect(unsigned texture, float x, float y, float w, float h,
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
+                       int dx, int dy, int transparent, int ex=0, int ey=0)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0) ||
-      color>255 || !(mode==1 || mode==2 || mode==3 || mode==5 || mode==6))
+      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8))
     return 0;
-  const unsigned required = mode==1 ? 0 : (mode<=3 ? 256 : 65536);
+  const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 ? 256 : 65536);
   if (lut_size!=required || (required && !lut)) return 0;
   if (!scene_effect_program)
     scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
@@ -693,7 +702,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2);
   if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
-  if (mode==3 || mode==5 || mode==6)
+  if (mode==3 || mode==4 || mode==5 || mode==6)
     gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,scene_w,scene_h);
   gl.ActiveTexture(GL_TEXTURE3);
   unsigned char zero=0;
@@ -708,6 +717,9 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"previous"),2);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"lut"),3);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"mode"),mode);
+    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"transparent_index"),transparent);
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"copy_delta"),float(dx),float(dy));
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"external_origin"),float(ex),float(ey));
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"constant_color"),int(color));
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"origin"),x,y);
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
@@ -720,4 +732,143 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
   return ok;
+}
+
+int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
+{
+  if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
+  if (mode==4 || mode==8) return 0; // requires explicit backing coordinates
+  return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1);
+}
+
+int vd_gl_scene_clear(unsigned color)
+{
+  if (!scene_active || color>255) return 0;
+  const GLuint value[4]={color,0,0,0};
+  gl.ClearBufferuiv(GL_COLOR,0,value);
+  return gl.GetError()==GL_NO_ERROR;
+}
+
+int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool)
+{
+  if (!scene_active || color>255) return 0;
+  if (w<=0 || h<=0) return 1;
+  const unsigned char pixel[2]={0,1};
+  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  if (!mask) return 0;
+  int ok=vd_gl_scene_effect(mask,float(x),float(y),float(w),float(h),
+                            tool?3:1,color,tool,tool?256:0);
+  vd_gl_sprite_free(mask);
+  return ok;
+}
+
+int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked)
+{
+  if (!scene_active || block<=0 || color>255) return 0;
+  if (x<0 || y<0 || block>scene_w || block>scene_h ||
+      x>scene_w-block || y>scene_h-block) return checked?1:0;
+  return vd_gl_scene_rectangle(x,y,block,block,color,nullptr);
+}
+
+// Resolved top-left coordinates on the same tightly packed scene. Reject
+// potentially dependent aliases before drawing, rather than snapshotting them.
+int vd_gl_scene_shcopy(unsigned mask,int x,int y,int w,int h,int sx,int sy)
+{
+  if (!scene_active || !mask || w<=0 || h<=0) return 0;
+  if (x<0 || y<0 || sx<0 || sy<0 || w>scene_w || h>scene_h ||
+      x>scene_w-w || sx>scene_w-w || y>scene_h-h || sy>scene_h-h) return 0;
+  if (x==sx && y==sy) return 1;
+  if (x<sx+w && sx<x+w && y<sy+h && sy<y+h) return 0;
+  return scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,y-sy,-1);
+}
+
+int vd_gl_scene_copy(int sx,int sy,int x,int y,int w,int h,int transparent)
+{
+  if (!scene_active || transparent < -1 || transparent > 255) return 0;
+  if (w<=0 || h<=0) return 1;
+  // This adapter accepts only in-bounds source rectangles. Destination is clipped.
+  if (sx<0 || sy<0 || w>scene_w || h>scene_h || sx>scene_w-w || sy>scene_h-h) return 0;
+  if (x<=-w || y<=-h || x>=scene_w || y>=scene_h) return 1;
+  if (x<0) { sx-=x; w+=x; x=0; }
+  if (y<0) { sy-=y; h+=y; y=0; }
+  if (w>scene_w-x) w=scene_w-x;
+  if (h>scene_h-y) h=scene_h-y;
+  if (x==sx && y==sy) return 1;
+  const bool overlap=x<sx+w && sx<x+w && y<sy+h && sy<y+h;
+  // memcpy overlap within a single row is undefined in the CPU port.
+  if (overlap && transparent==-1 && sy==y) return 0;
+  const unsigned char pixel[2]={0,1};
+  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  if (!mask) return 0;
+  int ok=1;
+  if (!overlap) {
+    ok=scene_effect(mask,float(x),float(y),float(w),float(h),4,0,nullptr,0,sx-x,y-sy,transparent);
+  } else {
+    // CPU visits rows top-to-bottom; transparent same-row overlap also
+    // visits columns left-to-right. Snapshot before each dependent operation.
+    for (int j=0;j<h && ok;++j) {
+      if (sy==y) {
+        for (int i=0;i<w && ok;++i)
+          ok=scene_effect(mask,float(x+i),float(y+j),1,1,4,0,nullptr,0,sx-x,y-sy,transparent);
+      } else {
+        ok=scene_effect(mask,float(x),float(y+j),float(w),1,4,0,nullptr,0,sx-x,y-sy,transparent);
+      }
+    }
+  }
+  vd_gl_sprite_free(mask);
+  return ok;
+}
+
+int vd_gl_scene_read_indices(unsigned char* output,std::size_t size)
+{
+  if (!scene_active || !output || size!=std::size_t(scene_w)*scene_h) return 0;
+  vd_gl_scene_end();
+  const int ok=vd_gl_scene_read_indices(output,scene_w,scene_h);
+  gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+  scene_active=true;
+  return ok;
+}
+
+int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
+                          int width,int height,int x,int y,int k,bool mirror,
+                          int clip_x,int clip_y,int clip_w,int clip_h,std::int64_t offset)
+{
+  if (!scene_active) return 0;
+  std::vector<ff_gpu::CopySpan> spans;
+  if (!ff_gpu::shcopy_spans(data,size,width,height,x,y,k,mirror,
+                           scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,offset,spans)) return 0;
+  if (!offset || spans.empty()) return 1;
+  const unsigned char pixel[2]={0,1};
+  unsigned mask=vd_gl_sprite_create(1,1,pixel);
+  if (!mask) return 0;
+  int ok=1;
+  for (const auto& span:spans) {
+    for (int i=0;i<span.count && ok;++i) {
+      int dx=span.x+i;
+      auto source=std::int64_t(span.y)*scene_w+dx+offset;
+      int sx=int(source%scene_w), sy=int(source/scene_w);
+      ok=scene_effect(mask,float(dx),float(span.y),1,1,4,0,nullptr,0,sx-dx,span.y-sy,-1);
+    }
+    if (!ok) break;
+  }
+  vd_gl_sprite_free(mask);
+  return ok;
+}
+
+int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
+                             int sx,int sy,int x,int y,int w,int h,int transparent)
+{
+  if (!scene_active || !source || source==scene_image || source==scene_scratch ||
+      source_w<=0 || source_h<=0 || transparent < -1 || transparent > 255) return 0;
+  if (w<=0 || h<=0) return 1;
+  if (sx<0 || sy<0 || w>source_w || h>source_h ||
+      sx>source_w-w || sy>source_h-h) return 0;
+  if (x<=-w || y<=-h || x>=scene_w || y>=scene_h) return 1;
+  if (x<0) { sx-=x; w+=x; x=0; }
+  if (y<0) { sy-=y; h+=y; y=0; }
+  if (w>scene_w-x) w=scene_w-x;
+  if (h>scene_h-y) h=scene_h-y;
+  return scene_effect(source,float(x),float(y),float(w),float(h),8,0,nullptr,0,
+                      0,scene_h,transparent,sx-x,sy-y);
 }

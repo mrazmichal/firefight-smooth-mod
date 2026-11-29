@@ -10,6 +10,19 @@
 #include <cstring>
 #include <string>
 #include <cctype>
+#include <cstdint>
+#include <algorithm>
+
+// Same ABI as the legacy walker, linked from cwengine (not a reimplementation).
+struct RLE {
+  int x,y,sx,sy,mirror,eos;
+  unsigned char* def;
+  int scr_sx,scr_sy,scr_llen;
+  unsigned char* scr_adr;
+};
+extern "C" { RLE rle; unsigned char* cc_result; }
+extern "C" void _uniput(int,intptr_t);
+extern "C" void _uniput_scaled(int,intptr_t,int,int);
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -184,7 +197,121 @@ static int run(SDL_Window* window)
     if (!ok) break;
   }
   vd_gl_sprite_free(columns); vd_gl_sprite_free(rows);
-  return ok?0:22;
+  if (!ok) return 22;
+  {
+  // Exhaustive input pairs, rendered into the integer target.
+  if (!vd_gl_scene_resize(256,256)) return 14;
+  std::vector<unsigned char> src(256*256*2), dst(src.size());
+  for (int s=0;s<256;++s) for (int d=0;d<256;++d) {
+    auto i=2*(s*256+d);
+    src[i]=static_cast<unsigned char>(s); dst[i]=static_cast<unsigned char>(d);
+    src[i+1]=dst[i+1]=1;
+  }
+  unsigned st=vd_gl_sprite_create(256,256,src.data()), dt=vd_gl_sprite_create(256,256,dst.data());
+  if (!st || !dt) return 15;
+  for (int mode : {0,1,2,3,5,6}) {
+    if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(dt,0,0,256,256)) return 16;
+    const auto* table=mode<=1?nullptr:(mode<=3?tool:lut);
+    if (!vd_gl_scene_effect(st,0,0,256,256,mode,11,table,mode<=1?0:(mode<=3?256:65536))) return 17;
+    std::vector<unsigned char> pixels(256*256);
+    if (!vd_gl_scene_read_indices(pixels.data(),pixels.size())) return 19;
+    vd_gl_scene_end();
+    for (int s=0;s<256;++s) for (int d=0;d<256;++d) {
+      unsigned expected=mode==0?s:mode==1?11:mode==2?tool[s]:mode==3?tool[d]:mode==5?lut[s*256+d]:lut[d*256+s];
+      if (pixels[s*256+d]!=expected) return 20;
+    }
+  }
+  vd_gl_sprite_free(st); vd_gl_sprite_free(dt);
+  if (!vd_gl_scene_begin(0) || !vd_gl_scene_clear(11) ||
+      !vd_gl_scene_plot(0,0,1,7,true) ||
+      !vd_gl_scene_copy(0,0,1,0,4,1,0) ||
+      !vd_gl_scene_rectangle(-1,1,3,1,9,nullptr) ||
+      !vd_gl_scene_rectangle(0,1,1,1,0,tool) ||
+      vd_gl_scene_copy(0,0,1,0,4,1) ||
+      !vd_gl_scene_shcopy(sprite,0,4,2,2,0,0)) return 21;
+  vd_gl_scene_end();
+  if (!vd_gl_scene_present(256,256,0,0,256,256)) return 22;
+  std::vector<unsigned char> out(256*256*4);
+  read(0,0,256,256,GL_RGBA,GL_UNSIGNED_BYTE,out.data());
+  if (error()!=GL_NO_ERROR) return 23;
+  for (int x=0;x<5;++x) if (out[4*(255*256+x)]!=7) return 24;
+  if (out[4*(254*256)]!=tool[9] || out[4*(254*256+1)]!=9 ||
+      out[4*(254*256+2)]!=11 || out[4*(251*256)]!=7) return 25;
+  // Real legacy walker oracle: mixed literal/fill rows, both mirror
+  // orders, signed offsets including row crossings, clipped and scaled.
+  unsigned char definition[]={
+    13,0,2,0,0,0,2,0,3,8,1,0,254,255,9,
+    7,0,1,0,0,0,251,255,4,
+    255,255
+  };
+  constexpr int root=16;
+  if (!vd_gl_scene_resize(root,root)) return 26;
+  std::vector<unsigned char> initial(root*root), covered(root*root*2), actual(root*root);
+  for (int i=0;i<root*root;++i) {
+    initial[i]=static_cast<unsigned char>(i);
+    covered[2*i]=initial[i]; covered[2*i+1]=1;
+  }
+  unsigned background=vd_gl_sprite_create(root,root,covered.data());
+  if (!background) return 27;
+  for (int k : {1,2}) for (bool mirror : {false,true})
+    for (int offset : {-17,-16,-1,1,16,17})
+      for (int x : {-1,3}) {
+        int y=3;
+        // For clipped-left cases with negative offsets, source still stays
+        // within root because y>=3. The legacy pointer arithmetic is valid.
+        std::vector<unsigned char> backing(root*root+64);
+        auto* base=backing.data()+32;
+        std::copy(initial.begin(),initial.end(),base);
+        rle={x,y,5*k,2*k,mirror?2:0,x>=0?4:3,definition,
+             root,root,root,base};
+        auto uses=reinterpret_cast<intptr_t>(base+offset);
+        if (k==1) _uniput(4,uses);
+        else _uniput_scaled(4,uses,k,2);
+        if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(background,0,0,root,root) ||
+            !vd_gl_scene_shcopy_rle(definition,sizeof(definition),5,2,x,y,k,mirror,
+                                    0,0,root,root,offset) ||
+            !vd_gl_scene_read_indices(actual.data(),actual.size())) return 28;
+        vd_gl_scene_end();
+        if (!std::equal(actual.begin(),actual.end(),base)) {
+          std::cerr<<"shcopy mismatch k="<<k<<" mirror="<<mirror<<" offset="<<offset<<" x="<<x<<"\n";
+          return 29;
+        }
+      }
+  // Distinct immutable texture and keyed clipping, including zero indices.
+  if (!vd_gl_scene_begin(99) ||
+      !vd_gl_scene_copy_texture(background,root,root,0,0,-2,1,5,2,3) ||
+      !vd_gl_scene_read_indices(actual.data(),actual.size())) return 30;
+  vd_gl_scene_end();
+  for (int yy=0;yy<root;++yy) for (int xx=0;xx<root;++xx) {
+    unsigned char expected=99;
+    if (yy>=1 && yy<3 && xx<3) {
+      unsigned char s=initial[(yy-1)*root+xx+2];
+      if (s!=3) expected=s;
+    }
+    if (actual[yy*root+xx]!=expected) return 31;
+  }
+  // Same-root copy reference follows Screen::copy's exact row/pixel order.
+  for (int key : {-1,0,17}) for (int dx : {-2,0,1,5}) for (int dy : {-2,0,1,5}) {
+    int sx=3,sy=3,x=3+dx,y=3+dy,w=5,h=4;
+    if (key==-1 && dy==0 && dx!=0 && dx>-w && dx<w) continue;
+    auto expected=initial;
+    if (dx || dy) for (int j=0;j<h;++j) {
+      if (key==-1) {
+        std::memcpy(expected.data()+(y+j)*root+x,expected.data()+(sy+j)*root+sx,w);
+      } else for (int i=0;i<w;++i) {
+        unsigned char s=expected[(sy+j)*root+sx+i];
+        if (s!=key) expected[(y+j)*root+x+i]=s;
+      }
+    }
+    if (!vd_gl_scene_begin(0) || !vd_gl_scene_sprite(background,0,0,root,root) ||
+        !vd_gl_scene_copy(sx,sy,x,y,w,h,key) ||
+        !vd_gl_scene_read_indices(actual.data(),actual.size())) return 32;
+    vd_gl_scene_end();
+    if (actual!=expected) return 33;
+  }
+  vd_gl_sprite_free(background);
+  }
+  return 0;
 }
 int main(int argc, char** argv)
 {
@@ -208,7 +335,7 @@ int main(int argc, char** argv)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,0);
   }
   SDL_Window* window=SDL_CreateWindow("GPU integration",SDL_WINDOWPOS_UNDEFINED,
-      SDL_WINDOWPOS_UNDEFINED,64,64,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
+      SDL_WINDOWPOS_UNDEFINED,256,256,SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
   const char* reason=nullptr;
   int result=1;
   if (window && vd_gl_init(window,&reason)) {
