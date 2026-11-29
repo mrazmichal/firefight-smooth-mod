@@ -6,6 +6,9 @@
 #include "1sp_gpu_backend.h"
 #include <compat/browser.h>
 #include <SDL.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>
+#endif
 #include <1ba.h>
 #include <1rg.h>
 
@@ -88,6 +91,14 @@ static bool strict_indexed (void)
   // CPU integration: GL is only a presentation backend, never a rasterizer.
   return false;
 }
+// Event callbacks only record state; all GL work stays on the presentation path.
+#ifdef __EMSCRIPTEN__
+static bool webgl_recovery_pending=false;
+static EM_BOOL webgl_lost(int, const void*, void*) {
+  webgl_recovery_pending=true;
+  return EM_TRUE; // prevent default: allow browser restoration
+}
+#endif
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -233,6 +244,10 @@ static void open_window (void)
     if(sdl_window&&vd_gl_init(sdl_window,&error))
     {
       gl_on=1;
+#ifdef __EMSCRIPTEN__
+      webgl_recovery_pending=false;
+      emscripten_set_webglcontextlost_callback("#canvas",nullptr,EM_TRUE,webgl_lost);
+#endif
       SYSINFO("video: OpenGL %s, %s", (char*)vd_gl_info(), Video::fullscreen ?"full screen" :"window");
     }
     else
@@ -535,6 +550,23 @@ void Video::restore_legacy_frame()
 void    VD_sdl::present (void)
 {
   native_frame_submitted=false;
+#ifdef __EMSCRIPTEN__
+  if(gl_on) {
+    if(vd_gl_context_lost()) {
+      webgl_recovery_pending=true;
+      native_session.invalidateCompleted();
+      browser_next_frame();
+      return;
+    }
+    if(webgl_recovery_pending) {
+      if(!vd_gl_restore_cpu_presentation())
+        throw std::logic_error("cannot restore WebGL presentation resources");
+      texture_w=texture_h=0;
+      webgl_recovery_pending=false;
+      MESSAGE("video: WebGL presentation restored");
+    }
+  }
+#endif
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
