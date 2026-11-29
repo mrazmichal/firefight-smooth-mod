@@ -168,10 +168,31 @@ int main() {
     native.execute(copy);
     require(native.view().cpuRead()[4*7+3]==11);
     copy.copyOrder=CopyOrder::legacyRows;
-    rejects([&]{native.execute(copy);});
+    native.execute(copy);
+    require(native.view().cpuRead()[4*7+3]==11);
     Command unrelated(Operation::clear,SurfaceView(std::make_shared<SurfaceStorage>(4,3,4)));
     rejects([&]{native.execute(unrelated);});
     rejects([&]{NativeCpuTarget oversized(p,32767,32767);});
+  }
+  // Fractional overlapping copies: opaque rows snapshot independently;
+  // keyed copies observe earlier writes within the same row.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuTarget native(picture,7,3);
+    auto physical=native.view();
+    Command copy(Operation::copy,picture);
+    copy.area={1,0,3,1}; copy.sourceArea={0,0,3,1};
+    copy.copyOrder=CopyOrder::legacyRows;
+    for(int keyed : {0,1}) {
+      for(int x=0;x<7;++x) physical.cpuWrite()[x]=uint8_t(x+1);
+      copy.keyedCopy=keyed!=0;
+      native.execute(copy);
+      // Destination centers sample source columns 0,1,2,3,4.
+      const int opaque[]={1,2,1,2,3,4,5};
+      const int ordered[]={1,2,1,2,1,2,1};
+      for(int x=0;x<7;++x)
+        require(physical.cpuRead()[x]==(keyed?ordered[x]:opaque[x]));
+    }
   }
   // Ordered shadow reads see previous writes, not a snapshot.
   {

@@ -360,21 +360,26 @@ inline void executeFractionalPrimitive(const Command& c) {
   }
 }
 // Fractional copies sample an explicit integer source rectangle. Snapshot
-// preserves overlapping copies; legacy row order is only defined at parity.
+// preserves overlapping copies. Legacy copies snapshot one source row for
+// opaque writes, or observe preceding pixel writes for keyed copies.
 inline void executeFractionalCopy(const Command& c) {
   const auto a=fractionalBounds(c);
   const auto b=c.sourceArea;
   const auto& s=c.source;
   const auto& d=c.destination;
   if(!contains({0,0,s.rect.w,s.rect.h},b) || b.w<=0 || b.h<=0 ||
-     b.w>32767 || b.h>32767 ||
-     (c.copyOrder==CopyOrder::legacyRows && s.aliases(d)))
+     b.w>32767 || b.h>32767)
     throw std::logic_error("unsupported fractional copy");
   if(!a.w || !a.h) return;
   const auto* src=s.cpuRead()+size_t(b.y)*s.storage->stride()+b.x;
   std::vector<uint8_t> snapshot;
   int stride=s.storage->stride();
-  if(s.aliases(d)) {
+  const bool alias=s.aliases(d);
+  const bool ordered=alias && c.copyOrder==CopyOrder::legacyRows;
+  const bool rowSnapshot=ordered && !c.keyedCopy && c.transparent<0;
+  std::vector<uint8_t> row;
+  if(rowSnapshot) row.resize(b.w);
+  if(alias && !ordered) {
     snapshot.resize(size_t(b.w)*b.h);
     for(int y=0;y<b.h;++y)
       std::memcpy(snapshot.data()+size_t(y)*b.w,src+size_t(y)*stride,b.w);
@@ -383,9 +388,14 @@ inline void executeFractionalCopy(const Command& c) {
   auto* dst=d.cpuWrite();
   for(int64_t y=a.y;y<int64_t(a.y)+a.h;++y) {
     const auto sy=((y*65536+32768-c.y16)*b.h)/c.h16;
+    const auto* sourceRow=src+size_t(sy)*stride;
+    if(rowSnapshot) {
+      std::memcpy(row.data(),sourceRow,b.w);
+      sourceRow=row.data();
+    }
     for(int64_t x=a.x;x<int64_t(a.x)+a.w;++x) {
       const auto sx=((x*65536+32768-c.x16)*b.w)/c.w16;
-      const auto v=src[size_t(sy)*stride+size_t(sx)];
+      const auto v=sourceRow[size_t(sx)];
       if(int(v)!=c.transparent) dst[size_t(y)*d.storage->stride()+size_t(x)]=v;
     }
   }

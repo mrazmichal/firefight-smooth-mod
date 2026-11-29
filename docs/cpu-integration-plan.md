@@ -79,6 +79,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 native fractional world rectangles: solid and LUT Screen rectangles use prepared fractional residuals only for a matching hires native scope; defer clipping until projection, preserve legacy/HUD origins and upside-down sign. Added native pixel-center clipping and adjacent LUT fixture. Engine adapter runtime coverage and CI pending; gate remains closed.
 
+- CPU-2/3 fractional alias copies: native projected copies retain explicit snapshot versus legacy row ordering. Opaque overlapping rows snapshot only their sampled source row; keyed copies observe preceding writes, including same-row overlap. Reject visible copies whose downscaled source has no physical coverage. Added noninteger native overlap fixture; exact legacy path unchanged. CI and runtime verification pending; native gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

@@ -162,15 +162,11 @@ public:
           const auto center=project((int64_t(sv.x)+b.x)*65536+32768,
                                     (int64_t(sv.y)+b.y)*65536+32768,0,0);
           c.sourceArea={int(center.x/65536),int(center.y/65536),1,1};
-        } else if(input.copyOrder==CopyOrder::legacyRows) {
-          // Preserve legacy ordering only for an exact integer translation
-          // at identical scale; never silently turn an alias into a snapshot.
-          const auto dest=fractionalBounds(c);
-          if(c.x16%65536 || c.y16%65536 || c.w16%65536 || c.h16%65536 ||
-             dest.w!=mapped.w || dest.h!=mapped.h ||
-             int64_t(dest.w)*65536!=c.w16 || int64_t(dest.h)*65536!=c.h16)
-            throw std::logic_error("fractional legacy alias not migrated");
-          c.coordinates=Coordinates::parity; c.area=dest;
+        } else if(!mapped.w || !mapped.h) {
+          // A subpixel source may have no physical coverage when downscaled.
+          // Do not invent source indices from a neighboring region.
+          if(!fractionalBounds(c).w) return;
+          throw std::logic_error("native copy source has no physical coverage");
         }
       } else {
         if(input.op==Operation::sampledEffect || input.source.storage->role()!=Role::cpu)
