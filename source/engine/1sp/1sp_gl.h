@@ -48,3 +48,8 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
 int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size);
+
+#include "1sp_gpu_batch.h"
+// Counts scene draws and attempted LUT transfers/copies; resident bytes exclude driver overhead.
+ff_gpu::PerformanceCounters vd_gl_scene_counters();
+void vd_gl_scene_reset_counters();
