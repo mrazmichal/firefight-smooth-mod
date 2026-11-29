@@ -87,6 +87,8 @@ Verified run [46300304489](https://github.com/mrazmichal/firefight-smooth-mod/ac
 
 Diagnostic run [46302244898](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302244898) built the instrumented executable successfully but ASan stopped both paths during startup in RegData::FromRegistry at strcpy(NetGameName,temp), where the registry returns the destination itself as default. UBSan also identified Text::endarea reading areaid[-1] and unaligned packed text counts in convert_texts. Fix exact self-copy for game/player names and bound persisted copies; reorder endarea guard. Packed text alignment remains open; no renderer crash stack obtained yet. Retrigger diagnostic workflow for these source changes. No GPU parity or crash fix claimed.
 
+Startup diagnostic follow-up: replace unaligned int pointer access to packed variable-length text group counts in convert_texts/get_menu_text with memcpy-based loads, initialization and increments. The existing consumer already uses memcpy; byte layout, integer width, count order and parser semantics are retained. Diagnostic run 46302523728 on 175fe8e still in progress at inspection; no runtime verification of this patch yet. Both GPU crashes remain open.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
