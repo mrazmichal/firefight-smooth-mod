@@ -345,6 +345,8 @@ public:
     if(binding_) completed_=presented;
     binding_.reset();
   }
+  // Legacy drawing supersedes any previously completed native picture.
+  void invalidateCompleted() noexcept { completed_=false; }
   // Explicit one-time transition, not a per-frame synchronization. Preserve
   // stride padding and never copy a frame into a different picture generation.
   bool restoreLegacy(const SurfaceView& picture) {
