@@ -20,7 +20,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep integration evidence while this branch is changing rapidly.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/gpuConversionIntegration' }}
 
 jobs:
   # Which platforms run when. macOS runner minutes cost a multiple of Linux minutes:
@@ -80,6 +81,47 @@ jobs:
         if: matrix.preset == 'linux-gcc'
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^renderer_desktop_smoke$' --no-tests=error --output-on-failure
+
+      # Report the real-game parity gates separately from established CPU and
+      # synthetic GPU regressions until the integration gates are closed.
+      - name: Experimental strict GPU game parity
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/gpuConversionIntegration'
+        continue-on-error: true
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ctest-logs-${{ matrix.preset }}
+          path: build/${{ matrix.preset }}/Testing/Temporary/
+          if-no-files-found: ignore
+
+      # The browser build (phase 9) has no tests of its own: the node build above runs them.
+      - name: Build for the browser (Debug + Release)
+        if: matrix.preset == 'node-emscripten'
+        run: cmake --workflow --preset web-emscripten
+
+      - name: Upload vcpkg logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-logs-${{ matrix.preset }}
+          path: |
+            ${{ env.VCPKG_ROOT }}/buildtrees/*/*.log
+            build/${{ matrix.preset }}/vcpkg-manifest-install.log
+          if-no-files-found: ignore
+ --no-tests=error --output-on-failure
+
+      - name: Preserve GPU parity diagnostics
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/gpuConversionIntegration'
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-game-parity
+          path: |
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_level1_parity/
+          if-no-files-found: ignore
 
       - name: Preserve regression logs
         if: always()

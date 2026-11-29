@@ -55,6 +55,8 @@ Gate A/B/D device ownership follow-up: strict VD_sdl initializes and binds the v
 
 Gate B/D statistics background follow-up: opaque Screen::copy accepts an opt-in CPU source cache hint, used by both statistics background copies. A single scene-local texture retains exact packed index/coverage bytes (up to 8 MiB); equal dimensions/bytes reuse it, mutations replace it, scene destruction releases it, larger sources use the existing temporary upload. No change to CPU rendering, frozen pattern phase or clipping. CPU packing/comparison still occurs; this is not an atlas or general transfer-free gameplay claim. Extended external-copy fixture for repeated and mutated sources. CI 46297458576 in progress at inspection; local build/GL tests not run.
 
+CI integration follow-up: disable cancellation of running CI on gpuConversionIntegration only; GitHub concurrency may still replace pending runs. Linux GCC adds experimental real-game parity under Mesa/Xvfb and retains captures/logs as artifacts. The step is explicitly nonblocking until title/mission parity is proven; established tests remain blocking. Run 46297637484 was in progress before this change. No claim of successful game parity or physical GPU performance.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
