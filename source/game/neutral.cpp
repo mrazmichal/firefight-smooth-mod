@@ -1,4 +1,5 @@
 #include "headers.h"
+#include <vector>
 
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
@@ -925,6 +926,66 @@ void Night::draw_object(Screen& screen,int plane)
   {
     screen.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
   }
+  // For zoom, rasterize each darkness mask once, then reuse its reflected edge
+  // samples directly. Thousands of 1x1 clipped sprite walks were prohibitively slow.
+  if(Video::tall_extra)
+  {
+    const int w=screen.convert(Mp::SX), h=screen.convert(Mp::SY);
+    const int unit=screen.convert(1);
+    const int left=screen.convert(Video::wide_extra);
+    const int top=screen.convert(Video::tall_extra);
+    std::vector<unsigned char> storage(w*h);
+    Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
+    Tool mark;
+    memset(mark.conv,1,sizeof(mark.conv));
+    // Map every expanded pixel to the corresponding stock edge sample.
+    std::vector<int> mx(screen.real_sx), my(screen.real_sy);
+    for(int x=0;x<screen.real_sx;x++)
+    {
+      int p=x-left;
+      if(p<0 || p>=w)
+      {
+        bool low=p<0;
+        int d=low?(-1-p)/unit:(p-w)/unit;
+        int t=(d-1)%6;
+        int j=d==0?0:1+((t<=3)?t:6-t);
+        int sub=x%unit;
+        p=(low?j*unit:w-(j+1)*unit)+sub;
+      }
+      mx[x]=p;
+    }
+    for(int y=0;y<screen.real_sy;y++)
+    {
+      int p=y-top;
+      if(p<0 || p>=h)
+      {
+        bool low=p<0;
+        int d=low?(-1-p)/unit:(p-h)/unit;
+        int t=(d-1)%6;
+        int j=d==0?0:1+((t<=3)?t:6-t);
+        p=(low?j*unit:h-(j+1)*unit)+y%unit;
+      }
+      my[y]=Video::upside_down?h-1-p:p;
+    }
+    for(int i=0;i<get_phases_num()-status;i++)
+    {
+      mask.cls(0);
+      mask.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)&mark);
+      const unsigned char *conv=tools[i+status]->conv;
+      for(int y=0;y<screen.real_sy;y++)
+      {
+        int py=Video::upside_down?screen.real_sy-1-y:y;
+        unsigned char *dst=screen.adr+py*screen.real_llen;
+        const unsigned char *src=mask.adr+my[y]*mask.real_llen;
+        bool outside=y<top||y>=top+h;
+        for(int x=0;x<screen.real_sx;x++)
+          if((outside||x<left||x>=left+w)&&src[mx[x]])
+            dst[x]=conv[dst[x]];
+      }
+    }
+  }
+  else
+  {
   // Mods: widescreen. The darkness picture is the stock 320 columns wide; each side strip
   // repeats the picture's edge columns, one strip column at a time through a 1-column window:
   // the column at the join, then back and forth over the next three (the picture is dithered,
@@ -946,35 +1007,6 @@ void Night::draw_object(Screen& screen,int plane)
       }
     }
   }
-  // Extend the original dithered darkness pattern above and below the stock view.
-  int tall=Video::tall_extra;
-  for(int k=0;k<tall;k++)
-  {
-    int t=(k-1)%6;
-    int j=(k==0)?0:1+((t<=3)?t:6-t);
-    Screen top(screen,e,tall-1-k,Mp::SX,1);
-    Screen bottom(screen,e,tall+Mp::SY+k,Mp::SX,1);
-    for(int i=0;i<get_phases_num()-status;i++)
-    {
-      top.shape(Mp::SX/2,Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-      bottom.shape(Mp::SX/2,j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-    }
-    for(int col=0;col<e;col++)
-    {
-      int u=(col-1)%6;
-      int q=(col==0)?0:1+((u<=3)?u:6-u);
-      Screen tl(screen,e-1-col,tall-1-k,1,1);
-      Screen tr(screen,e+Mp::SX+col,tall-1-k,1,1);
-      Screen bl(screen,e-1-col,tall+Mp::SY+k,1,1);
-      Screen br(screen,e+Mp::SX+col,tall+Mp::SY+k,1,1);
-      for(int i=0;i<get_phases_num()-status;i++)
-      {
-        tl.shape(Mp::SX/2-q,Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-        tr.shape(q-(Mp::SX/2-1),Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-        bl.shape(Mp::SX/2-q,j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-        br.shape(q-(Mp::SX/2-1),j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-      }
-    }
   }
   screen.origin(ox,oy);
 }
