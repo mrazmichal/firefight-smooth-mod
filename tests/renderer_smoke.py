@@ -179,7 +179,7 @@ def restart_completed(logs, reason):
     return False
 
 
-def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=None, automatic=False):
+def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=None, automatic=False, injected_death=False):
     """Exercise the real in-place restoration, not a page reload.
     Start a single-player mission using the normal game menus. The default
     requests a one-shot restart after 120 active ticks; manual mode waits
@@ -200,6 +200,7 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=Non
             page.goto(url.rstrip("/") + f"/?gl={gl}&smooth=2&restart_trace=1" +
                       ("" if manual_death else "&restart_test_tick=120") +
                       ("&restart_test_autostart=1" if automatic else "") +
+                      ("&restart_test_death=1" if injected_death else "") +
                       ("&asyncify" if asyncify else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
@@ -209,11 +210,13 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=Non
             print(("Automatically starting a single-player mission. " if automatic else "Start a single-player mission. ") +
                   ("Allow the player ship to die." if manual_death else "The test requests a restart after 120 active ticks."), flush=True)
             deadline = time.monotonic() + timeout
-            reason = 2 if manual_death else 1
+            reason = 2 if manual_death or injected_death else 1
             while time.monotonic() < deadline:
                 if errors or missing:
                     raise RuntimeError("browser error before restart: " + str(errors + missing))
-                if restart_completed(logs, reason) and (not automatic or any("RESTARTTRACE autostart" in line for line in logs)):
+                if (restart_completed(logs, reason) and
+                    (not automatic or any("RESTARTTRACE autostart" in line for line in logs)) and
+                    (not injected_death or any("RESTARTTRACE test-death " in line for line in logs))):
                     break
                 page.wait_for_timeout(100)
             else:
@@ -243,7 +246,8 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death, output=Non
         finally:
             evidence = {"console": logs, "page_errors": errors, "failed_requests": missing,
                         "engine": engine, "asyncify": asyncify, "gl": gl,
-                        "manual_death": manual_death, "automatic": automatic}
+                        "manual_death": manual_death, "automatic": automatic,
+                        "injected_death": injected_death}
             if output:
                 output.mkdir(parents=True, exist_ok=True)
                 (output / "restart.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
@@ -266,6 +270,7 @@ def main():
     p.add_argument("--restart", action="store_true", help="verify browser reload returns to Ready")
     p.add_argument("--mission-restart", action="store_true", help="headed single-player in-place restart test")
     p.add_argument("--automatic-restart", action="store_true", help="headless first-mission synthetic restart diagnostic")
+    p.add_argument("--automatic-death", action="store_true", help="inject lethal health loss and verify normal ship death/restart in headless browser")
     p.add_argument("--manual-death", action="store_true", help="require real player death instead of test restart request")
     p.add_argument("--restart-output", type=Path, help="save mission restart console evidence and successful canvas screenshot")
     p.add_argument("--timeout", type=int, default=300, help="mission restart observation seconds")
@@ -279,10 +284,12 @@ def main():
         p.error("--url required")
     if a.timed_matrix:
         return timed_matrix(a.url, a.engine, a.asyncify, a.timed_matrix, a.headed, a.refresh_hz)
-    if a.automatic_restart and a.manual_death:
-        p.error("--automatic-restart cannot be combined with --manual-death")
-    if a.mission_restart or a.manual_death or a.automatic_restart:
-        return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death, a.restart_output, a.automatic_restart)
+    if (a.automatic_restart or a.automatic_death) and a.manual_death:
+        p.error("automatic diagnostics cannot be combined with --manual-death")
+    if a.automatic_restart and a.automatic_death:
+        p.error("choose one automatic diagnostic")
+    if a.mission_restart or a.manual_death or a.automatic_restart or a.automatic_death:
+        return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death, a.restart_output, a.automatic_restart or a.automatic_death, a.automatic_death)
     return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart, headed=a.headed)
 
 if __name__ == "__main__":
