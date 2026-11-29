@@ -271,6 +271,9 @@ void Sprite::load (char *_filename)
       memset(phase,0,phases*sizeof(Phase));
       data->phase=phase;
       data->phases=phases;
+      data->gpu_first_id=gpu_next_id;
+      gpu_next_id+=uint64_t(phases)*6;
+      data->gpu_revision=1;
       data->rle_sizes[0]=h.phases && h.rledata ? h.rledata_size : 0;
       data->rle_sizes[1]=l.phases && l.rledata ? l.rledata_size : 0;
       data->rle_sizes[2]=c.phases && c.rledata ? c.rledata_size : 0;

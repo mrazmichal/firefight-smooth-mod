@@ -56,6 +56,23 @@ void Spr::quit (void)
 
 extern "C" int _pconv (unsigned char *def, Tool &t);
 
+uint64_t Sprite::gpu_next_id=1;
+
+bool Sprite::gpu_definition_key(int p, int type, int mirror, uint64_t &id, uint64_t &revision) const
+{
+  if (!data || p<0 || p>=data->phases) return false;
+  int slot;
+  switch (type) {
+  case Spr::hires: slot=0; break;
+  case Spr::lores: slot=1; break;
+  case Spr::collis: return false;
+  default: return false;
+  }
+  id=data->gpu_first_id+uint64_t(p)*6+slot*2+(mirror&1);
+  revision=data->gpu_revision;
+  return true;
+}
+
 bool Sprite::gpu_definition_span(int p, int type, int mirror,
     const unsigned char *&bytes, size_t &size) const
 {
@@ -93,6 +110,7 @@ bool Sprite::gpu_definition_span(int p, int type, int mirror,
 
 void Sprite::convert (Tool &t)
 {
+  if (data) ++data->gpu_revision;
   for (int i=0; i<phases; i++)
   {
     if (phase[i].hires.def[0]) {
@@ -165,11 +183,11 @@ void Sprite::free (void)
       {
         Heap::free(rledata[2],FILE_LINE);
       }
-      data=NULL;
-      phase=NULL;
-      name=NULL;
-      rledata[0]=rledata[1]=rledata[2]=NULL;
     }
+    data=NULL;
+    phase=NULL;
+    name=NULL;
+    rledata[0]=rledata[1]=rledata[2]=NULL;
   }
 }
 
