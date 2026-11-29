@@ -53,6 +53,7 @@ class Smooth
    // The drawing
    static int  active(void) {return frame_active;}
    static bool subpixel_active(void);
+   static double visual_fraction(void); // read-only interpolation fraction
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Read-only 16.16 visual coordinates; caller must exclude HUD planes.
    // False outside active frames or for screen-space objects.

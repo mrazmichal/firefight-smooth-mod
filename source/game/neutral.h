@@ -324,6 +324,7 @@ public Visible
    struct Pair
    {
      int x,y,count;
+     int visual_dx,visual_dy; // last tick displacement; zero on respawn
    } *dott;
    struct Wkt
    {

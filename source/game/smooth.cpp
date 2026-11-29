@@ -480,6 +480,8 @@ static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
   calculate_object_shift(v,ax,ay,fx,fy);
 }
 
+double Smooth::visual_fraction(void) {return frame_active?alpha:1.0;}
+
 bool Smooth::subpixel_active(void)
 {
   return frame_active && cpu_subpixel;

@@ -83,6 +83,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 transition groundwork: NativeCpuSession tracks completed frames separately from abandoned draws and exposes a one-shot center-sampled restore into the matching logical picture, preserving row padding. Mission guard reports successful return from copy2vga; Video exposes explicit restoration. Transition call sites and actual presentation-success signaling still need audit before activation. No per-frame copy, default or pacing change. Added isolated transition fixtures; CI pending.
 
+- CPU-4 snow dots: retain last tick displacement as visual-only data, zero it on respawn, and interpolate wrapped particle anchors using the existing frame fraction in native scope. Render original one-unit dots as fractional rectangles. Legacy plot path, RNG calls and authoritative position updates retained. Runtime/fixture validation pending; native gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
