@@ -1114,6 +1114,18 @@ void Game::go(void)
       MESSAGE("demo %s: in sync to the end (%u blocks)",name,blocks);
     throw TerminateGame();
   }
+  // Explicit diagnostic: enter the first single-player mission without title/menu input.
+  // Keep the pilot frozen for this run, including exception/quit paths.
+  if (Cmd_line::get_int("restart_test_autostart",0)==1 &&
+      Cmd_line::get_int("restart_test_tick",0)>0 &&
+      !Mp::BUILDSPRITESMODE && !NoNet::is_network_mode())
+  {
+    Pilot::freeze();
+    Pilot::set_level(0);
+    MESSAGE("RESTARTTRACE autostart");
+    play();
+    throw TerminateGame();
+  }
   if (Mp::BUILDSPRITESMODE)
   {
     while (1)
