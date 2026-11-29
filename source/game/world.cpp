@@ -258,9 +258,11 @@ Parameters* Update::params;
 
 void Update::freez(World* world)
 {
-  lobject=(Lobject*)Heap::alloc(world->get_level().size*sizeof(Lobject),"Update::lobjects");
+  // Level::size includes the reserved index zero. Snapshot only [1,size).
+  const size_t object_bytes=size_t(world->get_level().size-1)*sizeof(Lobject);
+  lobject=(Lobject*)Heap::alloc(object_bytes,"Update::lobjects");
   params=(Parameters*)Heap::alloc(LevImp::parameters_indx*sizeof(Parameters),"Update::params");
-  memcpy(lobject,&world->get_level()[1],world->get_level().size*sizeof(Lobject));
+  memcpy(lobject,&world->get_level()[1],object_bytes);
   memcpy(params,LevImp::parameters,LevImp::parameters_indx*sizeof(Parameters));
 }
 
@@ -284,7 +286,7 @@ void Update::realase(World* world,GameManager* gm)
   Brick::quit();
   NoNet::quit_resources();
   gm->clean_up();
-  memcpy(&world->get_level()[1],lobject,world->get_level().size*sizeof(Lobject));
+  memcpy(&world->get_level()[1],lobject,size_t(world->get_level().size-1)*sizeof(Lobject));
   memcpy(LevImp::parameters,params,LevImp::parameters_indx*sizeof(Parameters));
   world->get_level().update(0);
   Counter::run(&world->get_level());
