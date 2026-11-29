@@ -335,7 +335,7 @@ static int native_logical_commands()
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,8,viewport)) return 140;
-  SurfaceView sub(logical,{2,2,4,4});
+  auto sub=SurfaceView(logical).subview({2,2,4,4});
   Command clear(Operation::clear,sub); clear.color=9;
   Command native(Operation::rectangle,SurfaceView(gpu));
   if(!project_native_legacy_command(clear,SurfaceView(gpu),viewport,10,8,native))
@@ -369,7 +369,8 @@ static int native_logical_source_commands()
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 144;
-  SurfaceView src(logical,{1,1,4,4}),dst(logical,{3,2,4,4});
+  auto src=SurfaceView(logical).subview({1,1,4,4});
+  auto dst=SurfaceView(logical).subview({3,2,4,4});
   Command seed(Operation::rectangle,src); seed.area={1,1,1,1}; seed.color=7;
   Command native(Operation::rectangle,SurfaceView(gpu));
   if(!project_native_legacy_command(seed,SurfaceView(gpu),viewport,10,8,native)) return 145;

@@ -192,10 +192,16 @@ int main()
        24,24,4,5,15,15,-1,legacy) ||
        !native_shcopy_spans(shadow,sizeof(shadow),2,2,3,4,2*k,2*k,mirror,
        24,24,4,5,15,15,-1,0,projected)) return 62;
-    if(legacy.size()!=projected.size()) return 63;
-    for(std::size_t i=0;i<legacy.size();++i)
-      if(legacy[i].x!=projected[i].x||legacy[i].y!=projected[i].y||
-         legacy[i].count!=projected[i].count) return 64;
+    // At scale 1 the legacy walker groups literal runs; the native
+    // walker emits each texel separately. Compare ordered pixels instead
+    // of the incidental span partition.
+    auto flatten=[](const std::vector<CopySpan>& v) {
+      std::vector<int> pixels;
+      for(const auto& span:v) for(int i=0;i<span.count;++i)
+        pixels.push_back(span.y*24+span.x+i);
+      return pixels;
+    };
+    if(flatten(legacy)!=flatten(projected)) return 64;
   }
   std::vector<CopySpan> spans;
   if(!native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,

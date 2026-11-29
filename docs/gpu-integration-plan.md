@@ -183,6 +183,8 @@ Phase 3 logical/physical bridge: project_native_legacy_command converts canonica
 
 Phase 3 logical source bridge: map same-root sampledEffect and integral-translation copy from distinct logical subviews to physical root; sample the center of the original logical pixel, preserve copy order/transparency, reject unresolved source/clip and unsupported independent source. GL/GLES fixture checks original sample and copied pixels using independent oracle. New code not built or executed; native production binding remains disabled. bf138481 remaining parity in progress; 1c91168 crash diagnostics successful but not full parity evidence.
 
+CI correction: run 46314577988 on b25ebd1 failed at compile of gpu_gl_test.cpp (three invalid SurfaceView constructors). Use validated root.subview() API. Also compare ordered pixels rather than span grouping in native shadow geometry oracle, since scale 1 legacy literal runs coalesce. No production changes. Corrected tests not yet rerun; strict parity steps in failed run were skipped.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
