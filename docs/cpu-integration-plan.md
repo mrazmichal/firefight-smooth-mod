@@ -75,6 +75,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 physical screenshot driver: native scopes now save the full physical indexed viewport and palette-resolved BMP at native dimensions; legacy logical/GPU captures and block-parity downscale remain unchanged. Native capture deliberately bypasses legacy downscale. Raw .idx remains headerless, with dimensions available from its paired BMP. Live native gate remains closed; runtime screenshot and regression verification pending.
 
+- CPU-3 native frame initialization: each acquired mission frame clears the packed physical target with the world clear palette index before drawing; same-size reuse never carries uncovered pixels forward, and allocation/resize does not touch legacy picture or collision data. Added reuse/custom clear/partial draw/resize fixtures. This policy is native-only; visual parity for conditional backgrounds is still to be measured. Activation gate remains closed; CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

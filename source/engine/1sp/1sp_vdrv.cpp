@@ -463,7 +463,7 @@ static void ensure_picture_texture(int w,int h)
 
 // Keep the activation gate closed until CPU-0/1 and raw-access audits pass.
 // This is intentionally not a user-selectable option yet.
-bool Video::begin_native_frame(Screen& picture)
+bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
   constexpr bool validated_native_mission=false;
   if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
@@ -476,7 +476,7 @@ bool Video::begin_native_frame(Screen& picture)
   output_size(&out_w,&out_h);
   const auto& root=picture.render_view();
   layout(root.rect.w,root.rect.h,out_w,out_h,&dst,&sharp);
-  return native_session.beginFrame(root,dst.w,dst.h);
+  return native_session.beginFrame(root,dst.w,dst.h,static_cast<uint8_t>(clear_index));
 }
 
 void Video::end_native_frame()

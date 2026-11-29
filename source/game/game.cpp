@@ -495,7 +495,7 @@ void Game::render_frame(int stepped)
   };
   double draw_t1;
   {
-    NativeFrameGuard native{Video::begin_native_frame(picture)};
+    NativeFrameGuard native{Video::begin_native_frame(picture,world->get_cls_color())};
     display_service(picture);
     draw_t1=Smooth::now();
     Display::copy2vga();

@@ -215,13 +215,18 @@ public:
     target_=std::move(replacement);
     return true;
   }
-  bool beginFrame(const SurfaceView& picture,int w,int h) {
+  bool beginFrame(const SurfaceView& picture,int w,int h,uint8_t clearIndex=0) {
     if(ScopedRenderTarget::active())
       throw std::logic_error("nested native frame");
     prepare(picture,w,h);
     if(!w || !h) return false;
-    binding_=std::make_unique<ScopedRenderTarget>(
+    auto binding=std::make_unique<ScopedRenderTarget>(
       picture,*target_,ScopedRenderTarget::Kind::nativeCpu);
+    // A mission frame is a fresh composition, even at unchanged dimensions.
+    // Clear the physical target, never the logical CPU picture or collision data.
+    const auto& physical=target_->view();
+    std::memset(physical.cpuWrite(),clearIndex,size_t(physical.rect.w)*physical.rect.h);
+    binding_=std::move(binding);
     return true;
   }
   void endFrame() { binding_.reset(); }
