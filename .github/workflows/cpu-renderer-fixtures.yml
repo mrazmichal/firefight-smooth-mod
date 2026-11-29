@@ -32,3 +32,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s tests -p 'frame_trace_test.py'
+      - run: python3 -m unittest discover -s tests -p 'renderer_smoke_test.py'

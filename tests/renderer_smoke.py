@@ -104,7 +104,15 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
     return 0
 
 def simulation_rows(log):
-    rows = re.findall(r"\bSIMTRACE (\d+ -?\d+ -?\d+)", log)
+    rows = []
+    for line in log.splitlines():
+        marker = re.search(r"\bSIMTRACE\s+(.*)", line)
+        if not marker:
+            continue
+        row = re.fullmatch(r"(\d+)\s+(-?\d+)\s+(-?\d+)\s*", marker.group(1))
+        if not row:
+            raise RuntimeError("malformed simulation checksum publication")
+        rows.append(" ".join(str(int(value)) for value in row.groups()))
     if len(rows) < 2:
         raise RuntimeError("missing simulation checksum publications")
     for ordinal, row in enumerate(rows, 1):
@@ -113,6 +121,8 @@ def simulation_rows(log):
     return rows
 
 def compare_simulation(reference, candidate):
+    if len(reference) < 2 or len(candidate) < 2:
+        raise RuntimeError("insufficient simulation checksum publications")
     for i, (a, b) in enumerate(zip(reference, candidate), 1):
         if a != b:
             raise RuntimeError(f"simulation divergence at publication {i}: {a} != {b}")

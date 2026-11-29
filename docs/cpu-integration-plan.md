@@ -161,6 +161,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0/1/5 browser diagnostic workflow: build exact triggering SHA using existing pinned Pages SDK/cache steps, serve locally (no deployment), run timed matrix separately for JSPI/Asyncify, retain logs, trace and timing artifacts even on failure. Explicit unsupported-runtime failure; headless software browser is not hardware refresh acceptance. Triggered on workflow introduction or manual dispatch to avoid duplicating builds on every commit. Previous Pages passed 5d970af (46318388155), standalone fixtures passed cc49a1a (46318549865). Full CI and new workflow pending.
 
+- CPU-1 regression harness hardening: reject malformed SIMTRACE records rather than silently accepting numeric prefixes, normalize numeric fields, reject empty comparisons, and unit-test missing/duplicate/reordered publications and first checksum/RNG divergence. Wire Python tests into standalone fixtures workflow without Playwright dependency. Browser diagnostic build at 2fa3095 passed (46318713977); JSPI/Asyncify replay jobs queued at inspection. No engine changes or gate changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
