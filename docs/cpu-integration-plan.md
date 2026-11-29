@@ -202,6 +202,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-2 local verification: GCC and Clang standalone FLC fixtures compiled and passed with address/undefined sanitizers, leak detection and no sanitizer recovery. Source and test copies matched exact Git blob SHA 54ec8ed8183116ccc3be345a0adce7603602f6e5 and 033f07ffc78b1e604a7b8954fa3b4e9a793e67e9. Full checkout still blocked by github.com DNS; this verifies packet fixtures only, not original assets or engine integration. Native gates remain closed.
 
+- CPU-3 point sampling audit: stock picture centers remain inside the physical target under supported centered 100–150% zoom. Added independent rational reference coverage for 36 combinations of odd/minimal drawable sizes and zoom, nested aliases, rejected invalid coordinates and unchanged legacy storage ([57a5b7b](https://github.com/mrazmichal/firefight-smooth-mod/commit/57a5b7b5c73c72eb8830279add9756f181fbaee0)). No production sampling changes; fixture execution pending. Native activation remains gated.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
