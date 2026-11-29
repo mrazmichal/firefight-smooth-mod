@@ -97,6 +97,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1 checksum trace: opt-in simulation_trace logs the existing pre-activation checksum and RNG index at each publication in demo/network mode, with a mission-local ordinal. Added CTest comparison of level1 normal, sparse and zero mission-render cadence; requires successful replay and exact nonempty trace equality. This is not a full state hash or real-time FPS test. Full CI and trace execution pending; standalone renderer GCC/Clang ASan/UBSan passed at 81612dc (run 46313716691). Native gate stays closed.
 
+- CPU-0/1 validation scheduling: exempt cpuIntegration from automatic cancellation of running full CI, matching the existing GPU integration exception. GitHub concurrency still permits only one pending run per group (newer pushes can replace pending runs); completed evidence must match the tested commit. Standalone renderer fixture workflow remains independent. No gameplay or activation changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
