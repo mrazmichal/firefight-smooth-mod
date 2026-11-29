@@ -80,6 +80,7 @@ static ff_render::SurfaceView indexed_root;
 // Explicitly destroyed on video-mode teardown, before the borrowed picture.
 static ff_render::NativeCpuSession native_session;
 static int native_frame_zoom=100;
+static bool native_world_aim=false;
 static bool strict_indexed (void)
 {
   // CPU integration: GL is only a presentation backend, never a rasterizer.
@@ -467,6 +468,7 @@ static void ensure_picture_texture(int w,int h)
 bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
   native_frame_zoom=100;
+  native_world_aim=false;
   constexpr bool validated_native_mission=false;
   if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
      !sdl_window || (!gl_on && !sdl_renderer))
@@ -504,6 +506,11 @@ void Video::native_world_margins(Screen& picture,int &extra_x,int &extra_y)
   if(extent.valid()) { extra_x=extent.gatherExtraX(); extra_y=extent.gatherExtraY(); }
 }
 
+void Video::native_world_input(bool aiming) noexcept
+{
+  native_world_aim=aiming;
+}
+
 void Video::end_native_world() noexcept
 {
   native_session.endWorld();
@@ -512,6 +519,8 @@ void Video::end_native_world() noexcept
 void Video::end_native_frame(bool presented)
 {
   native_session.endFrame(presented);
+  native_world_aim=false;
+  native_frame_zoom=100;
 }
 
 void Video::restore_legacy_frame()
@@ -642,9 +651,10 @@ void    VD_sdl::present (void)
     rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
-    if(native && native_frame_zoom>100) {
+    const int input_zoom=ff_render::input_zoom_percent(native,native_world_aim,native_frame_zoom);
+    if(input_zoom>100) {
       const auto aim=ff_render::stock_input_viewport({dst.x,dst.y,dst.w,dst.h,0},screen_sx,screen_sy,320,200,
-          native_frame_zoom,out_w,out_h,win_w,win_h);
+          input_zoom,out_w,out_h,win_w,win_h);
       if(aim.valid()) { rc.left=aim.x; rc.top=aim.y; rc.right=aim.x+aim.w; rc.bottom=aim.y+aim.h; }
     }
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))

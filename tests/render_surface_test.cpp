@@ -9,6 +9,11 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  require(input_zoom_percent(true,true,150)==150);
+  require(input_zoom_percent(true,false,150)==100);
+  require(input_zoom_percent(false,true,150)==100);
+  require(input_zoom_percent(true,true,999)==150);
+  require(input_zoom_percent(true,true,0)==100);
   {
     const Viewport dst{100,50,960,600,0};
     const auto stock=stock_input_viewport(dst,320,200,320,200,100,1200,800,600,400);

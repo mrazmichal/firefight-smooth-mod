@@ -362,6 +362,7 @@ public:
   static void end_native_frame(bool presented=false);
   static bool begin_native_world(Screen& picture,int &extra_x,int &extra_y);
   static void end_native_world() noexcept;
+  static void native_world_input(bool aiming) noexcept;
   static void native_world_margins(Screen& picture,int &extra_x,int &extra_y);
   static void restore_legacy_frame();
   static void set_mode (int mode_flag);

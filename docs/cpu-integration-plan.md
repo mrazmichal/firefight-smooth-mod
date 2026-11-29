@@ -137,6 +137,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 input mapping preparation: repair Cloud::draw_object compilation (std::max and explicit Background friendship); add stock aim rectangle projection into the centered zoomed physical viewport and high-DPI window conversion. Wire the mapping to a successfully opened native zoom world pass, preserving 320x200 recorded input and clamping outer world margins. Menu/paused input switch still needs wiring and validation before activation. Weather fixtures passed f5bf775 (46316745019), browser compilation failed (46316745041) on repaired Cloud errors. New build pending.
 
+- CPU-7 input mode selection: mission compositor explicitly selects zoomed aiming only for an expanded, unpaused world with plane 9 enabled; menu/fade/pause and non-native frames use the original stock input rectangle. Reset input mode on native frame entry/exit. Add pure mode selection fixtures. Previous mouse geometry and cloud build repair passed (fixtures 46316905111, Pages 46316905109). New tests and interactive transition validation pending; zoom remains gated.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

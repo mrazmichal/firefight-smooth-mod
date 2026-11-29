@@ -837,6 +837,9 @@ void Game::display_service(Screen& screen)
     world->display(screen,display_nine,extra_x,extra_y);
   }
   if(expanded_world && display_nine) View::run_hud(screen);
+  // Input mapping follows the composed frame, not the transient world scope.
+  // Pause/menu/fade use the stock UI rectangle even with a zoomed background.
+  Video::native_world_input(expanded_world && display_nine && !paused);
   if (display_nine)
   {
     Debuginfo::draw(screen);

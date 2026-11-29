@@ -62,6 +62,10 @@ inline int64_t unproject_zoom_edge(int64_t edge16,int base_extent,int expanded_e
   return project_edge(edge16,native_extent,expanded_extent)-
          int64_t(expanded_extent-base_extent)*32768;
 }
+// Only an active native mission aiming frame uses the zoomed input rectangle.
+inline int input_zoom_percent(bool native,bool aiming,int percent) {
+  return native&&aiming?std::max(100,std::min(150,percent)):100;
+}
 // The existing input protocol represents only the stock rectangle. Project
 // that rectangle into the displayed world, then convert to window coordinates.
 // Expanded margins therefore clamp to stock input endpoints, not new wire values.
