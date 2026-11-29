@@ -737,6 +737,28 @@ int main() {
     session.reset();
     require(!session.restoreLegacy(picture));
   }
+  // Zero-sized drawable suspension must invalidate the completed snapshot
+  // before any fallback drawing, even if no legacy submission takes place.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuSession session;
+    for(int axis=0;axis<3;++axis) {
+      require(session.beginFrame(picture,7,5,31));
+      const auto physical=ScopedRenderTarget::cpuPresentation(picture);
+      session.endFrame(true);
+      require(!session.beginFrame(picture,axis==1?7:0,axis==2?5:0));
+      require(!ScopedRenderTarget::active());
+      std::memset(picture.cpuWrite(),77,12);
+      require(!session.restoreLegacy(picture));
+      for(int i=0;i<12;++i) require(picture.cpuRead()[i]==77);
+      require(session.beginFrame(picture,7,5,42));
+      require(ScopedRenderTarget::cpuPresentation(picture).aliases(physical));
+      session.endFrame(true);
+      require(session.restoreLegacy(picture));
+      for(int y=0;y<2;++y) for(int x=0;x<6;++x)
+        require(picture.cpuRead()[y*6+x]==(x<4?42:77));
+    }
+  }
   // A later legacy presentation supersedes the previously completed native frame.
   {
     SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
