@@ -64,6 +64,17 @@ bool frame_trace=false;
 constexpr bool validated_prediction=false;
 bool prediction_requested=false;
 int forecast_heading=-1;
+bool prediction_stats=false;
+struct ForecastSample {
+  int frame=-1,id=-1;
+  Myship *ship=nullptr;
+  Spot endpoint{},camera{};
+  int heading=0;
+  double fraction=0;
+};
+ForecastSample forecast_sample;
+unsigned forecast_count=0;
+double forecast_sum=0,forecast_max=0;
 unsigned long frame_trace_seq=0;
 unsigned frame_trace_ticks=0;
 double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
@@ -227,6 +238,10 @@ void Smooth::init(void)
 
 void Smooth::mission_end(void)
 {
+  if(prediction_stats && forecast_count)
+    MESSAGE("prediction endpoint L1 ship error: mean %.3f max %.3f (%u samples)",
+            forecast_sum/forecast_count,forecast_max,forecast_count);
+  forecast_sample=ForecastSample{};
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
@@ -239,6 +254,9 @@ void Smooth::mission_start(void)
   init();
   frame_trace=Cmd_line::get_int("frame_trace",0)!=0;
   prediction_requested=validated_prediction && Cmd_line::get_int("presentation",0)==2;
+  prediction_stats=prediction_requested && Cmd_line::get_int("prediction_stats",0)!=0;
+  forecast_sample=ForecastSample{};
+  forecast_count=0; forecast_sum=forecast_max=0;
   frame_trace_seq=frame_trace_ticks=0;
   frame_trace_step=frame_trace_prev=frame_trace_interval=0;
   clear_step(steps[0]);
@@ -290,6 +308,24 @@ void Smooth::tick_done(void)
     }
     s.camera[ID]=c;
     s.camera_set[ID]=1;
+  }
+  if(prediction_stats && forecast_sample.frame>=0 && frame!=forecast_sample.frame) {
+    const auto sample=forecast_sample;
+    forecast_sample=ForecastSample{};
+    const int id=sample.id;
+    if(frame==sample.frame+1 && id>=0 && id<IDS && s.ship_set[id] &&
+       s.camera_set[id] && NoNet::get_ship(id)==sample.ship) {
+      const double dx=(double(s.ship[id].x)-double(sample.endpoint.x))/ONE;
+      const double dy=(double(s.ship[id].y)-double(sample.endpoint.y))/ONE;
+      const double cx=(double(s.camera[id].x)-double(sample.camera.x))/ONE;
+      const double cy=(double(s.camera[id].y)-double(sample.camera.y))/ONE;
+      const double error=std::abs(dx)+std::abs(dy);
+      const int angle_error=Turn::sub_angle(sample.heading,sample.ship->get_angle());
+      ++forecast_count; forecast_sum+=error;
+      forecast_max=std::max(forecast_max,error);
+      MESSAGE("PREDICTTRACE %d %d %.6f %.6f %.6f %.6f %.6f %d",
+              sample.frame,frame,sample.fraction,dx,dy,cx,cy,angle_error);
+    }
   }
   filling=&s;
   View::for_each(note_object);
@@ -426,6 +462,8 @@ void Smooth::begin_frame(int after_step)
               c.y=ff_render::prediction_position(n.camera[id].y,camera.y,f);
               const int delta=Turn::sub_angle(ship->get_angle(),heading);
               forecast_heading=(ship->get_angle()+int(delta*f)+Mp::TURNQUALITY)%Mp::TURNQUALITY;
+              if(prediction_stats)
+                forecast_sample=ForecastSample{frame,id,ship,target,camera,heading,f};
             }
           }
         }
