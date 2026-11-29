@@ -129,6 +129,8 @@ Independent Phase 3 preparation: add pure native quad projection to the existing
 
 Independent Phase 3 preparation: add pure drawable_scissor helper for half-open pixel-center clipping, adjacent boundaries, top-left to GL bottom-left conversion and clamping before integer conversion. Fixtures cover fractional and offscreen bounds, adjacent clips, huge coordinates and invalid input. Exact half-pixel convention is a proposed native-mode contract requiring real GL oracle validation; no production use or parity changes. Latest CI 46308390599 pending at inspection. New fixtures not yet executed.
 
+Phase 1/2 FLC audit: fix a statically identified two-byte temporary-buffer overwrite in single-chunk literal frames (six-byte packed chunk header versus legacy size-minus-four read). Preserve existing file consumption, allocate the actual read length, and reject undersized chunk headers and literal payloads before copying. No decoder format or GPU activation change. Runtime reproduction and regression execution remain pending; latest diagnostic run 46308473168 completed successfully before this fix.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
