@@ -4,6 +4,7 @@
 #include <math.h>
 #endif
 #include "headers.h"
+#include <1sp_subpixel.h>
 #include <SDL.h>
 #include <typeinfo>
 
@@ -68,7 +69,7 @@ Spot ship_fine={0,0};
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
 VisualEntry visual[TABLE_SIZE];
-struct PlaneTransform { int origin[2]; int fx,fy; };
+struct PlaneTransform { int origin[2]; int fx,fy; double sample_x,sample_y; };
 PlaneTransform planes[9];
 void prepare_object(Visible *v);
 
@@ -376,9 +377,15 @@ void Smooth::begin_frame(int after_step)
   View::for_each(prepare_object);
   Level &level=world->get_level();
   for (int i=1;i<9;i++)
-    plane_origin(level.plane[gamemanager->get_sublevel()][i].mulx,
-                 level.plane[gamemanager->get_sublevel()][i].muly,
-                 planes[i].origin,planes[i].fx,planes[i].fy);
+  {
+    const float mx=level.plane[gamemanager->get_sublevel()][i].mulx;
+    const float my=level.plane[gamemanager->get_sublevel()][i].muly;
+    PlaneTransform &p=planes[i];
+    plane_origin(mx,my,p.origin,p.fx,p.fy);
+    const int s=scale();
+    p.sample_x=ff_subpixel::from_raster((double)cam.x/ONE*s*mx,s*p.origin[0]-p.fx).sample_offset();
+    p.sample_y=ff_subpixel::from_raster((double)cam.y/ONE*s*my,s*p.origin[1]-p.fy).sample_offset();
+  }
 }
 
 void Smooth::end_frame(void)
@@ -506,6 +513,15 @@ void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
   const PlaneTransform &p=planes[plane];
   lmin[0]=p.origin[0]; lmin[1]=p.origin[1];
   fx=p.fx; fy=p.fy;
+}
+
+void Smooth::prepared_plane_sample_offset(int plane,double &x,double &y)
+{
+  x=y=0;
+  if (!frame_active||plane<1||plane>=9)
+    return;
+  x=planes[plane].sample_x;
+  y=planes[plane].sample_y;
 }
 
 int Smooth::parallax_fine(double mul,int w,int vertical)
