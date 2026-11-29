@@ -135,6 +135,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 weather coverage: repeat existing rain/snow particle anchors across the enlarged world, including non-interpolated native frames, and repeat the existing cloud torus when zoom exceeds its overscan. Preserve fractional motion, palette blending and original simulation particle counts/RNG. Added periodic anchor fixtures. Night mask fixtures passed at 34357ef (46316560992); new build and visual density/seam checks pending. Zoom remains gated.
 
+- CPU-7 input mapping preparation: repair Cloud::draw_object compilation (std::max and explicit Background friendship); add stock aim rectangle projection into the centered zoomed physical viewport and high-DPI window conversion. Wire the mapping to a successfully opened native zoom world pass, preserving 320x200 recorded input and clamping outer world margins. Menu/paused input switch still needs wiring and validation before activation. Weather fixtures passed f5bf775 (46316745019), browser compilation failed (46316745041) on repaired Cloud errors. New build pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

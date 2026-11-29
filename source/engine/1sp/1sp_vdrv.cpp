@@ -79,6 +79,7 @@ static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
 // Explicitly destroyed on video-mode teardown, before the borrowed picture.
 static ff_render::NativeCpuSession native_session;
+static int native_frame_zoom=100;
 static bool strict_indexed (void)
 {
   // CPU integration: GL is only a presentation backend, never a rasterizer.
@@ -465,6 +466,7 @@ static void ensure_picture_texture(int w,int h)
 // This is intentionally not a user-selectable option yet.
 bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
+  native_frame_zoom=100;
   constexpr bool validated_native_mission=false;
   if(!validated_native_mission || headless || mode_flag!=Spr::hires ||
      !sdl_window || (!gl_on && !sdl_renderer))
@@ -489,6 +491,7 @@ bool Video::begin_native_world(Screen& picture,int &extra_x,int &extra_y)
   const auto extent=ff_render::zoom_extent(320+2*wide_extra,200,percent);
   if(!extent.valid() || extent.percent==100) return false;
   if(!native_session.beginWorld(picture.render_view(),extent.percent)) return false;
+  native_frame_zoom=extent.percent;
   extra_x=extent.gatherExtraX(); extra_y=extent.gatherExtraY();
   return true;
 }
@@ -639,6 +642,11 @@ void    VD_sdl::present (void)
     rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
+    if(native && native_frame_zoom>100) {
+      const auto aim=ff_render::stock_input_viewport({dst.x,dst.y,dst.w,dst.h,0},screen_sx,screen_sy,320,200,
+          native_frame_zoom,out_w,out_h,win_w,win_h);
+      if(aim.valid()) { rc.left=aim.x; rc.top=aim.y; rc.right=aim.x+aim.w; rc.bottom=aim.y+aim.h; }
+    }
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))
     {
       mouse_rect=rc;

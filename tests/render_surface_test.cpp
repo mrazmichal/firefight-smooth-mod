@@ -10,6 +10,17 @@ template<class F> static void rejects(F f) {
 }
 int main() {
   {
+    const Viewport dst{100,50,960,600,0};
+    const auto stock=stock_input_viewport(dst,320,200,320,200,100,1200,800,600,400);
+    require(stock.x==50&&stock.y==25&&stock.w==480&&stock.h==300);
+    const auto zoom=stock_input_viewport(dst,320,200,320,200,150,1200,800,600,400);
+    require(zoom.x==130&&zoom.y==75&&zoom.w==320&&zoom.h==200);
+    const auto wide=stock_input_viewport({0,0,1440,600,0},480,200,320,200,150,1440,600,1440,600);
+    require(wide.x==400&&wide.y==100&&wide.w==640&&wide.h==400);
+    require(!stock_input_viewport(dst,320,200,320,200,150,0,800,600,400).valid());
+  }
+
+  {
     std::vector<double> copies;
     weather_repeats(10.5,320,-80,400,[&](double v){copies.push_back(v);});
     require(copies.size()==2&&copies[0]==10.5&&copies[1]==330.5);

@@ -62,6 +62,26 @@ inline int64_t unproject_zoom_edge(int64_t edge16,int base_extent,int expanded_e
   return project_edge(edge16,native_extent,expanded_extent)-
          int64_t(expanded_extent-base_extent)*32768;
 }
+// The existing input protocol represents only the stock rectangle. Project
+// that rectangle into the displayed world, then convert to window coordinates.
+// Expanded margins therefore clamp to stock input endpoints, not new wire values.
+inline Viewport stock_input_viewport(Viewport dst,int base_w,int base_h,
+                                     int stock_w,int stock_h,int percent,
+                                     int out_w,int out_h,int win_w,int win_h) {
+  if(!dst.valid()||out_w<=0||out_h<=0||win_w<=0||win_h<=0||
+     stock_w<=0||stock_h<=0||stock_w>base_w||stock_h>base_h) return {};
+  const auto z=zoom_extent(base_w,base_h,percent);
+  if(!z.valid()) return {};
+  auto edge=[](int offset,int length,int expanded,int stock,bool end,int output,int window) {
+    const int64_t pos=int64_t(offset)+int64_t(length)*(expanded+(end?stock:-stock))/(2LL*expanded);
+    return int(pos*window/output);
+  };
+  const int l=edge(dst.x,dst.w,z.width,stock_w,false,out_w,win_w);
+  const int r=edge(dst.x,dst.w,z.width,stock_w,true,out_w,win_w);
+  const int u=edge(dst.y,dst.h,z.height,stock_h,false,out_h,win_h);
+  const int d=edge(dst.y,dst.h,z.height,stock_h,true,out_h,win_h);
+  return {l,u,r-l,d-u,0};
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

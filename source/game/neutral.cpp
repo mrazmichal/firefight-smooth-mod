@@ -1611,8 +1611,8 @@ void Cloud::draw_object(Screen& screen,int plane)
       // Repeat the existing toroidal cloud field; no new clouds or RNG.
       // Include sprite overhang and smooth offset conservatively.
       Phase &phase=get_sprite()[t->spr];
-      const int mx=maxv(abs(phase.l),abs(phase.r))+Background::smooth_margin;
-      const int my=maxv(abs(phase.u),abs(phase.d))+Background::smooth_margin;
+      const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
+      const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
       ff_render::weather_repeats(t->x,Mp::SX+2*overscan,-ex-mx,Mp::SX+ex+mx,[&](double px) {
         ff_render::weather_repeats(t->y,Mp::SY+2*overscan,-zy-my,Mp::SY+zy+my,[&](double py) {
           screen.put(int(px),int(py),get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);

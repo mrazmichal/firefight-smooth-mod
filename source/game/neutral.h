@@ -202,6 +202,7 @@ public Listmanager,
 public Visible
 {
    friend class Snow;
+   friend class Cloud;
   protected:
    unsigned char *back;
    int xsize,ysize;
