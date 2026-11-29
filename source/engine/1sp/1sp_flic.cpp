@@ -327,11 +327,18 @@ void get_frame (void *frame_buffer, void *palette)
     for (int cnt=1; cnt<=frame.chunks; cnt++)
     {
       ff.read((char*)&chunk, sizeof (chunk));
-      buf=(byte*)Heap::alloc (chunk.size-sizeof (chunk),"[spr] tmp flic buf");
-      if((frame.chunks==1)&&(chunk.type==LITERAL))
-        ff.read((char*)buf,chunk.size-4);
-      else
-        ff.read((char*)buf,chunk.size-sizeof(chunk));
+      if(chunk.size<int(sizeof(chunk)))
+        FAILURE("invalid FLC chunk size");
+      // Preserve the original special-case literal read length, including
+      // its two extra bytes, but allocate exactly as many bytes as we read.
+      const int payload=(frame.chunks==1 && chunk.type==LITERAL)?
+        chunk.size-4:chunk.size-int(sizeof(chunk));
+      if(chunk.type==LITERAL &&
+         (flic_desc.x_size<=0 || flic_desc.y_size<=0 ||
+          (unsigned long long)flic_desc.x_size*flic_desc.y_size>(unsigned)payload))
+        FAILURE("truncated FLC literal frame");
+      buf=(byte*)Heap::alloc(payload,"[spr] tmp flic buf");
+      ff.read((char*)buf,payload);
       switch (chunk.type)
       {
         case DELTA_FLC:
