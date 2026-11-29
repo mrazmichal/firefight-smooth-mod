@@ -1,5 +1,6 @@
 #include "1sp_render.h"
 #include "1sp_native_cpu.h"
+#include "1sp_visual_phase.h"
 #include <cstdlib>
 using namespace ff_render;
 static void require(bool b) { if(!b) std::abort(); }
@@ -8,6 +9,32 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Weather interpolation: exact endpoints, signed motion, seam and respawn.
+  require(weather_anchor(10,3,0,320)==7);
+  require(weather_anchor(10,3,0.5,320)==8.5);
+  require(weather_anchor(10,3,1,320)==10);
+  require(weather_anchor(10,-3,0.5,320)==11.5);
+  require(weather_anchor(0,1,0.5,320)==319.5);
+  require(weather_anchor(319,-1,0.5,320)==319.5);
+  require(weather_anchor(1,642,0,320)==319);
+  require(weather_anchor(87,0,0.25,320)==87);
+  require(weather_anchor(10,3,-1,320)==7);
+  require(weather_anchor(10,3,2,320)==10);
+  // Fractional dot moves on the physical grid, without moving logical data.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuTarget native(picture,16,8);
+    Command dot(Operation::rectangle,picture);
+    dot.coordinates=Coordinates::fractional16;
+    dot.x16=residual_fixed(weather_anchor(2,1,0.5,4));
+    dot.y16=residual_fixed(weather_anchor(1,1,0.5,2));
+    dot.w16=dot.h16=65536; dot.color=9;
+    native.execute(dot);
+    for(int y=0;y<8;++y) for(int x=0;x<16;++x)
+      require(native.view().cpuRead()[y*16+x]==
+              (x>=6&&x<10&&y>=2&&y<6?9:0));
+    for(int i=0;i<12;++i) require(picture.cpuRead()[i]==0);
+  }
   // Fractional sprite: two rows, [covered 0, transparent, covered 7],
   // [covered 9, covered 9, transparent]. Distinct coverage and index zero.
   {

@@ -1131,15 +1131,12 @@ static bool draw_native_weather(Screen& screen,int color,const Particle* particl
   if(!Smooth::subpixel_active() ||
      !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
   {
-    const double remaining=1.0-Smooth::visual_fraction();
+    const double alpha=Smooth::visual_fraction();
     const int scale=screen.convert(1);
-    const auto wrap=[](double v,int extent) {
-      return v-double(Smooth::ifloor(v/extent))*extent;
-    };
     for(int i=0;i<tsize;++i) {
       const auto& t=particles[i];
-      const double x=wrap(t.x-remaining*t.visual_dx,Mp::SX);
-      const double y=wrap(t.y-remaining*t.visual_dy,Mp::SY);
+      const double x=ff_render::weather_anchor(t.x,t.visual_dx,alpha,Mp::SX);
+      const double y=ff_render::weather_anchor(t.y,t.visual_dy,alpha,Mp::SY);
       // Keep the original one-unit dot size and clip at the physical target.
       ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
       c.coordinates=ff_render::Coordinates::fractional16;

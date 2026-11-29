@@ -87,6 +87,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 rain dots: share the native fractional weather renderer with snow, preserving original integer fallback, RNG sequence, wrap/respawn updates and lightning LUT timing. Runtime and dedicated weather fixtures pending; native gate remains closed.
 
+- CPU-4 weather fixtures: extract shared wrapped interpolation into backend-independent visual math and cover endpoints, signed displacement, seam crossing, multiple wraps, respawn, clamped fraction and physical dot coverage without modifying logical pixels. CI pending; activation gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

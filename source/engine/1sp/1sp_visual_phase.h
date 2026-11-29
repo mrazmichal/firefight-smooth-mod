@@ -33,6 +33,12 @@ inline int wrap_visual_anchor(int anchor,int period,int scale,int rounded,double
   const double position=double(anchor)+(double(rounded)+residual)/scale;
   return anchor-int(std::floor(position/period))*period;
 }
+// Interpolate backwards from the current tick using its actual displacement.
+// A respawn supplies zero displacement; wrap only the visual anchor.
+inline double weather_anchor(int current,int displacement,double alpha,int period) {
+  const double v=double(current)-(1.0-std::max(0.0,std::min(1.0,alpha)))*displacement;
+  return period>0?v-std::floor(v/period)*period:v;
+}
 struct CopyRect { int sx,sy,dx,dy,w,h; };
 inline CopyRect clip_copy(CopyRect r,int width,int height) {
   using I=std::int64_t;
