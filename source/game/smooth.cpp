@@ -2,8 +2,8 @@
 // MSVC needs the CRT math declarations before the legacy headers define _INC_MATH.
 #ifdef _MSC_VER
 #include <math.h>
-#include <1sp_visual_phase.h>
 #endif
+#include <1sp_visual_phase.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
