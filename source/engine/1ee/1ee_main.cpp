@@ -440,7 +440,10 @@ int Eem::read (unsigned user_sync_data, unsigned char user_flags)
   // Port: when the previous read found nothing to do, sleep until the next timer tick or an
   // event instead of spinning (the caller has already drawn the frame by then).
   static int previous_read_empty=0;
-  if (previous_read_empty&&!last_return_code&&status.is(eem_Timed))
+  // The smooth-frame pump may have queued a tick since the previous read.
+  // SDL's wait cannot see the Eem queue; only wait if it cannot be consumed.
+  if (previous_read_empty&&!last_return_code&&status.is(eem_Timed)&&
+      (!queued()||status.is(eem_NetWait)))
     Comm::wait_messages(Timer::ms_to_next());
   do
   {

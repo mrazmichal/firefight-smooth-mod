@@ -281,6 +281,13 @@ int Smooth::frame_due(void)
   Comm::process_messages();  // input, and the timer's step if it is due
   if (Eem::queued())
     return 0;  // a step or input is waiting: read it first
+#ifdef FF_BROWSER
+  // Both presentation paths already wait for requestAnimationFrame. In an active
+  // timed single-player mission, drain pending events first (above), then draw
+  // without imposing a second refresh clock or a near-tick cutoff.
+  if (!NoNet::is_network_mode()&&!Game::get_paused()&&!Menu::in_use())
+    return 1;
+#endif
   unsigned to_tick=Timer::ms_to_next();
   if (to_tick<2)
     return 0;
