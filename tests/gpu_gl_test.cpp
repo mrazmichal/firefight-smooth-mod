@@ -146,6 +146,43 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // Allocate actual native-resolution integer render targets, without requiring
+  // a correspondingly large desktop window. Read only a small indexed region.
+  for (int nh : {1080,1440,2160}) {
+    const int nw=nh*16/9;
+    if (!vd_gl_scene_resize(nw,nh)) return 21;
+    std::vector<unsigned char> last;
+    for (int frame=0;frame<4;++frame) {
+      const long long cam=frame==3?65536:0;
+      const long long movement=frame==0?0:8192;
+      auto view=ff_gpu::drawable_view(cam,cam,nw,nh,200.0*nw/nh,200);
+      view.origin_x=16.17; view.origin_y=12.17;
+      const auto p=view.project(cam+movement,cam);
+      const double scale=view.pixels_per_unit_x*0.5;
+      if (!vd_gl_scene_begin(11)) return 22;
+      if (!vd_gl_scene_sprite(sprite,float(p.x),float(p.y),
+                               float(2*scale),float(2*scale))) {
+        vd_gl_scene_end(); return 23;
+      }
+      std::vector<unsigned char> raw(16*16);
+      read(16,nh-28,16,16,GL_RED_INTEGER,GL_UNSIGNED_BYTE,raw.data());
+      const auto err=error();
+      vd_gl_scene_end();
+      if (err!=GL_NO_ERROR) return 24;
+      for (int y=12;y<28;++y) for (int x=16;x<32;++x) {
+        const double sx=(x+0.5-p.x)/scale, sy=(y+0.5-p.y)/scale;
+        unsigned expected=11;
+        if (sx>=0 && sx<2 && sy>=0 && sy<2) {
+          if (sy<1) expected=sx<1?0:7;
+          else if (sx>=1) expected=9;
+        }
+        if (raw[(27-y)*16+x-16]!=expected) return 25;
+      }
+      if (frame==1 && raw==last) return 26;
+      if (frame>=2 && raw!=last) return 27;
+      last=raw;
+    }
+  }
   return 0;
 }
 int main()
