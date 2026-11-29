@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 #include <limits>
+#include "1sp_gpu_rle.h"
 
 namespace ff_render {
 enum class Role { cpu, visual, synchronized };
@@ -127,7 +128,11 @@ struct Command {
   SurfaceView source;
   Rect area{}, sourceArea{}, clip{};
   Coordinates coordinates=Coordinates::parity;
-  int64_t x16=0,y16=0;
+  // fractional16 sprite: absolute view-local top-left and extent in 16.16
+  // drawable pixels; source dimensions are explicit, independent of scale.
+  // Horizontal mirror is already baked into definition; bit 1 flips rows.
+  int64_t x16=0,y16=0,w16=0,h16=0;
+  int texelWidth=0;
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   uint64_t sequence=0;
@@ -174,6 +179,65 @@ public:
 inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
   for(int y=0;y<h;++y) std::memset(dst+size_t(y)*stride,color,size_t(w));
 }
+// Reference fractional indexed rasterization. Sample at drawable pixel centers
+// using half-open edges; do not blend palette indices. Bounded decode is shared
+// with the GPU asset decoder, not with the original integer parity walker.
+inline void executeFractionalSprite(const Command& c) {
+  const auto& d=c.destination;
+  d.validate();
+  constexpr int64_t unit=65536, half=32768;
+  // Restrict geometry to signed 32-bit drawable pixel range. This keeps
+  // endpoint and pixel-center arithmetic safe even for offscreen sprites.
+  constexpr int64_t limit=int64_t(std::numeric_limits<int>::max())*unit;
+  if(c.op!=Operation::sprite || c.coordinates!=Coordinates::fractional16 ||
+     c.texelWidth<=0 || c.rows<=0 || c.w16<=0 || c.h16<=0 ||
+     c.x16 < -limit || c.x16>limit || c.y16 < -limit || c.y16>limit ||
+     c.w16>limit || c.h16>limit || (c.mirror&~3) ||
+     c.mode<0 || c.mode>6 || c.mode==4 ||
+     c.lut.size()!=size_t(c.mode==2||c.mode==3?256:c.mode==5||c.mode==6?65536:0) ||
+     !contains({0,0,d.rect.w,d.rect.h},c.clip))
+    throw std::logic_error("invalid fractional sprite");
+  // First integer pixel whose center is at or beyond a fixed-point edge.
+  auto edge=[](int64_t v) {
+    const int64_t n=v-half;
+    return n/unit+(n%unit>0?1:0);
+  };
+  const int64_t l=std::max<int64_t>(c.clip.x,edge(c.x16));
+  const int64_t r=std::min<int64_t>(int64_t(c.clip.x)+c.clip.w,edge(c.x16+c.w16));
+  const int64_t top=std::max<int64_t>(c.clip.y,edge(c.y16));
+  const int64_t bottom=std::min<int64_t>(int64_t(c.clip.y)+c.clip.h,edge(c.y16+c.h16));
+  if(l>=r || top>=bottom) return;
+  // Bound allocations and source dimensions (legacy signed-short phase bounds).
+  constexpr size_t budget=8u*1024u*1024u;
+  ff_gpu::IndexedSprite decoded;
+  if(c.texelWidth>32767 || c.rows>32767 ||
+     !ff_gpu::decode_sprite(c.definition.data(),c.definition.size(),
+                            c.texelWidth,c.rows,budget,decoded))
+    throw std::logic_error("invalid fractional sprite definition");
+  // Max relative center coordinate < INT_MAX*65536; multiplied by 32767
+  // fits signed int64. No floating-point rounding at shared tile boundaries.
+  auto* dst=d.cpuWrite();
+  const int stride=d.storage->stride();
+  for(int64_t y=top;y<bottom;++y) {
+    int64_t sy=((y*unit+half-c.y16)*c.rows)/c.h16;
+    if(c.mirror&2) sy=c.rows-1-sy;
+    for(int64_t x=l;x<r;++x) {
+      const int64_t sx=((x*unit+half-c.x16)*c.texelWidth)/c.w16;
+      const size_t i=2*(size_t(sy)*decoded.width+size_t(sx));
+      if(!decoded.pixels[i+1]) continue;
+      const uint8_t src=decoded.pixels[i];
+      auto& v=dst[size_t(y)*stride+size_t(x)];
+      switch(c.mode) {
+        case 0: v=src; break;
+        case 1: v=c.color; break;
+        case 2: v=c.lut[src]; break;
+        case 3: v=c.lut[v]; break;
+        case 5: v=c.lut[unsigned(src)*256+v]; break;
+        case 6: v=c.lut[unsigned(v)*256+src]; break;
+      }
+    }
+  }
+}
 class CpuBackend final: public Backend {
   using SpriteExecutor=void(*)(const Command&);
   SpriteExecutor sprite_;
@@ -183,6 +247,7 @@ public:
     c.destination.validate(); c.source.validate();
     const auto& d=c.destination; const auto& s=c.source;
     if(c.op==Operation::sprite) {
+      if(c.coordinates==Coordinates::fractional16) { executeFractionalSprite(c); return; }
       if(!sprite_) throw std::logic_error("sprite executor unavailable");
       sprite_(c); return;
     }

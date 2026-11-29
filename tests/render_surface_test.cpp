@@ -7,6 +7,68 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Fractional sprite: two rows, [covered 0, transparent, covered 7],
+  // [covered 9, covered 9, transparent]. Distinct coverage and index zero.
+  {
+    auto storage=std::make_shared<SurfaceStorage>(10,8,13);
+    SurfaceView full(storage);
+    auto v=full.subview({1,1,8,6});
+    CpuBackend backend;
+    Command sprite(Operation::sprite,v);
+    sprite.coordinates=Coordinates::fractional16;
+    sprite.texelWidth=3; sprite.rows=2;
+    sprite.definition={12,0,2,0,0,0,255,255,0,1,0,255,255,7,
+                       7,0,1,0,0,0,254,255,9,255,255};
+    // Each texel spans 2.5 by 1.5 drawable pixels.
+    sprite.x16=-32768; sprite.y16=16384;
+    sprite.w16=491520; sprite.h16=196608;
+    sprite.clip={1,0,6,5};
+    for(int mode : {0,1,2,3,5,6}) for(int flip : {0,2}) {
+      std::memset(storage->cpuWrite(),23,8*13);
+      sprite.mode=mode; sprite.mirror=flip; sprite.color=0;
+      sprite.lut.resize(mode==2||mode==3?256:mode==5||mode==6?65536:0);
+      for(size_t i=0;i<sprite.lut.size();++i)
+        sprite.lut[i]=uint8_t((i/256*11+i%256*3+17)%256);
+      backend.execute(sprite);
+      const int source[2][3]={{0,-1,7},{9,9,-1}};
+      for(int y=0;y<8;++y) for(int x=0;x<13;++x) {
+        const int vx=x-1,vy=y-1;
+        int expected=23;
+        const double sx=(vx+0.5+0.5)/2.5,sy=(vy+0.5-0.25)/1.5;
+        if(vx>=1&&vx<7&&vy>=0&&vy<5&&sx>=0&&sx<3&&sy>=0&&sy<2) {
+          const int ink=source[flip?1-int(sy):int(sy)][int(sx)];
+          if(ink>=0) {
+            switch(mode) {
+              case 0: expected=ink; break;
+              case 1: expected=0; break;
+              case 2: expected=sprite.lut[ink]; break;
+              case 3: expected=sprite.lut[23]; break;
+              case 5: expected=sprite.lut[ink*256+23]; break;
+              case 6: expected=sprite.lut[23*256+ink]; break;
+            }
+          }
+        }
+        require(storage->cpuRead()[y*13+x]==expected);
+      }
+    }
+    // Half-open edges shared by adjacent tiles; no gaps or double effects.
+    std::memset(storage->cpuWrite(),0,8*13);
+    Command tile(Operation::sprite,v);
+    tile.coordinates=Coordinates::fractional16;
+    tile.texelWidth=tile.rows=1; tile.definition={7,0,1,0,0,0,255,255,0,255,255};
+    tile.mode=3; tile.lut.resize(256);
+    for(int i=0;i<256;++i) tile.lut[i]=uint8_t(i+1);
+    tile.x16=32768; tile.y16=0; tile.w16=163840; tile.h16=65536;
+    Queue tiles; tiles.submit(tile); tile.x16+=tile.w16; tiles.submit(tile);
+    tiles.flush(backend);
+    for(int x=0;x<8;++x) require(v.cpuRead()[x]==(x<5?1:0));
+    auto before=ScopedRenderTarget::capture(full);
+    tile.definition.pop_back();
+    rejects([&]{backend.execute(tile);});
+    require(ScopedRenderTarget::capture(full)==before);
+    tile.mode=4;
+    rejects([&]{backend.execute(tile);});
+  }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);
   auto b=a.subview({1,1,6,4}).subview({2,1,3,2});
