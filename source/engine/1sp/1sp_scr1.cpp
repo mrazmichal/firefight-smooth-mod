@@ -1,3 +1,5 @@
+#include <vector>
+#include "1sp_gpu_demo.h"
 #include "1sp_hdrs.h"
 
 //----- komunikaty -----------------------------------------------------------
@@ -74,6 +76,27 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   {
     rle.y=scr.real_sy-rle.y-rle.sy;
     rle.mirror^=Spr::vmirror;
+  }
+
+  // Capture only opaque gameplay draws for the isolated native diagnostic.
+  // Use the existing trusted visual walker with a private index and coverage
+  // buffer; never expose the scratch surface to collision or gameplay reads.
+  double demo_x,demo_y;
+  const int dw=t->real_r-t->real_l, dh=t->real_d-t->real_u;
+  if (doit==UPsprite && gpu_demo_capture(scr,x,y,t->real_l,t->real_u,dw,dh,demo_x,demo_y))
+  {
+    std::vector<unsigned char> indices(size_t(dw)*dh,0), mask(size_t(dw)*dh,0);
+    const RLE saved=rle;
+    rle.x=rle.y=0;
+    rle.sx=rle.scr_sx=rle.scr_llen=dw;
+    rle.sy=rle.scr_sy=dh;
+    rle.scr_adr=indices.data();
+    _uniput_scaled(UPsprite,0,1,dh);
+    rle.scr_adr=mask.data();
+    const unsigned char one=1;
+    _uniput_scaled(UPshape,(intptr_t)&one,1,dh);
+    rle=saved;
+    gpu_demo_submit(demo_x,demo_y,dw,dh,indices.data(),mask.data());
   }
 
   rle.eos=0;
