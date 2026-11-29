@@ -171,6 +171,8 @@ Phase 3 native rectangle/effect slice: project_native_rectangle converts logical
 
 Phase 2 evidence: full GPU parity run 46312076909 on 732e8f1 completed successfully including build, synthetic/desktop/GLES, dedicated net3, title and remaining mission parity, analysis and evidence upload. This does not certify subsequent commits or physical GPU drivers. Phase 3 glyph slice: allow fractional16 full-root glyph commands through existing geometry adapter, preserve original mask/scale and cache identity, draw clipped native quad with mirror and ink zero. GL/GLES oracle checks fractional nonuniform extent, clip, mirror and covered zero. New code not built or executed; production native activation still disabled.
 
+Phase 3 sampled-effect slice: project_native_sampled_effect maps a logical sample point to a containing physical pixel and projects the destination rectangle using existing pixel-center rules. Full same-root source required; reject invalid samples without mutating command. GL/GLES test samples inside destination, checks ordered snapshot semantics and zero implicit frame transfers. Native production emitter still disabled; new code not built or executed. Full parity evidence remains 732e8f1; bf13848 parity running at inspection.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

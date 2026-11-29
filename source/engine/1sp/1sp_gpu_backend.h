@@ -50,6 +50,31 @@ inline bool project_native_rectangle(Command& c,const ff_gpu::RenderViewport& vi
   return true;
 }
 
+// The sampled LUT reads one index before writing the destination. Map the
+// logical sample point to its containing physical pixel, never a CPU readback.
+// Reject samples outside the native root rather than clamping to another color.
+inline bool project_native_sampled_effect(Command& c,const ff_gpu::RenderViewport& viewport,
+       double left,double top,double right,double bottom,double sample_x,double sample_y)
+{
+  if(c.op!=Operation::sampledEffect || c.coordinates!=Coordinates::parity ||
+     !c.destination.storage || !c.source.aliases(c.destination) ||
+     c.source.rect.x || c.source.rect.y ||
+     c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
+     c.lut.size()!=256) return false;
+  c.source.validate();
+  ff_gpu::ViewTransform view{};
+  if(!viewport.transform(0,0,view)) return false;
+  const double sx=sample_x*view.pixels_per_unit_x,sy=sample_y*view.pixels_per_unit_y;
+  if(!std::isfinite(sx)||!std::isfinite(sy)||sx<0||sy<0||
+     sx>=viewport.w||sy>=viewport.h) return false;
+  // Use the same rectangle projection without mutating the input on failure.
+  Command projected(Operation::rectangle,c.destination);
+  if(!project_native_rectangle(projected,viewport,left,top,right,bottom)) return false;
+  c.area=projected.area; c.clip=projected.clip;
+  c.sourceArea={int(std::floor(sx)),int(std::floor(sy)),1,1};
+  return true;
+}
+
 // Single indexed scene, one owning render thread/context. The caller must end
 // the pass before resizing/destroying the GL context or using legacy GL paths.
 // A new pass clears the scene; capture is explicit, never per command.

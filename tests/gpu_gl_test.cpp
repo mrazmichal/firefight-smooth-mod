@@ -217,6 +217,42 @@ static int native_glyph_commands()
   return 0;
 }
 
+// The sample is inside the written region: the entire operation must use
+// the pre-command index, not the already transformed destination pixel.
+static int native_sampled_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,10,10,viewport)) return 125;
+  Command seed(Operation::rectangle,SurfaceView(gpu));
+  seed.area={5,4,1,1}; seed.color=7; backend.execute(seed);
+  Command c(Operation::sampledEffect,SurfaceView(gpu));
+  c.lut.resize(256);
+  for(int i=0;i<256;++i) c.lut[i]=static_cast<unsigned char>((i+31)&255);
+  if(!project_native_sampled_effect(c,viewport,1,2,7,8,3,3.5) ||
+     c.sourceArea.x!=5||c.sourceArea.y!=4) return 126;
+  const auto area=c.area;
+  if(project_native_sampled_effect(c,viewport,0,0,10,10,10,3) ||
+     c.area.x!=area.x||c.area.w!=area.w||c.sourceArea.x!=5) return 127;
+  const auto before=vd_gl_frame_transfers();
+  backend.execute(c);
+  const auto after=vd_gl_frame_transfers();
+  if(before.scene_readbacks!=after.scene_readbacks ||
+     before.scene_seeds!=after.scene_seeds ||
+     before.legacy_uploads!=after.legacy_uploads) return 128;
+  const auto raw=backend.capture();
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const double wx=(x+0.5)*10/19,wy=(y+0.5)*10/13;
+    const unsigned expected=wx>=1&&wx<7&&wy>=2&&wy<8?38:11;
+    if(raw[size_t(y)*19+x]!=expected) return 129;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -902,6 +938,7 @@ int main(int argc, char** argv)
     if (!result) result=native_sprite_commands();
     if (!result) result=native_rectangle_commands();
     if (!result) result=native_glyph_commands();
+    if (!result) result=native_sampled_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
