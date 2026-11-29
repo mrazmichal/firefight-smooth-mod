@@ -14,6 +14,12 @@ Pinned donor: [cpuIntegration @ 7bc2d64](https://github.com/mrazmichal/firefight
 
 **Source precedence:** use the CPU sibling as primary donor for shared presentation, prediction, zoom, lifecycle and test improvements; older R5/R6/prediction/zoom branches are provenance and fallback references only. Keep GPU branch's authoritative persistent indexed scene, native GPU adapter, strict ownership, atlas/batch/cache and transfer constraints. Do not merge/rebase the CPU branch wholesale: it explicitly disables GPU rasterization and has incompatible CPU-specific command projection and presentation ownership. No change to cpuIntegration, main, Pages deployment or source branches.
 
+### Donor refresh and P0-1 implementation (2026-11-30)
+
+Latest CPU tip at inspection: [6396392](https://github.com/mrazmichal/firefight-smooth-mod/tree/6396392a4a5d0bf94e277a3ca3b03ee8bca44113), five commits after 7bc2d64. Use this newer pin for all subsequent shared extraction and recheck tip before each patch. b5ed5a7 adds explicit Emscripten html5_webgl.h for callback API; incorporate when adapting GPU context callbacks (P0-5), not unused includes. a0fe0eb/d531590 preserve fractional zoom input edges through HiDPI conversion and reject out-of-drawable viewports; use the corrected 1sp_viewport.h and independent odd/fractional/invalid fixture expectations for shared projection and zoom (P0-3/P1-8), not the older rounded implementation. 7f0723d/6396392 record evidence. CPU donor FLC header/test are unchanged and donor documents GCC/Clang ASan/UBSan success, not full engine validation.
+
+P0-1: 1sp_lreb.cpp is already byte-identical to donor; retain it. Extract bounded FLC decoder, production wrapper, palette scratch capacity guard and packet fixture from current donor; port optional ordered RLE run metadata and boundary/atomic failure fixture without changing default pixel output or losing existing GPU RLE tests. Register flic_decode in CTest and synthetic GPU parity workflow. Existing GPU-specific code, frame transfer policy and goldens unchanged. Recipient CI 46324226598 and parity 46324226612 pending at inspection; current engine build unverified. No new prediction/zoom activation. Next P0-2: obtain actual build evidence and correct errors; port independent sanitizer/cadence fixtures.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

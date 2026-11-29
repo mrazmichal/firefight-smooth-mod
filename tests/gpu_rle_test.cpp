@@ -49,5 +49,19 @@ int main()
   if (!check(!decode_sprite(nullptr,rle.size(),6,2,12,sprite), "null input accepted") ||
       !check(!decode_sprite(rle.data(),rle.size(),0,2,12,sprite), "zero width accepted") ||
       !check(!decode_sprite(rle.data(),rle.size(),6,0,12,sprite), "zero height accepted")) return 1;
+  // Adjacent literal and fill runs have identical coverage but different
+  // legacy scaled write ordering. Preserve the encoded boundary.
+  const std::uint8_t adjacent[]={13,0,2,0,0,0,2,0,1,2,0,0,254,255,3,255,255};
+  std::vector<SpriteRun> runs;
+  if(!check(decode_sprite(adjacent,sizeof(adjacent),4,1,4,sprite,&runs),
+            "ordered run decode") ||
+     !check(runs.size()==2 && runs[0].row==0 && runs[0].x==0 &&
+            runs[0].count==2 && !runs[0].fill && runs[1].row==0 &&
+            runs[1].x==2 && runs[1].count==2 && runs[1].fill,
+            "ordered run boundaries")) return 1;
+  if(!check(!decode_sprite(adjacent,sizeof(adjacent)-1,4,1,4,sprite,&runs),
+            "truncated ordered run accepted") ||
+     !check(runs.size()==2 && runs[1].x==2 && runs[1].fill,
+            "failed decode changed run output")) return 1;
   return 0;
 }
