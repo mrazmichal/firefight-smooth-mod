@@ -173,6 +173,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0: register restart transaction fixtures in the existing unittest discovery suite ([12f8b4a](https://github.com/mrazmichal/firefight-smooth-mod/commit/12f8b4a01fe88b509298ef16a3c9a164965c1477)); verify actual GL/SDL presentation backend and late browser errors during restart pixel checks, remove duplicate undiscovered fixtures ([49332ed](https://github.com/mrazmichal/firefight-smooth-mod/commit/49332ed822d63a03cc8fae3e05a2c62f77858673)). CI execution and actual death/restart still pending. No engine or pacing changes.
 
+- CPU-0 lifecycle audit: align in-place restart with normal mission initialization by explicitly selecting the recreated local player immediately after NoNet::init_resources ([56b0f7e](https://github.com/mrazmichal/firefight-smooth-mod/commit/56b0f7e46aa148f83e89be9e2fdf6b1fb3c0de7f)). Preventive lifecycle correction, not a reproduced root cause of the black screen. Historical standalone fixture run 46319498529 confirmed successful GCC, Clang and trace-analysis jobs; current SHA remains unverified. Real death/restart and both browser runtimes still require evidence. No timing or renderer activation changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
