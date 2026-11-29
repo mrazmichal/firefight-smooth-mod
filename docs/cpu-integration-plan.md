@@ -204,6 +204,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 point sampling audit: stock picture centers remain inside the physical target under supported centered 100–150% zoom. Added independent rational reference coverage for 36 combinations of odd/minimal drawable sizes and zoom, nested aliases, rejected invalid coordinates and unchanged legacy storage ([57a5b7b](https://github.com/mrazmichal/firefight-smooth-mod/commit/57a5b7b5c73c72eb8830279add9756f181fbaee0)). No production sampling changes; fixture execution pending. Native activation remains gated.
 
+- CPU-3 transition hygiene: zero-sized native frame acquisition now invalidates the completed transition snapshot while retaining the physical allocation ([8d48595](https://github.com/mrazmichal/firefight-smooth-mod/commit/8d485954d135c02f01f6feaa94e971b7ce15c7b6)). Added fixtures for zero width, zero height, both zero, legacy fallback writes without submission, physical storage reuse and successful subsequent restore preserving padding ([fec68d1](https://github.com/mrazmichal/firefight-smooth-mod/commit/fec68d1ff3b412485f2804470f5f1cd6b1ff7742)). Prior head 98ebf80 workflow query returned no PR runs; new fixtures have not been executed. Native activation and timing unchanged.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
