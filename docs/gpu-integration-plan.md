@@ -145,6 +145,8 @@ Phase 2/6 bounded immediate-use sprite cache: GDB run 46310900535 captured net3 
 
 Phase 2/6 follow-up: reason-bearing diagnostic run 46311044425 reproduced the same net3 throw but stopped at __cxa_throw before the exception message was emitted. Continue after the net3 backtrace with the catchpoint disabled to preserve the eventual exception/exit message. Add actual GL/GLES eviction fixture using a two-pixel cache budget, five ordered draws with covered index zero, reacquisition of evicted assets, deletion before capture, exact indices and unchanged framebuffer-transfer counters during draws. No production behavior changed in this follow-up. LRU revision 640ffb6 parity run 46311390309 pending at inspection; no new runtime result or net3 fix claimed.
 
+Phase 2 verification scheduling: run strict net3 parity as its own first gameplay step before title and remaining mission cases. Keep both steps blocking, run the remaining suite even if net3 fails, and retain all capture/log artifacts and the full-cadence fixture dependency. This shortens time to actionable evidence without reducing coverage or changing rendering. LRU diagnostic run 46311390415 still in progress and full parity 46311570275 pending at inspection; no new runtime result. Local checkout unavailable because github.com cannot be resolved in the execution environment.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
