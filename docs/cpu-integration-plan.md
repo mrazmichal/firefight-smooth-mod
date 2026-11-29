@@ -15,6 +15,12 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 - [x] SurfaceStorage/View, Command, Backend, CpuBackend, Queue and legacy sprite adapter exist; fractional geometry is not yet implemented.
 - [ ] Verify CI and real browser runtime. At inspection CI 46304764137 and Pages 46304764169 in progress. Other branch Pages workflows may overwrite /cpu/; coordinate deployment only with explicit permission to edit those branches.
 
+## Implementation checkpoint — 2026-11-29
+
+- [x] CPU-0 shared RLE/FLC alignment and offset fixes extracted from bdd717b into [9257497](https://github.com/mrazmichal/firefight-smooth-mod/commit/92574976151e75d9e44de3ffb5c66b213e58408a). Current CPU file blobs matched source parent; RLE Buffer uses a fixed allocation, so retained write pointers do not move. Full sprite/demo/golden/sanitizer verification pending.
+- [x] CPU-3 groundwork [fe4e63d](https://github.com/mrazmichal/firefight-smooth-mod/commit/fe4e63d9b43caf359461de4b28a97463c543fd59): extracted Smooth::visual_position using the same resolver as legacy object_shift; added drawable_view to the existing geometry helper, expanded existing geometry test with 1080p/1440p/2160p, common camera/object motion, negative origins and odd drawable sizes. No change to raster dispatch, frame scheduling or defaults. Compilation and test results pending.
+- Pages run 46304764169 succeeded for e9e3ba3, but browser runtime not independently tested; newer builds not yet accepted. Keep CPU-0/1 regression gates open before enabling native rasterization. Next: inspect CI failures/results, verify existing geometry fixture, then extend canonical CPU commands and per-plane phase helpers without changing rAF/pacing.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
