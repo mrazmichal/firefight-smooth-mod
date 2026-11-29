@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_render.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -244,11 +245,7 @@ void Screen::rectangle (int color,int x,int y,int w,int h)
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
   unsigned char *dst=adr+y*real_llen+x;
-  for (int i=0; i<h; i++)
-  {
-    memset(dst,color,w);
-    dst+=real_llen;
-  }
+  ff_render::fillRows(dst,real_llen,w,h,color);
 }
 
 extern "C" void _fast_xlat (unsigned char *dst,unsigned char *tool,int len);
@@ -339,11 +336,7 @@ void Screen::cls (int screen_color)
   if(screen_color==-1)
     screen_color=Color::black;
   unsigned char *dst=adr;
-  for (int y=0; y<real_sy; y++)
-  {
-    memset(dst,screen_color,real_sx);
-    dst+=real_llen;
-  }
+  ff_render::fillRows(dst,real_llen,real_sx,real_sy,screen_color);
   crsx=crsy=0;
 }
 
