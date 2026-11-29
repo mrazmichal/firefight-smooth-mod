@@ -319,6 +319,15 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
       -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_title_parity
       -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_title.cmake)
   set_tests_properties(gpu_title_parity PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  # Native acceptance is independently opt-in while the experimental path matures.
+  option(FF_GPU_NATIVE_REPLAY_TEST "Register experimental native replay test" OFF)
+  if(FF_GPU_NATIVE_REPLAY_TEST)
+    add_test(NAME gpu_native_level1
+      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
+    set_tests_properties(gpu_native_level1 PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
+  endif()
   # Keep level1 as the first gate; extended cases are individually selectable.
   option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)
   set(gpu_replays level1)

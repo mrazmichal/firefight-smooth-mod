@@ -195,6 +195,8 @@ Phase 3 experimental VD_sdl activation: explicit gpu_native=1 selects strict hir
 
 Phase 3/5 native resize: refresh_native_target rebuilds physical root at Screen acquisition when destination dimensions change, retaining logical token and invalidating old physical generation. No CPU seed or readback; minimized drawable retains last valid root; mismatched presentation is skipped until next acquisition. Replacement starts cleared, so partial redraw/menu preservation is not yet guaranteed; initial minimized startup still rejects. New code not built or tested. Previous synthetic failure unresolved; parity workflow 46315697164 queued at inspection.
 
+Phase 3 native replay gate: opt-in FF_GPU_NATIVE_REPLAY_TEST registers gpu_native_level1 and GPU workflow runs it independently of parity failures. Compares contiguous CPU/native simulation traces and capture frame sets, checks native activation, IDX size against BMP dimensions and exact explicit readback accounting. No legacy pixel equality requirement. Fixed drawable resolution matrix still pending; this first smoke gate uses the default window. New test not run; earlier synthetic regression unresolved.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

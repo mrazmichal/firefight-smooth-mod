@@ -32,7 +32,7 @@ jobs:
       - name: Build release with strict GPU tests
         id: build
         run: |
-          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON
           cmake --build --preset linux-gcc-release
       - name: Synthetic, desktop GL and GLES tests
         run: |
@@ -41,6 +41,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_net3_parity$' --no-tests=error --output-on-failure
+      - name: Experimental native replay
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1$' --no-tests=error --output-on-failure
       - name: Strict title and remaining mission parity
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -75,6 +79,7 @@ jobs:
           name: gpu-parity-evidence
           path: |
             build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_native_level1/
             build/linux-gcc/**/gpu_title_parity/
             build/linux-gcc/**/gpu_demo_*_parity/
           if-no-files-found: warn
