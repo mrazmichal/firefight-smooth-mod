@@ -55,6 +55,10 @@ class Smooth
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
+   // Read-only frame coordinates, before artwork-grid rounding. False for inactive
+   // frames or screen-space objects. The caller owns projection and clipping.
+   static bool visual_position(Visible *v,long long &x,long long &y,
+                               long long &cx,long long &cy);
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
    static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
    static int  pixels_per_unit(void);    // pixels of the picture per unit
