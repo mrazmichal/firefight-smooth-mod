@@ -71,6 +71,8 @@ Gate B/D glyph cache follow-up: compiled glyph coverage textures up to 8x8 are r
 
 Gate A lifecycle follow-up: cleared and seeded indexed passes share one raster-state setup, including disabling face culling, so winding-dependent mirrored sprites are not affected by inherited GL culling state. Existing mirrored glyph/sprite fixtures exercise both pass types; no new runtime result claimed. CI 46298801962 pending at inspection.
 
+Gate D transfer instrumentation: cumulative counters record attempted legacy full framebuffer uploads, explicit indexed seeds and indexed readbacks with logical pixel totals. GPU-to-GPU copies and asset/LUT transfers are excluded. Capture fixture now asserts three persistent presentations cause no counted transfers and two explicit captures count exactly two full-root reads. This is synthetic instrumentation, not gameplay trace evidence or measured bandwidth; no local runtime execution claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

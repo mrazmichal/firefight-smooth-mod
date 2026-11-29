@@ -84,6 +84,7 @@ std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
 bool scene_active;
 std::uint64_t scene_generation=1;
+VdGlFrameTransfers frame_transfers;
 GLint sprite_origin, sprite_extent, sprite_view;
 GLint  u_size, u_sharp;
 int    tex_w, tex_h;
@@ -506,6 +507,8 @@ void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
   vd_gl_palette(argb);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, image);
+  ++frame_transfers.legacy_uploads;
+  frame_transfers.uploaded_pixels+=std::uint64_t(tex_w)*tex_h;
   gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RED, GL_UNSIGNED_BYTE, buf);
 }
 
@@ -578,6 +581,7 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 
 std::uint64_t vd_gl_scene_generation() { return scene_generation; }
 bool vd_gl_scene_active() { return scene_active; }
+VdGlFrameTransfers vd_gl_frame_transfers() { return frame_transfers; }
 
 unsigned vd_gl_scene_cached_glyph(int w,int h,const unsigned char* pixels,std::size_t size)
 {
@@ -692,6 +696,8 @@ int vd_gl_scene_seed(const unsigned char* pixels, int w, int h)
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,scene_image);
   gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+  ++frame_transfers.scene_seeds;
+  frame_transfers.uploaded_pixels+=std::uint64_t(w)*h;
   gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bottom_up.data());
   gl.PixelStorei(GL_UNPACK_ALIGNMENT,4);
   gl.BindTexture(GL_TEXTURE_2D,image);
@@ -769,6 +775,8 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
   else bytes.resize(std::size_t(w)*h);
   gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
   gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
+  ++frame_transfers.scene_readbacks;
+  frame_transfers.readback_pixels+=std::uint64_t(w)*h;
   if(es) gl.ReadPixels(0,0,w,h,GL_RGBA_INTEGER,GL_UNSIGNED_INT,rgba.data());
   else gl.ReadPixels(0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bytes.data());
   gl.PixelStorei(GL_PACK_ALIGNMENT, 4);

@@ -280,8 +280,15 @@ static int capture_commands()
   auto storage=std::make_shared<SurfaceStorage>(13,11,17,Role::visual);
   GpuBackend backend;
   auto root=SurfaceView(storage);
+  const auto before=vd_gl_frame_transfers();
   backend.begin(root,19);
   {
+    unsigned palette[256]={};
+    for(int i=0;i<3;++i) backend.presentView(root,palette,64,64,{0,0,64,64});
+    const auto after=vd_gl_frame_transfers();
+    if(after.legacy_uploads!=before.legacy_uploads || after.scene_seeds!=before.scene_seeds ||
+       after.scene_readbacks!=before.scene_readbacks || after.uploaded_pixels!=before.uploaded_pixels ||
+       after.readback_pixels!=before.readback_pixels) return 81;
     ScopedRenderTarget binding(root,backend);
     auto view=root.subview({3,2,7,6}).subview({1,1,3,4});
     Command rect(Operation::rectangle,view);
@@ -295,6 +302,10 @@ static int capture_commands()
     if(storage->authority()!=Authority::gpu) return 59;
     rect.color=77; ScopedRenderTarget::execute(rect,cpu);
     if(ScopedRenderTarget::capture(view)[4]!=77 || pixels[4]!=0) return 60;
+    const auto after=vd_gl_frame_transfers();
+    if(after.scene_readbacks!=before.scene_readbacks+2 ||
+       after.readback_pixels!=before.readback_pixels+2*13*11 ||
+       after.uploaded_pixels!=before.uploaded_pixels) return 82;
   }
   backend.end();
   if(storage->authority()!=Authority::invalid) return 61;
