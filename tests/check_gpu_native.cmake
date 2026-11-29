@@ -5,6 +5,14 @@ foreach(backend IN ITEMS cpu native)
   if("${backend}" STREQUAL "native")
     set(native_enabled 1)
   endif()
+  set(replay_timeout 240)
+  if(native_enabled)
+    # Software GL at native resolution is substantially more expensive.
+    set(replay_timeout 480)
+    if(DEFINED DRAWABLE_H AND DRAWABLE_H GREATER_EQUAL 2160)
+      set(replay_timeout 720)
+    endif()
+  endif()
   set(window_args "")
   if(native_enabled AND DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
     list(APPEND window_args gpu_test_window_w=${DRAWABLE_W} gpu_test_window_h=${DRAWABLE_H} fill=1)
@@ -14,7 +22,7 @@ foreach(backend IN ITEMS cpu native)
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0
     sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
-    RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
+    RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
   file(WRITE "${PREF}/${backend}/stderr.log" "${stderr_log}")

@@ -231,6 +231,8 @@ Native replay harness hardening: use a distinct native_enabled flag instead of t
 
 Native replay evidence hardening: write stdout, stderr and process result before activation or success assertions, so early failures retain artifacts. Simplify letterbox edge condition without changing accepted dimensions. No production changes; new script not run. Independent native GDB replay 46318895624 still running at last check; its log API unavailable. Native acceptance remains open.
 
+Native replay evidence: independent GDB step in run 46318895624 (0ee2c6b) succeeded, confirming native activation and replay completion with smooth=0 at default window size. Full workflow still running at observation; no trace/transfer/resolution acceptance inferred. Allow 480 seconds for software-GL native replay and 720 at 2160p, retain 240 seconds CPU budget, increase CTest enclosing limits accordingly. This is a bounded harness adjustment, not a confirmed root cause of earlier failures; no logs available for those failures yet. New harness not executed. Correct prior relative-motion fixture count: 15 cases * 1200 pixels = 18000 comparisons (not 14400).
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
