@@ -73,6 +73,8 @@ GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
 GLuint scene_scratch, scene_lut, scene_effect_program;
+GLuint scene_lut_large, scene_lut_dummy;
+std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
 GLuint scene_copy_source, scene_solid_mask;
 int scene_copy_w,scene_copy_h;
 std::vector<unsigned char> scene_copy_bytes;
@@ -606,6 +608,8 @@ void vd_gl_scene_free()
   if (context && gl.DeleteTextures) {
     if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
     if (scene_lut) gl.DeleteTextures(1, &scene_lut);
+    if (scene_lut_large) gl.DeleteTextures(1, &scene_lut_large);
+    if (scene_lut_dummy) gl.DeleteTextures(1, &scene_lut_dummy);
   }
   vd_gl_sprite_free(scene_solid_mask);
   scene_solid_mask=0;
@@ -613,7 +617,9 @@ void vd_gl_scene_free()
   scene_copy_source=0;
   scene_copy_w=scene_copy_h=0;
   std::vector<unsigned char>().swap(scene_copy_bytes);
-  scene_scratch = scene_lut = 0;
+  scene_scratch = scene_lut = scene_lut_large = scene_lut_dummy = 0;
+  scene_lut_small_bytes.clear();
+  scene_lut_large_bytes.clear();
   scene_fbo = scene_image = 0;
   scene_w = scene_h = 0;
   scene_active = false;
@@ -807,8 +813,28 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
                            region.x,region.y,region.w,region.h);
   }
   gl.ActiveTexture(GL_TEXTURE3);
-  unsigned char zero=0;
-  effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);
+  // Keep independent sampler-complete textures for each LUT size.
+  // Never evict a real LUT merely because an intervening draw needs none.
+  if(!required) {
+    const unsigned char zero=0;
+    if(!scene_lut_dummy) effect_texture(scene_lut_dummy,1,1,&zero);
+    else gl.BindTexture(GL_TEXTURE_2D,scene_lut_dummy);
+  } else {
+    auto& name=required==256?scene_lut:scene_lut_large;
+    auto& bytes=required==256?scene_lut_small_bytes:scene_lut_large_bytes;
+    if(!name || bytes.size()!=required || !std::equal(bytes.begin(),bytes.end(),lut)) {
+      bytes.clear();
+      effect_texture(name,256,required==65536?256:1,lut);
+      // Cache only after successful upload. A GL error must fail this draw.
+      if(gl.GetError()!=GL_NO_ERROR || !name) {
+        gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
+        gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
+        gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+        return 0;
+      }
+      bytes.assign(lut,lut+required);
+    } else gl.BindTexture(GL_TEXTURE_2D,name);
+  }
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
   bool ok = gl.GetError()==GL_NO_ERROR;

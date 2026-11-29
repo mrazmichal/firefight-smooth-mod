@@ -56,6 +56,9 @@ static int mixed_commands()
   effect.area={1,0,6,4}; effect.lut.resize(256);
   for(int i=0;i<256;++i) effect.lut[i]=static_cast<uint8_t>(255-i);
   submit(effect);
+  submit(effect); // reuse the same LUT, including dependent destination reads
+  effect.lut[7]=91;
+  submit(effect); // same address and size, changed bytes
   Command copy(Operation::copy,view);
   copy.sourceArea={0,0,6,4}; copy.area={1,2,6,4};
   copy.copyOrder=CopyOrder::legacyRows; submit(copy);
@@ -64,6 +67,7 @@ static int mixed_commands()
   copy.copyOrder=CopyOrder::snapshot;
   copy.sourceArea={0,0,7,5}; copy.area={1,1,7,5};
   submit(copy);
+  submit(effect); // a no-LUT copy must not invalidate the palette LUT
   // Exercise the same command stream with the independent legacy walker.
   Command sprite(Operation::sprite,SurfaceView(cpu));
   sprite.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};

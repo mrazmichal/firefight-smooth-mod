@@ -61,6 +61,8 @@ Gate D performance follow-up: constant coverage rectangles, snapshot/ordered cop
 
 Gate D performance follow-up: dependent palette effects and ordered/snapshot/shadow copies now copy a conservative source rectangle into the existing scratch texture at unchanged GL coordinates. Integer geometry includes a one-texel guard, clips to the scene and applies copy source offsets; fractional geometry retains the full snapshot. Draw order and shaders unchanged. Geometry fixture covers mirror, offset, clipping, offscreen and fractional fallback. Existing GL fixtures remain the parity gate; no runtime or performance result claimed.
 
+Gate D performance follow-up: cache exact LUT contents separately for 256 and 65536 entries and retain a dedicated dummy sampler texture for commands without a LUT. Only changed tables are uploaded; scene destruction releases textures and clears validity. GL mixed fixture now covers repeated LUT, in-place mutation and intervening copy. No build, GL parity or performance result claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
