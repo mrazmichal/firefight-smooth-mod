@@ -187,6 +187,8 @@ CI correction: run 46314577988 on b25ebd1 failed at compile of gpu_gl_test.cpp (
 
 Phase 3 logical shadow metadata: typed shadow emitter records original signed 2D logical translation alongside unchanged byte offset. Logical-to-native adapter validates consistency and maps exact integral physical translation, rejecting ambiguous/missing metadata and fractional offsets. No production native activation; corrected fixture CI 46314795072 building at inspection. New code not built or executed.
 
+CI triage: b703e3a run 46314795072 built successfully and passed net3, but synthetic/GL/GLES step failed. Running job logs return BlobNotFound, so exact failing fixture remains unknown. Remove exact raster-edge ties from logical glyph fixture while preserving nonuniform scale and add named failure output for each GL fixture. This is diagnostic hardening, not a confirmed fix of the failing CI. New changes not run.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

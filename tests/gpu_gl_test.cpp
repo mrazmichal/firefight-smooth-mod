@@ -145,6 +145,8 @@ static int native_sprite_commands()
     const double sx=(x+0.5-1.3125)*2/7,sy=(7.1875-y-0.5)*2/5;
     unsigned expected=11;
     if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
+      // sy is already reversed by the mirrored quad: row zero has
+      // two literal texels (0,7), row one has only the right texel (9).
       if(sy<1) expected=sx<1?0:7;
       else if(sx>=1) expected=9;
     }
@@ -330,11 +332,11 @@ static int native_logical_commands()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
-  auto gpu=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(20,14,20,Role::visual);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
-  if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,8,viewport)) return 140;
+  if(!ff_gpu::viewport_from_world(20,14,0,0,20,14,10,8,viewport)) return 140;
   auto sub=SurfaceView(logical).subview({2,2,4,4});
   Command clear(Operation::clear,sub); clear.color=9;
   Command native(Operation::rectangle,SurfaceView(gpu));
@@ -347,12 +349,12 @@ static int native_logical_commands()
     return 142;
   backend.execute(native);
   const auto raw=backend.capture();
-  for(int y=0;y<12;++y) for(int x=0;x<20;++x) {
-    unsigned expected=x>=4&&x<12&&y>=3&&y<9?9:11;
-    // Glyph quad: x=[6,10), y=[4.5,7.5). Avoid texel boundary ties
-    // by using the same half-open pixel-center coverage contract.
-    if(x>=6&&x<10&&y>=4&&y<7&&
-       ((x+0.5<8)==(y+0.5<6))) expected=0;
+  for(int y=0;y<14;++y) for(int x=0;x<20;++x) {
+    unsigned expected=x>=4&&x<12&&y>=3&&y<10?9:11;
+    // Glyph quad: x=[6,10), y=[5.25,8.75). No sample lies on
+    // a quad edge or an internal texel boundary.
+    if(x>=6&&x<10&&y>=5&&y<9&&
+       ((x+0.5<8)==(y+0.5<7))) expected=0;
     if(raw[size_t(y)*20+x]!=expected) return 143;
   }
   backend.end();
@@ -1103,25 +1105,25 @@ int main(int argc, char** argv)
       if (driver.find(name)!=std::string::npos) software=true;
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
-    if (!result) result=cache_eviction_commands();
-    if (!result) result=native_target_commands();
-    if (!result) result=native_sprite_commands();
-    if (!result) result=native_rectangle_commands();
-    if (!result) result=native_glyph_commands();
-    if (!result) result=native_sampled_commands();
-    if (!result) result=native_copy_commands();
-    if (!result) result=native_shadow_commands();
-    if (!result) result=native_logical_commands();
-    if (!result) result=native_logical_source_commands();
-    if (!result) result=logical_shadow_projection();
-    if (!result) result=mixed_commands();
-    if (!result) result=shadow_commands();
-    if (!result) result=ownership_commands();
-    if (!result) result=external_copy_commands();
-    if (!result) result=glyph_commands();
-    if (!result) result=sampled_effect_commands();
-    if (!result) result=capture_commands();
-    if (!result) result=context_recreation(window);
+    if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_glyph_commands(); if(result) std::cerr<<"native_glyph_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_sampled_commands(); if(result) std::cerr<<"native_sampled_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_copy_commands(); if(result) std::cerr<<"native_copy_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
+    if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
+    if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
+    if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }
+    if (!result) { result=ownership_commands(); if(result) std::cerr<<"ownership_commands failed: "<<result<<"\n"; }
+    if (!result) { result=external_copy_commands(); if(result) std::cerr<<"external_copy_commands failed: "<<result<<"\n"; }
+    if (!result) { result=glyph_commands(); if(result) std::cerr<<"glyph_commands failed: "<<result<<"\n"; }
+    if (!result) { result=sampled_effect_commands(); if(result) std::cerr<<"sampled_effect_commands failed: "<<result<<"\n"; }
+    if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
+    if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";
