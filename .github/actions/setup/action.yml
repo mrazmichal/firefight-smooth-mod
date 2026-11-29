@@ -20,8 +20,8 @@ runs:
       env:
         EMSDK_VERSION: '6.0.11'
       run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ninja-build vorbis-tools
+        sudo apt-get -o Acquire::Retries=5 update
+        sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends ninja-build vorbis-tools
         git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
         "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
         "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
