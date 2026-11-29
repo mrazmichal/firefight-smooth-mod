@@ -117,8 +117,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
         throw std::logic_error("shadow source must alias GPU root");
       const int stride=dst.storage->stride();
       c.source=ff_render::SurfaceView(dst.storage);
-      c.shadowOffset=(int64_t(src.rect.y)-dst.rect.y)*stride+
-                     int64_t(src.rect.x)-dst.rect.x;
+      c.logicalShadow=true;
+      c.logicalShadowDx=int64_t(src.rect.x)-dst.rect.x;
+      c.logicalShadowDy=int64_t(src.rect.y)-dst.rect.y;
+      c.shadowOffset=c.logicalShadowDy*stride+c.logicalShadowDx;
     }
     const auto extent=s.definition_extent(scr.type,rle.def);
     size_t n=0;

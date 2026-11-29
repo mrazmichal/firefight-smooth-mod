@@ -167,8 +167,25 @@ inline bool project_native_legacy_command(const Command& logical,
     }
   } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
     // Retain artwork scale and decode dimensions; only raster geometry changes.
-    // Shadow byte offsets require explicit physical translation at the emitter.
-    if(logical.op==Operation::sprite&&logical.mode==4) return false;
+    // Preserve the 2D translation recorded by the original emitter. Never
+    // reconstruct it using division/modulo of a signed linear byte offset.
+    if(logical.op==Operation::sprite&&logical.mode==4) {
+      if(!logical.logicalShadow||!logical.source.aliases(logical.destination)||
+         logical.logicalShadowDx < -int64_t(picture_w) ||
+         logical.logicalShadowDx > picture_w ||
+         logical.logicalShadowDy < -int64_t(picture_h) ||
+         logical.logicalShadowDy > picture_h ||
+         logical.shadowOffset!=logical.logicalShadowDy*logical.destination.storage->stride()+
+                               logical.logicalShadowDx) return false;
+      const double dx=double(logical.logicalShadowDx)*viewport.w/picture_w;
+      const double dy=double(logical.logicalShadowDy)*viewport.h/picture_h;
+      const double ix=std::round(dx),iy=std::round(dy);
+      if(!std::isfinite(dx)||!std::isfinite(dy)||
+         std::abs(dx-ix)>1e-9||std::abs(dy-iy)>1e-9||
+         std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
+      c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
+      c.shadowOffset=0;
+    }
     ff_gpu::NativeSpriteGeometry g{};
     ff_gpu::CopyBounds sc{};
     const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;

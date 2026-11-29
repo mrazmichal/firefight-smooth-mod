@@ -185,6 +185,8 @@ Phase 3 logical source bridge: map same-root sampledEffect and integral-translat
 
 CI correction: run 46314577988 on b25ebd1 failed at compile of gpu_gl_test.cpp (three invalid SurfaceView constructors). Use validated root.subview() API. Also compare ordered pixels rather than span grouping in native shadow geometry oracle, since scale 1 legacy literal runs coalesce. No production changes. Corrected tests not yet rerun; strict parity steps in failed run were skipped.
 
+Phase 3 logical shadow metadata: typed shadow emitter records original signed 2D logical translation alongside unchanged byte offset. Logical-to-native adapter validates consistency and maps exact integral physical translation, rejecting ambiguous/missing metadata and fractional offsets. No production native activation; corrected fixture CI 46314795072 building at inspection. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

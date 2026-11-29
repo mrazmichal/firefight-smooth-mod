@@ -400,6 +400,29 @@ static int native_logical_source_commands()
   return 0;
 }
 
+static int logical_shadow_projection()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
+  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  const auto root=SurfaceView(logical);
+  Command c(Operation::sprite,root.subview({3,2,4,4}));
+  c.source=root; c.mode=4; c.area={0,0,2,2};
+  c.logicalShadow=true; c.logicalShadowDx=-2; c.logicalShadowDy=1;
+  c.shadowOffset=8;
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 149;
+  Command out(Operation::rectangle,SurfaceView(gpu));
+  if(!project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)||
+     !out.nativeShadow||out.shadowDx!=-4||out.shadowDy!=2||out.shadowOffset!=0||
+     out.x16!=6*65536||out.y16!=4*65536) return 150;
+  c.logicalShadow=false;
+  if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 151;
+  c.logicalShadow=true; c.shadowOffset=9;
+  if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 152;
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -1090,6 +1113,7 @@ int main(int argc, char** argv)
     if (!result) result=native_shadow_commands();
     if (!result) result=native_logical_commands();
     if (!result) result=native_logical_source_commands();
+    if (!result) result=logical_shadow_projection();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
