@@ -56,5 +56,20 @@ int main()
      drawable_view(0,0,1920,1080,NAN,200,native)) return 18;
   // Invalid input must not overwrite the previously valid transform.
   if(native.project(240LL*65536,150LL*65536).x!=1440) return 19;
+  // Quad placement preserves artwork extent independently of CPU scale.
+  if(!drawable_view(65536,-65536,1920,1080,320,200,native)) return 20;
+  DrawableQuad quad{};
+  if(!project_quad(native,65536-8192,-65536+16384,2,5,false,quad)) return 21;
+  if(quad.x!=-0.75 || std::abs(quad.y-1.35)>1e-9 ||
+     quad.w!=12 || quad.h!=27) return 22;
+  if(!project_quad(native,65536-8192,-65536+16384,2,5,true,quad)) return 23;
+  if(quad.x!=-0.75 || std::abs(quad.y-28.35)>1e-9 ||
+     quad.w!=12 || quad.h!=-27) return 24;
+  if(project_quad(native,0,0,0,5,false,quad) ||
+     project_quad(native,0,0,2,NAN,false,quad)) return 25;
+  if(quad.h!=-27) return 26;
+  const ViewTransform huge{INT64_MAX-1,INT64_MIN,65536,65536,0,0};
+  if(!project_quad(huge,INT64_MAX,INT64_MIN+1,1,1,false,quad) ||
+     quad.x!=1 || quad.y!=1 || quad.w!=65536 || quad.h!=65536) return 27;
   return 0;
 }

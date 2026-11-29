@@ -125,6 +125,8 @@ Phase 2 deterministic trace follow-up: add opt-in replay_sync_trace at the exist
 
 Phase 2 cadence verification: parameterize mission_render_every in the strict parity harness, default 1. Register a level1 sparse (every fifth mission render batch) CPU/GPU pixel and transfer test with CTest fixture dependency on full-cadence level1, requiring the same tick/RNG/checksum trace across both cadences. The existing headless 0/10 separation cases remain unchanged. This is representative fast replay cadence coverage, not timed multi-frame interpolation coverage. New test not yet executed; full matrix run 46307369443 still in progress.
 
+Independent Phase 3 preparation: add pure native quad projection to the existing viewport helper, with world 16.16 origin, world-unit extent, vertical mirroring and finite positive dimension checks. Preserve unclipped quad geometry so a future physical scissor does not distort artwork sampling. Add fixtures for fractional negative origins, nonuniform scale, mirroring, invalid dimensions and large fixed-point coordinates. No production dispatch changes; full Phase 2 runtime acceptance remains pending. New fixtures not yet executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

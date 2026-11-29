@@ -62,4 +62,21 @@ inline bool drawable_view(std::int64_t cx, std::int64_t cy,
   result={cx,cy,sx,sy,0,0};
   return true;
 }
+// Native sprite geometry: position is world 16.16, extent is in world units,
+// not CPU framebuffer pixels. Clipping is a separate physical scissor; never
+// shrink the projected quad (that would change the artwork sampling phase).
+struct DrawableQuad { double x,y,w,h; };
+inline bool project_quad(const ViewTransform& view,std::int64_t x16,std::int64_t y16,
+                         double world_w,double world_h,bool flip_y,DrawableQuad& out)
+{
+  if(!std::isfinite(world_w)||!std::isfinite(world_h)||world_w<=0||world_h<=0 ||
+     !std::isfinite(view.pixels_per_unit_x)||!std::isfinite(view.pixels_per_unit_y)||
+     view.pixels_per_unit_x<=0||view.pixels_per_unit_y<=0) return false;
+  const auto p=view.project(x16,y16);
+  const double w=world_w*view.pixels_per_unit_x,h=world_h*view.pixels_per_unit_y;
+  if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.x+w)||
+     !std::isfinite(p.y+h)||w<=0||h<=0) return false;
+  out={p.x,flip_y?p.y+h:p.y,w,flip_y?-h:h};
+  return true;
+}
 } // namespace ff_gpu
