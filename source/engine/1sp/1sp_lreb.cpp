@@ -154,23 +154,24 @@ int RLE::find_packet (int x, int y, short &plen, short &pnum)
 
 void RLE::compress_line (int y)
 {
-  short *sizep=(short*)buffer.push(0,sizeof(short));
-  short bssav=(short)buffer.size;
-
-  short *packets_num=(short*)buffer.push(0,sizeof(short));;
-  short plen,pnum;
+  auto* sizep=static_cast<unsigned char*>(buffer.push(0,sizeof(short)));
+  const int bssav=buffer.size;
+  auto* packets_num=static_cast<unsigned char*>(buffer.push(0,sizeof(short)));
+  short count=0,plen,pnum;
   int x=0;
 
   while (find_packet(x,y,plen,pnum))
   {
-    (*packets_num)=(short)((*packets_num)+pnum);
+    count=(short)(count+pnum);
     x+=plen;
   }
 
-  if (*packets_num)
-    *sizep=(short)(buffer.size-bssav);
-  else
-    buffer.size-=sizeof(*packets_num);
+  if (count) {
+    const short bytes=(short)(buffer.size-bssav);
+    memcpy(packets_num,&count,sizeof(count));
+    memcpy(sizep,&bytes,sizeof(bytes));
+  } else
+    buffer.size-=sizeof(short);
 }
 
 unsigned char *RLE::compress (int _sx, int _sy, int _scale, int _sens)
@@ -180,7 +181,7 @@ unsigned char *RLE::compress (int _sx, int _sy, int _scale, int _sens)
   scale=_scale;
   sens=_sens;
 
-  int *sizep=(int*)buffer.push(0,sizeof(int));
+  auto* sizep=static_cast<unsigned char*>(buffer.push(0,sizeof(int)));
   int bssav=buffer.size;
 
   for (int y=0; y<sy; y++)
@@ -190,8 +191,9 @@ unsigned char *RLE::compress (int _sx, int _sy, int _scale, int _sens)
 
   buffer.push(0xffffffff,sizeof(short));
 
-  *sizep=buffer.size-bssav;
-  return((unsigned char*)sizep);
+  const int bytes=buffer.size-bssav;
+  memcpy(sizep,&bytes,sizeof(bytes));
+  return sizep;
 }
 
 //----- preparowanie kolejnych faz -------------------------------------------

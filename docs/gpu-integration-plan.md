@@ -105,6 +105,8 @@ Verified run [46303392796](https://github.com/mrazmichal/firefight-smooth-mod/ac
 
 Runs [46303664691](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303664691) and [46303664706](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303664706) failed to compile 3b0588c because Spr::quit is private. Add public narrowly scoped Spr::shutdown_video(), called by game_main and the private registered quit callback; Video::quit retains its initialized guard. Include alienwea.cpp in diagnostic triggers. No runtime results from those runs; previous successful title parity remains historical evidence. New build pending.
 
+Verified df3491a: [GPU parity 46303945679](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303945679) compiled, passed six synthetic/desktop tests and title exact parity; level1 CPU and strict GPU both completed in sync with equal capture sets and zero full-frame uploads, but first compared indexed frame 60 differed. [Diagnostics 46303945689](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46303945689) passed; title completed normally, GDB reached normal demo_check termination at sync 9315. Title still reported packed RLE/FLC alignment UBSan findings. Replace reported unaligned RLE count/length stores with byte copies, and FLC word-run accesses with memcpy; preserve native byte format and remove truncated short buffer offset in RLE length arithmetic. Extend parity harness to compare every capture and verify transfer counts even on mismatch; emit per-frame pixel counts, bounding boxes, sample indices and first difference mask in CI artifacts. New changes not yet tested. Phase 1 crash fixes verified on df3491a, sanitizer cleanliness still pending; phase 2 image parity investigation now actionable.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
@@ -130,7 +132,7 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 | Phase | Original gate | Priority | Status |
 |---|---|---|---|
 | 1. Runtime crash fixes | A/B | P0 | Diagnostic workflow implemented; two crashes unresolved |
-| 2. Complete indexed GPU parity | A/B | P0 | Synthetic/desktop tests pass 6/6; real title and level1 fail 0/2 |
+| 2. Complete indexed GPU parity | A/B | P0 | Synthetic/desktop tests pass 6/6; title exact; level1 completes but indexed differences remain |
 | 3. Native drawable rendering | C | P0 | Not integrated |
 | 4. Fractional movement and terrain | C | P0 | Not integrated |
 | 5. UI, configuration and lifecycle | D | P0 | Partial |
@@ -145,10 +147,10 @@ This is the remaining implementation checklist, updated against head `8dde594` a
 - [x] Reproduce both failures in real gameplay CI and expose process logs.
 - [x] Add dedicated ASan/UBSan Debug build and GDB diagnostic workflow (8dde594).
 - [ ] Verify diagnostic workflow execution; obtain precise allocation/free and throw-site stack traces.
-- [ ] Identify and fix the title shutdown heap corruption (`corrupted double-linked list`); audit SurfaceStorage, SurfaceView, last_screen, asset caches and destruction order. Do not assume a particular root cause before evidence.
-- [ ] Identify exact level1 caller of `CPU surface not authoritative`; migrate remaining visual CPU access to ordered typed commands or explicitly justified region transfers. Keep collision/simulation CPU-only.
+- [x] Identify and fix the title shutdown heap corruption (`corrupted double-linked list`); audit SurfaceStorage, SurfaceView, last_screen, asset caches and destruction order. Do not assume a particular root cause before evidence.
+- [x] Identify exact level1 caller of `CPU surface not authoritative`; migrate remaining visual CPU access to ordered typed commands or explicitly justified region transfers. Keep collision/simulation CPU-only.
 - [ ] Add regression tests for both fixes, including repeated mode teardown and stale views where applicable.
-- [ ] Run strict title and mission successfully to completion, without hidden fallback or ownership bypass.
+- [x] Run strict title and mission successfully to completion, without hidden fallback or ownership bypass.
 
 Exit: both real GPU processes complete normally; no sanitizer errors in the relevant paths. Current diagnostic run [46302244898](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302244898) was in progress at inspection. Diagnostics are not fixes.
 

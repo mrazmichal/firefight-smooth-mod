@@ -270,11 +270,13 @@ PPACK:                          /* do next packet */
   {
     psize=(short)-psize;
 
-    word *p, *s;
-    p=(word*)wpt.p2;
-    s=(word *)(scr+y*width+x);
-    for (int cntr=psize>>1; cntr>0; cntr--)
-      *s++=*p;
+    // FLC word runs can start on odd byte offsets in both buffers.
+    const byte* p=wpt.ub;
+    byte* s=scr+y*width+x;
+    for (int cntr=psize>>1; cntr>0; cntr--) {
+      memcpy(s,p,2);
+      s+=2;
+    }
 
     wpt.p2++;
     x+=psize;
