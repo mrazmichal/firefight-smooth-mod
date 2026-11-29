@@ -185,6 +185,25 @@ int main() {
     require(a.cpuRead()[16]==2 && a.cpuRead()[17]==12);
     require(a.cpuRead()[18]==4 && a.cpuRead()[19]==14);
   }
+  // Native shadow: picture displacement is independent of the padded stride.
+  {
+    SurfaceView p(std::make_shared<SurfaceStorage>(4,2,7));
+    NativeCpuTarget native(p,8,4);
+    Command clear(Operation::clear,p); clear.color=9; native.execute(clear);
+    Command seed(Operation::rectangle,p); seed.area={0,0,1,2}; seed.color=3;
+    native.execute(seed);
+    Command shadow(Operation::sprite,p);
+    shadow.mode=4; shadow.area={1,0,2,1}; shadow.rows=1; shadow.scale=1;
+    shadow.definition={7,0,1,0,0,0,254,255,0,255,255};
+    shadow.shadowDisplacement=true; shadow.shadowDx=-1; shadow.shadowDy=0;
+    shadow.shadowOffset=-1;
+    native.execute(shadow);
+    for(int y=0;y<4;++y) for(int x=0;x<8;++x)
+      require(native.view().cpuRead()[y*8+x]==(x<2 || (y<2 && x<6)?3:9));
+    shadow.shadowDisplacement=false;
+    rejects([&]{native.execute(shadow);});
+    for(int i=0;i<14;++i) require(p.cpuRead()[i]==0);
+  }
   auto root=std::make_shared<SurfaceStorage>(8,6,12);
   SurfaceView a(root);
   auto b=a.subview({1,1,6,4}).subview({2,1,3,2});

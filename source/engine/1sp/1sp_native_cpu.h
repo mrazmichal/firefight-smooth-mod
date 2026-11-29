@@ -50,8 +50,9 @@ public:
        input.op!=Operation::glyph && input.op!=Operation::copy &&
        input.op!=Operation::sampledEffect)
       throw std::logic_error("native CPU operation not migrated");
-    if(input.op==Operation::sprite && input.mode==4)
-      throw std::logic_error("native shadow copy not migrated");
+    if(input.op==Operation::sprite && input.mode==4 &&
+       (!input.shadowDisplacement || !input.source.aliases(picture_)))
+      throw std::logic_error("native shadow requires explicit picture displacement");
     Command c=input;
     c.destination=root_; c.source=root_;
     c.clip=mapRect({v.x+input.clip.x,v.y+input.clip.y,input.clip.w,input.clip.h});
@@ -75,6 +76,23 @@ public:
     const auto q=project(c.x16+int64_t(v.x)*65536,c.y16+int64_t(v.y)*65536,c.w16,c.h16);
     c.x16=q.x; c.y16=q.y; c.w16=q.w; c.h16=q.h;
     c.coordinates=Coordinates::fractional16;
+    if(input.op==Operation::sprite && input.mode==4) {
+      if(int64_t(input.shadowDx)<-picture_.rect.w ||
+         int64_t(input.shadowDx)>picture_.rect.w ||
+         int64_t(input.shadowDy)<-picture_.rect.h ||
+         int64_t(input.shadowDy)>picture_.rect.h)
+        throw std::logic_error("native shadow displacement outside picture");
+      // Nearest physical pixel displacement, symmetric around zero.
+      // The ordered backend reads native pixels, never the legacy picture.
+      auto nearest=[](int64_t fixed) {
+        return fixed>=0?(fixed+32768)/65536:-((-fixed+32768)/65536);
+      };
+      const auto dx=nearest(project_edge(int64_t(input.shadowDx)*65536,
+                                          picture_.rect.w,root_.rect.w));
+      const auto dy=nearest(project_edge(int64_t(input.shadowDy)*65536,
+                                          picture_.rect.h,root_.rect.h));
+      c.shadowOffset=dy*root_.storage->stride()+dx;
+    }
     if(input.op==Operation::copy || input.op==Operation::sampledEffect) {
       const auto b=input.sourceArea,sv=input.source.rect;
       if(!contains({0,0,sv.w,sv.h},b) || b.w<=0 || b.h<=0)

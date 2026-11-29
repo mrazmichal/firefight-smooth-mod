@@ -43,6 +43,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-2 fractional ordered shadow backend: mode 4 uses retained RLE literal/fill blocks, rational pixel-center edges, vertical mirror order and root-relative source bytes. Validates all source spans before writing; tests cover write-dependent overlap, padded stride, literal traversal and invalid offsets. Native target translation of the legacy offset and live Screen dispatch are still pending. No change to timing or defaults.
 
+- [x] CPU-3 native shadow target integration: canonical command carries explicit picture-space displacement alongside legacy byte offset; NativeCpuTarget projects displacement to nearest physical pixel and dispatches ordered fractional shadow copy. Typed Screen shadow records both representations without changing existing GPU/legacy path selection. Added native overlap and padded picture stride fixture. Fractional displacement currently rounds to a physical pixel; live native Screen binding and full parity validation remain pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
