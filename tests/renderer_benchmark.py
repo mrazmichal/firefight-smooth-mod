@@ -16,7 +16,9 @@ def invoke(command, log):
     log.write_text(p.stdout + "\n" + p.stderr, encoding="utf-8")
     return p
 
-def benchmark(adapter, conditions, out, repeat):
+def benchmark(adapter, conditions, out, repeat, *, allow_synthetic=False):
+    if repeat < 3:
+        raise ValueError("at least three repetitions")
     probe = invoke(adapter + ["capabilities"], out / "capabilities.log")
     if probe.returncode == 77:
         return {"status": "unavailable", "reason": "adapter reports unsupported"}
@@ -44,7 +46,7 @@ def benchmark(adapter, conditions, out, repeat):
             if data["conditions"] != conditions:
                 raise ValueError("adapter did not confirm requested conditions")
             traces[backend] = trace
-        result = compare(traces["cpu"], traces["gpu"])
+        result = compare(traces["cpu"], traces["gpu"], allow_synthetic=allow_synthetic)
         result["trace_sha256"] = {k: digest(v) for k, v in traces.items()}
         result["hardware"] = json.loads(traces["gpu"].read_text())["hardware"]
         result["gpu_counters"] = {key: sum(f[key] for f in json.loads(traces["gpu"].read_text())["frames"]) for key in COUNTERS}
@@ -54,7 +56,7 @@ def benchmark(adapter, conditions, out, repeat):
     aggregate = {b: {t: stats([r["timings"][b][t]["median"] for r in results])
                      if all(r["timings"][b][t] is not None for r in results) else None
                      for t in TIMINGS} for b in ("cpu", "gpu")}
-    return {"status": "pass" if all(r["status"] == "pass" for r in results) else "visual-validation-required",
+    return {"status": "synthetic-pass" if all(r["status"] == "synthetic-pass" for r in results) else "pass" if all(r["status"] == "pass" for r in results) else "visual-validation-required",
             "conditions": conditions, "runs": results, "median_of_run_medians": aggregate}
 
 def main():
@@ -71,7 +73,7 @@ def main():
     try:
         conditions = json.loads(a.conditions.read_text())
         result = benchmark(a.adapter, conditions, out, a.repeat) if a.adapter else {"status": "unavailable", "reason": "no adapter supplied"}
-    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
         result = {"status": "fail", "reason": str(e)}
     (out / "report.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
     lines = ["# Renderer benchmark", "", "Status: " + result["status"], ""]

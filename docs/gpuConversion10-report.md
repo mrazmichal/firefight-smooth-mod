@@ -70,3 +70,11 @@ The raw image comparison utility supports exact indexed and RGBA comparisons wit
     python tests/renderer_visual.py compare --cpu cpu.rgba --gpu gpu.rgba --width 1920 --height 1080 --channels 4
 
 Do not use generated expected fixtures as actual backend output. Terrain wrap, parallax, real sprite assets and multiple refresh rates still require integrated renderer instrumentation. CTest runs the synthetic oracle self-test only. Previous CI run 46281957374 was in progress at inspection; no new runtime results claimed.
+
+## Fourth checkpoint: negative tests and provenance
+
+Base CI completed: Windows MSVC Debug/Release workflow failed (specific failing test not established); Linux GCC/Clang and Node workflows passed. Do not hide the inherited Windows failure. The third branch CI was queued; earlier runs were cancelled by concurrency. Added renderer_contract_selftest exercising paired synthetic benchmark execution and rejecting fallback, missing strict mode, mismatched hardware/checksums/RGBA, missing shared ticks/captures, invalid timings and recurring transfers. Synthetic traces are explicitly labelled and rejected by public comparison/benchmark commands; internal self-test results are synthetic-pass, never hardware pass. Final traces must declare synthetic=false and list capture_points in conditions for parity. Sampled tick sequence must exactly match first_tick/last_tick/cadence. This assumes one sample per selected simulation tick; high-refresh measurements require a future separate presentation stream. No production changes or golden edits.
+
+    python tests/renderer_contract_test.py
+
+The infrastructure is ready for adapter integration, not a claim of completed section 11 acceptance. Remaining gates are real adapter wiring, complete visual scenarios, mixed GPU multiplayer and real platform/performance execution.

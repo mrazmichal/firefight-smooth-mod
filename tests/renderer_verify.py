@@ -6,7 +6,7 @@ import math
 import platform
 import statistics
 import subprocess
-import tempfile
+import re
 import time
 from pathlib import Path
 
@@ -65,9 +65,14 @@ def cpu(args, out):
             rows.append({"commands": commands, "status": "pass", "process_seconds": stats(durations)})
     return rows
 
-def compare(cpu_path, gpu_path):
+def sha256(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+def compare(cpu_path, gpu_path, *, allow_synthetic=False):
     a, b = (json.loads(Path(p).read_text()) for p in (cpu_path, gpu_path))
     for data, backend in ((a, "cpu"), (b, "gpu")):
+        if data.get("synthetic") is not False and not (allow_synthetic and data.get("synthetic") is True):
+            raise ValueError("real trace provenance not declared")
         if data.get("actual_backend") != backend or data.get("fallback") is not False:
             raise ValueError("backend not proven: " + backend)
         if backend == "gpu" and (data.get("strict") is not True or data.get("gpu_gameplay") is not True):
@@ -82,6 +87,8 @@ def compare(cpu_path, gpu_path):
         stats([f["frame_ms"] for f in frames])
     if a["hardware"] != b["hardware"]:
         raise ValueError("different hardware")
+    if a.get("synthetic") != b.get("synthetic"):
+        raise ValueError("mixed trace provenance")
     if a["conditions"] != b["conditions"]:
         raise ValueError("different test conditions")
     if [(f["tick"], f["checksum"]) for f in a["frames"]] != [(f["tick"], f["checksum"]) for f in b["frames"]]:
@@ -93,13 +100,23 @@ def compare(cpu_path, gpu_path):
         raise ValueError("incomplete conditions")
     if a["frames"][0]["tick"] != conditions["first_tick"] or a["frames"][-1]["tick"] != conditions["last_tick"]:
         raise ValueError("trace does not cover declared range")
+    if not sha256(conditions["input_sha256"]):
+        raise ValueError("invalid input hash")
+    if any(type(conditions[k]) is not int or conditions[k] <= 0 for k in ("drawable_width", "drawable_height", "cadence")):
+        raise ValueError("invalid drawable or cadence")
+    if any(type(conditions[k]) is not int or conditions[k] < 0 for k in ("first_tick", "last_tick", "warmup_ticks")):
+        raise ValueError("invalid tick range")
+    expected = list(range(conditions["first_tick"], conditions["last_tick"] + 1, conditions["cadence"]))
+    if [f["tick"] for f in a["frames"]] != expected:
+        raise ValueError("missing sampled ticks")
     mode = conditions["mode"]
     if mode not in ("parity", "smooth"):
         raise ValueError("unknown mode")
     if mode == "parity":
         for field in ("indexed_sha256", "rgba_sha256"):
             x, y = a.get("captures", {}), b.get("captures", {})
-            if not x or x.keys() != y.keys() or any(not x[k].get(field) or x[k][field] != y[k].get(field) for k in x):
+            points = conditions.get("capture_points", [])
+            if not points or len(set(points)) != len(points) or set(points) != x.keys() or x.keys() != y.keys() or any(not sha256(x[k].get(field)) or x[k][field] != y[k].get(field) for k in x):
                 raise ValueError("capture mismatch: " + field)
     for f in b["frames"]:
         for key in COUNTERS:
@@ -109,7 +126,7 @@ def compare(cpu_path, gpu_path):
             raise ValueError("recurring whole-frame transfer")
         if not f["draw_calls"]:
             raise ValueError("no GPU draw evidence")
-    return {"status": "pass" if mode == "parity" else "visual-validation-required",
+    return {"status": "synthetic-pass" if a["synthetic"] else "pass" if mode == "parity" else "visual-validation-required",
             "timings": {backend: {key: stats([f[key] for f in data["frames"]])
                                   if all(f.get(key) is not None for f in data["frames"]) else None
                                   for key in TIMINGS}
@@ -160,7 +177,7 @@ def main():
                 report["reason"] = "final backend trace adapter not supplied"
             else:
                 report.update(compare(args.cpu_trace, args.gpu_trace))
-    except (ValueError, KeyError, OSError, TypeError, subprocess.TimeoutExpired) as e:
+    except (ValueError, KeyError, OSError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
         report.update(status="fail", reason=str(e))
     (out / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
     (out / "report.md").write_text("# Renderer verification\n\nStatus: " + report["status"] +

@@ -521,3 +521,8 @@ if(BUILD_TESTING AND Python3_Interpreter_FOUND)
   add_test(NAME renderer_visual_selftest
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_visual.py" selftest)
 endif()
+
+if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+  add_test(NAME renderer_contract_selftest
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_contract_test.py")
+endif()
