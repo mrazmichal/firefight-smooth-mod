@@ -686,6 +686,57 @@ static int native_external_copy_commands()
   return 0;
 }
 
+// Model the device's frame-boundary native target replacement. Logical
+// views survive a physical resize; the retired physical generation does not.
+static int native_resize_commands()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
+  logical->gpuWritten();
+  const SurfaceView l(logical), nested=l.subview({2,1,4,4});
+  const auto before=vd_gl_frame_transfers();
+  GpuBackend gpu;
+  SurfaceView retired;
+  for(int cycle=0;cycle<3;++cycle) {
+    const int w=20+cycle*10,h=16+cycle*8;
+    SurfaceView physical(std::make_shared<SurfaceStorage>(w,h,w,Role::visual));
+    gpu.begin(physical,11);
+    if(retired.storage) {
+      try { retired.validate(); return 184; } catch(const std::logic_error&) {}
+      if(retired.storage->authority()!=Authority::invalid) return 185;
+    }
+    ff_gpu::RenderViewport viewport{};
+    if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,10,8,viewport)) return 186;
+    {
+      NativeCommandBackend native(l,physical,gpu,viewport);
+      ScopedRenderTarget binding(l,physical,native);
+      CpuBackend cpu;
+      Command rect(Operation::rectangle,nested);
+      rect.area={1,1,2,2}; rect.color=42;
+      ScopedRenderTarget::execute(rect,cpu);
+      if(!ScopedRenderTarget::nativeOwns(nested)) return 187;
+      const auto raw=ScopedRenderTarget::capture(l);
+      if(raw.size()!=size_t(w)*h) return 188;
+      const int k=cycle+2;
+      for(int y=0;y<h;++y) for(int x=0;x<w;++x)
+        if(raw[size_t(y)*w+x]!=(x>=3*k&&x<5*k&&y>=2*k&&y<4*k?42:11))
+          return 189;
+    }
+    gpu.end();
+    retired=physical;
+    nested.validate();
+    if(ScopedRenderTarget::active()||logical->authority()!=Authority::gpu) return 190;
+  }
+  const auto after=vd_gl_frame_transfers();
+  if(after.legacy_uploads!=before.legacy_uploads||
+     after.scene_seeds!=before.scene_seeds||
+     after.uploaded_pixels!=before.uploaded_pixels||
+     after.scene_readbacks-before.scene_readbacks!=3||
+     after.readback_pixels-before.readback_pixels!=320+720+1280) return 191;
+  logical->invalidateGpu();
+  return 0;
+}
+
 static int native_scoped_commands()
 {
   using namespace ff_render;
@@ -1416,6 +1467,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_resize_commands(); if(result) std::cerr<<"native_resize_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }

@@ -261,6 +261,8 @@ Phase 6 fractional scratch follow-up: replace full-scene snapshots for fractiona
 
 Phase 6 fractional scratch GL regression: add real dependent mode 3/5/6 draws on a patterned odd-sized indexed root, with fractional origins, clipping, mirrored coverage and noncommutative LUTs. Compare each ordered draw against an independent pixel-center CPU oracle, including covered index zero and transparent holes. Registered in the existing desktop/GLES synthetic test. No production changes in this follow-up. Diagnostics 46321004544 succeeded on 63fc4fc; parity 46322079175 for bd3bd73 was pending at inspection. New fixture not yet executed; no acceptance or performance claim.
 
+Phase 5 native resize lifecycle follow-up: skipped native presentation on minimized or changed drawable now still calls browser_next_frame and accounts elapsed presentation time; no layout on nonpositive native drawable and no resize during present. Add synthetic GL/GLES physical-root replacement fixture at three sizes, preserving logical nested views, rejecting retired physical generations, checking full indexed output and exactly three explicit readbacks with no uploads/seeds. This models frame-boundary replacement, not an actual SDL resize/browser context-loss test. Current HEAD dd48f1a parity 46322231780 and CI 46322231776 pending; new changes not built or executed. No simulation changes.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

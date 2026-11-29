@@ -516,11 +516,22 @@ void    VD_sdl::present (void)
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
+    // A minimized drawable cannot be laid out or presented. Still yield
+    // to the browser: skipping the swap must not skip its frame pacing.
+    if(native_root.storage && (out_w<=0||out_h<=0)) {
+      Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
+      browser_next_frame();
+      return;
+    }
     layout(width,height,out_w,out_h,&dst,&sharp);
     // A resize between screen acquisition and presentation is deferred to
     // the next acquisition; never scale or destroy the completed native frame.
-    if(native_root.storage && (out_w<=0||out_h<=0||
-       dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) return;
+    if(native_root.storage &&
+       (dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) {
+      Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
+      browser_next_frame();
+      return;
+    }
     if(indexed) {
       // Share the physical presentation rectangle with the future native
       // target. The existing parity pass still owns its legacy-sized root.
