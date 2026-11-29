@@ -838,10 +838,24 @@ void Fog::draw_object(Screen& screen,int plane)
     screen.set_fine(0,0,visual_fx,visual_fy);
   for(int i=0;i<get_phases_num();i++)
   {
+    if(Video::tall_extra && xsize>0 && ysize>0)
+    {
+      // Repeat the existing visual pattern without advancing weather simulation.
+      int left=-Video::wide_extra, top=-Video::tall_extra;
+      int xx0=x, yy0=y;
+      while(xx0>left-xsize) xx0-=xsize;
+      while(yy0>top-ysize) yy0-=ysize;
+      for(int xx=xx0; xx<Mp::SX+Video::wide_extra+xsize; xx+=xsize)
+        for(int yy=yy0; yy<Mp::SY+Video::tall_extra+ysize; yy+=ysize)
+          screen.shape(xx,yy,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+    }
+    else
+    {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x-xsize,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x-xsize,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+    }
   }
   screen.clear_fine();
   screen.origin(ox,oy);
@@ -929,6 +943,36 @@ void Night::draw_object(Screen& screen,int plane)
       {
         left.shape(Mp::SX/2-j,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
         right.shape(j-(Mp::SX/2-1),Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+      }
+    }
+  }
+  // Extend the original dithered darkness pattern above and below the stock view.
+  int tall=Video::tall_extra;
+  for(int k=0;k<tall;k++)
+  {
+    int t=(k-1)%6;
+    int j=(k==0)?0:1+((t<=3)?t:6-t);
+    Screen top(screen,e,tall-1-k,Mp::SX,1);
+    Screen bottom(screen,e,tall+Mp::SY+k,Mp::SX,1);
+    for(int i=0;i<get_phases_num()-status;i++)
+    {
+      top.shape(Mp::SX/2,Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+      bottom.shape(Mp::SX/2,j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+    }
+    for(int col=0;col<e;col++)
+    {
+      int u=(col-1)%6;
+      int q=(col==0)?0:1+((u<=3)?u:6-u);
+      Screen tl(screen,e-1-col,tall-1-k,1,1);
+      Screen tr(screen,e+Mp::SX+col,tall-1-k,1,1);
+      Screen bl(screen,e-1-col,tall+Mp::SY+k,1,1);
+      Screen br(screen,e+Mp::SX+col,tall+Mp::SY+k,1,1);
+      for(int i=0;i<get_phases_num()-status;i++)
+      {
+        tl.shape(Mp::SX/2-q,Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+        tr.shape(q-(Mp::SX/2-1),Mp::SY/2-j,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+        bl.shape(Mp::SX/2-q,j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+        br.shape(q-(Mp::SX/2-1),j-(Mp::SY/2-1),get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
       }
     }
   }

@@ -25,6 +25,7 @@
 //   --fast            no clock: one simulation step per frame, as fast as possible (fast=1)
 //   --shot-every <n>  save every n-th frame as frame_<frame>.bmp (shot_every=<n>)
 //   --smooth <n>      mods: smooth scrolling 0, 1 or 2 for this run (smooth=<n>; in the browser ?smooth=0)
+//   --zoom <n>        mods: viewport extent 100-150% for this run (zoom=<n>)
 //   --fill <n>        mods: 1 fills the screen, 0 whole multiples only, for this run (fill=<n>)
 //   --gl <n>          mods: 1 draws through OpenGL, 0 through the SDL renderer, for this run (gl=<n>)
 //   --quit-frames <n> act as if the window were closed after n frames (quit_frames=<n>)
@@ -177,6 +178,8 @@ int main(int argc, char *argv[])
       line += " shot_every=" + std::string(argv[++i]);
     else if (arg == "--smooth" && i + 1 < argc)  // mods: smooth scrolling (smooth.h)
       line += " smooth=" + std::string(argv[++i]);
+    else if (arg == "--zoom" && i + 1 < argc)
+      line += " zoom=" + std::string(argv[++i]);
     else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
       line += " fill=" + std::string(argv[++i]);
     else if (arg == "--gl" && i + 1 < argc)  // mods: the picture through OpenGL (1sp_gl.cpp)

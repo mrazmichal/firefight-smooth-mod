@@ -465,5 +465,18 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
   add_test(NAME zoom150_${name}
     COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/zoom150_${name}"
             --headless --fast --demo "${demo}" zoom=150 smooth=1 scale=1)
-  set_tests_properties(zoom150_${name} PROPERTIES TIMEOUT 300)
+  set_tests_properties(zoom150_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "in sync to the end"
+    FAIL_REGULAR_EXPRESSION "without object_deleted"
+    TIMEOUT 300)
+endforeach()
+
+foreach(demo IN ITEMS level1 level4C)
+  add_test(NAME zoom150_wide_${demo}
+    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/zoom150_wide_${demo}"
+            --headless --fast --demo "${demo}" zoom=150 smooth=1 scale=2 widescreen=712)
+  set_tests_properties(zoom150_wide_${demo} PROPERTIES
+    PASS_REGULAR_EXPRESSION "in sync to the end"
+    FAIL_REGULAR_EXPRESSION "without object_deleted"
+    TIMEOUT 300)
 endforeach()

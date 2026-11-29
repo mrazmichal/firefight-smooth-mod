@@ -32,7 +32,7 @@ static char F_nlsprite[]  = "unable to access level sprite %d (check '*' flag)";
 static int now_building;
 #endif
 
-const int buffer_size=2048;
+const int buffer_size=65536;  // render gathers can cover a larger viewport
 static unsigned short buffer[buffer_size];
 static int    lsize;
 
@@ -755,6 +755,7 @@ void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int o
                 {
                   if (oyes)
                   {
+                    CHECK(lsize<buffer_size-1);
                     buffer[lsize]=(unsigned short)i;
                     lsize++;
                   }
