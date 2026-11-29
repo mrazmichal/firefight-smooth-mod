@@ -19,6 +19,17 @@ class SimulationTraceTests(unittest.TestCase):
             with self.subTest(log=log), self.assertRaises(RuntimeError):
                 simulation_rows(log)
 
+    def test_state_trace(self):
+        log = "SIMTRACE 1 2 3\nSTATETRACE 1 4294967295 0\nSTATETRACE 2 123 4"
+        self.assertEqual(simulation_rows(log, "STATETRACE"), ["1 4294967295 0", "2 123 4"])
+        for bad in ("-1 4", "4294967296 4", "123 -1", "123 4294967296"):
+            with self.assertRaises(RuntimeError):
+                simulation_rows("STATETRACE 1 123 4\nSTATETRACE 2 " + bad, "STATETRACE")
+        with self.assertRaises(RuntimeError):
+            simulation_rows(log + "\nSTATETRACE", "STATETRACE")
+        with self.assertRaises(RuntimeError):
+            simulation_rows(log.replace("STATETRACE 2", "STATETRACE 3"), "STATETRACE")
+
     def test_first_divergence(self):
         baseline = ["1 2 3", "2 4 5", "3 6 7"]
         for changed in ("2 9 5", "2 4 9"):

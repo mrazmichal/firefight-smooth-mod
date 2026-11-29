@@ -165,6 +165,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1/0: browser diagnostics 46318713977 built successfully but both runtime jobs failed with missing SIMTRACE after successful replay. Browser URL arguments were converted to --simulation_trace 1 but main.cpp did not translate that option to engine key=value; explicitly translate diagnostic and feature options (including restart and zoom). Add optional simulation_state_trace=1 after activation: scalar hash of ship fine position, angle/health, camera, ammo/inventory, active level-object fields and RNG, excluding pointers/padding. Compare STATETRACE across fast cadence matrix alongside original SIMTRACE; not a complete simulation-state or builder-event trace. Full compilation, runtime and rerun pending; original sync protocol unchanged. Previous fixtures and Pages passed ceccfca (46318848224, 46318848145).
 
+- CPU-1 timed browser matrix now requests and compares STATETRACE independently of SIMTRACE, saves both trace files, validates unsigned hash/count fields and fails on malformed/truncated records. Added parser fixtures. Diagnostic workflow also triggers on relevant harness and CLI forwarding changes, so this commit reruns the previously failed browser jobs on the new exact SHA. Standalone fixtures passed f1998b7 (46319305569); full build and replay results pending. No engine or activation changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

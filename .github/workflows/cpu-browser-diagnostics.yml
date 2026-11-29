@@ -5,6 +5,8 @@ on:
     branches: [cpuIntegration]
     paths:
       - '.github/workflows/cpu-browser-diagnostics.yml'
+      - 'tests/renderer_smoke.py'
+      - 'source/game/main.cpp'
 permissions:
   contents: read
   packages: read

@@ -57,7 +57,7 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
             page.on("requestfailed", lambda request: missing.append(f"{request.failure} {request.url}"))
             page.goto(url.rstrip("/") + f"/?demo=level1&gl={gl}" +
                       ("&smooth=2" if timed else "&fast") + ("&asyncify" if asyncify else "") +
-                      ("&simulation_trace=1&frame_trace=1" if trace_dir else ""))
+                      ("&simulation_trace=1&simulation_state_trace=1&frame_trace=1" if trace_dir else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
@@ -85,6 +85,8 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
                 trace_dir.joinpath("console.log").write_text("\n".join(logs), encoding="utf-8")
                 trace = simulation_rows("\n".join(logs))
                 trace_dir.joinpath("simulation.trace").write_text("\n".join(trace)+"\n", encoding="utf-8")
+                state = simulation_rows("\n".join(logs), "STATETRACE")
+                trace_dir.joinpath("state.trace").write_text("\n".join(state)+"\n", encoding="utf-8")
                 if timed:
                     report = [summarize(rows, warmup=min(30, len(rows)-2), refresh_hz=refresh_hz)
                               for rows in parse("\n".join(logs))]
@@ -103,18 +105,22 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
             instance.close()
     return 0
 
-def simulation_rows(log):
+def simulation_rows(log, kind="SIMTRACE"):
+    if kind not in ("SIMTRACE", "STATETRACE"):
+        raise ValueError("unknown trace kind")
     rows = []
     for line in log.splitlines():
-        marker = re.search(r"\bSIMTRACE\s+(.*)", line)
+        marker = re.search(r"\b" + kind + r"\b(.*)", line)
         if not marker:
             continue
-        row = re.fullmatch(r"(\d+)\s+(-?\d+)\s+(-?\d+)\s*", marker.group(1))
+        row = re.fullmatch(r"\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s*", marker.group(1))
         if not row:
-            raise RuntimeError("malformed simulation checksum publication")
+            raise RuntimeError(f"malformed {kind} publication")
+        if kind == "STATETRACE" and any(not 0 <= int(v) <= 0xffffffff for v in row.groups()[1:]):
+            raise RuntimeError("invalid STATETRACE unsigned field")
         rows.append(" ".join(str(int(value)) for value in row.groups()))
     if len(rows) < 2:
-        raise RuntimeError("missing simulation checksum publications")
+        raise RuntimeError(f"missing {kind} publications")
     for ordinal, row in enumerate(rows, 1):
         if int(row.split()[0]) != ordinal:
             raise RuntimeError("missing, duplicate or reordered simulation checksum publication")
@@ -136,15 +142,20 @@ def timed_matrix(url, engine, asyncify, output, headed, refresh_hz):
     result = browser(url, engine, asyncify, 1, trace_dir=baseline, headed=headed)
     if result:
         return result
-    reference = baseline.joinpath("simulation.trace").read_text().splitlines()
+    references = {name: baseline.joinpath(name).read_text().splitlines()
+                  for name in ("simulation.trace", "state.trace")}
     for gl in (1, 0):
         folder = output / f"timed-gl{gl}"
         result = browser(url, engine, asyncify, gl, timed=True, trace_dir=folder,
                          headed=headed, refresh_hz=refresh_hz)
         if result:
             return result
-        compare_simulation(reference, folder.joinpath("simulation.trace").read_text().splitlines())
-        print(f"PASS: timed gl={gl} checksum/RNG trace matches fast baseline")
+        for name, reference in references.items():
+            try:
+                compare_simulation(reference, folder.joinpath(name).read_text().splitlines())
+            except RuntimeError as exc:
+                raise RuntimeError(f"timed gl={gl} {name}: {exc}") from exc
+        print(f"PASS: timed gl={gl} checksum/RNG and expanded state traces match fast baseline")
     return 0
 
 def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
