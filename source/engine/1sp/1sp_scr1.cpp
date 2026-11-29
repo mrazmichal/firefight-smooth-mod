@@ -80,7 +80,11 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   }
 
   // Only explicitly prepared visual sprite draws use fractional commands.
-  const bool fractional=scr.type==Spr::hires && doit!=UPcoll && doit!=UPshcopy &&
+  // Typed native shadows can retain the prepared geometry as well; the
+  // legacy pointer walker and GPU scope must keep their original behavior.
+  const bool native_shadow=doit==UPshcopy && shadow_source &&
+    ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view());
+  const bool fractional=scr.type==Spr::hires && doit!=UPcoll && (doit!=UPshcopy || native_shadow) &&
     scr.fine_on && scr.fractional_fine && scr.ox==scr.fine_refx && scr.oy==scr.fine_refy &&
     (!ff_render::ScopedRenderTarget::active() ||
      ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view())) && rle.sx>0 && rle.sy>0;
@@ -126,7 +130,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       const auto& src=shadow_source->render_view();
       src.validate(); dst.validate();
       if(!src.aliases(dst))
-        throw std::logic_error("shadow source must alias GPU root");
+        throw std::logic_error("shadow source must alias render root");
       const int stride=dst.storage->stride();
       c.source=ff_render::SurfaceView(dst.storage);
       c.shadowDisplacement=true;

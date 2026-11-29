@@ -200,6 +200,20 @@ int main() {
     native.execute(shadow);
     for(int y=0;y<4;++y) for(int x=0;x<8;++x)
       require(native.view().cpuRead()[y*8+x]==(x<2 || (y<2 && x<6)?3:9));
+    // A half-picture-pixel geometry shift moves the native shadow by one
+    // physical pixel. Ordered reads still observe earlier writes.
+    native.execute(clear); native.execute(seed);
+    shadow.coordinates=Coordinates::fractional16;
+    shadow.x16=98304; shadow.y16=0;
+    shadow.w16=131072; shadow.h16=65536; shadow.texelWidth=2;
+    {
+      ScopedRenderTarget bind(p,native,ScopedRenderTarget::Kind::nativeCpu);
+      CpuBackend cpu;
+      ScopedRenderTarget::execute(shadow,cpu);
+    }
+    for(int y=0;y<4;++y) for(int x=0;x<8;++x)
+      require(native.view().cpuRead()[y*8+x]==
+              (x<2 || (y<2 && (x==3 || x==5))?3:9));
     shadow.shadowDisplacement=false;
     rejects([&]{native.execute(shadow);});
     for(int i=0;i<14;++i) require(p.cpuRead()[i]==0);

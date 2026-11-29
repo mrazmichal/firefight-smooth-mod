@@ -59,6 +59,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0 browser smoke extension: existing tests/renderer_smoke.py gains explicit GL/SDL selection, timed smooth replay with composited canvas nonuniformity check, Ready and restart-to-Ready checks, and failed request reporting. Existing fast GL invocation remains the default; real browser execution and full acceptance remain pending. No game code or pacing change.
 
+- CPU-4 native typed shadow dispatch: allow prepared fractional geometry for typed shadow copies only inside native CPU ownership, preserving legacy pointer and GPU paths. Added a scoped half-picture-pixel shadow fixture at 2x physical scale, checking ordered overlapping reads. No live native activation, timing or default changes. Pages 46310941635 passed on 43c34bc; CI 46310941605 was still running at inspection. New fixture and full regression results pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
