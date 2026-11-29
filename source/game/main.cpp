@@ -177,6 +177,8 @@ int main(int argc, char *argv[])
       line += " shot_every=" + std::string(argv[++i]);
     else if (arg == "--smooth" && i + 1 < argc)  // mods: smooth scrolling (smooth.h)
       line += " smooth=" + std::string(argv[++i]);
+    else if (arg == "--prediction-stats" || arg == "--prediction_stats")
+      line += " prediction_stats=1";
     else if (arg == "--presentation" && i + 1 < argc)
       line += " presentation=" + std::string(argv[++i]);
     else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
