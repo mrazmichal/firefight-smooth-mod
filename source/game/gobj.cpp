@@ -1734,7 +1734,7 @@ void Radar::radar_log(void)
 
 void Radar::login(unsigned char* points)
 {
-  int _id;
+  int _id=0;
   int t=Turn::get_dangle(x-X,y-Y)/R;
   if (NoNet::is_network_mode())
   {
@@ -1841,16 +1841,22 @@ void Radar::compute(void)
   }
 }
 
+// Presentation scratch is rebuilt before every frame, including smooth=0.
+static unsigned char radar_visual_points[32];
+void Radar::prepare_visual(void)
+{
+  for (int i=0;i<32;i++) radar_visual_points[i]=0;
+  for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
+    if (temp) (*temp)->login(radar_visual_points);
+}
+
 void Radar::draw(Screen& screen)
 {
-  unsigned char points[32]={0};
-  for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
-    if (temp) (*temp)->login(points);
 
   Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, the ring on the ship
   for (int i=0;i<32;i++)
   {
-    put(screen,i,points[i]);
+    put(screen,i,radar_visual_points[i]);
   }
   if (current)  current->login(screen);
   screen.clear_fine();  // mods: smooth scrolling

@@ -656,6 +656,12 @@ void Background::look_at(Screen &screen,int x,int y,int dx,int dy,Tool *tool)
 }
 
 
+void Background::prepare_visual(void)
+{
+  visual_fx=smooth_fine(mx,wx,0);
+  visual_fy=smooth_fine(my,wy,1);
+}
+
 void Background::draw_object(Screen& screen,int plane)
 {
   DBG_CHECK(!plane);
@@ -683,7 +689,7 @@ void Background::draw_object(Screen& screen,int plane)
   if (y<0) y+=ysize;
   screen.origin(-e,-m);
   if (m)
-    screen.set_fine(-e,-m,smooth_fine(mx,wx,0),smooth_fine(my,wy,1));
+    screen.set_fine(-e,-m,visual_fx,visual_fy);
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
@@ -792,30 +798,32 @@ void Fog::run(void)
 }
 
 
+void Fog::prepare_visual(void)
+{
+  visual_x=x; visual_y=y;
+  visual_fx=visual_fy=0;
+  if (Smooth::active())
+  {
+    visual_fx=Smooth::parallax_fine(mx,wx,0);
+    visual_fy=Smooth::parallax_fine(my,wy,1);
+    int s=Smooth::pixels_per_unit();
+    if (s*visual_x+visual_fx>=s*xsize) visual_x-=xsize;
+    if (s*visual_x+visual_fx<0) visual_x+=xsize;
+    if (s*visual_y+visual_fy>=s*ysize) visual_y-=ysize;
+    if (s*visual_y+visual_fy<0) visual_y+=ysize;
+  }
+}
+
 void Fog::draw_object(Screen& screen,int plane)
 {
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
-
-
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
-
   (void)plane;
-  // Mods: smooth scrolling. Shifted to the drawing camera; the copies move over by a size where
-  // the shift would uncover an edge.
-  int x=this->x,y=this->y;
+  int x=visual_x,y=visual_y;
   if (Smooth::active())
-  {
-    int fx=Smooth::parallax_fine(mx,wx,0);
-    int fy=Smooth::parallax_fine(my,wy,1);
-    int s=Smooth::pixels_per_unit();
-    if (s*x+fx>=s*xsize) x-=xsize;
-    if (s*x+fx<0) x+=xsize;
-    if (s*y+fy>=s*ysize) y-=ysize;
-    if (s*y+fy<0) y+=ysize;
-    screen.set_fine(0,0,fx,fy);
-  }
+    screen.set_fine(0,0,visual_fx,visual_fy);
   for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1266,7 +1274,7 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   if (y<0) y+=back->ysize;
   screen.origin(-e,-m);
   if (m)
-    screen.set_fine(-e,-m,back->smooth_fine(back->mx,back->wx,0),back->smooth_fine(back->my,back->wy,1));
+    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -1390,6 +1398,7 @@ Visible(Mysprites::cloud,View::NEXPL)
   plane=GameManager::weather_text.value("plane");
   GameManager::weather_text.endarea();
   cloud=(Cloud::Elm*)Heap::alloc(sizeof(Elm)*max,gobjects_mbn);
+  visual_offsets=(VisualOffset*)Heap::alloc(sizeof(VisualOffset)*max,gobjects_mbn);
   for (int i=0;i<max;i++)
   {
     cloud[i].x=RAND%(Mp::SX+2*overscan)-overscan;
@@ -1416,6 +1425,7 @@ Visible(Mysprites::cloud,View::NEXPL)
 
 Cloud::~Cloud(void)
 {
+  Heap::free(visual_offsets);
   if (cloud!=NULL)
   {
     Heap::free((void*)cloud);
@@ -1453,6 +1463,17 @@ void Cloud::run(void)
   log_to_view(plane);
 }
 
+void Cloud::prepare_visual(void)
+{
+  double dx=Smooth::parallax_delta(mx,wx,0);
+  double dy=Smooth::parallax_delta(my,wy,1);
+  for (int i=0;i<max;i++)
+  {
+    visual_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
+    visual_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
+  }
+}
+
 void Cloud::draw_object(Screen& screen,int plane)
 {
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
@@ -1461,15 +1482,11 @@ void Cloud::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
-  // Mods: smooth scrolling. Each cloud moves by its own share of the parallax (Cloud::run).
-  double dx=Smooth::parallax_delta(mx,wx,0);
-  double dy=Smooth::parallax_delta(my,wy,1);
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
     if (Smooth::active())
-      screen.set_fine(0,0,-Smooth::ifloor(Smooth::pixels_per_unit()*t->vx*dx+0.5),
-                      -Smooth::ifloor(Smooth::pixels_per_unit()*t->vy*dy+0.5));
+      screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
     screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();

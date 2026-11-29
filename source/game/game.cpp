@@ -474,9 +474,13 @@ void Game::simulation_step(void)
   Smooth::tick_done();
 }
 
+static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
+
 void Game::render_frame(int stepped)
 {
   Smooth::begin_frame(stepped);
+  View::for_each(prepare_visual_object);
+  Radar::prepare_visual();
   double draw_t0=Smooth::now();
   display_service(Display::screen());
   double draw_t1=Smooth::now();

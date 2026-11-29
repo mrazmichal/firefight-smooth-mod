@@ -343,6 +343,7 @@ class Visible : public virtual Posit
    void reset_range(void);
   public:
    static int is_phase_in(int range,int _x,int _y,Phase& phase,int id);
+   virtual void prepare_visual(void) {} // presentation-owned scratch only
    virtual void draw_object(Screen& screen,int plane) {(void)plane;DBG_CHECK(!no_sprite); screen.put(x,y,get_sprite(),get_phase());}
 #if HI_DEBUG
    virtual void draw_shadow(Screen& screen,int plane);
@@ -706,6 +707,7 @@ public virtual Life
    static void init(void);
    static void done(void);
    static void compute(void);
+   static void prepare_visual(void);
    static void draw(Screen& screen);
    static void clean(void);
    static void get_target(int* tx,int* ty);
