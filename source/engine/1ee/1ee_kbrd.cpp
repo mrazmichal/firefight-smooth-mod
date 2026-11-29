@@ -626,3 +626,11 @@ char Kbd::upper_scan(char ch)
 //---------------------------------------------------------------------------                        
 
                                                                                                       
+int Kbd::live_scan(unsigned char scan)
+{
+  const Uint8 *keys=SDL_GetKeyboardState(NULL);
+  if (!SDL_GetKeyboardFocus()||!keys) return 0;
+  for (size_t i=0;i<sizeof(set1_codes)/sizeof(set1_codes[0]);++i)
+    if ((set1_codes[i].set1&127)==(scan&127)&&keys[set1_codes[i].sdl]) return 1;
+  return 0;
+}
