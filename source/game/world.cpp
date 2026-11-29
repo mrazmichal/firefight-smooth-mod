@@ -62,7 +62,7 @@ void World::set_current_displayed(int id)
   displayed_now=id;
 }
 
-void World::display(Screen& screen,int call_builders,int nine_plane)
+void World::display(Screen& screen,int nine_plane)
 {
   char planes_str[1024];
   int beg_plane=1;
@@ -81,20 +81,11 @@ void World::display(Screen& screen,int call_builders,int nine_plane)
       int lmin[2];
       Smooth::plane_origin(level.plane[gamemanager->get_sublevel()][plane].mulx,
                            level.plane[gamemanager->get_sublevel()][plane].muly,lmin,fx,fy);
-      if (call_builders)
-        level.look_atno(get_x(),get_y(),sx,sy,planes_str);
       level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
-    }
-    else if (call_builders&&!e)
-    {
-
-      level.look_at(get_x(),get_y(),sx,sy,planes_str);
     }
     else
     {
-      // Mods: widescreen. The builders see only the stock area; the drawing gather is wider.
-      if (call_builders)
-        level.look_atno(get_x(),get_y(),sx,sy,planes_str);
+      // Read-only gather; activation uses stock camera bounds in the tick.
       level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;

@@ -123,18 +123,13 @@ ButtItem::~ButtItem(void)
 
 void ButtItem::draw(Screen& screen,int x,int y,int active)
 {
-  if (!status)
-  {
-    *text='\xcb';
-  }
-  else
-  {
-    *text='\xca';
-  }
+  char label[1024];
+  strcpy(label,text);
+  label[0]=status?'\xca':'\xcb';
   char temp[3];
   for (int i=0;i<2;i++)
   {
-    temp[i]=text[i];
+    temp[i]=label[i];
   }
   temp[2]='\0';
   x-=Print::get_dx(Print::TSPRITE,temp);
@@ -142,16 +137,16 @@ void ButtItem::draw(Screen& screen,int x,int y,int active)
   {
     if (active)
     {
-      Print::print(screen,Print::TSPRITE,Print::FHIGHLIGHTED,x,y,text);
+      Print::print(screen,Print::TSPRITE,Print::FHIGHLIGHTED,x,y,label);
     }
     else
     {
-      Print::print(screen,Print::TSPRITE,Print::FNORMAL,x,y,text);
+      Print::print(screen,Print::TSPRITE,Print::FNORMAL,x,y,label);
     }
   }
   else
   {
-    Print::print(screen,Print::TSPRITE,Print::FDISABLED,x,y,text);
+    Print::print(screen,Print::TSPRITE,Print::FDISABLED,x,y,label);
   }
 }
 
@@ -233,18 +228,13 @@ void RButtItem::draw(Screen& screen,int x,int y,int active)
 {
   for (int i=0;i<size;i++)
   {
-    if (i!=status)
-    {
-      *text[i]='\xc9';
-    }
-    else
-    {
-      *text[i]='\xc8';
-    }
+    char label[1024];
+    strcpy(label,label);
+    label[0]=i==status?'\xc8':'\xc9';
     char temp[3];
     for (int j=0;j<2;j++)
     {
-      temp[j]=text[i][j];
+      temp[j]=label[j];
     }
     temp[2]='\0';
     int posx=x-Print::get_dx(Print::TSPRITE,temp);
@@ -264,8 +254,8 @@ void RButtItem::draw(Screen& screen,int x,int y,int active)
     {
       filter=Print::FDISABLED;
     }
-    Print::print(screen,Print::TSPRITE,filter,posx,y,text[i]);
-    y+=Print::get_dy(Print::TSPRITE,text[i])+space_y;
+    Print::print(screen,Print::TSPRITE,filter,posx,y,label);
+    y+=Print::get_dy(Print::TSPRITE,label)+space_y;
   }
 }
 

@@ -680,7 +680,6 @@ public virtual Life
 
    static List<GM_Rad,int,1> *tar;
    static int range;
-   static unsigned char points[32];
    static unsigned char queue[32];
    static int cur_type[MAX_RADARCUR_TYPE];
    static int last,radarON;
@@ -698,7 +697,7 @@ public virtual Life
    virtual void run (void) {}
    static void put(Screen& screen,int num,int _R);
   public:
-   void login(void);
+   void login(unsigned char* points);
    void login(Screen& screen);
    static int check_cur_type(int type);
    static int enable(void) {return radarON;}

@@ -1615,7 +1615,6 @@ void Link::send_impulse(int lev_num)
 
 //KLASA RADAR
 NoQueue<Radar*> *Radar::dott;
-unsigned char Radar::points[32];
 unsigned char Radar::queue[32];
 int     Radar::range;
 int     Radar::R;
@@ -1669,7 +1668,7 @@ void Radar::init(void)
   R=Mp::TURNQUALITY/Mysprites::radar_point.phases;
   ttime=time=last=0;
   range=Mp::RADARDISTANCE/Tools::max_radartools;
-  for(int i=0;i<32;i++) points[i]=queue[i]=0;
+  for(int i=0;i<32;i++) queue[i]=0;
   dott=NEW(NoQueue<Radar*>(70,"Radar Queue"),queue_mbn);
   memset((void*)cur_type,0,sizeof(int)*5);
   current=NULL;
@@ -1733,7 +1732,7 @@ void Radar::radar_log(void)
   }
 }
 
-void Radar::login(void)
+void Radar::login(unsigned char* points)
 {
   int _id;
   int t=Turn::get_dangle(x-X,y-Y)/R;
@@ -1844,14 +1843,14 @@ void Radar::compute(void)
 
 void Radar::draw(Screen& screen)
 {
+  unsigned char points[32]={0};
   for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
-    if (temp) (*temp)->login();
+    if (temp) (*temp)->login(points);
 
   Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, the ring on the ship
   for (int i=0;i<32;i++)
   {
     put(screen,i,points[i]);
-    points[i]=0;
   }
   if (current)  current->login(screen);
   screen.clear_fine();  // mods: smooth scrolling

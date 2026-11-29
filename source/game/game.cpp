@@ -426,12 +426,6 @@ void Game::main_loop(void)
 {
   do
   {
-    // Experiment: keep presentation decisions here, and the original tick/input protocol in KbdStat.
-    // Only timed smooth web single-player missions use the fixed display-layer builder phase.
-    bool fixed_builders=false;
-#ifdef FF_BROWSER
-    fixed_builders=Smooth::mode()==Smooth::FRAMES&&!Eem::untimed&&!Comm::headless&&!NoNet::is_network_mode();
-#endif
     int stepped=0;
     for (;;)
     {
@@ -449,17 +443,17 @@ void Game::main_loop(void)
         break;
       double step_t0=Smooth::now();
       run_service();
-      Smooth::fps_step(Smooth::now()-step_t0);
       // Keep the legacy checksum before activation and the post-service pause/menu gate.
       // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
       // changed in this experiment and must be checked with timed replays and activation traces.
-      if (fixed_builders&&!paused&&!Menu::in_use())
+      if (!paused&&(NoNet::is_network_mode()||!Menu::in_use()))
       {
         work_mode=DISPLAYING;
         world->activate_display_layers();
         work_mode=OTHER;
       }
       Smooth::tick_done();
+      Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
     }
@@ -467,7 +461,7 @@ void Game::main_loop(void)
       display_fps=!display_fps;
     Smooth::begin_frame(stepped);
     double draw_t0=Smooth::now();
-    display_service(Display::screen(),fixed_builders?0:stepped);
+    display_service(Display::screen());
     double draw_t1=Smooth::now();
     Display::copy2vga();
     Smooth::fps_frame(draw_t1-draw_t0);
@@ -776,17 +770,14 @@ void Game::run_service(void)
   Game::work_mode=OTHER;
 }
 
-void Game::display_service(Screen& screen,int after_step)
+void Game::display_service(Screen& screen)
 {
   Game::work_mode=DISPLAYING;
   screen.debug_origins=display_org;
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
-  int call_builders=(NoNet::is_network_mode())?(!paused):(!paused&&!Menu::in_use());
-  if (!after_step)
-    call_builders=0;  // mods: smooth scrolling, an in-between frame (the builders once a step)
-  world->display(screen,call_builders,display_nine);
+  world->display(screen,display_nine);
   if (display_nine)
   {
     Debuginfo::draw(screen);
@@ -830,11 +821,10 @@ void Game::display_service(Screen& screen,int after_step)
 
 void Game::draw_snail(Screen &screen)
 {
-  static int phs=0;
+  int phs=Mysprites::snail.phases>0?(int)(Smooth::now()*30.0)%Mysprites::snail.phases:0;
   if (Video::frame_rate<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
   else if (Video::frame_rate<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
   else if (Video::frame_rate<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
-  if (++phs>=Mysprites::snail.phases) phs=0;
 }
 
                             
