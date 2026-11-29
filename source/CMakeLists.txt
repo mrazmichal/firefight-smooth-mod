@@ -250,6 +250,11 @@ if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
   target_link_libraries(gpu_gl_test PRIVATE ff::sdl2)
   ff_modern_options(gpu_gl_test)
   add_test(NAME gpu_gl COMMAND gpu_gl_test)
+  add_test(NAME gpu_fractional_gameplay
+    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+            -DDATA=${FF_DATA_DIR} -DPREF=${CMAKE_CURRENT_BINARY_DIR}/pref-gpu-fractional
+            -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_fractional_gameplay.cmake)
+  set_tests_properties(gpu_fractional_gameplay PROPERTIES TIMEOUT 600)
 endif()
 
 # Tests that run the game from a script (tests/check_*.cmake) start it through EMULATOR: Node.js
