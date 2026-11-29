@@ -480,7 +480,12 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 void Game::render_frame(int stepped)
 {
   Smooth::begin_frame(stepped);
-  gpu_demo_begin();
+  // Keep menus, pause and fades usable on the compatibility renderer.
+  if (!paused && !Menu::in_use() && !Fade::in_use(0) &&
+      !Fade::in_use(world->get_current_displayed()))
+    gpu_demo_begin();
+  else
+    gpu_demo_end();
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
