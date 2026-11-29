@@ -42,6 +42,10 @@ void vd_gl_scene_free();
 int vd_gl_scene_begin(unsigned color);
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
 void vd_gl_scene_end();
+// Diagnostic readback after end: tightly packed top-left palette indices.
+// Returns 0 on invalid size/state or GL failure; output undefined on failure.
+int vd_gl_scene_read_indices(unsigned char* out, int w, int h);
+const char* vd_gl_scene_error();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
