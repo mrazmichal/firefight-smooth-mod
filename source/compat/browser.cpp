@@ -9,6 +9,26 @@
 // The next animation frame. A hidden tab gets none, so a timer stands in (the browser slows it
 // down to about once a second there).
 EM_ASYNC_JS(void, wait_for_frame, (), {
+  if (Module.ffRafLoop) {
+    // One animation-frame request for the whole run; a timer only for a hidden tab.
+    if (document.hidden) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return;
+    }
+    await new Promise(resolve => {
+      Module.ffFrameWaiter = resolve;
+      if (!Module.ffFrameRequested) {
+        Module.ffFrameRequested = true;
+        requestAnimationFrame(() => {
+          Module.ffFrameRequested = false;
+          const waiter = Module.ffFrameWaiter;
+          Module.ffFrameWaiter = null;
+          if (waiter) waiter();
+        });
+      }
+    });
+    return;
+  }
   await new Promise(resolve => {
     const timer = setTimeout(resolve, 100);
     requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
