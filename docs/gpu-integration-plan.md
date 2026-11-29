@@ -147,6 +147,8 @@ Phase 2/6 follow-up: reason-bearing diagnostic run 46311044425 reproduced the sa
 
 Phase 2 verification scheduling: run strict net3 parity as its own first gameplay step before title and remaining mission cases. Keep both steps blocking, run the remaining suite even if net3 fails, and retain all capture/log artifacts and the full-cadence fixture dependency. This shortens time to actionable evidence without reducing coverage or changing rendering. LRU diagnostic run 46311390415 still in progress and full parity 46311570275 pending at inspection; no new runtime result. Local checkout unavailable because github.com cannot be resolved in the execution environment.
 
+Phase 2 CI repair and LRU evidence: 534d4be workflow run 46311708852 failed before executing jobs because the previous replacement expanded dollar-apostrophe regex endings into duplicated YAML suffixes. Restore the known-good workflow and insert the two intended blocking replay steps using literal slicing; check the unique analysis/artifact steps and anchored expressions. LRU diagnostic run 46311390415 reached the normal KbdStat::demo_check throw on net3 instead of the prior sprite throw. This is encouraging but GDB stopped before normal replay exit, image/trace comparisons and transfer checks; no full parity claim. No production changes in this repair.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
