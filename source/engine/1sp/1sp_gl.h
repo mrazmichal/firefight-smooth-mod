@@ -41,6 +41,8 @@ int vd_gl_scene_resize(int w, int h);
 void vd_gl_scene_free();
 int vd_gl_scene_begin(unsigned color);
 int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
+// Opaque same-scene copy, top-left coordinates; snapshot semantics even when overlapping.
+int vd_gl_scene_copy(int sx,int sy,int dx,int dy,int w,int h);
 void vd_gl_scene_end();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 

@@ -70,6 +70,26 @@ static int run(SDL_Window* window)
       }
     }
   }
+  // Overlapping same-target copy must observe the pre-copy image.
+  if (!vd_gl_scene_begin(11)) return 14;
+  if (!vd_gl_scene_sprite(sprite,0,0,8,8) || !vd_gl_scene_copy(0,0,2,2,8,8)) {
+    vd_gl_scene_end(); return 15;
+  }
+  vd_gl_scene_end();
+  if (!vd_gl_scene_present(w,h,0,0,w,h)) return 16;
+  std::vector<unsigned char> copied(std::size_t(w)*h*4);
+  read(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,copied.data());
+  if (error()!=GL_NO_ERROR) return 17;
+  auto original=[](int x,int y) -> unsigned {
+    if (x<0||y<0||x>=8||y>=8) return 11;
+    return y<4?(x<4?0:7):(x<4?11:9);
+  };
+  for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+    unsigned index=x>=2&&x<10&&y>=2&&y<10?original(x-2,y-2):original(x,y);
+    auto i=4*(std::size_t(h-1-y)*w+x);
+    unsigned rgb=(unsigned(copied[i])<<16)|(unsigned(copied[i+1])<<8)|copied[i+2];
+    if(rgb!=pal[index]) return 18;
+  }
   // Non-commutative LUT exposes reversed source/destination indexing.
   unsigned char lut[65536];
   for (unsigned a=0;a<256;++a)

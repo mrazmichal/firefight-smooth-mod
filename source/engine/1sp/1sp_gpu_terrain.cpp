@@ -2,6 +2,7 @@
 #include "1sp_gpu_terrain.h"
 #include "1sp_gl.h"
 #include "1sp_gpu_rle.h"
+#include "1sp_gpu_terrain_math.h"
 #include <SDL.h>
 #include <algorithm>
 #include <cstdint>
@@ -20,7 +21,7 @@ constexpr size_t budget=64u*1024u*1024u;
 size_t used=0,uploaded=0,draws=0,frames=0;
 bool active=false,scoped=false,ready=false,failed=false;
 double rx=0,ry=0,sx=1,sy=1;
-int scene_width=0,scene_height=0;
+int scene_width=0,scene_height=0,preview_mode=0;
 unsigned texture(const unsigned char* base,size_t size,const unsigned char* def,int w,int h,int flip)
 {
   for(const auto& t:tiles)
@@ -53,6 +54,7 @@ void gpu_terrain_begin(int mode,int w,int h,unsigned color)
     double scale=std::min(double(dw)/w,double(dh)/h);
     dw=std::max(1,int(w*scale)); dh=std::max(1,int(h*scale));
   }
+  preview_mode=mode;
   scene_width=w; scene_height=h;
   sx=double(dw)/w; sy=double(dh)/h;
   failed=false;
@@ -62,6 +64,13 @@ void gpu_terrain_scope(int enabled,double x,double y)
 {
   scoped=enabled!=0; rx=x; ry=y;
 }
+void gpu_terrain_background(double x,double y,int s,int fx,int fy,int margin)
+{
+  if (!active || !scoped || preview_mode!=2) return;
+  rx=ff_gpu::background_residual(x,s,fx,margin);
+  ry=ff_gpu::background_residual(y,s,fy,margin);
+}
+void gpu_terrain_reset_residual() { rx=ry=0; }
 void gpu_terrain_clear(unsigned color)
 {
   if(!active || !scoped || failed) return;

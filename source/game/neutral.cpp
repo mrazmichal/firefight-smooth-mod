@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "1sp_gpu_terrain.h"
 
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
@@ -690,10 +691,13 @@ void Background::draw_object(Screen& screen,int plane)
   screen.origin(-e,-m);
   if (m)
     screen.set_fine(-e,-m,visual_fx,visual_fy);
+  if (m) gpu_terrain_background(Smooth::parallax_delta(mx,wx,0),Smooth::parallax_delta(my,wy,1),
+    Smooth::pixels_per_unit(),visual_fx,visual_fy,m);
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+  gpu_terrain_reset_residual();
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -1275,6 +1279,8 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   screen.origin(-e,-m);
   if (m)
     screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+  if (m) gpu_terrain_background(Smooth::parallax_delta(back->mx,back->wx,0),Smooth::parallax_delta(back->my,back->wy,1),
+    Smooth::pixels_per_unit(),back->visual_fx,back->visual_fy,m);
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -1290,6 +1296,7 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
     back->look_at(screen,x,y-back->ysize,SX,SY,tool[tool_level]);
     back->look_at(screen,x-back->xsize,y-back->ysize,SX,SY,tool[tool_level]);
   }
+  gpu_terrain_reset_residual();
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }

@@ -243,6 +243,11 @@ target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)
 add_test(NAME gpu_cache COMMAND gpu_cache_test)
 
+add_executable(gpu_terrain_math_test ${CMAKE_SOURCE_DIR}/tests/gpu_terrain_math_test.cpp)
+target_include_directories(gpu_terrain_math_test PRIVATE engine/1sp)
+ff_modern_options(gpu_terrain_math_test)
+add_test(NAME gpu_terrain_math COMMAND gpu_terrain_math_test)
+
 # Real GL context required. Opt-in so existing headless CI remains unchanged.
 option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" OFF)
 if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)

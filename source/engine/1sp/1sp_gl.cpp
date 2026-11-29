@@ -2,6 +2,7 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#include "1sp_gpu_terrain_math.h"
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <string.h>
@@ -51,6 +52,7 @@
   X(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
+  X(void, BlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
@@ -660,6 +662,34 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 }
 }
 
+int vd_gl_scene_copy(int sx,int sy,int dx,int dy,int w,int h)
+{
+  if (!scene_active) return 0;
+  auto r=ff_gpu::clip_copy({sx,sy,dx,dy,w,h},scene_w,scene_h);
+  if (!r.w || !r.h) return 1;
+  gl.ActiveTexture(GL_TEXTURE2);
+  if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
+  else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
+  int src_y=scene_h-r.sy-r.h, dst_y=scene_h-r.dy-r.h;
+  gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,r.sx,src_y,r.sx,src_y,r.w,r.h);
+  GLuint scratch_fbo=0;
+  gl.GenFramebuffers(1,&scratch_fbo);
+  if (scratch_fbo) {
+    gl.BindFramebuffer(GL_READ_FRAMEBUFFER,scratch_fbo);
+    gl.FramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,scene_scratch,0);
+  }
+  bool ok=scratch_fbo && gl.CheckFramebufferStatus(GL_READ_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE && gl.GetError()==GL_NO_ERROR;
+  if (ok) {
+    gl.BlitFramebuffer(r.sx,src_y,r.sx+r.w,src_y+r.h,r.dx,dst_y,r.dx+r.w,dst_y+r.h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+    ok=gl.GetError()==GL_NO_ERROR;
+  }
+  gl.BindFramebuffer(GL_FRAMEBUFFER,scene_fbo);
+  if (scratch_fbo) gl.DeleteFramebuffers(1,&scratch_fbo);
+  gl.BindTexture(GL_TEXTURE_2D,0);
+  gl.ActiveTexture(GL_TEXTURE0);
+  return ok;
+}
+
 int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
@@ -675,8 +705,14 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
   gl.ActiveTexture(GL_TEXTURE2);
   if (!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,NULL);
   else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
-  if (mode==3 || mode==5 || mode==6)
-    gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,scene_w,scene_h);
+  if (mode==3 || mode==5 || mode==6) {
+    // Conservative integer bounds of the quad, clipped to the scene.
+    int l=int(std::floor(std::max(0.0f,std::min(float(scene_w),x))));
+    int r=int(std::ceil(std::max(0.0f,std::min(float(scene_w),x+w))));
+    int t=int(std::floor(std::max(0.0f,std::min(float(scene_h),y))));
+    int b=int(std::ceil(std::max(0.0f,std::min(float(scene_h),y+h))));
+    if (r>l && b>t) gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,l,scene_h-b,l,scene_h-b,r-l,b-t);
+  }
   gl.ActiveTexture(GL_TEXTURE3);
   unsigned char zero=0;
   effect_texture(scene_lut,required ? 256 : 1,required==65536 ? 256 : 1,required ? lut : &zero);

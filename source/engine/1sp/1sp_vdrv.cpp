@@ -385,13 +385,14 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    vd_gl_upload(screen_buf,argb);
-    pc1=SDL_GetPerformanceCounter();
-    Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    if (!gpu_terrain_present(argb,out_w,out_h,dst.x,dst.y,dst.w,dst.h))
+    if (!gpu_terrain_present(argb,out_w,out_h,dst.x,dst.y,dst.w,dst.h)) {
+      vd_gl_upload(screen_buf,argb);
+      pc1=SDL_GetPerformanceCounter();
+      Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
       vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    } else pc1=SDL_GetPerformanceCounter();
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
