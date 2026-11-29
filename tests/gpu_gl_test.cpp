@@ -115,12 +115,19 @@ static int native_sprite_commands()
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   Command c(Operation::sprite,SurfaceView(gpu));
-  c.coordinates=Coordinates::fractional16;
   c.asset=0x6ffff000; c.revision=1; c.artworkType=0x100;
   c.rows=2; c.scale=3; c.area={0,0,6,6};
   c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
-  c.x16=81920; c.y16=147456; c.nativeW=7; c.nativeH=5;
-  c.clip={2,3,6,5}; c.mirror=2;
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 112;
+  const ff_gpu::NativeSpriteGeometry g{81920,147456,7,5,{2,3,6,5}};
+  auto rejected=c;
+  rejected.mode=4;
+  if(apply_native_sprite_geometry(rejected,viewport,g) ||
+     rejected.coordinates!=Coordinates::parity) return 113;
+  if(!apply_native_sprite_geometry(c,viewport,g) || c.area.w!=6 || c.area.h!=6 ||
+     c.scale!=3 || c.rows!=2 || apply_native_sprite_geometry(c,viewport,g)) return 114;
+  c.mirror=2;
   backend.execute(c);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {

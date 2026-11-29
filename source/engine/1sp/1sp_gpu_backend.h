@@ -1,10 +1,30 @@
 #pragma once
 #include "1sp_render.h"
 #include "1sp_gl.h"
+#include "1sp_gpu_geometry.h"
 #include <string>
 #include <cmath>
 
 namespace ff_render {
+// Apply projected geometry only to a full native root. Keep the original
+// artwork dimensions and all asset/effect fields for the decoder.
+inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport& viewport,
+                                         const ff_gpu::NativeSpriteGeometry& g)
+{
+  if(c.op!=Operation::sprite || c.coordinates!=Coordinates::parity || c.mode==4 ||
+     !c.destination.storage || c.destination.rect.x || c.destination.rect.y ||
+     c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
+     c.destination.storage->bounds().w!=viewport.w ||
+     c.destination.storage->bounds().h!=viewport.h ||
+     !std::isfinite(g.w)||!std::isfinite(g.h)||g.w<=0||g.h<=0 ||
+     !contains({0,0,viewport.w,viewport.h},{g.clip.x,g.clip.y,g.clip.w,g.clip.h})) return false;
+  c.destination.validate();
+  c.coordinates=Coordinates::fractional16;
+  c.x16=g.x16; c.y16=g.y16; c.nativeW=g.w; c.nativeH=g.h;
+  c.clip={g.clip.x,g.clip.y,g.clip.w,g.clip.h};
+  return true;
+}
+
 // Single indexed scene, one owning render thread/context. The caller must end
 // the pass before resizing/destroying the GL context or using legacy GL paths.
 // A new pass clears the scene; capture is explicit, never per command.
