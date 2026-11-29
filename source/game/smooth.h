@@ -31,6 +31,7 @@ class Smooth
    static void mission_start(void);        // Game::loop_init: forget the last mission
    static void mission_end(void);          // Game::loop_quit: logs the frame counts
    static int  mode(void) {return smooth_mode;}
+   static int  subpixel_enabled(void);
 
    // The simulation side (writes only Smooth's own state)
    // Myship: the camera and the ship where it set it, 16.16 units
@@ -64,6 +65,7 @@ class Smooth
    static void prepared_plane_sample_offset(int plane,double &x,double &y);
    static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
+   static double parallax_residual(double mul,int w,int vertical,int raster_shift);
    static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)
   private:
    static int smooth_mode;
