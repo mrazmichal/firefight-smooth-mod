@@ -39,6 +39,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-2/3 fractional snapshot copy and sampled LUT: canonical CPU backend supports independent sources and snapshot aliases with nearest pixel-center sampling; NativeCpuTarget maps internal source rectangles and samples the projected source center. Legacy alias row order remains restricted to exact integer translations without clipping or rescaling; fractional legacy aliases and shadow mode 4 reject. Added native copy, transparency, source identity and sampled effect tests. Live Screen binding still pending; no default or timing change.
 
+- [x] CPU-2 ordered RLE groundwork for shadow copy: bounded shared decoder optionally retains original row/run boundaries and literal versus fill kind, atomically with decoded coverage. Existing callers do not allocate run metadata. Added adjacent-run and malformed-input fixtures. Native shadow execution and live integration remain pending; no timing or gameplay changes.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

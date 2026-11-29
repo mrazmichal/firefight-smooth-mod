@@ -7,6 +7,12 @@
 #include <vector>
 
 namespace ff_gpu {
+// Preserve original run boundaries on request. Adjacent literal and fill
+// runs cannot be merged for ordered shadow copies at non-unit scale.
+struct SpriteRun {
+  std::size_t row, x, count;
+  bool fill;
+};
 struct IndexedSprite {
   std::size_t width = 0, height = 0;
   std::vector<std::uint8_t> pixels; // interleaved index and coverage (0 or 1)
@@ -17,13 +23,15 @@ struct IndexedSprite {
 // max_pixels is an explicit caller-supplied allocation budget.
 inline bool decode_sprite(const std::uint8_t* data, std::size_t size,
                           std::size_t width, std::size_t height,
-                          std::size_t max_pixels, IndexedSprite& out)
+                          std::size_t max_pixels, IndexedSprite& out,
+                          std::vector<SpriteRun>* ordered_runs=nullptr)
 {
   if (!data || !width || !height || height > size / 2 ||
       width > max_pixels / height ||
       width > std::numeric_limits<std::size_t>::max() / 2 / height)
     return false;
   IndexedSprite next;
+  std::vector<SpriteRun> next_runs;
   next.width = width;
   next.height = height;
   next.pixels.assign(width * height * 2, 0);
@@ -53,6 +61,7 @@ inline bool decode_sprite(const std::uint8_t* data, std::size_t size,
       const unsigned count = fill ? 0x10000u - raw : raw;
       if (count > width - x || (fill ? 1u : count) > end - pos)
         return false;
+      if (ordered_runs) next_runs.push_back({y,x,count,fill});
       for (unsigned i = 0; i < count; ++i) {
         const std::size_t p = 2 * (y * width + x++);
         next.pixels[p] = data[pos + (fill ? 0 : i)];
@@ -65,6 +74,7 @@ inline bool decode_sprite(const std::uint8_t* data, std::size_t size,
   unsigned marker;
   if (!word(size, marker) || marker != 0xffff) return false;
   out = std::move(next);
+  if (ordered_runs) *ordered_runs = std::move(next_runs);
   return true;
 }
 } // namespace ff_gpu
