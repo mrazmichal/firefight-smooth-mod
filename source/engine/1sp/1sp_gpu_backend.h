@@ -187,13 +187,16 @@ public:
         std::vector<uint8_t> pixels(c.coverage.size()*2);
         for(size_t i=0;i<c.coverage.size();++i)
           pixels[2*i+1]=c.coverage[i]?1:0;
-        const auto texture=vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
+        const bool cached=a.w/c.scale<=8 && a.h/c.scale<=8;
+        const auto texture=cached
+          ?vd_gl_scene_cached_glyph(a.w/c.scale,a.h/c.scale,pixels.data(),pixels.size())
+          :vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
         if(!texture) throw std::logic_error("GPU glyph upload failed");
         const bool flip=(c.mirror&2)!=0;
         const int x=d.rect.x+a.x,y=d.rect.y+a.y;
         const int ok=vd_gl_scene_effect(texture,float(x),float(y+(flip?a.h:0)),
                          float(a.w),flip?-float(a.h):float(a.h),1,c.color,nullptr,0);
-        vd_gl_sprite_free(texture);
+        if(!cached) vd_gl_sprite_free(texture);
         if(!ok) throw std::logic_error("GPU glyph draw failed");
         return;
       }

@@ -87,6 +87,9 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
                              int sx,int sy,int x,int y,int w,int h,int transparent=-1);
 
+// Scene-local bounded cache of compiled glyph masks, independent of ink/scale.
+unsigned vd_gl_scene_cached_glyph(int w,int h,const unsigned char* pixels,std::size_t size);
+
 // One scene-local cached independent source, exact packed index/coverage bytes.
 // Borrowed texture remains valid until replacement or scene destruction.
 unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,std::size_t size);

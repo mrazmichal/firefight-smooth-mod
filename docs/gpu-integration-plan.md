@@ -67,6 +67,8 @@ Gate A/D lifecycle follow-up: VD_sdl mode teardown unbinds and ends the owning s
 
 Gate A ownership follow-up: check active GL scene and GPU authority before acquiring either cleared or seeded backend passes, so a rejected second backend never invalidates the first root or touches its scene. Ownership fixture attempts same-root and independent seeded acquisitions, then verifies original generation, contents and continued rendering. Single render thread contract unchanged. Local build and GL execution not performed.
 
+Gate B/D glyph cache follow-up: compiled glyph coverage textures up to 8x8 are reused by exact dimensions and bytes in a bounded 256-slot scene-local FIFO cache, independent of ink, mirror and scale. Larger glyph commands retain temporary textures; mode teardown frees cached handles. Extended glyph fixture with repeated coverage and changed ink. No local build or GL parity result; CI pending at inspection.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

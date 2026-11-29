@@ -262,6 +262,10 @@ static int glyph_commands()
     auto* dst=cpu->cpuWrite()+(1+glyph.area.y+(flip?8*k-1:0))*45+1+glyph.area.x;
     _font_put_char_scaled(&font_hi,c,dst,flip?-45:45,glyph.color,k);
     backend.execute(glyph);
+    // Same mask, different ink: cache identity excludes color and scale.
+    glyph.color=42;
+    _font_put_char_scaled(&font_hi,c,dst,flip?-45:45,glyph.color,k);
+    backend.execute(glyph);
   }
   auto actual=backend.capture();
   backend.end();

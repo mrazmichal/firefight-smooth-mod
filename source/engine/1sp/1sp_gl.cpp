@@ -76,6 +76,9 @@ GLuint scene_scratch, scene_lut, scene_effect_program;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
 GLuint scene_copy_source, scene_solid_mask;
+struct GlyphEntry { unsigned texture=0; int w=0,h=0; std::vector<unsigned char> bytes; };
+GlyphEntry scene_glyphs[256];
+unsigned scene_glyph_next=0;
 int scene_copy_w,scene_copy_h;
 std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
@@ -576,6 +579,23 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 std::uint64_t vd_gl_scene_generation() { return scene_generation; }
 bool vd_gl_scene_active() { return scene_active; }
 
+unsigned vd_gl_scene_cached_glyph(int w,int h,const unsigned char* pixels,std::size_t size)
+{
+  if(!scene_active || !pixels || w<=0 || h<=0 || w>8 || h>8 ||
+     size!=std::size_t(w)*h*2) return 0;
+  for(const auto& glyph:scene_glyphs)
+    if(glyph.texture && glyph.w==w && glyph.h==h &&
+       glyph.bytes.size()==size && std::equal(glyph.bytes.begin(),glyph.bytes.end(),pixels))
+      return glyph.texture;
+  std::vector<unsigned char> snapshot(pixels,pixels+size);
+  const auto texture=vd_gl_sprite_create(w,h,pixels);
+  if(!texture) return 0;
+  auto& slot=scene_glyphs[scene_glyph_next++%256];
+  vd_gl_sprite_free(slot.texture);
+  slot.texture=texture; slot.w=w; slot.h=h; slot.bytes.swap(snapshot);
+  return texture;
+}
+
 unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,std::size_t size)
 {
   if(!scene_active || !pixels || w<=0 || h<=0 ||
@@ -612,6 +632,11 @@ void vd_gl_scene_free()
     if (scene_lut_large) gl.DeleteTextures(1, &scene_lut_large);
     if (scene_lut_dummy) gl.DeleteTextures(1, &scene_lut_dummy);
   }
+  for(auto& glyph:scene_glyphs) {
+    vd_gl_sprite_free(glyph.texture);
+    glyph=GlyphEntry{};
+  }
+  scene_glyph_next=0;
   vd_gl_sprite_free(scene_solid_mask);
   scene_solid_mask=0;
   vd_gl_sprite_free(scene_copy_source);
