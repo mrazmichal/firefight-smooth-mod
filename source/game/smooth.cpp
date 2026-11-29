@@ -54,6 +54,7 @@ double tick_time=0;     // when the last step should have happened, seconds
 double last_frame=0;    // when the last frame started drawing
 double refresh_gap=1.0/60;
 int frames_after_step=0,frames_between=0;  // for the log
+unsigned midpoint_frames=0,midpoint_between=0;
 
 // The frame being drawn
 double alpha=1;
@@ -216,12 +217,16 @@ void Smooth::mission_end(void)
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
+  if(midpoint_frames)
+    MESSAGE("deterministic replay midpoint frames=%u between=%u",midpoint_frames,midpoint_between);
+  midpoint_frames=midpoint_between=0;
   frames_after_step=frames_between=0;
   in_main_loop=0;
 }
 
 void Smooth::mission_start(void)
 {
+  midpoint_frames=midpoint_between=0;
   init();
   clear_step(steps[0]);
   clear_step(steps[1]);
@@ -337,11 +342,10 @@ void Smooth::begin_frame(int after_step)
   {
     alpha=probe?0.5:(now_seconds()-tick_time)/tick_seconds();
     if(probe) {
-      static bool reported=false;
-      if(!reported) {
+      if(!midpoint_frames)
         MESSAGE("deterministic replay interpolation midpoint active");
-        reported=true;
-      }
+      ++midpoint_frames;
+      if(!after_step) ++midpoint_between;
     }
     if (alpha<0) alpha=0;
     if (alpha>1) alpha=1;
