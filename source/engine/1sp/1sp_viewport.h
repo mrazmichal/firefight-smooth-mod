@@ -1,0 +1,40 @@
+#pragma once
+// CPU/GPU presentation geometry, independent of SDL and simulation.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+namespace ff_render {
+struct Viewport {
+  int x=0,y=0,w=0,h=0;
+  int sharp=0;
+  bool valid() const { return w>0 && h>0; }
+};
+inline Viewport picture_viewport(int width,int height,int out_w,int out_h,
+                                 bool stretch,bool fill) {
+  if(width<=0 || height<=0 || out_w<=0 || out_h<=0) return {};
+  const double aspect_h=stretch?height*1.2:height;
+  double scale=std::min(out_w/double(width),out_h/aspect_h);
+  if(scale>=1 && !fill) scale=std::floor(scale);
+  const int w=std::min(out_w,int(width*scale));
+  const int h=std::min(out_h,int(aspect_h*scale));
+  if(w<=0 || h<=0) return {};
+  const int k=int(std::ceil(std::max(scale,aspect_h*scale/height)));
+  return {(out_w-w)/2,(out_h-h)/2,w,h,
+          fill&&k>=2&&(int64_t(w)!=int64_t(width)*k||int64_t(h)!=int64_t(height)*k)?k:0};
+}
+// Map each shared edge independently, so adjacent rectangles remain adjacent.
+// Inputs are fixed-point legacy picture pixels; outputs are fixed-point native pixels.
+// Caller supplies positive dimensions and bounded picture geometry.
+inline int64_t project_edge(int64_t edge16,int picture_extent,int native_extent) {
+  if(picture_extent<=0 || native_extent<=0) return 0;
+  // Quotient/remainder avoid overflow for the signed 32-bit picture pixel range.
+  const int64_t q=edge16/picture_extent,r=edge16%picture_extent;
+  return q*native_extent+(r*native_extent)/picture_extent;
+}
+struct NativeQuad { int64_t x,y,w,h; };
+inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
+                               int pw,int ph,int nw,int nh) {
+  const auto l=project_edge(x,pw,nw),top=project_edge(y,ph,nh);
+  return {l,top,project_edge(x+w,pw,nw)-l,project_edge(y+h,ph,nh)-top};
+}
+}

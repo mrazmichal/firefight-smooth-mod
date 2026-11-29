@@ -1,3 +1,4 @@
+#include "1sp_viewport.h"
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
@@ -425,16 +426,10 @@ void    VD_sdl::release_screen (void)
 // to dst (see fill_screen), 0 for a plain nearest copy.
 static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, int *sharp)
 {
-  double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
-  double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
-  if((scale>=1.0)&&!vd_sdl_fill())
-    scale=SDL_floor(scale);
-  dst->w=(int)(width*scale);
-  dst->h=(int)(aspect_h*scale);
-  dst->x=(out_w-dst->w)/2;
-  dst->y=(out_h-dst->h)/2;
-  int k=(int)SDL_ceil(SDL_max(scale,aspect_h*scale/height));
-  *sharp=(fill_screen&&(k>=2)&&((dst->w!=width*k)||(dst->h!=height*k))) ?k :0;
+  const auto p=ff_render::picture_viewport(width,height,out_w,out_h,
+                                         Video::stretch_43!=0,vd_sdl_fill()!=0);
+  *dst={p.x,p.y,p.w,p.h};
+  *sharp=p.sharp;
 }
 
 void    VD_sdl::present (void)

@@ -33,6 +33,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-4 opt-in background/fog/cloud/snow sprite phases: use the existing background margin clamp, exact fog wrapping, individual cloud velocity residuals and the same snowy backdrop transform. Added pure geometry tests. No simulation or scheduling edits; still uses the existing framebuffer and unsupported copy/shadow paths remain legacy. Compile and real browser validation pending. 
 
+- [x] CPU-3 shared physical viewport and native edge projection: extracted SDL letterbox/fill/stretch calculations into backend-neutral 1sp_viewport.h and used it in existing presentation layout; added signed fixed-point shared-edge projection and geometry fixtures for 1080p, integer fit, stretch, zero and odd drawable sizes. This is infrastructure, not native framebuffer allocation. Existing Screen::k, simulation and pacing unchanged. Full tests pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

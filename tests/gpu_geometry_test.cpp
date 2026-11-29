@@ -1,5 +1,6 @@
 #include "1sp_gpu_geometry.h"
 #include "1sp_visual_phase.h"
+#include "1sp_viewport.h"
 #include <cmath>
 #include <iostream>
 #include <initializer_list>
@@ -81,5 +82,20 @@ int main()
   if(ff_render::wrap_visual_anchor(100,100,2,0,-0.25)!=100) return 25;
   if(ff_render::wrap_visual_anchor(100,100,2,0,0.25)!=0) return 26;
   if(ff_render::wrap_visual_anchor(-200,100,2,0,0.25)!=0) return 27;
+  using ff_render::picture_viewport;
+  const auto hd=picture_viewport(640,400,1920,1080,false,true);
+  if(hd.x!=96 || hd.y!=0 || hd.w!=1728 || hd.h!=1080 || hd.sharp!=3) return 28;
+  const auto integer=picture_viewport(640,400,1920,1080,false,false);
+  if(integer.x!=320 || integer.y!=140 || integer.w!=1280 || integer.h!=800 || integer.sharp) return 29;
+  const auto stretch=picture_viewport(640,400,1920,1080,true,true);
+  if(stretch.x!=240 || stretch.y!=0 || stretch.w!=1440 || stretch.h!=1080) return 30;
+  if(picture_viewport(640,400,0,1080,false,true).valid()) return 31;
+  const auto odd_view=picture_viewport(640,400,1001,701,false,true);
+  if(!odd_view.valid() || odd_view.w>1001 || odd_view.h>701) return 32;
+  // Two adjoining source quads share exactly one projected boundary.
+  const auto left=ff_render::project_quad(-32768,0,65536,65536,640,400,1728,1080);
+  const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);
+  if(left.x+left.w!=right.x || left.x>=0 || left.w<=0) return 33;
+  if(ff_render::project_edge(640LL*65536,640,1728)!=1728LL*65536) return 34;
   return 0;
 }
