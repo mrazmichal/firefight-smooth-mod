@@ -210,6 +210,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0/3 WebGL lifecycle build hygiene: explicitly include Emscripten html5_webgl.h in the video driver for context-loss callbacks ([b5ed5a7](https://github.com/mrazmichal/firefight-smooth-mod/commit/b5ed5a71b91597c5ea9b5bca18306912ef0b951c)). Actual local container verification: git ls-remote fails DNS (exit 128); GCC and Clang rebuilt FLC fixtures and both returned "FLC packet fixtures passed" under ASan/UBSan with leak detection and no sanitizer recovery; git hash-object matched header 54ec8ed8183116ccc3be345a0adce7603602f6e5 and fixture 033f07ffc78b1e604a7b8954fa3b4e9a793e67e9. Workflow lookup for 7bc2d64 returned no PR runs; full engine and browser builds remain unverified. No gate or pacing change.
 
+- CPU-7 input geometry: preserve fractional drawable edges until the final window-coordinate rounding, using bounded integer quotient/remainder arithmetic; reject out-of-drawable viewports ([a0fe0eb](https://github.com/mrazmichal/firefight-smooth-mod/commit/a0fe0eb9be92dea02f9e2e942ee387d8e57feaf1)). Added odd-size, fractional-scale and invalid viewport fixtures ([d531590](https://github.com/mrazmichal/firefight-smooth-mod/commit/d531590f708899e0e624870a737b12fa343e8979)). Independent rational expected values checked; C++ fixture execution and actual browser input alignment pending. Existing unzoomed driver path, input protocol, native activation gates and pacing unchanged.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
