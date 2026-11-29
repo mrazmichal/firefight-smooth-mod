@@ -88,14 +88,22 @@ typedef unsigned short int word;
 static File ff;
 struct FLIC_DESC flic_desc;
 
+// FLC chunk words may begin at odd byte offsets after packed packets.
+// Read little-endian words without alignment or typed-pointer assumptions.
+static word read_flic_word(byte *&buf)
+{
+  const word value=(word)(unsigned(buf[0]) | (unsigned(buf[1])<<8));
+  buf+=2;
+  return value;
+}
+
 static void decode_palette_64 (byte *buf, void *palette)
 {
   word cnt, num, i;
   byte *pal;
 
   pal=(byte*)palette;
-  cnt=*(word*)buf;
-  buf+=2;
+  cnt=read_flic_word(buf);
   while (cnt>0)
   {
     pal+=*buf++*3;
@@ -112,8 +120,7 @@ static void decode_palette_256 (byte *buf, void *palette)
   byte *pal;
 
   pal=(byte*)palette;
-  cnt=*(word*)buf;
-  buf+=2;
+  cnt=read_flic_word(buf);
   while (cnt>0)
   {
     pal+=*buf++*3;
@@ -166,12 +173,10 @@ static void decode_delta_fli (byte *buf, void *screen)
   word  row, row_cnt, tmp;
   byte *scr, cnt, len, op_cnt, color, i, *scr_org;
 
-  tmp=*(word*)buf;
-  buf+=2;
+  tmp=read_flic_word(buf);
   scr_org=(byte*)screen;
   scr_org+=(tmp*flic_desc.x_size);
-  row_cnt=*(word*)buf;
-  buf+=2;
+  row_cnt=read_flic_word(buf);
 
   for (row=0; row<row_cnt; row++)
   {
@@ -196,12 +201,6 @@ static void decode_delta_fli (byte *buf, void *screen)
   }
 }
 
-typedef struct
-{
-  unsigned char pixels [2];
-}
-Pixels2;
-
 static void decode_delta_flc (byte *data, void *screen)
 {
   int xorg=0;
@@ -211,15 +210,15 @@ static void decode_delta_flc (byte *data, void *screen)
   short int lp_count;
   short int opcount;
   short int psize;
-  union {unsigned short int *w; byte *ub; char *b; Pixels2 *p2;} wpt;
+  byte *packet;
   int lastx;
 
   byte *scr;
 
   scr=(byte *)screen;
   lastx=xorg+width-1;
-  wpt.ub=data;
-  lp_count=*wpt.w++;
+  packet=data;
+  lp_count=(short int)read_flic_word(packet);
   y=yorg;
 
   goto LPACK;
@@ -228,13 +227,13 @@ SKIPLINES:      /* Advance over some lines. */
   y-=opcount;
 
 LPACK:          // do next line
-  if ((opcount=*wpt.w++)>=0) goto DO_SS2OPS;
+  if ((opcount=(short int)read_flic_word(packet))>=0) goto DO_SS2OPS;
 
   if (((unsigned short int)opcount)&0x4000) goto SKIPLINES; // skip lines
 
   *(scr+y*width+lastx)=(byte)opcount;
 
-  if ((opcount=*wpt.w++)==0)
+  if ((opcount=(short int)read_flic_word(packet))==0)
   {
     ++y;
     if (--lp_count>0) goto LPACK;
@@ -245,22 +244,22 @@ DO_SS2OPS:
   x=xorg;
 
 PPACK:                          /* do next packet */
-  x+=*wpt.ub++;
+  x+=*packet++;
 
   signed char sc;
-  sc=*wpt.b++;
+  sc=(signed char)*packet++;
   psize=(short int)sc;
 
   if ((psize=(short)(psize+psize))>=0)
   {
     byte *p, *s;
-    p=wpt.ub;
+    p=packet;
     s=scr+y*width+x;
     for (int cntr=psize; cntr>0; cntr--)
       *s++=*p++;
 
     x+=psize;
-    wpt.ub+=psize;
+    packet+=psize;
 
     if (--opcount!=0) goto PPACK;
     ++y;
@@ -271,14 +270,14 @@ PPACK:                          /* do next packet */
     psize=(short)-psize;
 
     // FLC word runs can start on odd byte offsets in both buffers.
-    const byte* p=wpt.ub;
+    const byte* p=packet;
     byte* s=scr+y*width+x;
     for (int cntr=psize>>1; cntr>0; cntr--) {
       memcpy(s,p,2);
       s+=2;
     }
 
-    wpt.p2++;
+    packet+=2;
     x+=psize;
 
     if (--opcount!=0) goto PPACK;

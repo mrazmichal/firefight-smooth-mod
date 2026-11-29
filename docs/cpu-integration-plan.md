@@ -61,6 +61,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 native typed shadow dispatch: allow prepared fractional geometry for typed shadow copies only inside native CPU ownership, preserving legacy pointer and GPU paths. Added a scoped half-picture-pixel shadow fixture at 2x physical scale, checking ordered overlapping reads. No live native activation, timing or default changes. Pages 46310941635 passed on 43c34bc; CI 46310941605 was still running at inspection. New fixture and full regression results pending.
 
+- CPU-0/2 FLC decoder alignment follow-up: replace packed palette/FLI/SS2 word loads and typed packet-pointer increments with explicit little-endian byte reads; retain signed SS2 opcodes, packet traversal and decoded output. Sprite-build and original/golden regression plus sanitizer verification pending. No presentation, timing or default changes; live FLC/presentation audit remains open.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
