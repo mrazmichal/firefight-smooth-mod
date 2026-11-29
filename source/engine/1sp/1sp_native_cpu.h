@@ -318,7 +318,9 @@ public:
     if(ScopedRenderTarget::active())
       throw std::logic_error("nested native frame");
     prepare(picture,w,h);
-    if(!w || !h) return false;
+    // A suspended acquisition lets the caller draw into the legacy picture.
+    // Retain the allocation, but never restore a preceding native frame.
+    if(!w || !h) { invalidateCompleted(); return false; }
     auto binding=std::make_unique<ScopedRenderTarget>(
       picture,*target_,ScopedRenderTarget::Kind::nativeCpu);
     // A mission frame is a fresh composition, even at unchanged dimensions.
