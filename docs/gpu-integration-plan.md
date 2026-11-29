@@ -255,6 +255,8 @@ Native acceptance harness: explicitly set modern CMake script policies (3.16 min
 
 Native configuration regression: add gpu_native_configuration, a no-game/no-GL CMake script probe of the actual replay configuration loop, asserting CPU/native flag selection, smooth=2 interpolation flag, and native-only 1920x1080 window arguments. Probe avoids deleting or writing replay directories. Include in synthetic CI selection. New test not executed; activation of the real renderer remains a separate acceptance requirement.
 
+Native resolution acceptance follow-up: enforce the square-pixel 640x400 replay aspect and expected letterboxed extent (one-pixel truncation tolerance) for requested physical drawable sizes. Extend the existing no-GL configuration probe with 1080p/1440p/2160p, pillarbox/letterbox and negative stretched/undersized cases. Test-only change; no production rendering or goldens modified. At inspection HEAD 63fc4fc CI 46321004598 and GPU parity 46321004547 were pending; diagnostics 46321004544 running. Current-head acceptance remains unverified.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

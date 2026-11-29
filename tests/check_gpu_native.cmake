@@ -1,5 +1,30 @@
 # Native replay acceptance: simulation parity, not legacy pixel parity.
 cmake_minimum_required(VERSION 3.16)
+# This replay fixes scale=1, widescreen=0 and uses square pixels.
+# Allow one pixel for floating-point truncation in VD_sdl::layout.
+function(native_capture_fits w h dw dh result)
+  if(dw LESS 1 OR dh LESS 1 OR w LESS 1 OR h LESS 1)
+    set(${result} FALSE PARENT_SCOPE)
+    return()
+  endif()
+  math(EXPR width_limit "${dw}*400")
+  math(EXPR height_limit "${dh}*640")
+  if(width_limit LESS height_limit)
+    set(expected_w ${dw})
+    math(EXPR expected_h "${dw}*400/640")
+  else()
+    set(expected_h ${dh})
+    math(EXPR expected_w "${dh}*640/400")
+  endif()
+  math(EXPR min_w "${expected_w}-1")
+  math(EXPR min_h "${expected_h}-1")
+  if(w GREATER expected_w OR h GREATER expected_h OR w LESS min_w OR h LESS min_h)
+    set(${result} FALSE PARENT_SCOPE)
+  else()
+    set(${result} TRUE PARENT_SCOPE)
+  endif()
+endfunction()
+
 if(NOT DEFINED SMOOTH_MODE)
   set(SMOOTH_MODE 0)
 endif()
@@ -97,7 +122,25 @@ if(CONFIGURATION_ONLY)
   if(NOT "${configurations}" STREQUAL "cpu:0:2:1:;native:1:2:1:gpu_test_window_w=1920;gpu_test_window_h=1080;fill=1")
     message(FATAL_ERROR "Unexpected replay configuration: ${configurations}")
   endif()
-  message(STATUS "Native backend configuration probe passed")
+  # Exercise both letterbox orientations and reject full-size stretched,
+  # undersized and degenerate captures that the previous check accepted.
+  foreach(case IN ITEMS "1728,1080,1920,1080,TRUE" "2304,1440,2560,1440,TRUE"
+      "3456,2160,3840,2160,TRUE" "640,400,640,480,TRUE"
+      "1727,1080,1920,1080,TRUE" "1920,1080,1920,1080,FALSE"
+      "1920,1,1920,1080,FALSE" "640,400,1920,1080,FALSE"
+      "640,480,640,480,FALSE")
+    string(REPLACE "," ";" fields "${case}")
+    list(GET fields 0 w)
+    list(GET fields 1 h)
+    list(GET fields 2 dw)
+    list(GET fields 3 dh)
+    list(GET fields 4 expected)
+    native_capture_fits(${w} ${h} ${dw} ${dh} actual)
+    if(NOT "${actual}" STREQUAL "${expected}")
+      message(FATAL_ERROR "Native capture geometry probe failed: ${case}, got ${actual}")
+    endif()
+  endforeach()
+  message(STATUS "Native backend configuration and geometry probe passed")
   return()
 endif()
 if(interpolation_probe AND
@@ -165,13 +208,9 @@ foreach(name IN LISTS native_indices)
     message(FATAL_ERROR "Native IDX/BMP dimensions disagree: ${name}")
   endif()
   if(DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
-    # Native target is the letterboxed picture, not the entire drawable.
-    # Validate against the logged physical allocation, including actual aspect.
-    math(EXPR min_w "${DRAWABLE_W}-1")
-    math(EXPR min_h "${DRAWABLE_H}-1")
-    if(w GREATER DRAWABLE_W OR h GREATER DRAWABLE_H OR
-       (w LESS min_w AND h LESS min_h))
-      message(FATAL_ERROR "Native capture ${name} does not fill letterboxed drawable: ${w}x${h}, requested ${DRAWABLE_W}x${DRAWABLE_H}")
+    native_capture_fits(${w} ${h} ${DRAWABLE_W} ${DRAWABLE_H} fits)
+    if(NOT fits)
+      message(FATAL_ERROR "Native capture ${name} has incorrect letterbox geometry: ${w}x${h}, requested ${DRAWABLE_W}x${DRAWABLE_H}")
     endif()
   endif()
   math(EXPR total_pixels "${total_pixels}+${pixels}")
