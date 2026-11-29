@@ -4,6 +4,8 @@ Status: active integration, **not acceptance-ready**. Updated 2026-11-29. This d
 
 Repository: [mrazmichal/firefight-smooth-mod](https://github.com/mrazmichal/firefight-smooth-mod). Target: [gpuConversionIntegration](https://github.com/mrazmichal/firefight-smooth-mod/tree/gpuConversionIntegration). Common implementation base: [ac07d8b](https://github.com/mrazmichal/firefight-smooth-mod/commit/ac07d8bae4856c70eae36f74dd807ac45a1551e8) on [feature/gpu-renderer](https://github.com/mrazmichal/firefight-smooth-mod/tree/feature/gpu-renderer). Do not merge into main or alter original agent branches. Links below point to moving branches; pinned commits record the inspected source versions for reproducibility. Re-check branch diffs before extraction, especially if the branch moved.
 
+See [source-selection and overlap audit](gpu-integration-audit.md) for verified ancestry, selective extraction decisions, overlap matrix and implementation ordering. The audit complements this roadmap and does not replace original acceptance gates.
+
 ## 1. Product goal and invariants
 
 Render the complete original game using an indexed GPU scene at native drawable resolution. Move objects and camera fractionally relative to original artwork texels, with crisp nearest sampling and exact palette-dependent operations. Support legacy parity independently of native smooth mode. Do not merely upload a CPU framebuffer or overlay a subset of objects and call it GPU gameplay.
