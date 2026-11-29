@@ -96,6 +96,34 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   rle.scr_llen=scr.real_llen;
   rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
 
+  // Collision and pointer-offset shcopy remain immediate legacy operations.
+  if(doit!=UPcoll && doit!=UPshcopy && scr.type!=Spr::collis)
+  {
+    ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
+    c.area={rle.x,rle.y,rle.sx,rle.sy};
+    c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
+    c.asset=s.render_asset(); c.revision=s.render_revision();
+    const auto extent=s.definition_extent(scr.type,rle.def);
+    size_t n=0;
+    // Capture exact definition, including terminator. Bounds are allocation-relative.
+    while(n+2<=extent) {
+      unsigned len=unsigned(rle.def[n])|(unsigned(rle.def[n+1])<<8);
+      n+=2;
+      if(len==0xffff) {
+        c.definition.assign(rle.def,rle.def+n); break;
+      }
+      if(len>=0x8000 || len>extent-n) break;
+      n+=len;
+    }
+    if(c.definition.empty()) FAILURE("invalid render definition extent");
+    if(doit==UPshape) c.color=*reinterpret_cast<const unsigned char*>(uses);
+    if(doit==UPtool || doit==UPshtool || doit==UPtr70 || doit==UPtr30) {
+      auto lut=reinterpret_cast<const unsigned char*>(uses);
+      c.lut.assign(lut,lut+((doit==UPtr70 || doit==UPtr30)?65536:256));
+    }
+    ff_render::CpuBackend(ff_render::executeLegacySprite).execute(c);
+    return;
+  }
   if(k>1)
   {
     if(doit==UPcoll)
@@ -293,14 +321,10 @@ void Screen::copy (Screen &scr, int x, int y)
 
   if ((w <= 0) || (h <= 0)) return;
 
-  const unsigned char *src=cpu_read()+(u-y)*real_llen+(l-x);
-  unsigned char *dst=scr.cpu_write()+u*scr.real_llen+l;
-  for (int i=0; i<h; i++)
-  {
-    memcpy(dst,src,w);  // was x86 asm: 8-byte blocks, then the remaining bytes
-    src+=real_llen;
-    dst+=scr.real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::copy,scr.render_view());
+  c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
+  c.copyOrder=ff_render::CopyOrder::legacyRows;
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::copy (int transparent, Screen &scr, int x, int y)
@@ -317,16 +341,10 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
 
   if ((w <= 0) || (h <= 0)) return;
 
-  const unsigned char *src=cpu_read()+(u-y)*real_llen+(l-x);
-  unsigned char *dst=scr.cpu_write()+u*scr.real_llen+l;
-  for (int i=0; i<h; i++)
-  {
-    for (int j=0; j<w; j++)
-      if(src[j]!=transparent)
-        dst[j]=src[j];
-    src+=real_llen;
-    dst+=scr.real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::copy,scr.render_view());
+  c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
+  c.copyOrder=ff_render::CopyOrder::legacyRows; c.transparent=transparent;
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::cls (int screen_color)

@@ -165,6 +165,9 @@ public:
   //----- metody
   void load (char *file_name);
   void convert (Tool &t);
+  size_t definition_extent(int type, const unsigned char* def) const;
+  uint64_t render_asset() const;
+  uint64_t render_revision() const;
 
 private:
 
@@ -178,9 +181,12 @@ private:
     Data          *prev,*next;
     Phase         *phase;
     int           phases;
+    size_t        rle_size[3];
+    uint64_t      render_id, revision;
   };
   Data *data;
   static Data first;
+  static uint64_t next_render_id;
 
   Phase         *phase;
   Phase &poper (int ph);

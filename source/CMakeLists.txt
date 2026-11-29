@@ -33,6 +33,7 @@ add_library(cwengine STATIC
   engine/1mm/1mm.cpp
   engine/1rg/1rg.cpp
   engine/1sp/1sp_asm.cpp
+  engine/1sp/1sp_render.cpp
   engine/1sp/1sp_data.cpp
   engine/1sp/1sp_flic.cpp
   engine/1sp/1sp_font.cpp

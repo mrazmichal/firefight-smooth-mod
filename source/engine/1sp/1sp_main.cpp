@@ -56,8 +56,20 @@ void Spr::quit (void)
 
 extern "C" int _pconv (unsigned char *def, Tool &t);
 
+uint64_t Sprite::next_render_id=0;
+uint64_t Sprite::render_asset() const { return data->render_id; }
+uint64_t Sprite::render_revision() const { return data->revision; }
+size_t Sprite::definition_extent(int type,const unsigned char* def) const {
+  int i=type==Spr::hires?0:type==Spr::lores?1:2;
+  auto base=reinterpret_cast<uintptr_t>(rledata[i]);
+  auto p=reinterpret_cast<uintptr_t>(def);
+  if(!base || p<base || p-base>=data->rle_size[i]) return 0;
+  return data->rle_size[i]-(p-base);
+}
+
 void Sprite::convert (Tool &t)
 {
+  ++data->revision;
   for (int i=0; i<phases; i++)
   {
     if (phase[i].hires.def[0]) {

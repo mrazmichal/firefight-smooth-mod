@@ -122,6 +122,7 @@ struct Command {
   int64_t x16=0,y16=0;
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
+  int rows=0;
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut;
@@ -150,10 +151,18 @@ inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
   for(int y=0;y<h;++y) std::memset(dst+size_t(y)*stride,color,size_t(w));
 }
 class CpuBackend final: public Backend {
+  using SpriteExecutor=void(*)(const Command&);
+  SpriteExecutor sprite_;
 public:
+  explicit CpuBackend(SpriteExecutor sprite=nullptr):sprite_(sprite) {}
   void execute(const Command& c) override {
     c.destination.validate(); c.source.validate();
     const auto& d=c.destination; const auto& s=c.source;
+    if(c.op==Operation::sprite) {
+      if(!sprite_) throw std::logic_error("sprite executor unavailable");
+      sprite_(c); return;
+    }
+    if(c.op==Operation::present) throw std::logic_error("presentation executor unavailable");
     Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
     if(c.coordinates!=Coordinates::parity || !contains({0,0,d.rect.w,d.rect.h},a) ||
        !contains(c.clip,a)) throw std::logic_error("unresolved CPU command");
@@ -195,4 +204,6 @@ public:
     }
   }
 };
+// Engine adapter, implemented in 1sp_render.cpp; delegates to legacy RLE walkers.
+void executeLegacySprite(const Command&);
 } // namespace ff_render
