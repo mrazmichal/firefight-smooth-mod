@@ -1,21 +1,30 @@
 # Native replay acceptance: simulation parity, not legacy pixel parity.
 file(REMOVE_RECURSE "${PREF}")
 foreach(backend IN ITEMS cpu native)
-  set(native 0)
-  if(backend STREQUAL "native")
-    set(native 1)
+  set(native_enabled 0)
+  if("${backend}" STREQUAL "native")
+    set(native_enabled 1)
   endif()
   set(window_args "")
-  if(native AND DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
+  if(native_enabled AND DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
     list(APPEND window_args gpu_test_window_w=${DRAWABLE_W} gpu_test_window_h=${DRAWABLE_H} fill=1)
   endif()
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
-    --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native} gpu_indexed=0
+    --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0
     sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
   set(log "${stdout_log}\n${stderr_log}")
+  # Validate the selected backend immediately, rather than discovering a
+  # wrong configuration only after both long replays have finished.
+  if(native_enabled)
+    if(NOT log MATCHES "experimental native indexed GPU scene active")
+      message(FATAL_ERROR "Native backend not activated (result=${result})\n${stderr_log}\n${stdout_log}")
+    endif()
+  elseif(log MATCHES "experimental native indexed GPU scene active")
+    message(FATAL_ERROR "CPU reference unexpectedly activated native backend")
+  endif()
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
   file(WRITE "${PREF}/${backend}/stderr.log" "${stderr_log}")
   if(NOT "${result}" STREQUAL "0" OR NOT log MATCHES "in sync to the end" OR
@@ -41,9 +50,6 @@ file(SHA256 "${PREF}/cpu/sync-trace.txt" cpu_hash)
 file(SHA256 "${PREF}/native/sync-trace.txt" native_hash)
 if(NOT cpu_hash STREQUAL native_hash)
   message(FATAL_ERROR "Native simulation trace differs from CPU")
-endif()
-if(NOT log MATCHES "experimental native indexed GPU scene active")
-  message(FATAL_ERROR "Native backend not activated")
 endif()
 file(GLOB cpu_indices RELATIVE "${PREF}/cpu" "${PREF}/cpu/frame_*.idx")
 file(GLOB native_indices RELATIVE "${PREF}/native" "${PREF}/native/frame_*.idx")
@@ -96,7 +102,7 @@ foreach(name IN LISTS native_indices)
     if(w GREATER DRAWABLE_W OR h GREATER DRAWABLE_H OR
        (NOT w EQUAL DRAWABLE_W AND NOT h EQUAL DRAWABLE_H AND
         w LESS min_w AND h LESS min_h))
-      message(FATAL_ERROR "Native capture does not fill letterboxed drawable: ${w}x${h}")
+      message(FATAL_ERROR "Native capture ${name} does not fill letterboxed drawable: ${w}x${h}, requested ${DRAWABLE_W}x${DRAWABLE_H}")
     endif()
   endif()
   math(EXPR total_pixels "${total_pixels}+${pixels}")

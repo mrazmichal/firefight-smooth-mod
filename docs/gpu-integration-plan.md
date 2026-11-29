@@ -227,6 +227,8 @@ Native acceptance diagnostics: run 46317560473 on 7e690d7 passed release build, 
 
 Native replay isolation: add a bounded GDB level1 native replay step to the independent crash diagnostics workflow, immediately after the release-with-symbols build and before legacy mission diagnostics. Capture exception backtrace, child result, activation and replay completion; preserve native log/captures with existing artifact step. Extend path triggers to smooth/neutral and native acceptance script. Existing strict indexed checks retained. Workflow not executed yet; this diagnoses rather than fixes native acceptance failures.
 
+Native replay harness hardening: use a distinct native_enabled flag instead of the backend name, quote the backend comparison, and verify activation independently for each replay (CPU must not activate native, native must activate). Include capture filename and requested dimensions on resolution failure. This is test-only; not a confirmed fix for native replay failure. New script unexecuted; independent native crash diagnostics still pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
