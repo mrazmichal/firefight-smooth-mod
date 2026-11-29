@@ -26,6 +26,8 @@ static int run(SDL_Window* window)
   pal[0]=0xff0000; // covered zero must be red, not transparent
   pal[7]=0x00ff00;
   pal[9]=0x0000ff;
+  pal[11]=0xffff00;
+  pal[13]=0xff00ff;
   vd_gl_palette(pal);
   // First row: two covered texels (0,7). Second row: skip one, then 9.
   const unsigned char data[]={
@@ -40,7 +42,7 @@ static int run(SDL_Window* window)
   for (int shift=0;shift<2;++shift) {
     ff_gpu::ViewTransform view{0,0,4,4,0,0};
     auto p=view.project(shift*16384,0);
-    if (!vd_gl_scene_begin(9)) return 4;
+    if (!vd_gl_scene_begin(11)) return 4;
     if (!vd_gl_scene_sprite(sprite,float(p.x),float(p.y),8,8) ||
         !vd_gl_scene_sprite(sprite,float(p.x)+4,0,8,8)) {
       vd_gl_scene_end(); return 5;
@@ -52,7 +54,7 @@ static int run(SDL_Window* window)
     if (error()!=GL_NO_ERROR) return 7;
     // CPU oracle for ordered coverage, in top-left coordinates.
     for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
-      unsigned index=9;
+      unsigned index=11;
       for (int layer=0;layer<2;++layer) {
         int sx=x-shift-layer*4;
         if (sx>=0 && sx<8 && y<8) {
@@ -65,6 +67,49 @@ static int run(SDL_Window* window)
       if (rgb!=pal[index]) {
         std::cerr<<"pixel mismatch "<<x<<","<<y<<" shift "<<shift<<"\n";
         return 8;
+      }
+    }
+  }
+  // Non-commutative LUT exposes reversed source/destination indexing.
+  unsigned char lut[65536];
+  for (unsigned a=0;a<256;++a)
+    for (unsigned b=0;b<256;++b)
+      lut[a*256+b]=static_cast<unsigned char>((3*a+5*b)&255);
+  unsigned char tool[256];
+  for (unsigned i=0;i<256;++i) tool[i]=static_cast<unsigned char>(255-i);
+  for (int mode : {1,2,3,5,6}) {
+    // Use an injective grayscale palette to detect every index mismatch.
+    for (unsigned i=0;i<256;++i) pal[i]=i*0x010101u;
+    vd_gl_palette(pal);
+    if (!vd_gl_scene_begin(13)) return 9;
+    const auto* table=mode==1?nullptr:(mode<=3?tool:lut);
+    unsigned size=mode==1?0:(mode<=3?256:65536);
+    // Draw twice at the same position to verify destination ordering.
+    for (int n=0;n<2;++n)
+      if (!vd_gl_scene_effect(sprite,0,0,8,8,mode,11,table,size)) {
+        vd_gl_scene_end(); return 10;
+      }
+    vd_gl_scene_end();
+    if (!vd_gl_scene_present(w,h,0,0,w,h)) return 11;
+    std::vector<unsigned char> pixels(std::size_t(w)*h*4);
+    read(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+    if (error()!=GL_NO_ERROR) return 12;
+    for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+      unsigned d=13;
+      if (x<8 && y<8 && (y<4 || x>=4)) {
+        unsigned src=y>=4?9:(x<4?0:7);
+        for (int n=0;n<2;++n) {
+          if (mode==1) d=11;
+          else if (mode==2) d=tool[src];
+          else if (mode==3) d=tool[d];
+          else if (mode==5) d=lut[src*256+d];
+          else d=lut[d*256+src];
+        }
+      }
+      auto i=4*(std::size_t(h-1-y)*w+x);
+      if (pixels[i]!=d || pixels[i+1]!=d || pixels[i+2]!=d) {
+        std::cerr<<"effect mismatch mode "<<mode<<" at "<<x<<","<<y<<"\n";
+        return 13;
       }
     }
   }
