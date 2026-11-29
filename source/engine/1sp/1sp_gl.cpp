@@ -8,7 +8,6 @@
 #include <SDL_opengl.h>
 #include <string.h>
 #include <stdio.h>
-#include <vector>
 #include <algorithm>
 
 #ifndef APIENTRY
@@ -57,7 +56,6 @@
   X(GLenum, CheckFramebufferStatus, (GLenum)) \
   X(void, CopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
   X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
-  X(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
