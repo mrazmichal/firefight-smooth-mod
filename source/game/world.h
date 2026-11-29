@@ -42,6 +42,7 @@ class World : public Heap_object
    void check_id(int id);
    int get_active_plane(void) {return active_plane;}
    void get_objects_from_level(void);
+   void activate_display_layers(void);  // experimental: fixed post-tick builder pass
    Level &get_level(void) {return level;}
    void update_my_xy(int id,int x,int y,int offset_x,int offset_y);
    void display(Screen& screen,int call_builders=1,int nine_plane=1);

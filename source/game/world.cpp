@@ -144,6 +144,18 @@ void World::check_id(int id)
   (void)id;
 }
 
+// Use the same stock camera bounds and plane order as the display builders.
+void World::activate_display_layers(void)
+{
+  char planes_str[1024];
+  int beg_plane=SysSet::get(SysSet::DETAIL_LEVEL)?1:3;
+  for (int plane=beg_plane;plane<9;plane++)
+  {
+    sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
+    level.look_atno(get_x(),get_y(),sx,sy,planes_str);
+  }
+}
+
 void World::get_objects_from_level(void)
 {
   char planes_str[1024];

@@ -38,7 +38,7 @@ class Smooth
    static void tick_done(void);            // after each simulation step of Game::main_loop
 
    // Game::main_loop
-   static int  in_main_loop;               // KbdStat::run may then end for an in-between frame
+   static int  in_main_loop;               // the mission scheduler may draw an in-between frame
    static int  frame_due(void);            // KbdStat::run: time for an in-between frame
    static void begin_frame(int after_step);
    static void fps_note_tick(void);   // mods: fps, a simulation step ran

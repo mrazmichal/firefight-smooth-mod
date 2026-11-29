@@ -426,13 +426,24 @@ void Game::main_loop(void)
 {
   do
   {
-    // Mods: smooth scrolling. KbdStat::run may also end without a step for an in-between frame
-    // (Smooth::frame_due), but only here: not in the loops that run_service starts.
+    // Experiment: keep presentation decisions here, and the original tick/input protocol in KbdStat.
+    // Only timed smooth web single-player missions use the fixed display-layer builder phase.
+    bool fixed_builders=false;
+#ifdef FF_BROWSER
+    fixed_builders=Smooth::mode()==Smooth::FRAMES&&!Eem::untimed&&!Comm::headless&&!NoNet::is_network_mode();
+#endif
     int stepped=0;
     for (;;)
     {
       Smooth::in_main_loop=1;
-      int step=KbdStat::run((unsigned)last_sync());
+      int step;
+      do
+      {
+        if (KbdStat::between_steps()&&Smooth::frame_due())
+          step=0;
+        else
+          step=KbdStat::poll_step((unsigned)last_sync());
+      } while (step<0);
       Smooth::in_main_loop=0;
       if (!step)
         break;
@@ -440,6 +451,15 @@ void Game::main_loop(void)
       run_service();
       Smooth::fps_step(Smooth::now()-step_t0);
       Smooth::tick_done();
+      // Keep the legacy checksum/snapshot before activation and the post-service pause/menu gate.
+      // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
+      // changed in this experiment and must be checked with timed replays and activation traces.
+      if (fixed_builders&&!paused&&!Menu::in_use())
+      {
+        work_mode=DISPLAYING;
+        world->activate_display_layers();
+        work_mode=OTHER;
+      }
       stepped=1;
       Smooth::fps_note_tick();
     }
@@ -447,7 +467,7 @@ void Game::main_loop(void)
       display_fps=!display_fps;
     Smooth::begin_frame(stepped);
     double draw_t0=Smooth::now();
-    display_service(Display::screen(),stepped);
+    display_service(Display::screen(),fixed_builders?0:stepped);
     double draw_t1=Smooth::now();
     Display::copy2vga();
     Smooth::fps_frame(draw_t1-draw_t0);
