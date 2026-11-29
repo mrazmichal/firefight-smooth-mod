@@ -1,4 +1,5 @@
 #include <vector>
+#include <utility>
 #include "1sp_gpu_geometry.h"
 #include "1sp_gpu_demo.h"
 #include "1sp_hdrs.h"
@@ -420,6 +421,7 @@ void gpu_demo_begin()
   static const bool requested=Cmd_line::get_int("gpu_fractional_demo",0)!=0;
   demo_active=requested && gl_on && !Video::upside_down;
 }
+bool gpu_demo_enabled() { return demo_active; }
 void gpu_demo_end()
 {
   demo_active=false;
@@ -476,13 +478,17 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    vd_gl_upload(screen_buf,argb);
+    if (demo_active && !demo_sprites.empty()) vd_gl_palette(argb);
+    else vd_gl_upload(screen_buf,argb);
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
     if (!demo_render(out_w,out_h,dst,width,height))
+    {
+      if (demo_active && !demo_sprites.empty()) vd_gl_upload(screen_buf,argb);
       vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    }
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
