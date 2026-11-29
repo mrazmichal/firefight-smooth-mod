@@ -221,6 +221,8 @@ Phase 4 native terrain seam fixture: render a fully covered grid of original 2x2
 
 Phase 4 terrain seam oracle strengthened: 80 distinct tile indices, forward and reverse traversal for four signed fractional camera shifts; independent inverse pixel-center mapping checks every physical pixel (9600 comparisons). Detects gaps, wrong tile ownership and overlaps hidden by draw order. No production changes. New fixture unbuilt/unexecuted; gameplay terrain and object relative-motion acceptance remain pending.
 
+Phase 4 relative motion fixture: two distinct RLE markers represent terrain and world object, projected through the logical exact-origin adapter at 2.5x drawable scale. Five signed camera residuals crossed with three independent object shifts; inverse world-coordinate oracle checks 14400 physical indices. Synthetic fixture does not exercise Smooth/World production emitters; gameplay replay remains required. New test not built or executed. No production changes.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -206,6 +206,53 @@ static int native_terrain_seams()
   return 0;
 }
 
+// A world object and terrain marker share the same camera residual.
+// Their relative positions must survive projection without rounding each
+// origin separately to legacy pixels. Include independent object motion.
+static int native_relative_motion()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 176;
+  GpuBackend backend;
+  backend.begin(p,11);
+  for(int camera : {-49152,-16384,0,16384,49152})
+    for(int motion : {0,8192,24576}) {
+      Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
+      for(int layer=0;layer<2;++layer) {
+        const int x=layer?8:4,y=layer?6:3;
+        const auto index=static_cast<uint8_t>(layer?43:27);
+        Command sprite(Operation::sprite,l);
+        sprite.area={x,y,2,2}; sprite.scale=1; sprite.rows=2;
+        sprite.asset=0x6ffff200+layer; sprite.revision=1; sprite.artworkType=0x100;
+        sprite.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
+        sprite.logicalSpriteOrigin=true;
+        sprite.logicalX16=int64_t(x)*65536-camera+(layer?motion:0);
+        sprite.logicalY16=int64_t(y)*65536+camera;
+        Command native(Operation::sprite,p);
+        if(!project_native_legacy_command(sprite,p,viewport,16,12,native)) return 177;
+        backend.execute(native);
+      }
+      const auto raw=backend.capture();
+      if(raw.size()!=1200) return 178;
+      for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+        const double wx=(x+0.5)/2.5+camera/65536.0;
+        const double wy=(y+0.5)/2.5-camera/65536.0;
+        const double ox=wx-motion/65536.0;
+        unsigned expected=11;
+        if(wx>=4&&wx<6&&wy>=3&&wy<5) expected=27;
+        if(ox>=8&&ox<10&&wy>=6&&wy<8) expected=43;
+        if(raw[size_t(y)*40+x]!=expected) return 179;
+      }
+    }
+  backend.end();
+  vd_gl_asset_invalidate(0x6ffff200,2);
+  return 0;
+}
+
 static int native_rectangle_commands()
 {
   using namespace ff_render;
@@ -1293,6 +1340,7 @@ int main(int argc, char** argv)
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
     if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
     if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_glyph_commands(); if(result) std::cerr<<"native_glyph_commands failed: "<<result<<"\n"; }
