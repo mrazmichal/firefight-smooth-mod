@@ -159,6 +159,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1/5 timed browser matrix: extend renderer_smoke.py with --timed-matrix output directory, baseline fast GL vs timed GL/SDL replay, exact SIMTRACE ordinal/checksum/RNG comparisons, frame_trace timing JSON and optional --headed / --refresh-hz measured-display metadata. No scheduler changes or refresh emulation. Run separately for JSPI/Asyncify and actual refresh hardware; no measured FPS or acceptance claim yet. Previous Pages passed b3dd7cc (46318198012), fixtures passed 5d970af (46318388157), full cadence CI pending.
 
+- CPU-0/1/5 browser diagnostic workflow: build exact triggering SHA using existing pinned Pages SDK/cache steps, serve locally (no deployment), run timed matrix separately for JSPI/Asyncify, retain logs, trace and timing artifacts even on failure. Explicit unsupported-runtime failure; headless software browser is not hardware refresh acceptance. Triggered on workflow introduction or manual dispatch to avoid duplicating builds on every commit. Previous Pages passed 5d970af (46318388155), standalone fixtures passed cc49a1a (46318549865). Full CI and new workflow pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

@@ -95,6 +95,10 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=N
                 if errors or missing:
                     raise RuntimeError("browser restart failed: " + str(errors + missing))
         finally:
+            if trace_dir:
+                trace_dir.mkdir(parents=True, exist_ok=True)
+                trace_dir.joinpath("browser.json").write_text(json.dumps(
+                    {"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2), encoding="utf-8")
             print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2))
             instance.close()
     return 0
