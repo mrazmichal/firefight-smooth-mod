@@ -26,3 +26,6 @@ void browser_message(const char *text);
 // A file in the preferences directory changed. The page copies the directory to IndexedDB, which
 // keeps it across visits (shortly afterwards, once for several writes).
 void browser_pref_written();
+
+// Sticky WebGL context loss since page startup; false on native/Node builds.
+bool browser_gl_context_lost();

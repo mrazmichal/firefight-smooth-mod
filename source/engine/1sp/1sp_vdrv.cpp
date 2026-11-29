@@ -85,6 +85,22 @@ static bool strict_indexed (void)
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
+// A browser can lose WebGL while C++ is suspended in frame/event pacing.
+// Fail explicitly rather than use stale handles or silently upload CPU bytes.
+// Full scene reconstruction is a separate lifecycle step.
+static void check_browser_gl_loss()
+{
+  if(!gl_on || !browser_gl_context_lost()) return;
+  vd_gl_quit_lost();
+  indexed_binding.reset();
+  native_backend.reset();
+  indexed_backend.reset();
+  if(native_root.storage && indexed_root.storage)
+    indexed_root.storage->invalidateGpu();
+  gl_on=0;
+  throw std::logic_error("WebGL context lost; restart required");
+}
+
 static void open_window (void);
 static void output_size (int *w, int *h);
 static void layout(int width,int height,int out_w,int out_h,SDL_Rect* dst,int* sharp);
@@ -443,6 +459,7 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 
 Screen *VD_sdl::get_screen (int mode)
 {
+  check_browser_gl_loss();
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
   if(strict_indexed()) {
@@ -499,6 +516,7 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
 
 void    VD_sdl::present (void)
 {
+  check_browser_gl_loss();
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -640,6 +658,7 @@ void    VD_sdl::present (void)
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
 void    VD_sdl::dump_frame (void)
 {
+  check_browser_gl_loss();
   static Uint32 next_shot=0;
   static int shots=0;
   if(!screen_buf&&!indexed_binding)

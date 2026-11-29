@@ -73,3 +73,14 @@ addEventListener('visibilitychange', () => {
   if (document.hidden && ffPrefTimer !== null)
     ffPrefSave();
 });
+
+// Record context loss even if the browser restores it before C++ resumes.
+// The engine consumes the sticky flag at a render boundary; no GL work in
+// this event handler. Restoration is not yet supported for persistent scenes.
+Module.ffGlContextLost = false;
+if (Module.canvas) {
+  Module.canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    Module.ffGlContextLost = true;
+  });
+}

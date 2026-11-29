@@ -41,6 +41,15 @@ EM_JS(void, pref_written, (), {
   ffPrefWritten();
 });
 
+EM_JS(int, gl_context_lost, (), {
+  return Module.ffGlContextLost ? 1 : 0;
+});
+
+bool browser_gl_context_lost()
+{
+  return gl_context_lost() != 0;
+}
+
 static double last_wait = 0;  // when the game last let the browser run (ms)
 static bool   exiting = false;
 
@@ -89,6 +98,11 @@ void browser_exit(int code)
 }
 
 #else
+
+bool browser_gl_context_lost()
+{
+  return false;
+}
 
 void browser_next_frame()
 {

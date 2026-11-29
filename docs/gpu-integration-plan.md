@@ -265,6 +265,8 @@ Phase 5 native resize lifecycle follow-up: skipped native presentation on minimi
 
 Phase 5 context-loss prerequisite: add vd_gl_quit_lost to abandon asset and scene handles without GL deletes, invalidate scene generation, clear palette/program/texture state and dispose of the SDL context wrapper. Extend existing context recreation fixture to alternate normal and abandonment teardown, check generation immediately and verify repeated loss teardown is harmless. This simulates abandonment on a live desktop/GLES context; actual browser context-loss detection, safe reconstruction and scheduling are not connected yet. At inspection CI 46322349609 and parity 46322349650 on ad6c31a pending; no build/runtime validation of new change.
 
+Phase 5 browser loss detection: install sticky webglcontextlost event flag in pre.js; query through browser compatibility API (native/Node false); guard SDL screen acquisition, presentation and diagnostic capture before issuing GL commands. On detection abandon lost context and invalidate persistent bindings, then fail explicitly with restart required. No CPU fallback or automatic scene reconstruction yet; browser events and shutdown paths need real WebGL testing. HEAD 2f530be parity 46322482298 and CI 46322482297 pending at inspection. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
