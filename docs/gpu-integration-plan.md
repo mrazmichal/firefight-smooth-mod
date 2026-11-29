@@ -277,6 +277,8 @@ Phase 6/R9 performance prerequisite: port pinned 5003c5b shelf allocator, packed
 
 R9 atlas GL prerequisite: add lazy 1024-side RG8UI pages bounded to 16 MiB and GL_MAX_TEXTURE_SIZE, subregion uploads, immediate opaque atlas draw and explicit per-draw origin/extent clamp. Standalone draw resets atlas uniforms. Shared asset invalidation and normal/lost context cleanup cover both caches. Synthetic GL/GLES fixture interleaves packed and standalone draws, coverage zero/hole and revision change. Production canonical dispatch and LUT atlas sampling not enabled yet. CI 46323158898/parity 46323158889 pending on 78369b1; new code not built or executed.
 
+R9 atlas effect follow-up: add immediate clipped atlas draws for modes 0/1/2/3/5/6, reuse existing LUT and destination scratch path without changing ordering, reset region uniforms on standalone draws, reject unsupported backing-copy modes. Synthetic GL/GLES fixture compares a mixed sequence of atlas and standalone operations against standalone output with fractional origins, mirrored coverage and asymmetric LUTs. Canonical gameplay dispatch remains unchanged. CI 46323306061/parity 46323306123 pending on c8218b9; new fixture not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

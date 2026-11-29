@@ -225,6 +225,7 @@ const char *scene_fragment =
 
 const char *scene_effect_fragment =
   "uniform usampler2D sprite, previous, lut;\n"
+  "uniform vec2 atlas_origin, atlas_extent;\n"
   "uniform int mode, constant_color;\n"
   "uniform vec2 copy_delta;\n"
   "uniform vec2 external_origin;\n"
@@ -232,8 +233,9 @@ const char *scene_effect_fragment =
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
-  "  ivec2 n = textureSize(sprite, 0);\n"
-  "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
+  "  ivec2 atlas_p = ivec2(atlas_origin) + clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1);\n"
+  "  uvec2 t = texelFetch(sprite, atlas_p, 0).rg;\n"
   "  if (mode == 8) { ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = ivec2(p.x, int(copy_delta.y)-1-p.y)+ivec2(external_origin); index_out=texelFetch(sprite,q,0).r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (mode == 10) { index_out=t.r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
@@ -836,9 +838,9 @@ static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned
 
 // Immediate submission: the handle is consumed before any subsequent cache
 // lookup can recycle its page. GL orders later texture writes after this draw.
-int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
+static unsigned atlas_asset(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
-    float x,float y,float w,float h)
+    ff_gpu::PackedSpriteCache::Handle& handle)
 {
   if(!scene_active) return 0;
   if(!packed_assets) {
@@ -848,10 +850,16 @@ int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
     packed_assets=std::make_unique<ff_gpu::PackedSpriteCache>(
       1024,limit,16u*1024u*1024u,atlas_create,atlas_upload,vd_gl_sprite_free);
   }
-  ff_gpu::PackedSpriteCache::Handle handle;
   if(!packed_assets->get(id,revision,bytes,size,sw,sh,handle)) return 0;
-  const auto texture=packed_assets->texture(handle);
-  return scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
+  return packed_assets->texture(handle);
+}
+int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    float x,float y,float w,float h)
+{
+  ff_gpu::PackedSpriteCache::Handle handle;
+  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,handle);
+  return texture && scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
 }
 
 void vd_gl_scene_end()
@@ -927,7 +935,8 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 
 static int scene_effect(unsigned texture, float x, float y, float w, float h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
-                       int dx, int dy, int transparent, int ex=0, int ey=0)
+                       int dx, int dy, int transparent, int ex=0, int ey=0,
+                       int ax=0,int ay=0,int aw=0,int ah=0)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9 || mode==10))
@@ -981,6 +990,8 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.UseProgram(scene_effect_program);
     gl.BindVertexArray(vao);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"sprite"),0);
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"atlas_origin"),float(ax),float(ay));
+    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"atlas_extent"),float(aw),float(ah));
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"previous"),2);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"lut"),3);
     gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"mode"),mode);
@@ -1021,6 +1032,32 @@ int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size);
+  gl.Disable(GL_SCISSOR_TEST);
+  return ok && gl.GetError()==GL_NO_ERROR;
+}
+
+// Atlas regions are valid only for sprite-coverage operations. Copy modes
+// keep their existing standalone addressing and destination snapshots.
+int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    float x,float y,float w,float h,int mode,unsigned color,
+    const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch)
+{
+  if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
+     cx>scene_w || cy>scene_h || cw>scene_w-cx || ch>scene_h-cy ||
+     !(mode==0||mode==1||mode==2||mode==3||mode==5||mode==6)) return 0;
+  const unsigned required=mode<=1?0:mode<=3?256:65536;
+  if(lut_size!=required||(required&&!lut)||color>255||!(w>0)||!(h>0||h<0)) return 0;
+  if(!cw||!ch) return 1;
+  ff_gpu::PackedSpriteCache::Handle region;
+  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,region);
+  if(!texture) return 0;
+  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
+  gl.Enable(GL_SCISSOR_TEST);
+  const int ok=mode==0?
+    scene_sprite_region(texture,x,y,w,h,region.x,region.y,region.w,region.h):
+    scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1,0,0,
+                 region.x,region.y,region.w,region.h);
   gl.Disable(GL_SCISSOR_TEST);
   return ok && gl.GetError()==GL_NO_ERROR;
 }

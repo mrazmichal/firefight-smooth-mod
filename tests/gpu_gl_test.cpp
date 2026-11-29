@@ -96,6 +96,43 @@ static int atlas_sprite_commands()
   return 0;
 }
 
+static int atlas_effect_commands()
+{
+  const unsigned char def[]={8,0,1,0,0,0,2,0,0,7,
+                             7,0,1,0,1,0,1,0,9,255,255};
+  const unsigned char art[]={0,1,7,1,0,0,9,1};
+  const auto tex=vd_gl_sprite_create(2,2,art);
+  if(!tex||!vd_gl_scene_resize(19,13)) return 199;
+  std::vector<unsigned char> expected(247),actual(247);
+  for(int packed=0;packed<2;++packed) {
+    if(!vd_gl_scene_begin(11)) return 200;
+    for(int pass=0;pass<12;++pass) {
+      const int modes[]={0,1,2,3,5,6};
+      const int mode=modes[pass%6];
+      std::vector<unsigned char> lut(mode<=1?0:mode<=3?256:65536);
+      for(size_t i=0;i<lut.size();++i)
+        lut[i]=static_cast<unsigned char>((i%256*5+i/256*3+17+pass)&255);
+      const float x=pass%2?3.1875f:1.1875f;
+      const float y=pass%2?8.3125f:1.1875f;
+      const float height=pass%2?-7.0f:7.0f;
+      // Alternate standalone effects into the packed sequence to verify
+      // uniform reset as well as dependent destination ordering.
+      const bool use_atlas=packed&&(pass<6||pass%2==0);
+      const int ok=use_atlas?
+        vd_gl_scene_atlas_effect_clipped(0x6fff4010,1,def,sizeof(def),2,2,
+            x,y,9,height,mode,42,lut.data(),unsigned(lut.size()),2,1,14,10):
+        vd_gl_scene_effect_clipped(tex,x,y,9,height,mode,42,lut.data(),
+            unsigned(lut.size()),2,1,14,10);
+      if(!ok) return 201;
+    }
+    if(!vd_gl_scene_read_indices((packed?actual:expected).data(),actual.size())) return 202;
+    vd_gl_scene_end();
+  }
+  vd_gl_sprite_free(tex);
+  vd_gl_asset_invalidate(0x6fff4010,1);
+  return actual==expected?0:203;
+}
+
 static int native_target_commands()
 {
   const unsigned char art[]={0,1,7,1,0,0,9,1};
@@ -1495,6 +1532,7 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
+    if (!result) { result=atlas_effect_commands(); if(result) std::cerr<<"atlas_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=atlas_sprite_commands(); if(result) std::cerr<<"atlas_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }

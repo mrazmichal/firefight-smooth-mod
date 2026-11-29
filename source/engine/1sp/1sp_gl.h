@@ -124,3 +124,10 @@ void vd_gl_asset_abandon();
 int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
     float x,float y,float w,float h);
+
+// Immediate atlas sprite effects (0/1/2/3/5/6); same clipping and ordering
+// as standalone effects. Copy modes require separate backing coordinates.
+int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
+    const unsigned char* bytes,std::size_t size,int sw,int sh,
+    float x,float y,float w,float h,int mode,unsigned color,
+    const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch);
