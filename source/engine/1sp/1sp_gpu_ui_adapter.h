@@ -11,3 +11,12 @@ using UiGlyphSink = bool (*)(Screen&,int family,unsigned code,
                             unsigned ink);
 inline UiGlyphSink ui_glyph_sink=nullptr;
 }
+
+// A capture provider returns CPU for CPU-owned surfaces, GPU for successful
+// top-left indexed capture, or failed for GPU-owned surfaces that cannot be
+// read. Never substitute stale CPU storage on failed.
+namespace ff_gpu {
+enum class UiCaptureResult { cpu, gpu, failed };
+using UiCaptureSink = UiCaptureResult (*)(Screen&, unsigned char*, int stride);
+inline UiCaptureSink ui_capture_sink=nullptr;
+}

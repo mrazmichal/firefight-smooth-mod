@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_gpu_ui_adapter.h"
+#include <vector>
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -159,12 +160,10 @@ void Screen::putstr (int x, int y, unsigned char *c)
     font=&font_hi;
   int col=ink | (ink<<8) | (ink<<16) | (ink<<24);
 
-  int stepx=convert(Spr::font_sx);
   x+=ox;
   y+=oy;
   int ll=Video::upside_down ?(-real_llen) :(real_llen);
 
-  unsigned char *p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
 
   while (*c)
   {
@@ -172,7 +171,6 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
       x=ox;
       y+=Spr::font_sy;
-      p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
       c++;
     }
     else if (*c=='<')
@@ -224,10 +222,13 @@ oops:
                                         convert(x),convert(y),Screen::k,
                                         static_cast<unsigned char>(col));
         }
-        if (!handled) put_char(font,*c,p,ll,col);
+        if (!handled) {
+          if (!adr) { FAILURE("CPU font draw without backing storage"); return; }
+          unsigned char *p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+          put_char(font,*c,p,ll,col);
+        }
       }
       x+=Spr::font_sx;
-      p+=stepx;
       c++;
     }
   }
@@ -279,13 +280,25 @@ void Screen::capture (void)
     0x0000FE36,0x00000000,0x00000436,0x00000028,0x00000140,0x000000C8,
     0x00080001,0x00000000,0x0000FA00,0x00002E23,0x00002E23,0x00000000,0x00000000
   };
-  int i,lpos,lnum;
+  int i,lnum;
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
   bmph [hlinelen]    = real_sx;
   bmph [hlinesnum]   = real_sy;
   bmph [hpiclen]     = (((real_sx%4)?((real_sx|3)+1):real_sx)*real_sy);
+  if (real_sx<=0 || real_sy<=0) return;
+  std::vector<unsigned char> gpu_pixels;
+  if (ff_gpu::ui_capture_sink) {
+    gpu_pixels.resize(size_t(real_sx)*real_sy);
+    auto result=ff_gpu::ui_capture_sink(*this,gpu_pixels.data(),real_sx);
+    if (result==ff_gpu::UiCaptureResult::failed) {
+      WARNING("GPU screenshot capture failed");
+      return;
+    }
+    if (result==ff_gpu::UiCaptureResult::cpu) gpu_pixels.clear();
+  }
+  if (gpu_pixels.empty() && !adr) return;
 
   // Port: screenshots go to the preferences directory (was TEMP) through stdio.
   i = -1;
@@ -314,25 +327,16 @@ void Screen::capture (void)
         b = bconv (col.rval()); fwrite_all (fh, &b, 1);
         b = 0; fwrite_all (fh, &b, 1);
       }
-      if(Video::upside_down)
+      // BMP rows are bottom-up; GPU capture is always top-left.
+      // Zero padding for deterministic, non-leaking BMP output.
+      std::vector<unsigned char> row((size_t(real_sx)+3)&~size_t(3),0);
+      for (lnum=real_sy-1; lnum>=0; --lnum)
       {
-        for (lnum=0; lnum<real_sy; lnum++)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
-      }
-      else
-      {
-        for (lnum=real_sy-1; lnum>=0; lnum--)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
+        const unsigned char* src=gpu_pixels.empty()
+          ? adr+size_t(Video::upside_down?real_sy-1-lnum:lnum)*real_llen
+          : gpu_pixels.data()+size_t(lnum)*real_sx;
+        memcpy(row.data(),src,real_sx);
+        fwrite_all(fh,row.data(),row.size());
       }
       fclose (fh);
     }

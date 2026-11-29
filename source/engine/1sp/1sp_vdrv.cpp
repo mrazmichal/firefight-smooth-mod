@@ -1,6 +1,8 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include "1sp_gpu_ui_adapter.h"
+#include <vector>
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -485,8 +487,6 @@ void    VD_sdl::dump_frame (void)
 {
   static Uint32 next_shot=0;
   static int shots=0;
-  if(!screen_buf)
-    return;
   if(Video::shot_every>0)
   {
     if(Video::frames%Video::shot_every!=0)
@@ -503,6 +503,18 @@ void    VD_sdl::dump_frame (void)
       return;
     next_shot=now+Video::shot_interval;
   }
+  const unsigned char* capture_src=screen_buf;
+  std::vector<unsigned char> gpu_pixels;
+  if (gl_on && ff_gpu::ui_capture_sink) {
+    gpu_pixels.resize(size_t(width)*height);
+    auto result=ff_gpu::ui_capture_sink(last_screen,gpu_pixels.data(),width);
+    if (result==ff_gpu::UiCaptureResult::failed) {
+      WARNING("GPU frame dump failed");
+      return;
+    }
+    if (result==ff_gpu::UiCaptureResult::gpu) capture_src=gpu_pixels.data();
+  }
+  if (!capture_src) return;
   // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
   // block, and only if every block is one colour (the scale invariance tests compare it with a
   // frame drawn at k=1).
@@ -511,7 +523,7 @@ void    VD_sdl::dump_frame (void)
   if(k>1)
     for (int y=0; y<height; y++)
     {
-      const unsigned char *row=screen_buf+y*width, *top=screen_buf+(y/k*k)*width;
+      const unsigned char *row=capture_src+y*width, *top=capture_src+(y/k*k)*width;
       for (int x=0; x<width; x++)
         if(row[x]!=top[x/k*k])
         {
@@ -525,7 +537,7 @@ void    VD_sdl::dump_frame (void)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=screen_buf+(y*k)*width;
+    const unsigned char *src=capture_src+(y*k)*width;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
     for (int x=0; x<sw; x++)
       dst[x]=argb[src[x*k]];
