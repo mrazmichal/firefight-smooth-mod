@@ -125,6 +125,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 screen command emission: expose backend-owned expanded-world query through ScopedRenderTarget; bypass early stock sprite rejection and rectangle/effect preclipping only on the full native zoom root, preserving fractional residuals when prepared. Fix nested world-scope rejection at 100%. Add scope/root isolation fixtures. Glyph, copy, sampled effects and coverage audit still pending; no live activation. New tests/build pending.
 
+- CPU-7 HUD separation preparation: extract ship panel draw into Myship::draw_hud and registered plane-9 HUD traversal into View::run_hud. Only expanded native world root suppresses inline panels; radar and aim markers remain world-projected. Stock drawing order unchanged. The post-world HUD traversal must be called by the future scoped live compositor, only when plane 9 is enabled and zoom is expanded. Native zoom/HUD backend fixtures passed at fb478d4 (46315766278); gameplay compilation and runtime validation pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

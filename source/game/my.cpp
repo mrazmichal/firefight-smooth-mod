@@ -2735,8 +2735,16 @@ void Myship::draw_object(Screen& screen,int plane)
         screen.origin(orgx,orgy);
       }
     }
-    dispinfo->draw_object(screen,plane);
+    // The zoomed world pass retains world-linked radar and aim markers.
+    // Ship panels are drawn later, with the stock HUD projection.
+    if(!ff_render::ScopedRenderTarget::expandedWorld(screen.render_view()))
+      draw_hud(screen);
   }
+}
+
+void Myship::draw_hud(Screen& screen)
+{
+  if(id==world->get_current_displayed()) dispinfo->draw_object(screen,9);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)
