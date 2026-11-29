@@ -2,11 +2,11 @@ name: Pages
 
 # The browser build (phase 9) on GitHub Pages: https://tosiabunio.github.io/firefight-port/
 # Deploy the main game at the root and five comparison builds under /compare/.
-# Build only on manual dispatch. It needs no special headers (no threads, so no cross-origin isolation).
+# Build on main pushes or manual dispatch. It needs no special headers (no threads, so no cross-origin isolation).
 on:
   workflow_dispatch:
   push:
-    branches: [combined]
+    branches: [main]
     paths-ignore:
       - 'docker/**'
       - '.github/workflows/build-image.yml'
@@ -32,7 +32,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: combined, ref: combined }
           - { id: main, ref: main }
           - { id: widescreen, ref: widescreen-support }
           - { id: controls, ref: claude/project-thread-l9hnij }
@@ -76,11 +75,13 @@ jobs:
         run: |
           mkdir -p site/compare
           cp -a builds/web-main/. site/
-          for id in main widescreen controls scaling queue-fix combined; do
+          for id in main widescreen controls scaling queue-fix; do
             mkdir -p "site/compare/$id"
             cp -a "builds/web-$id/." "site/compare/$id/"
             test -f "site/compare/$id/index.html"
           done
+          mkdir -p site/compare/combined
+          cp -a builds/web-main/. site/compare/combined/
           cat > site/compare/index.html <<'HTML'
           <!doctype html>
           <html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fire Fight – porovnání verzí</title>
