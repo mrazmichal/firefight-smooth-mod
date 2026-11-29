@@ -1,0 +1,157 @@
+#pragma once
+// Backend-neutral indexed surfaces. Single render-thread contract.
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+#include <limits>
+
+namespace ff_render {
+enum class Role { cpu, visual, synchronized };
+enum class Authority { cpu, gpu, both, invalid };
+struct Rect { int x=0,y=0,w=0,h=0; };
+inline bool contains(Rect a, Rect b) {
+  return b.x>=a.x && b.y>=a.y && b.w>=0 && b.h>=0 &&
+    int64_t(b.x)+b.w<=int64_t(a.x)+a.w &&
+    int64_t(b.y)+b.h<=int64_t(a.y)+a.h;
+}
+class SurfaceStorage {
+  int w_,h_,stride_;
+  Role role_;
+  Authority authority_;
+  uint64_t generation_=1;
+  std::vector<uint8_t> bytes_;
+  static size_t size(int w,int h,int stride) {
+    if(w<=0 || h<=0 || stride<w || size_t(h)>std::numeric_limits<size_t>::max()/size_t(stride))
+      throw std::invalid_argument("surface dimensions");
+    return size_t(h)*size_t(stride);
+  }
+public:
+  SurfaceStorage(int w,int h,int stride,Role role=Role::cpu):
+    w_(w),h_(h),stride_(stride),role_(role),
+    authority_(role==Role::visual?Authority::invalid:Authority::cpu),
+    bytes_(role==Role::visual?0:size(w,h,stride)) { size(w,h,stride); }
+  SurfaceStorage(const SurfaceStorage&)=delete;
+  SurfaceStorage& operator=(const SurfaceStorage&)=delete;
+  Rect bounds() const { return {0,0,w_,h_}; }
+  int stride() const { return stride_; }
+  Role role() const { return role_; }
+  Authority authority() const { return authority_; }
+  uint64_t generation() const { return generation_; }
+  // Pointers are immediate-use borrows only; never retain across commands.
+  const uint8_t* cpuRead() const {
+    if(authority_!=Authority::cpu && authority_!=Authority::both)
+      throw std::logic_error("CPU surface not authoritative");
+    return bytes_.data();
+  }
+  uint8_t* cpuWrite() {
+    cpuRead(); authority_=Authority::cpu; return bytes_.data();
+  }
+  void uploaded() {
+    if(role_!=Role::synchronized) throw std::logic_error("not synchronized");
+    cpuRead(); authority_=Authority::both;
+  }
+  void gpuWritten() {
+    if(role_==Role::cpu) throw std::logic_error("CPU-only surface");
+    authority_=Authority::gpu;
+  }
+  // Called only after an ordered, complete readback into independent memory.
+  void readback(const std::vector<uint8_t>& data) {
+    if(role_!=Role::synchronized || authority_!=Authority::gpu || data.size()!=bytes_.size())
+      throw std::logic_error("invalid readback");
+    bytes_=data; authority_=Authority::both;
+  }
+  void invalidateGpu() {
+    if(role_==Role::cpu) return;
+    authority_=authority_==Authority::both || authority_==Authority::cpu?
+      Authority::cpu:Authority::invalid;
+    ++generation_;
+  }
+};
+struct SurfaceView {
+  std::shared_ptr<SurfaceStorage> storage;
+  Rect rect;
+  uint64_t generation=0;
+  explicit SurfaceView(std::shared_ptr<SurfaceStorage> s):storage(std::move(s)) {
+    if(!storage) throw std::invalid_argument("null surface");
+    rect=storage->bounds(); generation=storage->generation();
+  }
+  void validate() const {
+    if(!storage || generation!=storage->generation() || !contains(storage->bounds(),rect))
+      throw std::logic_error("stale surface view");
+  }
+  SurfaceView subview(Rect local) const {
+    validate();
+    if(!contains({0,0,rect.w,rect.h},local)) throw std::out_of_range("view");
+    auto v=*this; v.rect={rect.x+local.x,rect.y+local.y,local.w,local.h}; return v;
+  }
+  bool aliases(const SurfaceView& other) const { return storage==other.storage; }
+};
+enum class Coordinates { parity, fractional16 };
+enum class Operation { clear, rectangle, copy, sprite, effect, present };
+struct Command {
+  Operation op;
+  SurfaceView destination;
+  SurfaceView source;
+  Rect area{}, sourceArea{}, clip{};
+  Coordinates coordinates=Coordinates::parity;
+  int64_t x16=0,y16=0;
+  uint64_t asset=0, revision=0, lutRevision=0;
+  int mode=0, mirror=0, scale=1, transparent=-1;
+  uint8_t color=0;
+  std::vector<uint8_t> definition, lut;
+  Command(Operation o,SurfaceView d):op(o),destination(d),source(d),clip{0,0,d.rect.w,d.rect.h} {}
+};
+class Backend {
+public:
+  virtual ~Backend()=default;
+  // Must complete in submission order; async implementations retain resources
+  // until their fence completes. No silent fallback for unsupported commands.
+  virtual void execute(const Command&)=0;
+};
+class Queue {
+  std::vector<Command> commands_;
+public:
+  void submit(Command c) { c.destination.validate(); c.source.validate(); commands_.push_back(std::move(c)); }
+  void flush(Backend& backend) {
+    // Remove batch before execution: a failed batch must not be replayed.
+    auto batch=std::move(commands_); commands_.clear();
+    for(const auto& c:batch) { c.destination.validate(); c.source.validate(); backend.execute(c); }
+  }
+  bool empty() const { return commands_.empty(); }
+};
+// CPU reference primitives. Legacy Screen coordinate resolution stays outside.
+inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
+  for(int y=0;y<h;++y) { std::memset(dst,color,size_t(w)); dst+=stride; }
+}
+class CpuBackend final: public Backend {
+public:
+  void execute(const Command& c) override {
+    c.destination.validate(); c.source.validate();
+    const auto& d=c.destination; const auto& s=c.source;
+    Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
+    if(c.coordinates!=Coordinates::parity || !contains({0,0,d.rect.w,d.rect.h},a) ||
+       !contains(c.clip,a)) throw std::logic_error("unresolved CPU command");
+    if(c.op==Operation::clear || c.op==Operation::rectangle) {
+      auto p=d.storage->cpuWrite()+(d.rect.y+a.y)*size_t(d.storage->stride())+d.rect.x+a.x;
+      fillRows(p,d.storage->stride(),a.w,a.h,c.color); return;
+    }
+    if(c.op!=Operation::copy) throw std::logic_error("CPU operation not migrated");
+    auto b=c.sourceArea;
+    if(b.w!=a.w || b.h!=a.h || !contains({0,0,s.rect.w,s.rect.h},b))
+      throw std::logic_error("copy bounds");
+    if(!a.w || !a.h) return;
+    auto src=s.storage->cpuRead()+(s.rect.y+b.y)*size_t(s.storage->stride())+s.rect.x+b.x;
+    // Snapshot semantics for the new API; legacy overlapping copies require audit.
+    std::vector<uint8_t> snapshot(size_t(a.w)*size_t(a.h));
+    for(int y=0;y<a.h;++y) std::memcpy(snapshot.data()+size_t(y)*a.w,src+size_t(y)*s.storage->stride(),size_t(a.w));
+    auto dst=d.storage->cpuWrite()+(d.rect.y+a.y)*size_t(d.storage->stride())+d.rect.x+a.x;
+    for(int y=0;y<a.h;++y) for(int x=0;x<a.w;++x) {
+      auto v=snapshot[size_t(y)*a.w+x];
+      if(int(v)!=c.transparent) dst[size_t(y)*d.storage->stride()+x]=v;
+    }
+  }
+};
+} // namespace ff_render
