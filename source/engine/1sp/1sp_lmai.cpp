@@ -262,6 +262,11 @@ void Sprite::load (char *_filename)
 
       data=(Data*)tmpptr;
       data->owners=1;
+      data->render_id=++next_render_id;
+      data->revision=1;
+      data->rle_size[0]=h.phases ? h.rledata_size : 0;
+      data->rle_size[1]=0; // lores is measured, not loaded
+      data->rle_size[2]=c.phases ? c.rledata_size : 0;
       tmpptr+=sizeof(Data);
 
       name=strcpy((char*)tmpptr,filename);

@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_render.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -93,8 +94,37 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   if((rle.scr_sx|rle.scr_sy)==0) return;
 
   rle.scr_llen=scr.real_llen;
-  rle.scr_adr=scr.adr;
+  rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
 
+  // Collision and pointer-offset shcopy remain immediate legacy operations.
+  if(doit!=UPcoll && doit!=UPshcopy && scr.type!=Spr::collis)
+  {
+    ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
+    c.area={rle.x,rle.y,rle.sx,rle.sy};
+    c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
+    c.asset=s.render_asset(); c.revision=s.render_revision();
+    c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
+    const auto extent=s.definition_extent(scr.type,rle.def);
+    size_t n=0;
+    // Capture exact definition, including terminator. Bounds are allocation-relative.
+    while(n+2<=extent) {
+      unsigned len=unsigned(rle.def[n])|(unsigned(rle.def[n+1])<<8);
+      n+=2;
+      if(len==0xffff) {
+        c.definition.assign(rle.def,rle.def+n); break;
+      }
+      if(len>=0x8000 || len>extent-n) break;
+      n+=len;
+    }
+    if(c.definition.empty()) FAILURE("invalid render definition extent");
+    if(doit==UPshape) c.color=*reinterpret_cast<const unsigned char*>(uses);
+    if(doit==UPtool || doit==UPshtool || doit==UPtr70 || doit==UPtr30) {
+      auto lut=reinterpret_cast<const unsigned char*>(uses);
+      c.lut.assign(lut,lut+((doit==UPtr70 || doit==UPtr30)?65536:256));
+    }
+    ff_render::CpuBackend(ff_render::executeLegacySprite).execute(c);
+    return;
+  }
   if(k>1)
   {
     if(doit==UPcoll)
@@ -109,7 +139,7 @@ void Screen::put (int x, int y, Sprite &s, int p, int function, void *with)
 {
   int m=function&Spr::mirror_mask;
   int f=function>>4;
-  if((f>sizeof(put_functions)/sizeof(put_functions[1]))||((f=put_functions[f])==-1))
+  if((f<0 || size_t(f)>=sizeof(put_functions)/sizeof(put_functions[1]))||((f=put_functions[f])==-1))
     FAILURE(F_invfunc,function,"put sprite");
   uniput (*this, f, (intptr_t)with, x, y, s, p, m);
   if(debug_origins)
@@ -126,7 +156,7 @@ void Screen::shape (int x, int y, Sprite &s, int p, int function, void *with)
 {
   int m=function&Spr::mirror_mask;
   int f=function>>4;
-  if((f>sizeof(shape_functions)/sizeof(shape_functions[1]))||((f=shape_functions[f])==-1))
+  if((f<0 || size_t(f)>=sizeof(shape_functions)/sizeof(shape_functions[1]))||((f=shape_functions[f])==-1))
     FAILURE(F_invfunc,function,"put sprite shape");
   uniput (*this, f, (intptr_t)with, x, y, s, p, m);
   if(debug_origins)
@@ -164,18 +194,18 @@ void Screen::plot (int color, int x, int y)
   {
     int b=convert(1);
     for (int i=0; i<b; i++)
-      memset(adr+(y+i)*real_llen+x,color,b);
+      memset(cpu_write()+(y+i)*real_llen+x,color,b);
     return;
   }
   if(type==Spr::hires)
   {
     short c=(short)(color|color<<8);
-    unsigned char *dst=adr+y*real_llen+x;
+    unsigned char *dst=cpu_write()+y*real_llen+x;
     *(short*)(dst)=c;
     *(short*)(dst+real_llen)=c;
   }
   else
-    adr[y*real_llen+x]=(unsigned char)color;
+    cpu_write()[y*real_llen+x]=(unsigned char)color;
 }
 
 void Screen::plotnc (int color, int x, int y)
@@ -188,18 +218,18 @@ void Screen::plotnc (int color, int x, int y)
   {
     int b=convert(1);
     for (int i=0; i<b; i++)
-      memset(adr+(y+i)*real_llen+x,color,b);
+      memset(cpu_write()+(y+i)*real_llen+x,color,b);
     return;
   }
   if(type==Spr::hires)
   {
     short c=(short)(color|color<<8);
-    unsigned char *dst=adr+y*real_llen+x;
+    unsigned char *dst=cpu_write()+y*real_llen+x;
     *(short*)(dst)=c;
     *(short*)(dst+real_llen)=c;
   }
   else
-    adr[y*real_llen+x]=(unsigned char)color;
+    cpu_write()[y*real_llen+x]=(unsigned char)color;
 }
 
 int Screen::check (int x, int y, int mask)
@@ -208,7 +238,7 @@ int Screen::check (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   if ((x<0)||(x>=real_sx)||(y<0)||(y>=real_sy))
     return(0);
-  return(adr[y*real_llen+x]&mask);
+  return(cpu_read()[y*real_llen+x]&mask);
 }
 
 int Screen::checknc (int x, int y, int mask)
@@ -217,7 +247,7 @@ int Screen::checknc (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
-  return(adr[y*real_llen+x]&mask);
+  return(cpu_read()[y*real_llen+x]&mask);
 }
 
 void Screen::rectangle (int color,int x,int y,int w,int h)
@@ -243,12 +273,9 @@ void Screen::rectangle (int color,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
-  unsigned char *dst=adr+y*real_llen+x;
-  for (int i=0; i<h; i++)
-  {
-    memset(dst,color,w);
-    dst+=real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::rectangle,render_view());
+  c.area={x,y,w,h}; c.color=(unsigned char)color;
+  ff_render::CpuBackend().execute(c);
 }
 
 extern "C" void _fast_xlat (unsigned char *dst,unsigned char *tool,int len);
@@ -276,12 +303,9 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
 
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
-  unsigned char *dst=adr+y*real_llen+x;
-  for (int i=0; i<h; i++)
-  {
-    _fast_xlat(dst,t.conv,w);
-    dst+=real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::effect,render_view());
+  c.area={x,y,w,h}; c.lut.assign(t.conv,t.conv+256);
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::copy (Screen &scr, int x, int y)
@@ -298,14 +322,10 @@ void Screen::copy (Screen &scr, int x, int y)
 
   if ((w <= 0) || (h <= 0)) return;
 
-  unsigned char *src=adr+(u-y)*real_llen+(l-x);
-  unsigned char *dst=scr.adr+u*scr.real_llen+l;
-  for (int i=0; i<h; i++)
-  {
-    memcpy(dst,src,w);  // was x86 asm: 8-byte blocks, then the remaining bytes
-    src+=real_llen;
-    dst+=scr.real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::copy,scr.render_view());
+  c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
+  c.copyOrder=ff_render::CopyOrder::legacyRows;
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::copy (int transparent, Screen &scr, int x, int y)
@@ -322,28 +342,19 @@ void Screen::copy (int transparent, Screen &scr, int x, int y)
 
   if ((w <= 0) || (h <= 0)) return;
 
-  unsigned char *src=adr+(u-y)*real_llen+(l-x);
-  unsigned char *dst=scr.adr+u*scr.real_llen+l;
-  for (int i=0; i<h; i++)
-  {
-    for (int j=0; j<w; j++)
-      if(src[j]!=transparent)
-        dst[j]=src[j];
-    src+=real_llen;
-    dst+=scr.real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::copy,scr.render_view());
+  c.source=render_view(); c.sourceArea={l-x,u-y,w,h}; c.area={l,u,w,h};
+  c.copyOrder=ff_render::CopyOrder::legacyRows; c.transparent=transparent; c.keyedCopy=true;
+  ff_render::CpuBackend().execute(c);
 }
 
 void Screen::cls (int screen_color)
 {
   if(screen_color==-1)
     screen_color=Color::black;
-  unsigned char *dst=adr;
-  for (int y=0; y<real_sy; y++)
-  {
-    memset(dst,screen_color,real_sx);
-    dst+=real_llen;
-  }
+  ff_render::Command c(ff_render::Operation::clear,render_view());
+  c.color=(unsigned char)screen_color;
+  ff_render::CpuBackend().execute(c);
   crsx=crsy=0;
 }
 
@@ -421,8 +432,6 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
     s->onx=_x;
     s->ony=_y;
     s->onscreen=os;
-    int y=Video::upside_down ?(os->real_sy-os->convert(s->ony)-s->real_sy) :os->convert(s->ony);
-    s->adr=(os->adr)+(os->real_llen)*y+(os->convert(s->onx));
   }
   s->debug_origins=0;
 }
@@ -430,17 +439,30 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
 void Screen::init (Screen &scr, int x, int y, int _sx, int _sy, int _type)
 {
   xinit(this,_sx,_sy,scr.real_llen,_type,&scr,x,y);
+  int py=Video::upside_down ?scr.real_sy-scr.convert(y)-real_sy :scr.convert(y);
+  if(real_llen!=scr.real_llen) FAILURE("mixed stride screen view");
+  surface_=scr.surface_.subview({scr.convert(x),py,real_sx,real_sy});
 }
 
 void Screen::init (unsigned char *_adr,int _sx, int _sy, int _llen, int _type)
 {
   xinit(this,_sx,_sy,_llen,_type);
-  adr=_adr;
+  if(!surface_.storage || !surface_.storage->wraps(_adr,real_sx,real_sy,real_llen))
+    surface_=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(_adr,real_sx,real_sy,real_llen));
+  else
+    surface_=ff_render::SurfaceView(surface_.storage);
 }
 
 void Screen::reinit (int _type)
 {
   int _ox=ox, _oy=oy;
-  xinit(this,sx,sy,onscreen ?onscreen->real_llen :llen,_type,onscreen,onx,ony);
+  if(onscreen) init(*onscreen,onx,ony,sx,sy,_type);
+  else {
+    auto old=surface_;
+    xinit(this,sx,sy,llen,_type);
+    if(real_llen!=old.storage->stride() || !ff_render::contains(old.rect,{0,0,real_sx,real_sy}))
+      FAILURE("root reinit changes storage layout");
+    surface_=old.subview({0,0,real_sx,real_sy});
+  }
   origin(_ox,_oy);
 }

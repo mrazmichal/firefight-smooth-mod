@@ -1147,6 +1147,7 @@ void LowColis::delete_cworld(int id)
   DBG_CHECK(mem_for_cworld[id]!=NULL);
   if (mem_for_cworld[id]!=NULL)
   {
+    cworld[id].invalidate_storage();
     Heap::free(mem_for_cworld[id],FILE_LINE);
     mem_for_cworld[id]=NULL;
     cm[id].free();

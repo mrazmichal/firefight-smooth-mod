@@ -1,6 +1,8 @@
 #ifndef _1SP_H_INCLUDED
 #define _1SP_H_INCLUDED
 
+#include "1sp_render.h"
+
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
 #pragma comment(lib,"1spd.lib")
@@ -163,6 +165,9 @@ public:
   //----- metody
   void load (char *file_name);
   void convert (Tool &t);
+  size_t definition_extent(int type, const unsigned char* def) const;
+  uint64_t render_asset() const;
+  uint64_t render_revision() const;
 
 private:
 
@@ -176,9 +181,12 @@ private:
     Data          *prev,*next;
     Phase         *phase;
     int           phases;
+    size_t        rle_size[3];
+    uint64_t      render_id, revision;
   };
   Data *data;
   static Data first;
+  static uint64_t next_render_id;
 
   Phase         *phase;
   Phase &poper (int ph);
@@ -192,14 +200,18 @@ class Screen: public Heap_object
 public:
 
   //----- zmienne
-  unsigned char *adr;
+  // Immediate CPU borrows; GPU-owned storage rejects access.
+  const unsigned char *cpu_read() const { return surface_.cpuRead(); }
+  unsigned char *cpu_write() { return surface_.cpuWrite(); }
+  const ff_render::SurfaceView &render_view() const { return surface_; }
+  void invalidate_storage() { if(surface_.storage) surface_.storage->invalidateExternal(); }
   int type,ink,crsx,crsy;
   int sx,sy,llen,ox,oy;
   int real_sx,real_sy,real_llen,real_ox,real_oy;
   int debug_origins;
 
-  Screen *onscreen;
-  int onx,ony;
+  Screen *onscreen=nullptr;
+  int onx=0,ony=0;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
@@ -258,6 +270,7 @@ public:
   void capture (void);
 
 private:
+  ff_render::SurfaceView surface_;
   friend class Spr;
   static int convert_accelerator[];
 };

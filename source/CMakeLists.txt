@@ -33,6 +33,7 @@ add_library(cwengine STATIC
   engine/1mm/1mm.cpp
   engine/1rg/1rg.cpp
   engine/1sp/1sp_asm.cpp
+  engine/1sp/1sp_render.cpp
   engine/1sp/1sp_data.cpp
   engine/1sp/1sp_flic.cpp
   engine/1sp/1sp_font.cpp
@@ -229,6 +230,11 @@ if(FF_BROWSER)
 endif()
 
 # GPU sprite decoder: independent of GL context, including Node/WASM.
+add_executable(render_surface_test ${CMAKE_SOURCE_DIR}/tests/render_surface_test.cpp)
+target_include_directories(render_surface_test PRIVATE engine/1sp)
+ff_modern_options(render_surface_test)
+add_test(NAME render_surface COMMAND render_surface_test)
+
 add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
 target_include_directories(gpu_rle_test PRIVATE engine/1sp)
 ff_modern_options(gpu_rle_test)
