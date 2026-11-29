@@ -209,6 +209,7 @@ void Smooth::init(void)
   int sub=(int)Registry::get_int("Mods","subpixel",0);
   Registry::set_int("Mods","subpixel",(unsigned)(sub!=0));
   subpixel_requested=Cmd_line::get_int("subpixel",sub)!=0;
+  if (subpixel_requested) SYSINFO("mods: experimental independent subpixel composition requested (GL only)");
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
     refresh_gap=1.0/m.refresh_rate;

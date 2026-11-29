@@ -216,10 +216,12 @@ void sprite(const Target& t,int x,int y,int w,int h,int block,bool vmirror,
       if (runs<=0) { fail("invalid RLE run count"); return; }
       for (int n=0;n<runs;++n) {
         if (next-p<4) { fail("invalid RLE run"); return; }
-        pos+=read16(p); const int count=read16(p), length=count<0?-count:count;
+        const int skip=read16(p);
+        if (skip<0) { fail("overlapping RLE runs require reference path"); return; }
+        pos+=skip; const int count=read16(p), length=count<0?-count:count;
         const int bytes=count>0?count:1;
         if (pos<0||pos+length>sw||next-p<bytes) { fail("invalid RLE coverage"); return; }
-        if (count==0&&block==1&&op>=3&&op<=6) {
+        if (count==0&&block==1&&(op==5||op==6)&&x>=0&&y>=0&&x+w<=t.width&&y+h<=t.height) {
           fail("legacy zero-length effect run requires reference path"); return;
         }
         auto* dest=bitmap.data()+static_cast<std::size_t>(vmirror?sh-1-r:r)*sw+pos;
@@ -256,9 +258,10 @@ void sprite(const Target& t,int x,int y,int w,int h,int block,bool vmirror,
   add(t,x,y,w,h,block,effect,0,lut,&bitmap,true);
 }
 void copy(const Target& t,int x,int y,int w,int h,const std::uint8_t* src,int pitch,int transparent) {
+  if (recording&&valid&&inside_root(src)) { fail("copy from display requires reference path"); return; }
   int bx,by;
   if (!locate(t,bx,by)||w<=0||h<=0) return;
-  if (!src||inside_root(src)||pitch<w||static_cast<std::size_t>(w)*h>max_pixels) {
+  if (!src||pitch<w||static_cast<std::size_t>(w)*h>max_pixels) {
     fail("unsupported display copy"); return;
   }
   std::vector<std::uint16_t> bitmap(static_cast<std::size_t>(w)*h,0);

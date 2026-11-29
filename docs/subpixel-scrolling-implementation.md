@@ -11,4 +11,23 @@ Companion to [design](subpixel-scrolling-plan.md). Production requires independe
 
 Verified low-level operations in 1sp_asm.cpp: Op_tool maps source; Op_shtool maps destination; Op_tr70 uses tsp[source*256+destination]; Op_tr30 reverses the axes; Op_shcopy reads another screen. A generic alpha blend is not equivalent.
 
-Status: implementation starting. Full game build and GPU validation require repository checkout and dependencies. Do not mark integration or runtime testing complete based solely on unit tests.
+## Current implementation (experimental, opt-in)
+
+- [x] Fixed-point camera residuals, independent layer phases, object and marker anchors, backdrop/fog/cloud offsets.
+- [x] Ordered capture of RLE sprites (including both LUT orientations), tools, rectangles, dots, copies, glyphs and clear operations.
+- [x] Legacy integer replay and per-frame byte comparison; mismatch, unsupported source copy, invalid command or resource limits select the unchanged legacy image.
+- [x] Tile-binned ordered GL 3.3 / ES 3.0 compositor. It composes indexed samples on a 4x source-pixel grid, then bilinearly reconstructs RGB in a single fragment pass. It does not interpolate palette indices.
+- [x] Opt-in setting and command-line override `subpixel=1`; GL only, disabled with smooth=0, headless or untimed/fast. No change to default rendering. Logs report capture success, fallback and GPU activation.
+- [x] CTest reference vectors: phases, LUT orientation, chained effects, independent offsets, RLE mirroring and coverage, copy/font, tile order and mismatch fallback.
+- [ ] Full game build and regression suite on supported platforms.
+- [ ] Real mission GL/WebGL validation, including guard pixels, special draw paths, capture success rate, UI and palette effects.
+- [ ] Performance profiling, optimization and comparison with existing scale=2/3 renderer; consider separate finer-grid render target to avoid repeated sample work.
+- [ ] Verify SDL parity or retain documented legacy fallback; production acceptance and default rollout.
+
+## Reproduction and checks
+
+Run a normal mission or a demo with the engine switches `smooth=2 gl=1 subpixel=1 scale=1`; compare with `subpixel=0`. For example, with a normal build and data available: `firefight --data data --demo level1 smooth=2 gl=1 subpixel=1 scale=1`. Look for both "ordered draw capture matches" and "ordered GPU composition active" in the logs. A fallback is not a successful visual validation. The original software path still runs to provide an oracle and screenshot image; screenshot captures retain legacy semantics.
+
+Standalone reference tests compiled locally with GCC C++17, warnings, AddressSanitizer and UndefinedBehaviorSanitizer; passed on the reference implementation at commit 89605eb. The shader at that commit was also compiled and rendered in Mesa desktop OpenGL and OpenGL ES contexts; a synthetic scene of 8,192 output pixels per context matched CPU reference colors exactly, including independent phases, both transparency orientations, shadow/source tools and coverage. This is software GL verification, not a game/hardware performance benchmark. Full checkout was unavailable in the local execution environment (GitHub DNS/network access); GitHub Actions runs on branch pushes.
+
+The prototype intentionally keeps CPU legacy drawing and replay in parallel. Its cost is not known and it should not be enabled by default. It records un-clipped sprite coverage up to a two-pixel guard at the root; full level-gather coverage, direct writes and display-dependent reads still require mission validation. A finite 4x sampling grid approximates continuous coverage and is not an exact analytic area integrator. A matching integer framebuffer is a useful safety check, not proof of fractional correctness for all possible scene operations. Do not call this production-complete until the remaining gates pass.

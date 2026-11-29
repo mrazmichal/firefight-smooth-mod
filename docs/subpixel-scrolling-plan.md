@@ -1,6 +1,6 @@
 # Subpixel scrolling – design and implementation plan
 
-Status: design only; no engine changes. Base: main at `42e777ec3926bda469e46b323cccd260aac05c0a`. Branch: `feature/subpixel-scrolling`.
+Status: experimental implementation exists; see [implementation checklist and verification](subpixel-scrolling-implementation.md). Production acceptance remains open. Base: main at `42e777ec3926bda469e46b323cccd260aac05c0a`. Branch: `feature/subpixel-scrolling`.
 
 ## Goal and scope
 
@@ -126,4 +126,4 @@ Proposed [Mods] subpixel=0 (initial default), 1=experimental/then production onc
 
 ## Readiness / open questions
 
-All core ingredients for Phase A are already present: interpolated fine camera, raster scale, per-plane transforms, GL shader, presentation pipeline and tests. No new external library is required. Production is not yet fully specified: exact layer/overlay composition with destination-dependent palette effects, guard-buffer plumbing, actual SDL feature availability, settings integration and hardware performance need implementation-stage verification. These are explicit design gates, not reasons to block the prototype. This document is based on source inspection, not a build or runtime benchmark; no code, settings, tests or default behavior have been changed.
+All core ingredients for Phase A are already present: interpolated fine camera, raster scale, per-plane transforms, GL shader, presentation pipeline and tests. No new external library is required. Production is not yet fully specified: exact layer/overlay composition with destination-dependent palette effects, guard-buffer plumbing, actual SDL feature availability, settings integration and hardware performance need implementation-stage verification. These are explicit design gates, not reasons to block the prototype. The original design was based on source inspection. The implementation checklist records current code, tests and outstanding validation. Default behavior is still unchanged.

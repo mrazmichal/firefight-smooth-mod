@@ -143,6 +143,7 @@ GLuint compile (GLenum type, const char *src)
 bool init_subpixel()
 {
   if (subpixel_program) return true;
+  error_text[0]=0;
   GLuint vs=compile(GL_VERTEX_SHADER,vertex_src);
   if (!vs) return false;
   GLuint fs=compile(GL_FRAGMENT_SHADER,ff_subpixel_fragment);
@@ -218,7 +219,11 @@ bool draw_subpixel()
   const auto& f=ff_subpixel::frame();
   if (f.width!=tex_w||f.height!=tex_h) return false;
   // Limit worst-case shader loops. An unusually dense frame falls back intact.
-  for (std::size_t i=1;i<f.bins.size();i+=2) if (f.bins[i]>1024) return false;
+  for (std::size_t i=1;i<f.bins.size();i+=2) if (f.bins[i]>1024) {
+    static bool warned=false;
+    if (!warned) { fprintf(stderr,"subpixel: tile command budget exceeded; using legacy image\n"); warned=true; }
+    return false;
+  }
   bool ok=init_subpixel();
   if (ok) {
     gl.UseProgram(subpixel_program);
@@ -243,8 +248,12 @@ bool draw_subpixel()
   }
   gl.UseProgram(program);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+  if (ok) {
+    static bool reported=false;
+    if (!reported) { fprintf(stderr,"subpixel: ordered GPU composition active (4x sample grid)\n"); reported=true; }
+  }
   if (!ok) {
-    fprintf(stderr,"subpixel GL unavailable: %s\n",error_text);
+    fprintf(stderr,"subpixel GL unavailable: %s\n",error_text[0]?error_text:"texture upload or draw failed");
     ff_subpixel::set_backend_available(false);
     release_subpixel();
   }

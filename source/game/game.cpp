@@ -485,11 +485,26 @@ void Game::render_frame(int stepped)
   double draw_t0=Smooth::now();
   Screen& screen=Display::screen();
   ff_subpixel::cancel();
+  struct CaptureScope { ~CaptureScope() { ff_subpixel::cancel(); } } capture_scope;
   const ff_subpixel::Target target={screen.adr,screen.real_sx,screen.real_sy,screen.real_llen,0,0};
-  const bool capture=Smooth::subpixel_enabled()&&!Comm::headless&&ff_subpixel::backend_available();
-  if (capture) ff_subpixel::begin(target);
+  const bool capture=Smooth::subpixel_enabled()&&!Comm::headless&&!Eem::untimed&&
+                     ff_subpixel::backend_available()&&ff_subpixel::begin(target);
   display_service(screen);
-  if (capture) ff_subpixel::finish(target);
+  if (capture)
+  {
+    ff_subpixel::finish({screen.adr,screen.real_sx,screen.real_sy,screen.real_llen,0,0});
+    static int reported_ok=0,reported_failure=0;
+    if (ff_subpixel::ready()&&!reported_ok)
+    {
+      SYSINFO("subpixel: ordered draw capture matches the legacy framebuffer");
+      reported_ok=1;
+    }
+    if (!ff_subpixel::ready()&&!reported_failure)
+    {
+      SYSINFO("subpixel: legacy fallback: %s",(char*)ff_subpixel::failure_reason());
+      reported_failure=1;
+    }
+  }
   double draw_t1=Smooth::now();
   Display::copy2vga();
   ff_subpixel::cancel();
