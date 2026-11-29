@@ -1163,6 +1163,11 @@ bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long 
   return true;
 }
 
+int Myship::visual_phase(void)
+{
+  return Smooth::ship_phase(this,get_phase(),get_downrange(),get_dirs());
+}
+
 void Myship::go(void)
 {
   DBG_CHECK(NoNet::check_id(id));
@@ -2572,7 +2577,7 @@ void Myship::draw_normal(Screen &screen)
   }
   if (NoNet::is_network_mode())
   {
-    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,get_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
+    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,visual_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
   }
   if (morph_strong)
   {
@@ -2581,29 +2586,29 @@ void Myship::draw_normal(Screen &screen)
     Sprite &to=(shield>0)?Mysprites::ship_shield:get_sprite();
     if (morph_strong_phase<=4)
     {
-      screen.put(x,y,from,get_phase());
+      screen.put(x,y,from,visual_phase());
       if (flash>0)
       {
-        screen.shape(x,y,from,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,from,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
-      screen.put(x,y,to,get_phase(),Spr::with_tsphard,(void*)&tsp);
+      screen.put(x,y,to,visual_phase(),Spr::with_tsphard,(void*)&tsp);
     }
     else if (morph_strong_phase<=8)
     {
-      screen.put(x,y,from,get_phase(),Spr::with_tspsoft,(void*)&tsp);
+      screen.put(x,y,from,visual_phase(),Spr::with_tspsoft,(void*)&tsp);
       if (flash>0)
       {
-        screen.shape(x,y,from,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,from,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
-      screen.put(x,y,to,get_phase(),Spr::with_tspsoft,(void*)&tsp);
+      screen.put(x,y,to,visual_phase(),Spr::with_tspsoft,(void*)&tsp);
     }
     else if (morph_strong_phase<=12)
     {
-      screen.put(x,y,from,get_phase(),Spr::with_tsphard,(void*)&tsp);
-      screen.put(x,y,to,get_phase());
+      screen.put(x,y,from,visual_phase(),Spr::with_tsphard,(void*)&tsp);
+      screen.put(x,y,to,visual_phase());
       if (flash>0)
       {
-        screen.shape(x,y,to,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,to,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
     }
   }
@@ -2611,11 +2616,11 @@ void Myship::draw_normal(Screen &screen)
   {
     if (flash>0)
     {
-      screen.put(x,y,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+      screen.put(x,y,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
     }
     else
     {
-      screen.put(x,y,spr,get_phase());
+      screen.put(x,y,spr,visual_phase());
     }
   }
   weapon->draw_object(screen,get_plane(),(flash>0),0,NULL);
@@ -2632,16 +2637,16 @@ void Myship::draw_cloak(Screen &screen)
   }
   if (NoNet::is_network_mode())
   {
-    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,get_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
+    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,visual_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
   }
   if (morph_strong&&morph_strong_phase<=6)
   {
-    screen.put(x,y,spr1,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,spr1,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
-  screen.put(x,y,spr,get_phase(),Spr::with_tsphard,(void*)&tsp);
+  screen.put(x,y,spr,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   if (flash>0)
   {
-    screen.shape(x,y,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+    screen.shape(x,y,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
   }
   weapon->draw_object(screen,get_plane(),(flash>0),1,NULL);
 }
@@ -2658,11 +2663,11 @@ void Myship::draw_engine(Screen &screen)
   DBG_CHECK(accelerating==1);
   if (engine_flipper)
   {
-    screen.put(x,y,Mysprites::ship_exhaust1,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,Mysprites::ship_exhaust1,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
   else
   {
-    screen.put(x,y,Mysprites::ship_exhaust2,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,Mysprites::ship_exhaust2,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
 }
 
@@ -2727,17 +2732,17 @@ void Myship::draw_shadow(Screen& screen,int plane)
     {
       if (display_cloak)
       {
-        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LSHADOW]);
+        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LSHADOW]);
       }
       else
       {
-        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
+        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
       }
     }
   }
   else
   {
-    screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
+    screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
   }
 }
 
