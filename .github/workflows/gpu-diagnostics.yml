@@ -35,16 +35,20 @@ jobs:
           mkdir -p diagnostics/title
           set -o pipefail
           xvfb-run -a build/linux-gcc/source/Debug/firefight --data "$PWD/data" --pref "$PWD/diagnostics/title" --fast --shot-every 20 --quit-frames 200 gl=1 gpu_indexed=1 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0 sos_none=1 2>&1 | tee diagnostics/title.log
+      - name: Build unsanitized release with symbols
+        id: debugger_build
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset linux-gcc -DCMAKE_CXX_FLAGS="" -DCMAKE_C_FLAGS="" -DCMAKE_EXE_LINKER_FLAGS="" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O2 -g -DNDEBUG"
+          cmake --build --preset linux-gcc-release --target firefight
       - name: Locate mission CPU access
-        if: ${{ !cancelled() && (steps.title.outcome == 'success' || steps.title.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
-          UBSAN_OPTIONS: print_stacktrace=1
         run: |
           mkdir -p diagnostics/mission
           set -o pipefail
-          xvfb-run -a gdb -batch -ex 'set pagination off' -ex 'catch throw' -ex run -ex 'thread apply all bt' --args build/linux-gcc/source/Debug/firefight --data "$PWD/data" --pref "$PWD/diagnostics/mission" --fast --demo level1 --shot-every 60 gl=1 gpu_indexed=1 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0 sos_none=1 2>&1 | tee diagnostics/mission.log
+          xvfb-run -a gdb -batch -ex 'set pagination off' -ex 'catch throw' -ex run -ex 'bt full' --args build/linux-gcc/source/Release/firefight --data "$PWD/data" --pref "$PWD/diagnostics/mission" --fast --demo level1 --shot-every 60 gl=1 gpu_indexed=1 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0 sos_none=1 2>&1 | tee diagnostics/mission.log
       - name: Preserve crash diagnostics
         if: always()
         uses: actions/upload-artifact@v7

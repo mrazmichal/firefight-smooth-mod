@@ -91,6 +91,8 @@ Startup diagnostic follow-up: replace unaligned int pointer access to packed var
 
 Diagnostic run [46302523728](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302523728) at 175fe8e advanced past the network name copies, then ASan stopped at RegData::FromRegistry:409 (Players.Names[i] self-copy). Guard the remaining registry default self-copy and bound the persisted profile name to the actual array. No renderer stack yet; follow-up run 46302632842 on b51e2fe was in progress. Regression verification pending.
 
+Separate mission throw-site diagnostics from ASan startup failures: build an unsanitized optimized executable with debug symbols after the title sanitizer run (even if it fails), then run level1 under GDB catch throw with a full current-thread backtrace. Keep sanitizer title diagnostics unchanged; no ownership bypass. Run 46302738808 on 8552edf had built successfully and was executing title at inspection. No runtime fix or verification claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
