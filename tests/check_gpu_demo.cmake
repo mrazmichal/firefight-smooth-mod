@@ -23,7 +23,12 @@ foreach(backend IN ITEMS cpu gpu)
       --fast --demo "${DEMO}" --shot-every 60
       gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1 fullscreen=0
       scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=${RENDER_EVERY}
-    RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 240)
+    RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
+  # Keep the trace stream separate: stderr diagnostics can otherwise interrupt
+  # buffered stdout records when CMake merges the two process pipes.
+  set(log "${stdout_log}\n${stderr_log}")
+  file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
+  file(WRITE "${PREF}/${backend}/stderr.log" "${stderr_log}")
   file(WRITE "${PREF}/${backend}/run.log" "${log}")
   # Make crash diagnostics available in the CI console as well as artifacts.
   if(NOT "${result}" STREQUAL "0")
@@ -34,7 +39,7 @@ foreach(backend IN ITEMS cpu gpu)
      log MATCHES "using the SDL renderer|video: SDL renderer|execution failed")
     message(FATAL_ERROR "${backend} demo failed (${result}); see ${PREF}/${backend}/run.log")
   endif()
-  string(REGEX MATCHALL "FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=-?[0-9]+" trace "${log}")
+  string(REGEX MATCHALL "FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=-?[0-9]+" trace "${stdout_log}")
   list(LENGTH trace trace_count)
   if(trace_count LESS 2)
     message(FATAL_ERROR "${backend}: missing simulation trace")
@@ -43,7 +48,7 @@ foreach(backend IN ITEMS cpu gpu)
   foreach(entry IN LISTS trace)
     math(EXPR expected_tick "${expected_tick}+1")
     if(NOT entry MATCHES "^FF_SYNC tick=${expected_tick} ")
-      message(FATAL_ERROR "${backend}: non-contiguous simulation trace at ${entry}")
+      message(FATAL_ERROR "${backend}: non-contiguous simulation trace: expected tick ${expected_tick}, got ${entry}")
     endif()
   endforeach()
   string(REPLACE ";" "\n" trace_text "${trace}")

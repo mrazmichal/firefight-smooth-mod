@@ -756,6 +756,7 @@ void Game::run_service(void)
       // Observe the existing checksum boundary, without advancing RNG.
       fprintf(stdout,"FF_SYNC tick=%u rng=%u checksum=%d\n",
               ++replay_sync_tick,(unsigned)Rand::curr_indx(),sync);
+      fflush(stdout);
     }
   }
   if (!NoNet::is_network_mode())
