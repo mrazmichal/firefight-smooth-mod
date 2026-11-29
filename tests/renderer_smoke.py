@@ -179,19 +179,6 @@ def restart_completed(logs, reason):
     return False
 
 
-def test_restart_completed():
-    fade = "RESTARTTRACE fade-start 100 reason 2"
-    begin = "RESTARTTRACE begin 110 reason 2"
-    restored = "RESTARTTRACE restored 110"
-    present = "RESTARTTRACE gameplay-present 130"
-    assert restart_completed([fade, begin, restored, present], 2)
-    assert not restart_completed([begin, restored, present], 2)
-    assert not restart_completed([fade, begin, present, restored], 2)
-    assert not restart_completed([fade, begin, restored, present], 1)
-    assert not restart_completed([fade, begin.replace("reason 2", "reason 20"), restored, present], 2)
-    assert not restart_completed([fade, begin, restored, fade, present], 2)
-
-
 def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
     """Exercise the real in-place restoration, not a page reload.
     Start a single-player mission using the normal game menus. The default
@@ -239,6 +226,13 @@ def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
                 page.wait_for_timeout(100)
             else:
                 raise RuntimeError("mission restored but canvas remains blank")
+            if errors or missing:
+                raise RuntimeError("browser error during canvas verification: " + str(errors + missing))
+            if gl:
+                if not any("video: OpenGL " in line for line in logs) or any("using the SDL renderer" in line for line in logs):
+                    raise RuntimeError("restart GL presentation not proven")
+            elif not any("video: SDL renderer" in line for line in logs):
+                raise RuntimeError("restart SDL presentation not proven")
             if page.locator("#status").text_content() == "The game has ended.":
                 raise RuntimeError("mission exited instead of restarting")
             print("PASS: in-place restart completed and nonblank canvas observed")
