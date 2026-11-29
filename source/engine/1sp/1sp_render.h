@@ -131,6 +131,11 @@ struct Command {
   // area.w/h retain scaled artwork extent, nativeW/H are physical extents.
   int64_t x16=0,y16=0;
   double nativeW=0,nativeH=0;
+  // Optional exact sprite origin in destination-view-local legacy picture
+  // pixels (signed 16.16). The parity area remains authoritative for CPU
+  // and strict indexed rendering. Only the native adapter consumes this.
+  bool logicalSpriteOrigin=false;
+  int64_t logicalX16=0,logicalY16=0;
   uint64_t asset=0, revision=0, lutRevision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   uint64_t sequence=0;

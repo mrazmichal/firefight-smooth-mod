@@ -207,6 +207,8 @@ Regression fix: crash diagnostics 46316543480 built successfully but strict titl
 
 Phase 3 fractional native shadow projection: use the same pixel-center nearest-index displacement as same-root copy, leaving fractional sprite coverage and ordered shadow execution intact. Add 35 signed translation cases at nonuniform 17x12/10x8 scaling including half ties. Legacy byte-offset validation remains mandatory. New projection test unexecuted; shader regression fix a85694f still awaiting CI, no parity acceptance claimed.
 
+Phase 4 preparation: optional signed 16.16 destination-view-local legacy picture sprite origin in Command, consumed only by the native adapter and cleared after physical projection. Existing parity rectangle and decode dimensions retained; non-sprite metadata rejected. Projection fixture covers negative local origin, subview offset, nonuniform scale, clipping and default integer behavior. No production emitter activated yet; previous shader/copy regression verification pending. New code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

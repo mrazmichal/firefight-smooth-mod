@@ -138,7 +138,11 @@ inline bool project_native_legacy_command(const Command& logical,
   if(logical.source.aliases(logical.destination)) c.source=physical;
   const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
   if(a.w<0||a.h<0) return false;
-  const double l=double(d.x)+a.x,t=double(d.y)+a.y;
+  if(logical.logicalSpriteOrigin && logical.op!=Operation::sprite) return false;
+  const double l=double(d.x)+(logical.logicalSpriteOrigin?
+      double(logical.logicalX16)/65536.0:a.x);
+  const double t=double(d.y)+(logical.logicalSpriteOrigin?
+      double(logical.logicalY16)/65536.0:a.y);
   const double r=l+a.w,b=t+a.h;
   const auto clip=logical.clip;
   const double cl=double(d.x)+clip.x,ct=double(d.y)+clip.y;
@@ -209,6 +213,8 @@ inline bool project_native_legacy_command(const Command& logical,
     g.w=a.w*px; g.h=a.h*py;
     g.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
     if(!apply_native_sprite_geometry(c,viewport,g)) return false;
+    c.logicalSpriteOrigin=false;
+    c.logicalX16=c.logicalY16=0;
   } else return false;
   out=std::move(c);
   return true;

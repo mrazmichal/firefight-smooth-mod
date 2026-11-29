@@ -427,6 +427,39 @@ static int native_logical_source_commands()
   return 0;
 }
 
+// Exact logical origin is independent of the rounded parity rectangle.
+// Test negative subview-local positions and nonuniform drawable scale.
+static int logical_sprite_origin_projection()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,8,viewport)) return 166;
+  const auto sub=SurfaceView(logical).subview({2,2,5,4});
+  Command sprite(Operation::sprite,sub);
+  sprite.area={0,1,2,2};
+  sprite.logicalSpriteOrigin=true;
+  sprite.logicalX16=-16384; sprite.logicalY16=81920;
+  Command projected(Operation::rectangle,SurfaceView(physical));
+  if(!project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected)||
+     projected.x16!=229376||projected.y16!=319488||
+     projected.nativeW!=4||projected.nativeH!=3||
+     projected.area.w!=2||projected.area.h!=2||
+     projected.clip.x!=4||projected.clip.y!=3||
+     projected.clip.w!=10||projected.clip.h!=6||
+     projected.logicalSpriteOrigin||projected.logicalX16||projected.logicalY16)
+    return 167;
+  if(sprite.area.x!=0||sprite.area.y!=1||!sprite.logicalSpriteOrigin) return 168;
+  sprite.logicalSpriteOrigin=false;
+  if(!project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected)||
+     projected.x16!=4*65536||projected.y16!=294912) return 169;
+  sprite.op=Operation::rectangle; sprite.logicalSpriteOrigin=true;
+  if(project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected))
+    return 170;
+  return 0;
+}
+
 static int logical_shadow_projection()
 {
   using namespace ff_render;
@@ -1223,6 +1256,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
+    if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
     if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }
