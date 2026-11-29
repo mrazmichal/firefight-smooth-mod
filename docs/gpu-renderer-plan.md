@@ -1,6 +1,6 @@
 # GPU renderer — analysis and implementation plan
 
-Status: proposed architecture, 2026-11-29. Documentation only; no runtime changes.
+Status: selected architecture (variant B), prototype implementation in progress. See section 13 for the remaining roadmap and unverified implementation checkpoint.
 This consolidates two design proposals supplied in conversation with a targeted source review. It does not supersede the portability and determinism requirements in [CLAUDE.md](../CLAUDE.md) or [porting-plan.md](porting-plan.md). Coordinate implementation with the existing port phases.
 
 ## 0. Primary product goal — high-resolution, grid-independent pixel art
@@ -144,3 +144,22 @@ Aspirational 240 Hz (4.17 ms/frame), 4K/8K are not promises. Set measurable rele
 ## 12. Open questions and risks
 
 Full direct-access and surface-alias inventory is the largest unknown. Terrain hotspots, exact shcopy overlap behavior, FLC ownership, sprite mutation lifetime and presentation timing need additional tracing. Ping-pong bandwidth can dominate on mobile GPUs, and GL/WebGL integer FBO support and driver behavior require runtime tests. Preserve existing phase ordering with project maintainers. No builds, GPU profiling, hardware tests or complete source audit were performed for this document; the formats, API names and staged settings are engineering proposals, not implemented features. The first deliverable is profiling + ownership audit, then CPU-only abstraction, then a small verified GPU slice.
+
+## 13. Remaining implementation roadmap (checkpoint e54c528)
+
+Variant B is selected. The primary product goal in section 0 is mandatory. Current branch contains unverified prototype code for bounded RLE decoding, fixed-point visual projection, individual RG8UI sprite textures, revision-aware texture cache, R8UI scene target, palette resolve, modes 0/1/2/3/5/6 and an opt-in desktop GL integration test. These components are not yet integrated into live gameplay. No build, runtime or performance result is claimed. P0/P1 remain outstanding despite prototype work having started.
+
+| Order | Remaining work | Exit gate |
+|---|---|---|
+| R1 | Build current branch; run gpu_rle, gpu_geometry, gpu_cache and opt-in gpu_gl; validate actual GL/ES shaders; add raw indexed readback, asymmetric overlap and fractional-raster tests; benchmark CPU baseline | Verified prototype and reproducible baseline |
+| R2 | Complete direct-access/alias and asset lifetime inventory; introduce SurfaceStorage, views, ordered render commands and CPU adapter | Unchanged existing CPU golden tests and demos |
+| R3 | Integrate real sprite assets into Screen::put/shape; bounded definition spans, stable IDs/revisions, mutation invalidation, clipping, mirror and origin semantics; migrate one complete visual pass with explicit ownership | Actual game sprites rendered on GPU with strict parity checks |
+| R4 | Implement clear/plot/rectangle/copy and remaining effects; audit shcopy pointer offsets and overlap semantics; test all LUT inputs, dependent effects and ordering; keep collision on CPU | Correct visual primitives, no stale CPU pointers |
+| R5 | Integrate existing Smooth fixed-point object/camera positions before rounding; native drawable-sized target, viewport/aspect and input mapping; separate legacy parity and smooth modes | Real gameplay sprites move below a source texel at high resolution |
+| R6 | Migrate terrain/background/parallax, scrolling and shared-surface copies; preserve wrap, seams and relative motion | Complete GPU gameplay scene; deterministic demos |
+| R7 | HUD, fonts, menus, title, FLC, screenshot, palette updates, resize/fullscreen | All visual paths handled or explicit bounded transitional uploads documented |
+| R8 | renderer=cpu/gpu/auto and strict test selection, config/CLI/browser parity, context lifecycle, safe fallback | Requested/actual backend logged; no silent test fallback |
+| R9 | Packed atlas, contiguous batching, clipped destination snapshots, bounded cache, transfer counters and profiling | No recurring whole CPU framebuffer upload/readback during GPU gameplay; measured high-resolution improvement |
+| R10 | Full CPU/GPU regression matrix, all original/golden demos, LAN/relay, desktop/browser, native 1080p/1440p/4K and high-refresh visual tests; document results and limitations | Section 11 acceptance gates met before considering auto default or merging |
+
+Do not equate committed code with verified functionality. Prioritize a real playable vertical slice after R1/R2 rather than adding isolated optimizations. Keep main unchanged pending review. 8K and 240 Hz remain stretch targets; release performance thresholds require measured baseline. The strict test presently checks final RGB from synthetic sprites, not exhaustive index parity or real gameplay. Current effects snapshot the whole GPU target and upload LUT bytes per draw; optimize only after correctness is established.
