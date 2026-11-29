@@ -74,6 +74,10 @@ static int           fill_w, fill_h;
 static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
 static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
+static bool strict_indexed (void)
+{
+  return Cmd_line::get_int("gpu_indexed",0)!=0;
+}
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -208,6 +212,8 @@ static void open_window (void)
   int want_gl=(int)Registry::get_int("Mods","gl",1);
   Registry::set_int("Mods","gl",(unsigned)(want_gl!=0));
   want_gl=(int)Cmd_line::get_int("gl",want_gl);  // this run only, not saved
+  if(strict_indexed()&&!want_gl)
+    throw std::logic_error("strict indexed renderer requires gl=1");
   if(want_gl)
   {
     vd_gl_attributes();
@@ -221,11 +227,14 @@ static void open_window (void)
     }
     else
     {
-      SYSINFO("video: OpenGL not available (%s), using the SDL renderer", (char*)error);
+      if(!strict_indexed())
+        SYSINFO("video: OpenGL not available (%s), using the SDL renderer", (char*)error);
       if(sdl_window)
         SDL_DestroyWindow(sdl_window);
       sdl_window=NULL;
       SDL_GL_ResetAttributes();
+      if(strict_indexed())
+        throw std::logic_error("strict indexed renderer could not initialize GL");
     }
   }
   if(!gl_on)
@@ -260,8 +269,10 @@ void    VD_sdl::init(int x, int y)
   width=x;
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
-  screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   open_window();
+  if(strict_indexed()&&(!gl_on||Video::headless))
+    throw std::logic_error("strict indexed renderer requires a GL drawable");
+  screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   if(gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
@@ -346,8 +357,7 @@ Screen *VD_sdl::get_screen (int mode)
 {
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
-  static const bool strict=Cmd_line::get_int("gpu_indexed",0)!=0;
-  if(strict) {
+  if(strict_indexed()) {
     if(!gl_on || mode!=Spr::hires || Video::headless)
       throw std::logic_error("strict indexed renderer requires hires GL");
     if(!indexed_backend) {
