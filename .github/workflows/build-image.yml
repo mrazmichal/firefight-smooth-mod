@@ -2,7 +2,7 @@ name: Web build image
 on:
   workflow_dispatch:
   push:
-    branches: [combined]
+    branches: [main]
     paths:
       - docker/web-build.Dockerfile
       - .github/workflows/build-image.yml
