@@ -119,6 +119,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-7 terrain gather preparation: extend Level::look_at with optional symmetric vertical margin, reject nonzero vertical margins on builder/non-render calls, enlarge the existing scratch buffer to 65536 entries as in the zoom reference and check capacity before writes including terminators. Default callers and activation bounds unchanged; no live zoom caller yet. Geometry fixture run 46315372685 passed; full build/runtime validation pending.
 
+- CPU-7 World::display accepts explicit presentation-only extra horizontal/vertical gather margins, passes them to read-only per-plane gathers in both smooth and stock paths and removes the margins from raster/fine origins. Existing callers default to zero; activation and object creation functions unchanged. A matching expanded scene/projection is still required before a live caller supplies nonzero margins. Standalone fixtures passed at 0274b74 (46315486995); full build/runtime verification pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

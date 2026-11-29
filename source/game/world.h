@@ -45,7 +45,8 @@ class World : public Heap_object
    void activate_display_layers(void);  // fixed post-tick builder pass
    Level &get_level(void) {return level;}
    void update_my_xy(int id,int x,int y,int offset_x,int offset_y);
-   void display(Screen& screen,int nine_plane=1);
+   // Extra margins are read-only rendering extents, not activation bounds.
+   void display(Screen& screen,int nine_plane=1,int extra_x=0,int extra_y=0);
    int get_current_displayed(void);
    int  count_plane(int type);
    Lobject *new_lobject(int plane,int *num);

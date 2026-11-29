@@ -62,8 +62,12 @@ void World::set_current_displayed(int id)
   displayed_now=id;
 }
 
-void World::display(Screen& screen,int nine_plane)
+void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
 {
+  // Explicit presentation-only expansion. The caller must provide a matching
+  // expanded scene surface or world projection; never change sx/sy here.
+  if(extra_x<0 || extra_y<0 || extra_x>32767 || extra_y>32767)
+    FAILURE("invalid world render margin");
   char planes_str[1024];
   int beg_plane=1;
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) beg_plane=3;
@@ -72,7 +76,8 @@ void World::display(Screen& screen,int nine_plane)
   for (plane=beg_plane;plane<9;plane++)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
-    int e=Video::wide_extra;  // mods: widescreen, 0 when off
+    const int e=Video::wide_extra+extra_x; // widescreen plus visual zoom margin
+    const int t=extra_y;
     int fx=0,fy=0;
     if (Smooth::active())
     {
@@ -80,18 +85,19 @@ void World::display(Screen& screen,int nine_plane)
       // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
       int lmin[2];
       Smooth::prepared_plane(plane,lmin,fx,fy);
-      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
+      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin,t);
     }
     else
     {
       // Read-only gather; activation uses stock camera bounds in the tick.
-      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
+      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e,0,t);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
-    screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
+    // Remove gather expansion from the origin: projection owns the centering.
+    screen.origin(a-e,b-t);
     if (Smooth::active()) {
-      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+      screen.set_fine(a-e,b-t,fx,fy);  // mods: smooth scrolling
       double dx,dy;
       if(Smooth::subpixel_active() && Smooth::prepared_plane_sample_offset(plane,dx,dy))
         screen.set_fractional_residual(int64_t(-dx*65536),int64_t(-dy*65536));
