@@ -78,7 +78,7 @@ static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
 static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
-static RendererConfig::Backend selected_backend()
+static RendererConfig::Backend resolve_backend()
 {
   // Copy CLI value before another Cmd_line call overwrites its shared buffer.
   const char* cli=Cmd_line::get_string("renderer",NULL);
@@ -87,9 +87,15 @@ static RendererConfig::Backend selected_backend()
   const bool parity=Cmd_line::get_int("gpu_indexed",0)!=0;
   const bool native=Cmd_line::get_int("gpu_native",0)!=0;
   const char* saved=Registry::get_string("Mods","renderer","cpu");
-  const auto backend=RendererConfig::resolve(saved,explicit_mode?requested.c_str():NULL,parity,native);
+  const auto backend=RendererConfig::resolve(saved,explicit_mode?requested.c_str():NULL,parity,native,Video::headless||Comm::headless);
   if(backend==RendererConfig::Backend::invalid)
     throw std::logic_error("invalid or conflicting renderer configuration");
+  return backend;
+}
+// Renderer selection is startup configuration, not a per-draw registry lookup.
+static RendererConfig::Backend selected_backend()
+{
+  static const auto backend=resolve_backend();
   return backend;
 }
 static bool native_indexed() { return selected_backend()==RendererConfig::Backend::native; }

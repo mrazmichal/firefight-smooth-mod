@@ -12,5 +12,11 @@ int main() {
   if(resolve("bad","cpu",false,false)!=Backend::cpu) return 9;
   if(resolve("gpu",nullptr,true,false)!=Backend::parity) return 10;
   if(resolve(nullptr,"",false,false)!=Backend::invalid) return 11;
+  if(resolve("gpu",nullptr,false,false,true)!=Backend::cpu) return 12;
+  if(resolve(nullptr,"gpu",false,false,true)!=Backend::invalid) return 13;
+  if(resolve(nullptr,nullptr,true,false,true)!=Backend::invalid) return 14;
+  if(resolve(nullptr,nullptr,false,true,true)!=Backend::invalid) return 15;
+  if(resolve("gpu","auto",false,false,true)!=Backend::cpu) return 16;
+  if(resolve("gpu","cpu",false,false,true)!=Backend::cpu) return 17;
   return 0;
 }

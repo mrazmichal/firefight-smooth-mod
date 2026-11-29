@@ -21,10 +21,13 @@ enum class Backend { cpu, parity, native, invalid };
 // Explicit CLI selection takes precedence over preferences. Legacy GPU flags
 // remain independent diagnostics; conflicting explicit CPU requests fail.
 // Auto deliberately remains CPU until native acceptance is established.
-inline Backend resolve(const char* saved,const char* cli,bool parity,bool native) {
+inline Backend resolve(const char* saved,const char* cli,bool parity,bool native,bool headless=false) {
   const auto mode=parse(cli?cli:saved?saved:"cpu");
   if(mode==Mode::invalid || (cli&&mode==Mode::cpu&&(parity||native)))
     return Backend::invalid;
+  // A saved graphical preference must not prevent reference/headless runs.
+  // Explicit GPU requests, however, cannot be satisfied without a drawable.
+  if(headless) return (parity||native||(cli&&mode==Mode::gpu))?Backend::invalid:Backend::cpu;
   if(native) return Backend::native;
   if(parity) return Backend::parity;
   return mode==Mode::gpu?Backend::native:Backend::cpu;

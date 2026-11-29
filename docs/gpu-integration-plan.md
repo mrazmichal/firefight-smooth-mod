@@ -271,6 +271,8 @@ Phase 5 lifecycle follow-up: handle sticky WebGL loss during video teardown even
 
 Phase 5 renderer selection: port case-insensitive configuration parser from pinned R8 with conservative auto=CPU policy; integrate desktop/browser SDL selection via [Mods] renderer and renderer CLI override, retain legacy parity/native diagnostic flags and reject explicit CPU conflicts. Explicit gpu selects native strict path; existing GL failure rules unchanged. Headless/Node device selection is unchanged; explicit renderer validation there remains pending. Add context-free parser test to CTest. CI 46322783376/parity 46322783373 pending on e4e3e08; new code not built or executed.
 
+Phase 5 headless configuration: resolve saved GPU preference to CPU for headless runs, reject explicit GPU CLI/legacy GPU flags without drawable, and freeze resolved selection on first device use to avoid repeated registry/command-line parsing during draws. Extend context-free config tests for six headless cases. CI 46322948303/parity 46322948383 pending on 0341c54; new code not built or executed. Actual Node runtime rejection still needs integration validation.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
