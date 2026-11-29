@@ -3,7 +3,7 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
-#include <1sp_subpixel.h>
+#include <1sp_subpixel_record.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
@@ -220,6 +220,11 @@ void Smooth::init(void)
 
 void Smooth::mission_end(void)
 {
+  if (subpixel_requested) {
+    const auto stats=ff_subpixel::statistics();
+    MESSAGE("subpixel: frames attempted=%u matched=%u presented=%u fallback=%u",
+            stats.attempted,stats.matched,stats.presented,stats.fallback);
+  }
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
@@ -230,6 +235,7 @@ void Smooth::mission_end(void)
 void Smooth::mission_start(void)
 {
   init();
+  ff_subpixel::reset_statistics();
   clear_step(steps[0]);
   clear_step(steps[1]);
   for (int i=0;i<IDS;i++)

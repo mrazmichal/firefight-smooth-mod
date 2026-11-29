@@ -12,6 +12,7 @@ Frame current;
 Target root{};
 bool backend=false, recording=false, valid=false, complete=false;
 const char* reason="";
+Statistics counters;
 struct TableEntry { std::size_t offset,size; };
 std::vector<TableEntry> table_entries;
 
@@ -153,6 +154,9 @@ bool Frame::build_bins() {
   return true;
 }
 
+void reset_statistics() { counters={}; }
+Statistics statistics() { return counters; }
+void note_presented(bool success) { if (success) ++counters.presented; else ++counters.fallback; }
 void set_backend_available(bool enabled) { backend=enabled; if (!enabled) cancel(); }
 bool backend_available() { return backend; }
 bool begin(const Target& t) {
@@ -167,7 +171,7 @@ bool begin(const Target& t) {
   current.reference=current.base;
   current.commands.clear(); current.pixels.clear(); current.tables.clear();
   current.bins.clear(); current.refs.clear(); table_entries.clear();
-  reason=""; valid=recording=true; return true;
+  reason=""; valid=recording=true; ++counters.attempted; return true;
 }
 void finish(const Target& t) {
   if (!recording) return;
@@ -181,6 +185,7 @@ void finish(const Target& t) {
     }
   if (valid&&!current.build_bins()) fail("tile command budget");
   complete=valid;
+  if (valid) ++counters.matched; else ++counters.fallback;
 }
 void cancel() { recording=valid=complete=false; root={}; }
 bool active() { return recording&&valid; }

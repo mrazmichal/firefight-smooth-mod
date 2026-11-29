@@ -466,7 +466,11 @@ void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_
   gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   gl.Clear(GL_COLOR_BUFFER_BIT);
   gl.Viewport(dst_x, out_h - dst_y - dst_h, dst_w, dst_h);  // GL counts rows from the bottom
-  if (draw_subpixel()) return;
+  if (ff_subpixel::ready()) {
+    const bool shown=draw_subpixel();
+    ff_subpixel::note_presented(shown);
+    if (shown) return;
+  }
   gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
   gl.Uniform1i(u_sharp, sharp);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);

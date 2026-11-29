@@ -19,6 +19,7 @@ static void capture_vectors() {
   }
   Target root{screen.data(),w,h,pitch,0,0};
   set_backend_available(true);
+  reset_statistics();
   check(begin(root),"begin capture");
   // An opaque ground layer, a different parallax layer, and a destination shadow.
   Target ground=root; ground.dx=.25;
@@ -76,6 +77,9 @@ static void capture_vectors() {
   screen[0]^=1; // an unrecorded direct write must select the legacy image.
   finish(root);
   check(!ready(),"fail closed on unknown write");
+  note_presented(true);
+  const auto stats=statistics();
+  check(stats.attempted==4&&stats.matched==3&&stats.fallback==1&&stats.presented==1,"capture statistics");
   cancel();
   set_backend_available(false);
   check(!begin(root),"disabled backend");

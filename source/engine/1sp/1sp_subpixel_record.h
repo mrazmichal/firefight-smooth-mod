@@ -35,6 +35,12 @@ struct Frame {
   bool build_bins();
 };
 
+struct Statistics {
+  unsigned attempted=0, matched=0, presented=0, fallback=0;
+};
+void reset_statistics();
+Statistics statistics();
+void note_presented(bool success);
 void set_backend_available(bool enabled);
 bool backend_available();
 bool begin(const Target& root);
