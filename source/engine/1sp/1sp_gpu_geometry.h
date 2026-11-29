@@ -23,4 +23,14 @@ private:
     return -double(std::uint64_t(b) - std::uint64_t(a)) / 65536.0;
   }
 };
+// The destination rectangle is the existing presentation layout in drawable
+// pixels, not window points. Its dimensions already include fill/4:3 policy.
+// The caller supplies the world extent of the entire visible picture (including
+// widescreen columns). Do not multiply by the CPU framebuffer scale again.
+inline ViewTransform drawable_view(std::int64_t cx, std::int64_t cy,
+                                   int drawable_w, int drawable_h,
+                                   double world_w, double world_h)
+{
+  return {cx, cy, drawable_w / world_w, drawable_h / world_h, 0, 0};
+}
 } // namespace ff_gpu
