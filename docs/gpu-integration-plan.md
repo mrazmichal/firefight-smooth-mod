@@ -267,6 +267,8 @@ Phase 5 context-loss prerequisite: add vd_gl_quit_lost to abandon asset and scen
 
 Phase 5 browser loss detection: install sticky webglcontextlost event flag in pre.js; query through browser compatibility API (native/Node false); guard SDL screen acquisition, presentation and diagnostic capture before issuing GL commands. On detection abandon lost context and invalidate persistent bindings, then fail explicitly with restart required. No CPU fallback or automatic scene reconstruction yet; browser events and shutdown paths need real WebGL testing. HEAD 2f530be parity 46322482298 and CI 46322482297 pending at inspection. New code not built or executed.
 
+Phase 5 lifecycle follow-up: handle sticky WebGL loss during video teardown even if no render boundary runs first; abandon GL resources before backend destruction, force window teardown instead of retaining a dead context across mode switches, and reject opening a replacement on the same lost page. Tighten native physical root validation to reject partial top-left subviews, with synthetic regression. Automatic recovery of GPU-only scene remains blocked on complete redraw contract and actual browser tests; do not fabricate CPU authority. CI 46322611197 and parity 46322611200 pending on 480167e, preceding runs cancelled. New code unbuilt/untested.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

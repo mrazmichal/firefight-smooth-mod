@@ -585,7 +585,10 @@ public:
        logical_.rect.w!=logical_.storage->bounds().w||
        logical_.rect.h!=logical_.storage->bounds().h||
        physical_.rect.x||physical_.rect.y||physical_.rect.w!=viewport_.w||
-       physical_.rect.h!=viewport_.h) throw std::logic_error("invalid native roots");
+       physical_.rect.h!=viewport_.h||
+       physical_.rect.w!=physical_.storage->bounds().w||
+       physical_.rect.h!=physical_.storage->bounds().h)
+      throw std::logic_error("invalid native roots");
   }
   void execute(const Command& c) override {
     validate(c.destination);

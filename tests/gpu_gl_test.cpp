@@ -748,6 +748,13 @@ static int native_scoped_commands()
   gpu.begin(p,11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 153;
+  // A top-left partial physical view is not a native framebuffer root.
+  ff_gpu::RenderViewport partial{};
+  if(!ff_gpu::viewport_from_world(20,16,0,0,10,8,10,8,partial)) return 193;
+  try {
+    NativeCommandBackend rejected(l,p.subview({0,0,10,8}),gpu,partial);
+    return 194;
+  } catch(const std::logic_error&) {}
   NativeCommandBackend native(l,p,gpu,viewport);
   {
     ScopedRenderTarget binding(l,p,native);

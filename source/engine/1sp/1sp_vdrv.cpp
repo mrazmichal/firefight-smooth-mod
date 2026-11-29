@@ -220,6 +220,8 @@ static void open_window (void)
 {
   if(sdl_window||!window_wanted)
     return;
+  if(browser_gl_context_lost())
+    throw std::logic_error("WebGL context lost; restart required");
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
   int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
   int scale=2;
@@ -371,6 +373,10 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  // Exit/mode changes can follow a lost-context event without another
+  // render boundary. Never issue deletes against that context.
+  const bool lost=gl_on && browser_gl_context_lost();
+  if(lost) vd_gl_quit_lost();
   indexed_binding.reset();
   native_backend.reset();
   indexed_backend.reset();
@@ -414,6 +420,12 @@ void    VD_sdl::quit(int changemode)
   }
   if(gl_on)  // mods: gl
     vd_gl_free_texture();
+  if(lost) {
+    // A mode change cannot retain a dead GL window/context. Force the normal
+    // window destruction path; the sticky browser loss flag remains set.
+    gl_on=0;
+    changemode=0;
+  }
   if(!changemode)
   {
     if(gl_on)
