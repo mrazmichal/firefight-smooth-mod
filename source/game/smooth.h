@@ -54,6 +54,7 @@ class Smooth
 
    // The drawing
    static int  active(void) {return frame_active;}
+   static double weather_fraction(void); // 1 outside consecutive interpolated frames
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.

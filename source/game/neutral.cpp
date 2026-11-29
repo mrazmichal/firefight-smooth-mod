@@ -974,6 +974,7 @@ Visible(View::NEXPL)
     dott[i].x=rnd[i].x=RAND%Mp::SX;
     dott[i].y=rnd[i].y=RAND%Mp::SY;//-movesize2;
     dott[i].count=RAND%movesize;
+    dott[i].visual_dx=dott[i].visual_dy=0;
   }
 
   make_tool();
@@ -1086,8 +1087,10 @@ void Rain::run(void)
   for (int i=0;i<dottsize;i++)
   {
     t=&dott[i];
-    t->x+=move[t->count].x-_x;
-    t->y+=move[t->count].y-_y;
+    t->visual_dx=move[t->count].x-_x;
+    t->visual_dy=move[t->count].y-_y;
+    t->x+=t->visual_dx;
+    t->y+=t->visual_dy;
     if (t->x<0)  t->x+=Mp::SX;
     if (t->x>=Mp::SX)  t->x-=Mp::SX;
 
@@ -1100,6 +1103,7 @@ void Rain::run(void)
       t->x=rnd[i].x;
       t->y=rnd[i].y;
       t->count=0;
+      t->visual_dx=t->visual_dy=0;
     }
   }
   time+=KbdStat::time();
@@ -1133,6 +1137,29 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   const int ex=Video::wide_extra;
+  const double alpha=Smooth::weather_fraction();
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && alpha<1.0) {
+    const int block=screen.convert(1);
+    for(int i=0;i<count;++i) {
+      const auto& p=particles[i];
+      const double x=ff_render::weather_anchor(p.x,p.visual_dx,alpha,Mp::SX);
+      const double y=ff_render::weather_anchor(p.y,p.visual_dy,alpha,Mp::SY);
+      ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
+        ff_render::weather_repeats(y,Mp::SY,-1,Mp::SY,[&](double py) {
+          ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
+          c.area={0,0,block,block};
+          c.logicalRectangleOrigin=true;
+          c.logicalX16=int64_t(screen.real_ox)*65536+ff_render::residual_fixed(px*block);
+          c.logicalY16=Video::upside_down?
+            int64_t(screen.real_sy-screen.real_oy-block)*65536-ff_render::residual_fixed(py*block):
+            int64_t(screen.real_oy)*65536+ff_render::residual_fixed(py*block);
+          c.color=(unsigned char)color;
+          ff_render::executeScreenCommand(c);
+        });
+      });
+    }
+    return;
+  }
   for(int i=0;i<count;++i) {
     if(!ex) {
       screen.plot(color,particles[i].x,particles[i].y);
@@ -1219,6 +1246,7 @@ Visible(View::NEXPL)
     dott[i].x=rnd[i].x=RAND%Mp::SX;
     dott[i].y=rnd[i].y=RAND%Mp::SY;//-movesize2;
     dott[i].count=RAND%movesize;
+    dott[i].visual_dx=dott[i].visual_dy=0;
   }
 
   for (i=0;i<movesize;i++)
@@ -1380,8 +1408,10 @@ void Snow::run(void)
   for (int i=0;i<dottsize;i++)
   {
     Pair* t=&dott[i];
-    t->x+=move[t->count].x-_x;
-    t->y+=move[t->count].y-_y;
+    t->visual_dx=move[t->count].x-_x;
+    t->visual_dy=move[t->count].y-_y;
+    t->x+=t->visual_dx;
+    t->y+=t->visual_dy;
     if (t->x<0)  t->x+=Mp::SX;
     if (t->x>=Mp::SX)  t->x-=Mp::SX;
 
@@ -1394,6 +1424,7 @@ void Snow::run(void)
       t->x=rnd[i].x;
       t->y=rnd[i].y;
       t->count=0;
+      t->visual_dx=t->visual_dy=0;
     }
   }
   time+=KbdStat::time();

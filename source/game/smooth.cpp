@@ -408,6 +408,11 @@ void Smooth::begin_frame(int after_step)
   }
 }
 
+double Smooth::weather_fraction(void)
+{
+  return frame_active&&blend?alpha:1.0;
+}
+
 void Smooth::end_frame(void)
 {
   frame_active=0;

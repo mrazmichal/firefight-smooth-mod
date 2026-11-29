@@ -142,11 +142,13 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
   if(a.w<0||a.h<0) return false;
   if(logical.logicalSpriteOrigin && logical.op!=Operation::sprite) return false;
+  if(logical.logicalRectangleOrigin && logical.op!=Operation::rectangle) return false;
+  const bool exactOrigin=logical.logicalSpriteOrigin||logical.logicalRectangleOrigin;
   auto physicalQuad=[&](NativeQuad& q) {
     constexpr int64_t limit=int64_t(2147483647)*65536;
     const int64_t ox=int64_t(d.x)*65536,oy=int64_t(d.y)*65536;
-    const int64_t x=logical.logicalSpriteOrigin?logical.logicalX16:int64_t(a.x)*65536;
-    const int64_t y=logical.logicalSpriteOrigin?logical.logicalY16:int64_t(a.y)*65536;
+    const int64_t x=exactOrigin?logical.logicalX16:int64_t(a.x)*65536;
+    const int64_t y=exactOrigin?logical.logicalY16:int64_t(a.y)*65536;
     const int64_t w=int64_t(a.w)*65536,h=int64_t(a.h)*65536;
     if(x < -limit || x>limit || y < -limit || y>limit ||
        w>limit || h>limit || picture_w>32767 || picture_h>32767 ||
@@ -174,9 +176,18 @@ inline bool project_native_legacy_command(const Command& logical,
   if(!physicalQuad(quad)) return false;
   if(logical.op==Operation::rectangle||logical.op==Operation::clear||
      logical.op==Operation::effect) {
-    if(!contains(clip,a)) return false;
+    if(!logical.logicalRectangleOrigin && !contains(clip,a)) return false;
     if(c.op==Operation::clear) c.op=Operation::rectangle;
     c.area=pixelRect(quad);
+    if(logical.logicalRectangleOrigin) {
+      const auto sc=physicalClip();
+      const int l=std::max(c.area.x,sc.x),t=std::max(c.area.y,sc.y);
+      const int r=std::min(c.area.x+c.area.w,sc.x+sc.w);
+      const int b=std::min(c.area.y+c.area.h,sc.y+sc.h);
+      c.area={l,t,std::max(0,r-l),std::max(0,b-t)};
+      c.logicalRectangleOrigin=false;
+      c.logicalX16=c.logicalY16=0;
+    }
     c.clip={0,0,viewport.w,viewport.h};
   } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
     if(!contains(clip,a)) return false;

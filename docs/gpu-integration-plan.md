@@ -36,6 +36,8 @@ P0-3 dependent copy slice: donor unchanged at 6396392. Canonical native sampled 
 
 P0-4 weather first slice (shared environmental coverage from P0-3): current donor unchanged at 6396392. Port donor periodic horizontal weather repetition for Rain and Snow using shared weather_repeats and existing Screen::plot indexed dispatch; preserve exact original no-wide path and lightning rectangle, simulation particles, RNG, update timing and detail gate. Add independent modular enumeration fixture across multiple periods, fractional seams and displacement/respawn anchor cases. Native fractional particle rectangles, zoom vertical repetition and cloud/background expansion remain pending; do not import CPU-only native APIs. Standalone 46325831938 passed on d94719e, main CI 46325831958/parity 46325831926 in progress at inspection; this patch not executed.
 
+P0-4 weather interpolation: donor unchanged at 6396392. Port Rain/Snow visual displacement bookkeeping and reset on respawn without changing RNG calls or motion. Expose existing Smooth blend alpha only while consecutive interpolation active. Native GPU uses explicit fractional rectangle origin metadata, projected/clipped by canonical adapter, including torus seam copies; no new transfers. Legacy and non-interpolated path remains unchanged. Add anchor fixture. Previous standalone 46326006970 passed on 34a2f81; full CI/parity pending (46326006923/46326006918), older d94719e full runs still in progress. New production compile and visual checks pending; vertical zoom margins not active. Next verify actual native rectangle seam capture and restart lifecycle.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

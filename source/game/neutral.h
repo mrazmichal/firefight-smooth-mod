@@ -284,6 +284,7 @@ public Visible
    struct Pair
    {
      int x,y,count;
+     int visual_dx,visual_dy;
    } *dott;
    int dottsize;
    struct Wkt
@@ -323,6 +324,7 @@ public Visible
    struct Pair
    {
      int x,y,count;
+     int visual_dx,visual_dy;
    } *dott;
    struct Wkt
    {

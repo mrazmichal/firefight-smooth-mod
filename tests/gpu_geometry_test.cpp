@@ -344,6 +344,15 @@ int main()
   if(ff_render::weather_anchor(0,2,0.5,320)!=319 ||
      ff_render::weather_anchor(17,0,0.5,320)!=17 ||
      ff_render::weather_anchor(319,-2,0.5,320)!=0) return 147;
+  // Particle interpolation is continuous at wrapped seams; reset displacement
+  // on respawn leaves the current anchor unchanged.
+  for(int i=0;i<=16;++i) {
+    const double alpha=i/16.0;
+    const double x=ff_render::weather_anchor(1,4,alpha,320);
+    const double unwrapped=1-(1-alpha)*4;
+    if(x!=(unwrapped<0?unwrapped+320:unwrapped)) return 148;
+    if(ff_render::weather_anchor(17,0,alpha,200)!=17) return 149;
+  }
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);
