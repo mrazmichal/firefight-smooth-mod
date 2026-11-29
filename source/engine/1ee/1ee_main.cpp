@@ -437,10 +437,11 @@ int Eem::pop_event(void)
 //---------------------------------------------------------------------------
 int Eem::read (unsigned user_sync_data, unsigned char user_flags)
 {
-  // Port: when the previous read found nothing to do, sleep until the next timer tick or an
-  // event instead of spinning (the caller has already drawn the frame by then).
+  // The caller may have queued input or a tick since the last empty read. Only sleep if
+  // there is nothing to consume or network synchronization prevents popping the queue below.
   static int previous_read_empty=0;
-  if (previous_read_empty&&!last_return_code&&status.is(eem_Timed))
+  if (previous_read_empty&&!last_return_code&&status.is(eem_Timed)&&
+      (!queued()||status.is(eem_NetWait)))
     Comm::wait_messages(Timer::ms_to_next());
   do
   {
