@@ -53,6 +53,9 @@ class Smooth
    // The drawing
    static int  active(void) {return frame_active;}
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
+   // Read-only 16.16 visual coordinates; caller must exclude HUD planes.
+   // False outside active frames or for screen-space objects.
+   static bool visual_position(Visible *v,long long &x,long long &y,long long &cx,long long &cy);
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);

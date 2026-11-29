@@ -1,6 +1,7 @@
 #include "1sp_gpu_geometry.h"
 #include <cmath>
 #include <iostream>
+#include <initializer_list>
 int main()
 {
   using namespace ff_gpu;
@@ -35,5 +36,21 @@ int main()
   if(off.w || off.h) return 11;
   const auto frac=effectCopyBounds(100,80,10.25,20,5,4,0,0);
   if(frac.x || frac.y || frac.w!=100 || frac.h!=80) return 12;
+  // Quarter of one original hires texel = 1/8 world unit.
+  for (int h : {1080,1440,2160}) {
+    const int w=h*16/9;
+    const auto native=drawable_view(0,0,w,h,200.0*16/9,200);
+    const auto p=native.project(8192,8192);
+    const double expected=h/1600.0;
+    if(std::abs(p.x-expected)>1e-12 || std::abs(p.y-expected)>1e-12) return 13;
+    const auto camera=drawable_view(8192,8192,w,h,200.0*16/9,200);
+    const auto stationary=camera.project(8192,8192);
+    if(stationary.x!=0 || stationary.y!=0) return 14;
+    const auto ground=camera.project(0,0);
+    if(std::abs(ground.x+p.x)>1e-12 || std::abs(ground.y+p.y)>1e-12) return 15;
+  }
+  const auto odd=drawable_view(-65536,65536,1001,701,320,200);
+  const auto half=odd.project(-32768,98304);
+  if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 16;
   return 0;
 }

@@ -388,11 +388,11 @@ void Smooth::end_frame(void)
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
 // position model wants it (screen_pixels); View::run's origin is the simulation's camera.
-static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+static void resolve_object_position(Visible *v,long long &x,long long &y,int &standing)
 {
-  long long x=v->get_fine_x();
-  long long y=v->get_fine_y();
-  int standing=0;
+  x=v->get_fine_x();
+  y=v->get_fine_y();
+  standing=0;
   if (v==ship_v)
   {
     x=ship_fine.x;
@@ -411,6 +411,23 @@ static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
       y=blended(e->p.y,y,MAX_OBJECT_STEP);
     }
   }
+}
+
+bool Smooth::visual_position(Visible *v,long long &x,long long &y,long long &cx,long long &cy)
+{
+  if (!frame_active||!v||is_screen_space(v)) return false;
+  int standing;
+  resolve_object_position(v,x,y,standing);
+  cx=cam.x;
+  cy=cam.y;
+  return true;
+}
+
+static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  long long x,y;
+  int standing;
+  resolve_object_position(v,x,y,standing);
   int s=scale();
   fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
   fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);

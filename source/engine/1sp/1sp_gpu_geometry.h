@@ -48,4 +48,12 @@ private:
     return -double(std::uint64_t(b) - std::uint64_t(a)) / 65536.0;
   }
 };
+// Physical drawable rectangle (without letterbox), not window/CSS pixels.
+// World extent includes widescreen/zoom; artwork scale is not applied again.
+inline ViewTransform drawable_view(std::int64_t cx,std::int64_t cy,
+                                   int drawable_w,int drawable_h,
+                                   double world_w,double world_h)
+{
+  return {cx,cy,drawable_w/world_w,drawable_h/world_h,0,0};
+}
 } // namespace ff_gpu
