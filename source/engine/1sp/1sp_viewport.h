@@ -75,11 +75,19 @@ inline Viewport stock_input_viewport(Viewport dst,int base_w,int base_h,
                                      int out_w,int out_h,int win_w,int win_h) {
   if(!dst.valid()||out_w<=0||out_h<=0||win_w<=0||win_h<=0||
      stock_w<=0||stock_h<=0||stock_w>base_w||stock_h>base_h) return {};
+  if(dst.x<0||dst.y<0||int64_t(dst.x)+dst.w>out_w||int64_t(dst.y)+dst.h>out_h) return {};
   const auto z=zoom_extent(base_w,base_h,percent);
   if(!z.valid()) return {};
   auto edge=[](int offset,int length,int expanded,int stock,bool end,int output,int window) {
-    const int64_t pos=int64_t(offset)+int64_t(length)*(expanded+(end?stock:-stock))/(2LL*expanded);
-    return int(pos*window/output);
+    // Retain the fractional drawable edge until window conversion. Split
+    // the rational into quotient/remainder to avoid a triple product.
+    const int64_t den=2LL*expanded;
+    const int64_t num=int64_t(length)*(expanded+(end?stock:-stock));
+    const int64_t pos=int64_t(offset)+num/den;
+    const int64_t scaled=pos*window;
+    // With a viewport inside the drawable all terms are nonnegative.
+    return int(scaled/output+
+      ((scaled%output)*den+(num%den)*window)/(int64_t(output)*den));
   };
   const int l=edge(dst.x,dst.w,z.width,stock_w,false,out_w,win_w);
   const int r=edge(dst.x,dst.w,z.width,stock_w,true,out_w,win_w);
