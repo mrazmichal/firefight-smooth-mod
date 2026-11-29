@@ -199,6 +199,8 @@ Phase 3 native replay gate: opt-in FF_GPU_NATIVE_REPLAY_TEST registers gpu_nativ
 
 Phase 3 resolution matrix: test-only gpu_test_window_w/h request a windowed native drawable; actual drawable must match exactly. Registered level1 acceptance at 1920x1080, 2560x1440, 3840x2160 under sufficiently large Xvfb; verify capture is within drawable and fills at least one axis (one-pixel rounding tolerance), in addition to existing trace and transfer checks. Letterbox aspect is preserved, not stretched to fill both axes. New matrix unexecuted; previous parity workflow 46316127970 still setting up, synthetic regression unresolved.
 
+Phase 3 native independent copy: project CPU-authoritative source subviews to fractional physical destination geometry, retain original packed source dimensions and keyed transparency using a nearest-index shader mode, no CPU destination scaling or full-frame transfer. GL/GLES fixture covers padded source stride, subviews and zero key. Same-root fractional translation remains unsupported. New code not built or executed; prior synthetic regression unresolved.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -150,20 +150,32 @@ inline bool project_native_legacy_command(const Command& logical,
     if(c.op==Operation::clear) c.op=Operation::rectangle;
     if(!project_native_rectangle(c,viewport,l*ux,t*uy,r*ux,b*uy)) return false;
   } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
-    if(!logical.source.aliases(logical.destination)||!contains(clip,a)) return false;
+    if(!contains(clip,a)) return false;
     logical.source.validate();
     const auto s=logical.source.rect;
     const auto sa=logical.sourceArea;
     if(!contains({0,0,s.w,s.h},sa)) return false;
     const double sx=double(s.x)+sa.x,sy=double(s.y)+sa.y;
     if(logical.op==Operation::sampledEffect) {
-      if(sa.w!=1||sa.h!=1||
+      if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
          !project_native_sampled_effect(c,viewport,l*ux,t*uy,r*ux,b*uy,
            (sx+0.5)*ux,(sy+0.5)*uy)) return false;
     } else {
-      if(sa.w!=a.w||sa.h!=a.h||
-         !project_native_copy(c,viewport,sx*ux,sy*uy,l*ux,t*uy,a.w*ux,a.h*uy))
-        return false;
+      if(sa.w!=a.w||sa.h!=a.h) return false;
+      if(logical.source.aliases(logical.destination)) {
+        if(!project_native_copy(c,viewport,sx*ux,sy*uy,l*ux,t*uy,a.w*ux,a.h*uy))
+          return false;
+      } else {
+        const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
+        ff_gpu::CopyBounds sc{};
+        if(!ff_gpu::physical_fixed16(l*px,c.x16)||
+           !ff_gpu::physical_fixed16(t*py,c.y16)||
+           !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
+          return false;
+        c.coordinates=Coordinates::fractional16;
+        c.nativeW=a.w*px; c.nativeH=a.h*py;
+        c.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
+      }
     }
   } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
     // Retain artwork scale and decode dimensions; only raster geometry changes.
@@ -400,7 +412,7 @@ public:
       const auto& d=c.destination;
       if(!d.aliases(root_) || (c.coordinates!=Coordinates::parity &&
          (c.coordinates!=Coordinates::fractional16 ||
-          (c.op!=Operation::sprite && c.op!=Operation::glyph))))
+          (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
@@ -442,6 +454,39 @@ public:
                  float(w),flip?-float(h):float(h),1,c.color,nullptr,0);
         if(!cached) vd_gl_sprite_free(texture);
         if(!ok) throw std::logic_error("GPU glyph draw failed");
+        return;
+      }
+      if(c.op==Operation::copy && c.coordinates==Coordinates::fractional16) {
+        const auto b=c.sourceArea;
+        if(c.source.aliases(root_)||!contains({0,0,c.source.rect.w,c.source.rect.h},b)||
+           !contains({0,0,d.rect.w,d.rect.h},c.clip)||d.rect.x||d.rect.y||
+           d.rect.w!=root_.rect.w||d.rect.h!=root_.rect.h||
+           c.transparent < -1||c.transparent>255||
+           !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH)||
+           c.nativeW<0||c.nativeH<0||
+           c.nativeW>std::numeric_limits<float>::max()||
+           c.nativeH>std::numeric_limits<float>::max())
+          throw std::logic_error("invalid native external copy");
+        if(!b.w||!b.h||!c.clip.w||!c.clip.h||!c.nativeW||!c.nativeH) return;
+        if(size_t(b.w)>std::numeric_limits<size_t>::max()/2/size_t(b.h))
+          throw std::logic_error("native copy allocation overflow");
+        const auto* bytes=c.source.cpuRead();
+        const auto stride=c.source.storage->stride();
+        std::vector<uint8_t> pixels(size_t(b.w)*b.h*2);
+        for(int y=0;y<b.h;++y) for(int x=0;x<b.w;++x) {
+          const auto i=2*(size_t(y)*b.w+x);
+          pixels[i]=bytes[size_t(b.y+y)*stride+b.x+x]; pixels[i+1]=1;
+        }
+        const bool cached=c.cacheCopySource&&pixels.size()<=8u*1024u*1024u;
+        const unsigned texture=cached
+          ?vd_gl_scene_cached_copy_source(b.w,b.h,pixels.data(),pixels.size())
+          :vd_gl_sprite_create(b.w,b.h,pixels.data());
+        if(!texture) throw std::logic_error("native external copy upload failed");
+        const int ok=vd_gl_scene_copy_scaled(texture,float(double(c.x16)/65536.0),
+          float(double(c.y16)/65536.0),float(c.nativeW),float(c.nativeH),
+          c.clip.x,c.clip.y,c.clip.w,c.clip.h,c.transparent);
+        if(!cached) vd_gl_sprite_free(texture);
+        if(!ok) throw std::logic_error("native external copy draw failed");
         return;
       }
       const Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;

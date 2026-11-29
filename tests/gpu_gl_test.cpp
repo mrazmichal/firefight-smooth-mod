@@ -425,6 +425,39 @@ static int logical_shadow_projection()
   return 0;
 }
 
+static int native_external_copy_commands()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
+  auto physical=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  auto source=std::make_shared<SurfaceStorage>(4,3,6,Role::cpu);
+  auto* bytes=source->cpuWrite();
+  bytes[7]=0; bytes[8]=41; bytes[13]=42; bytes[14]=43;
+  logical->gpuWritten();
+  const SurfaceView l(logical),p(physical);
+  GpuBackend gpu;
+  gpu.begin(p,11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 160;
+  NativeCommandBackend native(l,p,gpu,viewport);
+  Command c(Operation::copy,l.subview({2,1,5,5}));
+  c.source=SurfaceView(source).subview({1,1,2,2});
+  c.sourceArea={0,0,2,2}; c.area={1,1,2,2}; c.transparent=0;
+  native.execute(c);
+  const auto raw=gpu.capture();
+  for(int y=0;y<16;++y) for(int x=0;x<20;++x) {
+    unsigned char expected=11;
+    if(x>=6&&x<10&&y>=4&&y<8) {
+      const unsigned char values[]={0,41,42,43};
+      const auto v=values[(y-4)/2*2+(x-6)/2];
+      if(v) expected=v;
+    }
+    if(raw[size_t(y)*20+x]!=expected) return 161;
+  }
+  gpu.end();
+  return 0;
+}
+
 static int native_scoped_commands()
 {
   using namespace ff_render;
@@ -1151,6 +1184,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }

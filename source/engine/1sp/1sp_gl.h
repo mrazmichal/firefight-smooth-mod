@@ -96,6 +96,8 @@ int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
 
 // Copy from an independent top-left indexed sprite texture (R channel;
 // coverage is ignored). Caller guarantees declared dimensions and lifetime.
+int vd_gl_scene_copy_scaled(unsigned source,float x,float y,float w,float h,
+                            int cx,int cy,int cw,int ch,int transparent);
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
                              int sx,int sy,int x,int y,int w,int h,int transparent=-1);
 

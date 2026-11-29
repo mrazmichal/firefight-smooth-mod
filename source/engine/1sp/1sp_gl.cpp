@@ -152,6 +152,7 @@ const char *sprite_fragment_src =
   "  ivec2 n = textureSize(sprite, 0);\n"
   "  ivec2 p = clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n - 1);\n"
   "  uvec2 t = texelFetch(sprite, p, 0).rg;\n"
+  "  if (mode == 10) { index_out=t.r; if (int(index_out)==transparent_index) discard; return; }\n"
   "  if (t.g == 0u) discard;\n"
   "  color = texelFetch(palette, ivec2(int(t.r), 0), 0);\n"
   "}\n";
@@ -844,9 +845,9 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
                        int dx, int dy, int transparent, int ex=0, int ey=0)
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
-      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9))
+      color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9 || mode==10))
     return 0;
-  const unsigned required = (mode==1 || mode==4 || mode==8) ? 0 : (mode<=3 || mode==9 ? 256 : 65536);
+  const unsigned required = (mode==1 || mode==4 || mode==8 || mode==10) ? 0 : (mode<=3 || mode==9 ? 256 : 65536);
   if (lut_size!=required || (required && !lut)) return 0;
   if (!scene_effect_program)
     scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
@@ -1098,6 +1099,22 @@ int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
       if(!scene_effect(mask,float(span.x+i),float(span.y),1,1,4,0,nullptr,0,
                         source_dx,-source_dy,-1)) return 0;
   return 1;
+}
+
+// Independent packed source, nearest index sampling in native geometry.
+int vd_gl_scene_copy_scaled(unsigned source,float x,float y,float w,float h,
+                            int cx,int cy,int cw,int ch,int transparent)
+{
+  if(!scene_active||!source||source==scene_image||source==scene_scratch||
+     !(w>0)||!(h>0)||transparent < -1||transparent>255||
+     cx<0||cy<0||cw<0||ch<0||cx>scene_w||cy>scene_h||
+     cw>scene_w-cx||ch>scene_h-cy) return 0;
+  if(!cw||!ch) return 1;
+  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
+  gl.Enable(GL_SCISSOR_TEST);
+  const int ok=scene_effect(source,x,y,w,h,10,0,nullptr,0,0,0,transparent);
+  gl.Disable(GL_SCISSOR_TEST);
+  return ok && gl.GetError()==GL_NO_ERROR;
 }
 
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
