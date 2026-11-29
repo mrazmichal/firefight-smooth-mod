@@ -16,6 +16,9 @@ foreach(backend IN ITEMS cpu native)
     sos_none=1 replay_visual_clock=1 replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
   set(log "${stdout_log}\n${stderr_log}")
+  file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
+  file(WRITE "${PREF}/${backend}/stderr.log" "${stderr_log}")
+  file(WRITE "${PREF}/${backend}/exit-result.txt" "${result}\n")
   # Validate the selected backend immediately, rather than discovering a
   # wrong configuration only after both long replays have finished.
   if(native_enabled)
@@ -25,8 +28,6 @@ foreach(backend IN ITEMS cpu native)
   elseif(log MATCHES "experimental native indexed GPU scene active")
     message(FATAL_ERROR "CPU reference unexpectedly activated native backend")
   endif()
-  file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
-  file(WRITE "${PREF}/${backend}/stderr.log" "${stderr_log}")
   if(NOT "${result}" STREQUAL "0" OR NOT log MATCHES "in sync to the end" OR
      NOT log MATCHES "video: OpenGL " OR log MATCHES "using the SDL renderer|video: SDL renderer|execution failed")
     message(FATAL_ERROR "${backend} replay failed (${result}); see ${PREF}/${backend}/stderr.log\n${log}")
@@ -100,8 +101,7 @@ foreach(name IN LISTS native_indices)
     math(EXPR min_w "${DRAWABLE_W}-1")
     math(EXPR min_h "${DRAWABLE_H}-1")
     if(w GREATER DRAWABLE_W OR h GREATER DRAWABLE_H OR
-       (NOT w EQUAL DRAWABLE_W AND NOT h EQUAL DRAWABLE_H AND
-        w LESS min_w AND h LESS min_h))
+       (w LESS min_w AND h LESS min_h))
       message(FATAL_ERROR "Native capture ${name} does not fill letterboxed drawable: ${w}x${h}, requested ${DRAWABLE_W}x${DRAWABLE_H}")
     endif()
   endif()

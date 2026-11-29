@@ -229,6 +229,8 @@ Native replay isolation: add a bounded GDB level1 native replay step to the inde
 
 Native replay harness hardening: use a distinct native_enabled flag instead of the backend name, quote the backend comparison, and verify activation independently for each replay (CPU must not activate native, native must activate). Include capture filename and requested dimensions on resolution failure. This is test-only; not a confirmed fix for native replay failure. New script unexecuted; independent native crash diagnostics still pending.
 
+Native replay evidence hardening: write stdout, stderr and process result before activation or success assertions, so early failures retain artifacts. Simplify letterbox edge condition without changing accepted dimensions. No production changes; new script not run. Independent native GDB replay 46318895624 still running at last check; its log API unavailable. Native acceptance remains open.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
