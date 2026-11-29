@@ -79,8 +79,7 @@ void World::display(Screen& screen,int nine_plane)
       // Mods: smooth scrolling. The builders see the simulation's camera; the drawing gathers
       // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
       int lmin[2];
-      Smooth::plane_origin(level.plane[gamemanager->get_sublevel()][plane].mulx,
-                           level.plane[gamemanager->get_sublevel()][plane].muly,lmin,fx,fy);
+      Smooth::prepared_plane(plane,lmin,fx,fy);
       level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
     }
     else

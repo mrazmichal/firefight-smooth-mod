@@ -426,6 +426,9 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
+  // Diagnostic only: skip mission frames without bypassing the tick/activation path.
+  const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
+  unsigned batches=0;
   do
   {
     int stepped=0;
@@ -435,7 +438,7 @@ void Game::main_loop(void)
       int step;
       do
       {
-        if (KbdStat::between_steps()&&Smooth::frame_due())
+        if (render_every==1&&KbdStat::between_steps()&&Smooth::frame_due())
           step=0;
         else
           step=KbdStat::poll_step((unsigned)last_sync());
@@ -451,7 +454,8 @@ void Game::main_loop(void)
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    render_frame(stepped);
+    if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
+      render_frame(stepped);
   } while (1);
 }
 

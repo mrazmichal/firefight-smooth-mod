@@ -59,6 +59,7 @@ class Smooth
    static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
    static int  pixels_per_unit(void);    // pixels of the picture per unit
    static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
+   static void prepared_plane(int plane,int *lmin,int &fx,int &fy);
    static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
    static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)

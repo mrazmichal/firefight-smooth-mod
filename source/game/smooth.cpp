@@ -65,6 +65,13 @@ int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which V
 Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
 Spot ship_fine={0,0};
 
+// Frame-owned transforms, prepared once before any draw call.
+struct VisualEntry { Visible *v; int px,py; };
+VisualEntry visual[TABLE_SIZE];
+struct PlaneTransform { int origin[2]; int fx,fy; };
+PlaneTransform planes[9];
+void prepare_object(Visible *v);
+
 double now_seconds(void)
 {
   return (double)SDL_GetPerformanceCounter()/(double)SDL_GetPerformanceFrequency();
@@ -365,6 +372,13 @@ void Smooth::begin_frame(int after_step)
   cam=c;
   cam_x=(double)c.x/ONE;
   cam_y=(double)c.y/ONE;
+  for (int i=0;i<TABLE_SIZE;i++) visual[i].v=NULL;
+  View::for_each(prepare_object);
+  Level &level=world->get_level();
+  for (int i=1;i<9;i++)
+    plane_origin(level.plane[gamemanager->get_sublevel()][i].mulx,
+                 level.plane[gamemanager->get_sublevel()][i].muly,
+                 planes[i].origin,planes[i].fx,planes[i].fy);
 }
 
 void Smooth::end_frame(void)
@@ -374,7 +388,7 @@ void Smooth::end_frame(void)
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
 // position model wants it (screen_pixels); View::run's origin is the simulation's camera.
-static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
 {
   long long x=v->get_fine_x();
   long long y=v->get_fine_y();
@@ -400,6 +414,42 @@ static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
   int s=scale();
   fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
   fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);
+}
+
+namespace {
+void prepare_object(Visible *v)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    VisualEntry &e=visual[i];
+    if (e.v==v) return;
+    if (!e.v)
+    {
+      calculate_object_shift(v,0,0,e.px,e.py);
+      e.v=v;
+      return;
+    }
+  }
+}
+}
+
+static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    const VisualEntry &e=visual[i];
+    if (e.v==v)
+    {
+      fx=e.px-scale()*ax;
+      fy=e.py-scale()*ay;
+      return;
+    }
+    if (!e.v) break;
+  }
+  // Radar targets can be outside the view list. Retain the same visual model.
+  calculate_object_shift(v,ax,ay,fx,fy);
 }
 
 void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
@@ -449,6 +499,13 @@ void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)
   lmin[1]=(int)floor_div(py,s);
   fx=s*lmin[0]-px;
   fy=s*lmin[1]-py;
+}
+
+void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
+{
+  const PlaneTransform &p=planes[plane];
+  lmin[0]=p.origin[0]; lmin[1]=p.origin[1];
+  fx=p.fx; fy=p.fy;
 }
 
 int Smooth::parallax_fine(double mul,int w,int vertical)
