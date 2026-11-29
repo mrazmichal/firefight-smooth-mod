@@ -285,7 +285,7 @@ void Sprite::load (char *_filename)
         data->prev =data->next =&first;
       }
 
-      if (h.phases) rledata[0]=h.rledata;
+      if (h.phases) { rledata[0]=h.rledata; hires_rle_size=h.rledata_size; }
       if (l.phases) rledata[1]=l.rledata;
       if (c.phases) rledata[2]=c.rledata;
 

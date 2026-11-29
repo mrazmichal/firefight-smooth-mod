@@ -144,6 +144,7 @@ public:
   //----- zmienne
   char *name;
   unsigned char *rledata[3];
+  unsigned hires_rle_size; // R6: bounded visual definition allocation
   int phases,maxl,maxr,maxu,maxd,used_memory;
 
   //----- inicjalizacje

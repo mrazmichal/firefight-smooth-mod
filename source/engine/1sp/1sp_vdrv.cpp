@@ -1,6 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include "1sp_gpu_terrain.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -272,6 +273,7 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  gpu_terrain_cancel();
   if(screen_buf)
   {
     Heap::free(screen_buf);
@@ -388,7 +390,8 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    if (!gpu_terrain_present(argb,out_w,out_h,dst.x,dst.y,dst.w,dst.h))
+      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).

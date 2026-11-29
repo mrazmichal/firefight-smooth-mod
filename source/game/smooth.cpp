@@ -508,6 +508,13 @@ void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
   fx=p.fx; fy=p.fy;
 }
 
+double Smooth::terrain_residual(float mul,int vertical)
+{
+  if (!frame_active) return 0;
+  long long c=vertical?cam.y:cam.x;
+  return plane_pixels(mul,c)-(double)scale()*mul*((double)c/ONE);
+}
+
 int Smooth::parallax_fine(double mul,int w,int vertical)
 {
   if (!frame_active)

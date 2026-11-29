@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "1sp_gpu_terrain.h"
 
 //KLASA WORLD
 World::World(char* _name,int _sub_level,int _dx,int _dy)
@@ -67,7 +68,12 @@ void World::display(Screen& screen,int nine_plane)
   char planes_str[1024];
   int beg_plane=1;
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) beg_plane=3;
+  const int terrain_mode=Cmd_line::get_int("gpu_terrain",0);
+  if (terrain_mode && !Video::headless && screen.type==Spr::hires && !screen.onscreen && !Video::upside_down)
+    gpu_terrain_begin(terrain_mode,screen.real_sx,screen.real_sy,cls_color);
+  gpu_terrain_scope(1);
   View::run(screen,0);
+  gpu_terrain_scope(0);
   int plane;
   for (plane=beg_plane;plane<9;plane++)
   {
@@ -92,6 +98,14 @@ void World::display(Screen& screen,int nine_plane)
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
     if (Smooth::active())
       screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+    double dx=0,dy=0;
+    if (terrain_mode==2 && Smooth::active())
+    {
+      const auto &p=level.plane[gamemanager->get_sublevel()][plane];
+      dx=Smooth::terrain_residual(p.mulx,0);
+      dy=Smooth::terrain_residual(p.muly,1);
+    }
+    gpu_terrain_scope(1,dx,dy);
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
@@ -119,8 +133,10 @@ void World::display(Screen& screen,int nine_plane)
   #endif
       }
     }
+    gpu_terrain_scope(0);
     View::run(screen,plane);
   }
+  gpu_terrain_end();
   if (nine_plane)
   {
     View::run(screen,plane);

@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gpu_terrain.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -75,6 +76,11 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     rle.y=scr.real_sy-rle.y-rle.sy;
     rle.mirror^=Spr::vmirror;
   }
+
+  if (scr.type==Spr::hires && doit!=UPcoll && !scr.onscreen)
+    gpu_terrain_sprite(s.rledata[0],s.hires_rle_size,rle.def,
+      t->real_r-t->real_l,t->real_d-t->real_u,(rle.mirror&Spr::vmirror)!=0,
+      rle.x,rle.y,k,doit,(const unsigned char*)uses);
 
   rle.eos=0;
 
@@ -338,6 +344,7 @@ void Screen::cls (int screen_color)
 {
   if(screen_color==-1)
     screen_color=Color::black;
+  if (type==Spr::hires && !onscreen) gpu_terrain_clear((unsigned char)screen_color);
   unsigned char *dst=adr;
   for (int y=0; y<real_sy; y++)
   {

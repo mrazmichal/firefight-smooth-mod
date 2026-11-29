@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gpu_terrain.h"
 #include "1sp_vide.h"
 
 //----- komunikaty -----------------------------------------------------------
@@ -58,6 +59,7 @@ extern "C" int _pconv (unsigned char *def, Tool &t);
 
 void Sprite::convert (Tool &t)
 {
+  if (rledata[0]) gpu_terrain_invalidate(rledata[0]);
   for (int i=0; i<phases; i++)
   {
     if (phase[i].hires.def[0]) {
@@ -89,6 +91,7 @@ Sprite::Sprite ()
   data=NULL;
   phase=NULL;
   name=NULL;
+  hires_rle_size=0;
   rledata[0]=rledata[1]=rledata[2]=NULL;
 }
 
@@ -120,6 +123,7 @@ void Sprite::free (void)
       Heap::free(data,FILE_LINE);
       if (rledata[0])
       {
+        gpu_terrain_invalidate(rledata[0]);
         Heap::free(rledata[0],FILE_LINE);
       }
       if (rledata[1])
