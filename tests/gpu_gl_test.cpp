@@ -1,4 +1,4 @@
-// Strict desktop GL integration test: no CPU fallback and no game assets required.
+// Strict GL/GLES integration test: no CPU fallback and no game assets required.
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_geometry.h"
@@ -8,7 +8,8 @@
 #include <iostream>
 #include <vector>
 #include <cstring>
-#include <cmath>
+#include <string>
+#include <cctype>
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -88,7 +89,7 @@ static int run(SDL_Window* window)
     if (!vd_gl_scene_begin(13)) return 9;
     const auto* table=mode==1?nullptr:(mode<=3?tool:lut);
     unsigned size=mode==1?0:(mode<=3?256:65536);
-    // Draw twice at the same position to verify destination ordering.
+    // Draw twice at displaced positions to verify destination ordering.
     for (int n=0;n<2;++n)
       if (!vd_gl_scene_effect(sprite,float(n*3),float(n*2),8,8,mode,11,table,size)) {
         vd_gl_scene_end(); return 10;
@@ -128,19 +129,21 @@ static int run(SDL_Window* window)
   unsigned flipped=vd_gl_sprite_create(2,2,mirrored);
   if (!flipped) { vd_gl_scene_end(); return 17; }
   bool drawn=vd_gl_scene_sprite(sprite,-1.75f,-0.75f,7,9) &&
-             vd_gl_scene_sprite(flipped,2.25f,3.25f,7,9);
+             vd_gl_scene_sprite(flipped,2.25f,3.25f,7,9) &&
+             vd_gl_scene_sprite(sprite,13.25f,15.25f,7,9);
   vd_gl_scene_end();
   vd_gl_sprite_free(flipped);
   std::vector<unsigned char> raw(fw*fh);
   if (!drawn || !vd_gl_scene_read_indices(raw.data(),fw,fh)) return 18;
   for (int y=0;y<fh;++y) for (int x=0;x<fw;++x) {
     unsigned expected=231;
-    for (int n=0;n<2;++n) {
-      float u=(x+0.5f-(n?2.25f:-1.75f))/7;
-      float v=(y+0.5f-(n?3.25f:-0.75f))/9;
+    for (int n=0;n<3;++n) {
+      const float ox[]={-1.75f,2.25f,13.25f}, oy[]={-0.75f,3.25f,15.25f};
+      float u=(x+0.5f-ox[n])/7;
+      float v=(y+0.5f-oy[n])/9;
       if (u<0 || v<0 || u>=1 || v>=1) continue;
       int sx=int(u*2), sy=int(v*2);
-      if (n) sy=1-sy;
+      if (n==1) sy=1-sy;
       if (sy==0) expected=sx?7:0;
       else if (sx) expected=9;
     }
@@ -149,14 +152,55 @@ static int run(SDL_Window* window)
       return 19;
     }
   }
-  return 0;
+  // Every (source,destination) pair occurs once: columns are destination,
+  // rows are source. Also exercise the 1D LUTs over their complete domain.
+  std::vector<unsigned char> ramp(512);
+  for (unsigned i=0;i<256;++i) { ramp[2*i]=static_cast<unsigned char>(i); ramp[2*i+1]=1; }
+  unsigned columns=vd_gl_sprite_create(256,1,ramp.data());
+  unsigned rows=vd_gl_sprite_create(1,256,ramp.data());
+  if (!columns || !rows || !vd_gl_scene_resize(256,256)) {
+    vd_gl_sprite_free(columns); vd_gl_sprite_free(rows); return 21;
+  }
+  std::vector<unsigned char> all(65536);
+  bool ok=true;
+  for (int mode : {2,3,5,6}) {
+    const auto* table=mode<=3?tool:lut;
+    unsigned size=mode<=3?256:65536;
+    ok=vd_gl_scene_begin(0) &&
+       !vd_gl_scene_read_indices(all.data(),256,256) &&
+       vd_gl_scene_sprite(columns,0,0,256,256) &&
+       vd_gl_scene_effect(rows,0,0,256,256,mode,0,table,size);
+    vd_gl_scene_end();
+    if (!ok || vd_gl_scene_read_indices(all.data(),255,256) ||
+        !vd_gl_scene_read_indices(all.data(),256,256)) { ok=false; break; }
+    for (unsigned y=0;y<256 && ok;++y) for (unsigned x=0;x<256;++x) {
+      unsigned expected=mode==2?tool[y]:mode==3?tool[x]:mode==5?lut[y*256+x]:lut[x*256+y];
+      if (all[y*256+x]!=expected) {
+        std::cerr<<"exhaustive LUT mismatch mode "<<mode<<" src "<<y<<" dst "<<x
+                 <<" expected "<<expected<<" actual "<<unsigned(all[y*256+x])<<"\n";
+        ok=false; break;
+      }
+    }
+    if (!ok) break;
+  }
+  vd_gl_sprite_free(columns); vd_gl_sprite_free(rows);
+  return ok?0:22;
 }
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
   if (SDL_Init(SDL_INIT_VIDEO)!=0) { std::cerr<<SDL_GetError()<<"\n"; return 1; }
   vd_gl_attributes();
-  const bool es=argc==2 && std::strcmp(argv[1],"--gles")==0;
+  bool es=false, require_hardware=false;
+  for (int i=1;i<argc;++i) {
+    if (std::strcmp(argv[i],"--gles")==0) es=true;
+    else if (std::strcmp(argv[i],"--require-hardware")==0) require_hardware=true;
+    else { std::cerr<<"Unknown argument: "<<argv[i]<<"\n"; SDL_Quit(); return 23; }
+  }
+  // The final RGB oracle requires an 8-bit default framebuffer, not RGB565.
+  SDL_GL_SetAttribute(SDL_GL_RED_SIZE,8);
+  SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,8);
+  SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,8);
   if (es) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
@@ -170,7 +214,13 @@ int main(int argc, char** argv)
   if (window && vd_gl_init(window,&reason)) {
     std::cout<<vd_gl_info()<<"\n";
     const bool actual_es=std::strstr(vd_gl_info(),"OpenGL ES")!=nullptr;
-    result=actual_es==es ? run(window) : 20;
+    std::string driver=vd_gl_info();
+    for (char& ch : driver) ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    bool software=false;
+    for (const char* name : {"llvmpipe","softpipe","swrast","swiftshader","software","basic render"})
+      if (driver.find(name)!=std::string::npos) software=true;
+    if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
+    result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";
