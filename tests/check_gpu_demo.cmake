@@ -16,6 +16,10 @@ foreach(backend IN ITEMS cpu gpu)
       scale=1 smooth=0 widescreen=0 sos_none=1
     RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 240)
   file(WRITE "${PREF}/${backend}/run.log" "${log}")
+  # Make crash diagnostics available in the CI console as well as artifacts.
+  if(NOT "${result}" STREQUAL "0")
+    message(STATUS "${backend} process output:\n${log}")
+  endif()
   if(NOT "${result}" STREQUAL "0" OR NOT log MATCHES "in sync to the end" OR
      NOT log MATCHES "video: OpenGL " OR
      log MATCHES "using the SDL renderer|video: SDL renderer|execution failed")

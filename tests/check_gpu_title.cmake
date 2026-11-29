@@ -16,6 +16,10 @@ foreach(backend IN ITEMS cpu gpu)
     RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log TIMEOUT 130)
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   file(WRITE "${PREF}/${backend}/run.log" "${log}")
+  # Make crash diagnostics available in the CI console as well as artifacts.
+  if(NOT "${result}" STREQUAL "0")
+    message(STATUS "${backend} process output:\n${log}")
+  endif()
   if(NOT "${result}" STREQUAL "0" OR NOT log MATCHES "video: OpenGL " OR
      log MATCHES "using the SDL renderer|video: SDL renderer|execution failed")
     message(FATAL_ERROR "${backend} title run failed (${result}); see ${PREF}/${backend}/run.log")
