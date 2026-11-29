@@ -1,5 +1,3 @@
-<img src="docs/slimak.gif" alt="Slimak" title="Slimak">
-
 # Fire Fight – Smooth Mod
 
 ![Fire Fight title screen](docs/screenshots/title.png)
@@ -11,6 +9,8 @@ Fire Fight – Smooth Mod is a modified version of the modern [Fire Fight port](
 The main goal is to make the game feel smoother on modern hardware and displays, with a focus on smoother scrolling, rendering, frame pacing and responsiveness, while preserving the original gameplay, visual identity and simulation timing.
 
 ## Development status
+
+<img src="docs/slimak.gif" alt="Slimak" title="Slimak" width="105" align="right">
 
 **Work in progress.** Improvements are being developed and tested, including experimental rendering and timing changes.
 
