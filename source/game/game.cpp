@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "../engine/1sp/1sp_gpu_demo.h"
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -479,6 +480,7 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 void Game::render_frame(int stepped)
 {
   Smooth::begin_frame(stepped);
+  gpu_demo_begin();
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
@@ -486,6 +488,7 @@ void Game::render_frame(int stepped)
   double draw_t1=Smooth::now();
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
+  gpu_demo_end();
   Smooth::end_frame();
 }
 
