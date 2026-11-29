@@ -264,7 +264,8 @@ public:
         } else if(!mapped.w || !mapped.h) {
           // A subpixel source may have no physical coverage when downscaled.
           // Do not invent source indices from a neighboring region.
-          if(!fractionalBounds(c).w) return;
+          const auto visible=fractionalBounds(c);
+          if(!visible.w || !visible.h) return;
           throw std::logic_error("native copy source has no physical coverage");
         }
       } else {
