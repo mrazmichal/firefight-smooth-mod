@@ -136,6 +136,14 @@ inline int64_t half_hud_x(int64_t x,int width) {
 inline int64_t half_hud_y(int64_t y,int height,bool bottom) {
   return y/2+(bottom?int64_t(height)*32768:0);
 }
+// Half-open coverage at physical pixel centers, with clamping before conversion.
+// Division/remainder avoids subtracting from INT64_MIN.
+inline int fixed_pixel_edge(int64_t edge,int limit) {
+  if(limit<=0 || edge<=32768) return 0;
+  const int64_t n=edge-32768;
+  const int64_t pixel=n/65536+(n%65536!=0);
+  return int(std::min<int64_t>(pixel,limit));
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

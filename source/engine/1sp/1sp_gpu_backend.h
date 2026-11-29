@@ -160,14 +160,28 @@ inline bool project_native_legacy_command(const Command& logical,
     return true;
   };
   const auto clip=logical.clip;
-  const double cl=double(d.x)+clip.x,ct=double(d.y)+clip.y;
-  const double cr=cl+clip.w,cb=ct+clip.h;
   if(!contains({0,0,d.w,d.h},clip)) return false;
+  auto pixelRect=[&](const NativeQuad& q) {
+    const int l=fixed_pixel_edge(q.x,viewport.w);
+    const int t=fixed_pixel_edge(q.y,viewport.h);
+    const int r=fixed_pixel_edge(q.x+q.w,viewport.w);
+    const int b=fixed_pixel_edge(q.y+q.h,viewport.h);
+    return Rect{l,t,r-l,b-t};
+  };
+  auto physicalClip=[&]() {
+    return pixelRect(project_quad((int64_t(d.x)+clip.x)*65536,
+      (int64_t(d.y)+clip.y)*65536,int64_t(clip.w)*65536,
+      int64_t(clip.h)*65536,picture_w,picture_h,viewport.w,viewport.h));
+  };
+  // Validate the common bounded projection once, before projecting any clip.
+  NativeQuad quad{};
+  if(!physicalQuad(quad)) return false;
   if(logical.op==Operation::rectangle||logical.op==Operation::clear||
      logical.op==Operation::effect) {
     if(!contains(clip,a)) return false;
     if(c.op==Operation::clear) c.op=Operation::rectangle;
-    if(!project_native_rectangle(c,viewport,l*ux,t*uy,r*ux,b*uy)) return false;
+    c.area=pixelRect(quad);
+    c.clip={0,0,viewport.w,viewport.h};
   } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
     if(!contains(clip,a)) return false;
     logical.source.validate();
@@ -185,16 +199,10 @@ inline bool project_native_legacy_command(const Command& logical,
         if(!project_native_copy(c,viewport,sx*ux,sy*uy,l*ux,t*uy,a.w*ux,a.h*uy))
           return false;
       } else {
-        const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
-        ff_gpu::CopyBounds sc{};
-        NativeQuad q{};
-        if(!physicalQuad(q)||
-           !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
-          return false;
-        c.x16=q.x; c.y16=q.y;
+        c.x16=quad.x; c.y16=quad.y;
         c.coordinates=Coordinates::fractional16;
-        c.nativeW=double(q.w)/65536.0; c.nativeH=double(q.h)/65536.0;
-        c.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
+        c.nativeW=double(quad.w)/65536.0; c.nativeH=double(quad.h)/65536.0;
+        c.clip=physicalClip();
       }
     }
   } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
@@ -220,15 +228,10 @@ inline bool project_native_legacy_command(const Command& logical,
       c.shadowOffset=0;
     }
     ff_gpu::NativeSpriteGeometry g{};
-    ff_gpu::CopyBounds sc{};
-    const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
-    NativeQuad q{};
-    if(!physicalQuad(q)||
-       !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
-      return false;
-    g.x16=q.x; g.y16=q.y;
-    g.w=double(q.w)/65536.0; g.h=double(q.h)/65536.0;
-    g.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
+    g.x16=quad.x; g.y16=quad.y;
+    g.w=double(quad.w)/65536.0; g.h=double(quad.h)/65536.0;
+    const auto sc=physicalClip();
+    g.clip={sc.x,sc.y,sc.w,sc.h};
     if(!apply_native_sprite_geometry(c,viewport,g)) return false;
     c.logicalSpriteOrigin=false;
     c.logicalX16=c.logicalY16=0;

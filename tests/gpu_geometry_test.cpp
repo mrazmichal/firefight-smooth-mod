@@ -306,6 +306,18 @@ int main()
          a.x+a.w!=b.x || a.y+a.h!=b.y ||
          b.x!=(x+w)*nw/pw || a.w<=0 || a.h<=0) return 140;
     }
+  // Compare half-open fixed-point edges to an independent pixel-center count.
+  for(int limit : {1,7,603}) for(int i=-3;i<=limit+3;++i)
+    for(int delta : {-1,0,1}) {
+      const int64_t e=int64_t(i)*65536+32768+delta;
+      int expected=0;
+      for(int x=0;x<limit;++x)
+        if(int64_t(x)*65536+32768<e) ++expected;
+      if(ff_render::fixed_pixel_edge(e,limit)!=expected) return 141;
+    }
+  if(ff_render::fixed_pixel_edge(INT64_MIN,603)!=0 ||
+     ff_render::fixed_pixel_edge(INT64_MAX,603)!=603 ||
+     ff_render::fixed_pixel_edge(65536,0)!=0) return 142;
   // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
   const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
       320,200,320,200,150,603,303,800,400);
