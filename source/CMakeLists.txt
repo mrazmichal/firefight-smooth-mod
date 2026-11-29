@@ -228,6 +228,11 @@ if(FF_BROWSER)
   return()
 endif()
 
+add_executable(renderer_config_test ${CMAKE_SOURCE_DIR}/tests/renderer_config_test.cpp)
+target_include_directories(renderer_config_test PRIVATE engine/1sp)
+ff_modern_options(renderer_config_test)
+add_test(NAME renderer_config COMMAND renderer_config_test)
+
 # GPU sprite decoder: independent of GL context, including Node/WASM.
 add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
 target_include_directories(gpu_rle_test PRIVATE engine/1sp)

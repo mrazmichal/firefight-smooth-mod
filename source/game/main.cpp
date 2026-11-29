@@ -26,6 +26,8 @@
 //   --shot-every <n>  save every n-th frame as frame_<frame>.bmp (shot_every=<n>)
 //   --smooth <n>      mods: smooth scrolling 0, 1 or 2 for this run (smooth=<n>; in the browser ?smooth=0)
 //   --fill <n>        mods: 1 fills the screen, 0 whole multiples only, for this run (fill=<n>)
+//   --renderer <cpu|gpu|auto>  rasterizer selection for this run
+//   --renderer-strict         require GPU rasterization (no fallback)
 //   --gl <n>          mods: 1 draws through OpenGL, 0 through the SDL renderer, for this run (gl=<n>)
 //   --quit-frames <n> act as if the window were closed after n frames (quit_frames=<n>)
 //   --demo <name>     play one recorded demo (level1 ... level4C, or ! and the path of a demo
@@ -179,6 +181,17 @@ int main(int argc, char *argv[])
       line += " smooth=" + std::string(argv[++i]);
     else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
       line += " fill=" + std::string(argv[++i]);
+    else if (arg == "--renderer" && i + 1 < argc)
+      line += " renderer=" + std::string(argv[++i]);
+    else if (arg == "--renderer-strict")
+      line += " renderer_strict=1";
+    else if (arg == "--renderer" || arg == "--renderer=")
+    {
+      fprintf(stderr, "firefight: --renderer requires cpu, gpu or auto\n");
+      return 2;
+    }
+    else if (arg.compare(0, 11, "--renderer=") == 0)
+      line += " renderer=" + arg.substr(11);
     else if (arg == "--gl" && i + 1 < argc)  // mods: the picture through OpenGL (1sp_gl.cpp)
       line += " gl=" + std::string(argv[++i]);
     else if (arg == "--quit-frames" && i + 1 < argc)
