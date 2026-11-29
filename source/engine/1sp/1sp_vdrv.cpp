@@ -76,7 +76,8 @@ static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
 static bool strict_indexed (void)
 {
-  return Cmd_line::get_int("gpu_indexed",0)!=0;
+  // CPU integration: GL is only a presentation backend, never a rasterizer.
+  return false;
 }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use

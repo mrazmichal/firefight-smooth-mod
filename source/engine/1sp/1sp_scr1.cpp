@@ -139,7 +139,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       c.lut.assign(lut,lut+((doit==UPtr70 || doit==UPtr30)?65536:256));
     }
     // Opt-in correctness checkpoint; never change the default CPU path.
-    static const unsigned gpu=Cmd_line::get_int("gpu_sprite_pass",0);
+    static const unsigned gpu=0; // CPU integration: disable experimental GPU rasterization.
     if(gpu && scr.type==Spr::hires && !ff_render::ScopedRenderTarget::active()) {
       if(ff_render::tryGpuSprite(c,gpu==2)) {
         static bool reported=false;
