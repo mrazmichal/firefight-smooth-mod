@@ -484,7 +484,19 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    if (!demo_render(out_w,out_h,dst,width,height))
+    const bool native_demo=demo_render(out_w,out_h,dst,width,height);
+    if (demo_active && !demo_sprites.empty())
+    {
+      static int logged_w=0,logged_h=0,logged_result=-1;
+      if (logged_w!=dst.w || logged_h!=dst.h || logged_result!=int(native_demo))
+      {
+        MESSAGE("R5 native sprites diagnostic %dx%d: %s (%d sprites)",
+                dst.w,dst.h,native_demo?"active":"GL failure, legacy fallback",
+                int(demo_sprites.size()));
+        logged_w=dst.w; logged_h=dst.h; logged_result=int(native_demo);
+      }
+    }
+    if (!native_demo)
     {
       if (demo_active && !demo_sprites.empty()) vd_gl_upload(screen_buf,argb);
       vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
