@@ -63,6 +63,8 @@ Gate D performance follow-up: dependent palette effects and ordered/snapshot/sha
 
 Gate D performance follow-up: cache exact LUT contents separately for 256 and 65536 entries and retain a dedicated dummy sampler texture for commands without a LUT. Only changed tables are uploaded; scene destruction releases textures and clears validity. GL mixed fixture now covers repeated LUT, in-place mutation and intervening copy. No build, GL parity or performance result claimed.
 
+Gate A/D lifecycle follow-up: VD_sdl mode teardown unbinds and ends the owning strict backend, then explicitly frees the indexed scene and mode-local mask/LUT/copy textures even when the GL context is retained. Replacement modes receive a new scene generation, including same-size recreation. CPU path unchanged. Existing ownership fixture covers scene destruction and stale views; device-level mode switch and browser context restoration remain unverified. CI 46298264636 pending at inspection; no local build or runtime result.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -303,6 +303,9 @@ void    VD_sdl::quit(int changemode)
   indexed_binding.reset();
   indexed_backend.reset();
   if(indexed_root.storage) {
+    // End the owning pass before destroying its scene and mode-local caches.
+    // Even a same-size replacement mode must acquire a fresh scene generation.
+    if(gl_on) vd_gl_scene_free();
     indexed_root=ff_render::SurfaceView();
   }
   if(screen_buf)
