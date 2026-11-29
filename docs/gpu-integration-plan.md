@@ -89,6 +89,8 @@ Diagnostic run [46302244898](https://github.com/mrazmichal/firefight-smooth-mod/
 
 Startup diagnostic follow-up: replace unaligned int pointer access to packed variable-length text group counts in convert_texts/get_menu_text with memcpy-based loads, initialization and increments. The existing consumer already uses memcpy; byte layout, integer width, count order and parser semantics are retained. Diagnostic run 46302523728 on 175fe8e still in progress at inspection; no runtime verification of this patch yet. Both GPU crashes remain open.
 
+Diagnostic run [46302523728](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302523728) at 175fe8e advanced past the network name copies, then ASan stopped at RegData::FromRegistry:409 (Players.Names[i] self-copy). Guard the remaining registry default self-copy and bound the persisted profile name to the actual array. No renderer stack yet; follow-up run 46302632842 on b51e2fe was in progress. Regression verification pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

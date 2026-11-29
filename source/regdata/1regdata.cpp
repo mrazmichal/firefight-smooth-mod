@@ -406,7 +406,11 @@ void RegData::FromRegistry(int loader_load)
   for (i = 0; i<Players.Quantity; i++)
   {
     sprintf(buf,"%d",i);
-    strcpy (Players.Names[i], Registry::get_string(sec_players, buf, Players.Names[i]));
+    temp = Registry::get_string(sec_players, buf, Players.Names[i]);
+    if (temp != Players.Names[i]) {
+      strncpy(Players.Names[i], temp, sizeof(Players.Names[i])-1);
+      Players.Names[i][sizeof(Players.Names[i])-1]=0;
+    }
     sprintf(buf,"%s:%s",sPlayerPrefix, Players.Names[i]);
     if (strcmpi(Registry::get_string(buf, key_skill, val_skill_normal), val_skill_normal)==0)
       Players.Skills[i]=skill_Normal;
