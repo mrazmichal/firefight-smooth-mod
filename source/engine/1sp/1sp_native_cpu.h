@@ -55,13 +55,6 @@ public:
                   src+size_t(y)*root_.storage->stride(),bounds.w);
     return pixels;
   }
-  std::vector<uint8_t> captureView(const SurfaceView& view) override {
-    captureBounds(view);
-    std::vector<uint8_t> pixels(size_t(view.rect.w)*view.rect.h);
-    for(int y=0;y<view.rect.h;++y) for(int x=0;x<view.rect.w;++x)
-      pixels[size_t(y)*view.rect.w+x]=sampleView(view,x,y);
-    return pixels;
-  }
   uint8_t sampleView(const SurfaceView& view,int x,int y) override {
     picture_.validate(); view.validate();
     if(!view.aliases(picture_) || !contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))

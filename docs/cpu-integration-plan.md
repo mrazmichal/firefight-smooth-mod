@@ -53,6 +53,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-3 native capture: Backend exposes explicit physical capture dimensions and packed bytes; NativeCpuTarget captures projected subviews without scaling, retains picture-sized capture for callers needing the old contract. Screen BMP screenshots use physical dimensions and matching rows in a native scope, legacy/GPU dimensions unchanged. Added nested-view and packed capture fixtures. Live native activation, FLC and presentation still pending. Test results pending.
 
+- CPU-0 regression gate: CI run 46310025450 failed all four build jobs because 0122ea8 duplicated the picture-sized NativeCpuTarget::captureView override already added by b15a216. Removed the duplicate, retaining the existing optimized picture capture and new physical capture. Pages build 46310025387 succeeded but does not establish standalone test compilation. Re-run CI before further native activation.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
