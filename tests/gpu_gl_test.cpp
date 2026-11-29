@@ -324,6 +324,41 @@ static int native_shadow_commands()
   return 0;
 }
 
+// A logical Screen subview is distinct from the physical target. Clear
+// affects only that subview; subsequent glyphs retain original mask size.
+static int native_logical_commands()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
+  auto gpu=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,8,viewport)) return 140;
+  SurfaceView sub(logical,{2,2,4,4});
+  Command clear(Operation::clear,sub); clear.color=9;
+  Command native(Operation::rectangle,SurfaceView(gpu));
+  if(!project_native_legacy_command(clear,SurfaceView(gpu),viewport,10,8,native))
+    return 141;
+  backend.execute(native);
+  Command glyph(Operation::glyph,sub);
+  glyph.area={1,1,2,2}; glyph.coverage={1,0,0,1}; glyph.color=0;
+  if(!project_native_legacy_command(glyph,SurfaceView(gpu),viewport,10,8,native))
+    return 142;
+  backend.execute(native);
+  const auto raw=backend.capture();
+  for(int y=0;y<12;++y) for(int x=0;x<20;++x) {
+    unsigned expected=x>=4&&x<12&&y>=3&&y<9?9:11;
+    // Glyph quad: x=[6,10), y=[4.5,7.5). Avoid texel boundary ties
+    // by using the same half-open pixel-center coverage contract.
+    if(x>=6&&x<10&&y>=4&&y<7&&
+       ((x+0.5<8)==(y+0.5<6))) expected=0;
+    if(raw[size_t(y)*20+x]!=expected) return 143;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -1012,6 +1047,7 @@ int main(int argc, char** argv)
     if (!result) result=native_sampled_commands();
     if (!result) result=native_copy_commands();
     if (!result) result=native_shadow_commands();
+    if (!result) result=native_logical_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();

@@ -179,6 +179,8 @@ Phase 3/4 shadow preparation: native_shcopy_spans projects original RLE fill/lit
 
 Phase 3/4 native shadow slice: wire native_shcopy_spans to ordered GL per-pixel copies and canonical fractional sprite mode 4, requiring explicit nativeShadow and physical source translation (no legacy byte offset). Preserve old legacy path. Add GL/GLES dependency-chain oracle and transfer checks. This correctness-first path is not optimized; native production emitter remains disabled. New code not built or executed. bf138481 parity remaining suite still running.
 
+Phase 3 logical/physical bridge: project_native_legacy_command converts canonical legacy picture subview clear, rectangle, LUT, sprite and glyph commands to separate physical root. Preserve original artwork dimensions, project subview clip and avoid CPU fallback. Reject copy/sampled/shadow until explicitly mapped. GL/GLES fixture exercises logical subview clear and glyph on nonuniform physical root. Not bound to production Screen yet; new code not built or executed. Full parity remains confirmed at 732e8f1; bf138481 remaining suite in progress.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

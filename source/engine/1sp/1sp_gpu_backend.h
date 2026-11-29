@@ -114,6 +114,60 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
   return true;
 }
 
+// Translate a canonical legacy-picture command to a separate physical root.
+// Source/destination subviews are expressed in root-local legacy pixels.
+// The caller owns both roots and must keep the logical root out of CPU paths.
+// Unsupported commands fail explicitly; never dispatch to a CPU fallback.
+inline bool project_native_legacy_command(const Command& logical,
+    const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
+    int picture_w,int picture_h,Command& out)
+{
+  if(picture_w<=0||picture_h<=0||!logical.destination.storage||
+     !physical.storage||logical.coordinates!=Coordinates::parity||
+     physical.rect.x||physical.rect.y||
+     physical.rect.w!=viewport.w||physical.rect.h!=viewport.h||
+     logical.destination.aliases(physical)) return false;
+  logical.destination.validate(); physical.validate();
+  const auto bounds=logical.destination.storage->bounds();
+  if(bounds.w!=picture_w||bounds.h!=picture_h) return false;
+  const auto d=logical.destination.rect;
+  const double ux=viewport.world_w/picture_w,uy=viewport.world_h/picture_h;
+  if(!std::isfinite(ux)||!std::isfinite(uy)||ux<=0||uy<=0) return false;
+  Command c=logical;
+  c.destination=physical;
+  if(logical.source.aliases(logical.destination)) c.source=physical;
+  const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
+  if(a.w<0||a.h<0) return false;
+  const double l=double(d.x)+a.x,t=double(d.y)+a.y;
+  const double r=l+a.w,b=t+a.h;
+  const auto clip=logical.clip;
+  const double cl=double(d.x)+clip.x,ct=double(d.y)+clip.y;
+  const double cr=cl+clip.w,cb=ct+clip.h;
+  if(!contains({0,0,d.w,d.h},clip)) return false;
+  if(logical.op==Operation::rectangle||logical.op==Operation::clear||
+     logical.op==Operation::effect) {
+    if(!contains(clip,a)) return false;
+    if(c.op==Operation::clear) c.op=Operation::rectangle;
+    if(!project_native_rectangle(c,viewport,l*ux,t*uy,r*ux,b*uy)) return false;
+  } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
+    // Retain artwork scale and decode dimensions; only raster geometry changes.
+    // Shadow byte offsets require explicit physical translation at the emitter.
+    if(logical.op==Operation::sprite&&logical.mode==4) return false;
+    ff_gpu::NativeSpriteGeometry g{};
+    ff_gpu::CopyBounds sc{};
+    const double px=double(viewport.w)/picture_w,py=double(viewport.h)/picture_h;
+    if(!ff_gpu::physical_fixed16(l*px,g.x16)||
+       !ff_gpu::physical_fixed16(t*py,g.y16)||
+       !ff_gpu::drawable_scissor(viewport.w,viewport.h,cl*px,ct*py,cr*px,cb*py,sc))
+      return false;
+    g.w=a.w*px; g.h=a.h*py;
+    g.clip={sc.x,viewport.h-sc.y-sc.h,sc.w,sc.h};
+    if(!apply_native_sprite_geometry(c,viewport,g)) return false;
+  } else return false;
+  out=std::move(c);
+  return true;
+}
+
 // Single indexed scene, one owning render thread/context. The caller must end
 // the pass before resizing/destroying the GL context or using legacy GL paths.
 // A new pass clears the scene; capture is explicit, never per command.
