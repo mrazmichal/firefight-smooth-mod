@@ -4,6 +4,8 @@ import base64
 import json
 import subprocess
 import tempfile
+import re
+from frame_trace import parse, summarize
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,10 +43,10 @@ def nonblank_frame(page):
     }""", base64.b64encode(png).decode("ascii"))
 
 
-def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
+def browser(url, engine, asyncify, gl=1, timed=False, restart=False, trace_dir=None, headed=False, refresh_hz=None):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        instance = getattr(p, engine).launch(headless=True)
+        instance = getattr(p, engine).launch(headless=not headed)
         try:
             page = instance.new_page()
             logs, errors, missing = [], [], []
@@ -54,7 +56,8 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
                     if response.status >= 400 else None)
             page.on("requestfailed", lambda request: missing.append(f"{request.failure} {request.url}"))
             page.goto(url.rstrip("/") + f"/?demo=level1&gl={gl}" +
-                      ("&smooth=2" if timed else "&fast") + ("&asyncify" if asyncify else ""))
+                      ("&smooth=2" if timed else "&fast") + ("&asyncify" if asyncify else "") +
+                      ("&simulation_trace=1&frame_trace=1" if trace_dir else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
@@ -77,6 +80,15 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
                     raise RuntimeError("browser GL presentation not proven")
             elif not any("video: SDL renderer" in line for line in logs):
                 raise RuntimeError("browser SDL presentation not proven")
+            if trace_dir:
+                trace_dir.mkdir(parents=True, exist_ok=True)
+                trace_dir.joinpath("console.log").write_text("\n".join(logs), encoding="utf-8")
+                trace = simulation_rows("\n".join(logs))
+                trace_dir.joinpath("simulation.trace").write_text("\n".join(trace)+"\n", encoding="utf-8")
+                if timed:
+                    report = [summarize(rows, warmup=min(30, len(rows)-2), refresh_hz=refresh_hz)
+                              for rows in parse("\n".join(logs))]
+                    trace_dir.joinpath("timing.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
             if restart:
                 page.get_by_role("button", name="Play again").click()
                 page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
@@ -85,6 +97,40 @@ def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
         finally:
             print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2))
             instance.close()
+    return 0
+
+def simulation_rows(log):
+    rows = re.findall(r"\bSIMTRACE (\d+ -?\d+ -?\d+)", log)
+    if len(rows) < 2:
+        raise RuntimeError("missing simulation checksum publications")
+    for ordinal, row in enumerate(rows, 1):
+        if int(row.split()[0]) != ordinal:
+            raise RuntimeError("missing, duplicate or reordered simulation checksum publication")
+    return rows
+
+def compare_simulation(reference, candidate):
+    for i, (a, b) in enumerate(zip(reference, candidate), 1):
+        if a != b:
+            raise RuntimeError(f"simulation divergence at publication {i}: {a} != {b}")
+    if len(reference) != len(candidate):
+        raise RuntimeError(f"simulation trace lengths differ: {len(reference)} != {len(candidate)}")
+
+def timed_matrix(url, engine, asyncify, output, headed, refresh_hz):
+    # Fresh page/browser context for each run. Use actual browser timing without
+    # injecting a new frame scheduler or spoofing the hardware refresh rate.
+    baseline = output / "fast-gl"
+    result = browser(url, engine, asyncify, 1, trace_dir=baseline, headed=headed)
+    if result:
+        return result
+    reference = baseline.joinpath("simulation.trace").read_text().splitlines()
+    for gl in (1, 0):
+        folder = output / f"timed-gl{gl}"
+        result = browser(url, engine, asyncify, gl, timed=True, trace_dir=folder,
+                         headed=headed, refresh_hz=refresh_hz)
+        if result:
+            return result
+        compare_simulation(reference, folder.joinpath("simulation.trace").read_text().splitlines())
+        print(f"PASS: timed gl={gl} checksum/RNG trace matches fast baseline")
     return 0
 
 def mission_restart(url, engine, asyncify, gl, timeout, manual_death):
@@ -153,6 +199,9 @@ def main():
     p.add_argument("--asyncify", action="store_true")
     p.add_argument("--gl", type=int, choices=[0, 1], default=1, help="browser presentation backend")
     p.add_argument("--timed", action="store_true", help="browser real-time smooth replay and canvas check")
+    p.add_argument("--timed-matrix", type=Path, help="save fast and timed GL/SDL trace comparison in directory")
+    p.add_argument("--headed", action="store_true", help="run replay in visible browser")
+    p.add_argument("--refresh-hz", type=float, help="actual display refresh for missed-frame estimate, not an FPS override")
     p.add_argument("--restart", action="store_true", help="verify browser reload returns to Ready")
     p.add_argument("--mission-restart", action="store_true", help="headed single-player in-place restart test")
     p.add_argument("--manual-death", action="store_true", help="require real player death instead of test restart request")
@@ -165,9 +214,11 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
+    if a.timed_matrix:
+        return timed_matrix(a.url, a.engine, a.asyncify, a.timed_matrix, a.headed, a.refresh_hz)
     if a.mission_restart or a.manual_death:
         return mission_restart(a.url, a.engine, a.asyncify, a.gl, a.timeout, a.manual_death)
-    return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart)
+    return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart, headed=a.headed)
 
 if __name__ == "__main__":
     raise SystemExit(main())

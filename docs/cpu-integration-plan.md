@@ -157,6 +157,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-1 cadence regression expansion: mission_render_every=-1 adds deterministic irregular draw suppression (1,3,2,7,1,4,9,2 consumed batches between draws), without altering tick polling or the default path. Compare existing checksum/RNG publications and recorded demo sync across 1/2/3/10/0/irregular batches for original level1 and port golden green3. Per-run timeout and logs retained. This is fast/headless cadence coverage, not actual 30–240 Hz timed acceptance. Prior standalone fixtures passed b3dd7cc (46318197781); new full CI and restart browser execution pending. Gates remain closed.
 
+- CPU-1/5 timed browser matrix: extend renderer_smoke.py with --timed-matrix output directory, baseline fast GL vs timed GL/SDL replay, exact SIMTRACE ordinal/checksum/RNG comparisons, frame_trace timing JSON and optional --headed / --refresh-hz measured-display metadata. No scheduler changes or refresh emulation. Run separately for JSPI/Asyncify and actual refresh hardware; no measured FPS or acceptance claim yet. Previous Pages passed b3dd7cc (46318198012), fixtures passed 5d970af (46318388157), full cadence CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
