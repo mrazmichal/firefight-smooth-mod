@@ -39,6 +39,13 @@ inline double weather_anchor(int current,int displacement,double alpha,int perio
   const double v=double(current)-(1.0-std::max(0.0,std::min(1.0,alpha)))*displacement;
   return period>0?v-std::floor(v/period)*period:v;
 }
+// Mirror the three interior columns next to the dithered night mask edge.
+// Distance zero is the join; subsequent distances repeat 1,2,3,4,3,2.
+inline int night_edge_column(int distance) {
+  if(distance<=0) return 0;
+  const int phase=(distance-1)%6;
+  return 1+(phase<=3?phase:6-phase);
+}
 struct CopyRect { int sx,sy,dx,dy,w,h; };
 inline CopyRect clip_copy(CopyRect r,int width,int height) {
   using I=std::int64_t;

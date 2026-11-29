@@ -9,6 +9,27 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Dithered night mask side strips preserve their mirrored edge pattern.
+  {
+    const int columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};
+    for(int i=0;i<13;++i) require(night_edge_column(i)==columns[i]);
+    // Adjacent logical strips must cover the native picture once, even
+    // when their physical widths alternate at noninteger drawable scale.
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,2,10));
+    NativeCpuTarget native(picture,13,5);
+    Command clear(Operation::clear,picture); clear.color=10;
+    native.execute(clear);
+    for(int x=0;x<8;++x) {
+      auto strip=picture.subview({x,0,1,2});
+      Command effect(Operation::effect,strip);
+      effect.area={0,0,1,2};
+      effect.lut.resize(256);
+      for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+1);
+      native.execute(effect);
+    }
+    for(int i=0;i<65;++i) require(native.view().cpuRead()[i]==11);
+    for(int i=0;i<20;++i) require(picture.cpuRead()[i]==0);
+  }
   // Weather interpolation: exact endpoints, signed motion, seam and respawn.
   require(weather_anchor(10,3,0,320)==7);
   require(weather_anchor(10,3,0.5,320)==8.5);

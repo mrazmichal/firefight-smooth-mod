@@ -89,6 +89,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-4 weather fixtures: extract shared wrapped interpolation into backend-independent visual math and cover endpoints, signed displacement, seam crossing, multiple wraps, respawn, clamped fraction and physical dot coverage without modifying logical pixels. CI pending; activation gate remains closed.
 
+- CPU-4 night mask: preserve screen-space anchoring and existing mirrored widescreen edge-column pattern; extract the pattern into shared visual math and add regression fixtures for the sequence and exactly-once LUT coverage across adjacent native subviews at fractional resolution. No camera shift, light simulation or palette change. Actual night sprite parity and CI pending; activation gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

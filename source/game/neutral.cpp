@@ -929,9 +929,7 @@ void Night::draw_object(Screen& screen,int plane)
   {
     for (int k=0;k<e;k++)
     {
-      int d=k;  // strip column's distance from the join
-      int t=(d-1)%6;
-      int j=(d==0)?0:1+((t<=3)?t:6-t);
+      const int j=ff_render::night_edge_column(k);
       Screen left(screen,e-1-k,0,1,Mp::SY);
       Screen right(screen,e+Mp::SX+k,0,1,Mp::SY);
       for(int i=0;i<get_phases_num()-status;i++)
