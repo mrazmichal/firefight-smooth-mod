@@ -92,33 +92,47 @@ void World::display(Screen& screen,int nine_plane)
     screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
     if (Smooth::active())
       screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
-    for (unsigned short* i=level.buf[1].object; *i; i++)
-    {
-      Lobject *o=&level[*i];
-      if (Snow::initialized&&plane==2)
+    // Replayable static visual pass. Snow and dynamic objects stay CPU-owned.
+    auto draw_level_objects = [&]() {
+      for (unsigned short* i=level.buf[1].object; *i; i++)
       {
-        Snow::draw_2plane(screen,o);
-        continue;
-      }
-      switch (LevImp::get_parameters(o->type)->disp_type)
-      {
-#if !HI_DEBUG
-        default:
-#endif
-        case LevImp::PINVISIBLE: break;
-        case LevImp::PNORMAL:    screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror);
-                                 break;
-        case LevImp::P30TSP:     screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tspsoft, (void*)&tsp);
-                                 break;
-        case LevImp::P70TSP:     screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tsphard, (void*)&tsp);
-                                 break;
-        case LevImp::PSHADOW:    screen.shape(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tool, (void*)&Tools::tool[Tools::SHADOW]);
-                                 break;
-  #if HI_DEBUG
-        default:                 FAILURE("World::put(Screen& screen,int plane) - object number %d from level has illegal display type.",*i);
+        Lobject *o=&level[*i];
+        if (Snow::initialized&&plane==2)
+        {
+          Snow::draw_2plane(screen,o);
+          continue;
+        }
+        switch (LevImp::get_parameters(o->type)->disp_type)
+        {
+  #if !HI_DEBUG
+          default:
   #endif
+          case LevImp::PINVISIBLE: break;
+          case LevImp::PNORMAL:    screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror);
+                                   break;
+          case LevImp::P30TSP:     screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tspsoft, (void*)&tsp);
+                                   break;
+          case LevImp::P70TSP:     screen.put(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tsphard, (void*)&tsp);
+                                   break;
+          case LevImp::PSHADOW:    screen.shape(o->x,o->y,level.sprite[o->sprite], o->phase,o->mirror|Spr::with_tool, (void*)&Tools::tool[Tools::SHADOW]);
+                                   break;
+    #if HI_DEBUG
+          default:                 FAILURE("World::put(Screen& screen,int plane) - object number %d from level has illegal display type.",*i);
+    #endif
+        }
       }
+      };
+    const int gpu_mode=Cmd_line::get_int("gpu_sprite_pass",0);
+    if (gpu_mode && !(Snow::initialized&&plane==2) && !screen.debug_origins)
+    {
+      if (screen.gpu_sprite_pass_begin())
+      {
+        draw_level_objects();
+        if (!screen.gpu_sprite_pass_end()) draw_level_objects();
+      }
+      else draw_level_objects();
     }
+    else draw_level_objects();
     View::run(screen,plane);
   }
   if (nine_plane)
