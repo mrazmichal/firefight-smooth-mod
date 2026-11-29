@@ -34,29 +34,36 @@ jobs:
       CCACHE_DIR: /root/.cache/ccache
       CCACHE_MAXSIZE: 500M
       CCACHE_COMPILERCHECK: content
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_EXTRAFILES: /opt/emsdk/upstream/bin/clang:/opt/emsdk/upstream/emscripten/emcc.py
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: /root/.cache/ccache
-          key: web-ccache-6.0.11-main-${{ github.sha }}
+          key: web-ccache-v2-6.0.11-main-${{ github.sha }}
           restore-keys: |
             web-ccache-6.0.11-main-
-            web-ccache-6.0.11-
+
+      - name: Restore generated game assets
+        id: web-assets
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/web-emscripten/web/Release/music
+            build/web-emscripten/web/Release/firefight.data
+            build/web-emscripten/web/Release/firefight-data.js
+          key: web-assets-v1-6.0.11-${{ hashFiles('data/**', 'music/track*.flac', 'source/CMakeLists.txt', 'docker/web-build.Dockerfile') }}
 
       - name: Build for the browser (Release)
+        env:
+          REUSE_WEB_ASSETS: ${{ steps.web-assets.outputs.cache-hit == 'true' && 'ON' || 'OFF' }}
         shell: bash
         run: |
           ccache --zero-stats
-          cmake --preset web-emscripten -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --preset web-emscripten -DFF_REUSE_WEB_ASSETS="$REUSE_WEB_ASSETS" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build --preset web-emscripten-release
           ccache --show-stats
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-main
-          path: build/web-emscripten/web/Release
-          if-no-files-found: error
 
       - name: Verify game entry point
         run: test -f build/web-emscripten/web/Release/index.html
