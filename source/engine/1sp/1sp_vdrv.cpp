@@ -534,6 +534,7 @@ void Video::restore_legacy_frame()
 
 void    VD_sdl::present (void)
 {
+  native_frame_submitted=false;
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -542,7 +543,7 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   const auto& picture=last_screen.render_view();
   const bool native=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
-  if(native) native_frame_submitted=false;
+  bool submission_ok=true;
   const bool indexed=ff_render::ScopedRenderTarget::owns(picture) && !native;
   const unsigned char* frame=screen_buf;
   int frame_w=width,frame_h=height,frame_stride=width;
@@ -609,7 +610,7 @@ void    VD_sdl::present (void)
 
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
+    const int color_result=SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
     // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
     if(native) sharp=0; // native pixels are already sampled at output resolution
     int k=sharp;
@@ -635,10 +636,11 @@ void    VD_sdl::present (void)
     }
     else
     {
-      SDL_RenderClear(sdl_renderer);
-      SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+      const int clear_result=SDL_RenderClear(sdl_renderer);
+      const int copy_result=SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+      if(native) submission_ok=color_result==0 && clear_result==0 && copy_result==0;
     }
-    SDL_RenderPresent(sdl_renderer);
+    if(!native || submission_ok) SDL_RenderPresent(sdl_renderer);
   }
   Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
 
@@ -670,7 +672,7 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
-  if(native && out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
+  if(native && submission_ok && out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
     native_frame_submitted=true;
 }
 
