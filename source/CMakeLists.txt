@@ -232,6 +232,10 @@ add_executable(renderer_config_test ${CMAKE_SOURCE_DIR}/tests/renderer_config_te
 target_include_directories(renderer_config_test PRIVATE engine/1sp)
 ff_modern_options(renderer_config_test)
 add_test(NAME renderer_config COMMAND renderer_config_test)
+add_executable(renderer_lifecycle_test ${CMAKE_SOURCE_DIR}/tests/renderer_lifecycle_test.cpp)
+target_include_directories(renderer_lifecycle_test PRIVATE engine/1sp)
+ff_modern_options(renderer_lifecycle_test)
+add_test(NAME renderer_lifecycle COMMAND renderer_lifecycle_test)
 
 # GPU sprite decoder: independent of GL context, including Node/WASM.
 add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
