@@ -479,3 +479,10 @@ add_test(NAME data_files
           -DROOT=${CMAKE_SOURCE_DIR}
           -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/data_files.sha256
           -P ${CMAKE_SOURCE_DIR}/tests/check_data.cmake)
+
+# R10 verification infrastructure (optional Python, no game dependency).
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+  add_test(NAME renderer_verify_selftest
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_verify.py" selftest)
+endif()

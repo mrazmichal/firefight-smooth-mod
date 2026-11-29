@@ -1,0 +1,45 @@
+# GPU Conversion 10 — verification checkpoint
+
+Base: `ac07d8bae4856c70eae36f74dd807ac45a1551e8` (feature/gpu-renderer).
+No golden hashes or production renderer files changed.
+
+## Baseline status
+
+NOT RUN locally: the execution environment cannot resolve github.com and has no checked-out game or SDL development environment. Base CI run [46280090057](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46280090057) was in progress at inspection. Historical documentation reports eight original and four port demos in sync on desktop and Node; this is not a new baseline measurement. No hardware performance numbers are claimed.
+
+On a configured development machine, first check out the base SHA separately and run:
+
+    cmake --workflow --preset linux-gcc
+    ctest --preset linux-gcc-release --output-on-failure --output-junit baseline.xml
+    cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON
+    cmake --build --preset linux-gcc-release --target gpu_gl_test
+    xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl$' --output-on-failure
+
+Repeat using windows-msvc, macos-clang, linux-clang and node-emscripten as available; Node is CPU only. Software Mesa is correctness evidence, not physical GPU performance. Original executable/archive comparisons require the Windows archive; committed golden files are the portable oracle.
+
+## Inventory and execution
+
+Existing CTest: golden_title, scale2/3_title, sprite_build, data_files, crt_vectors, input_play, sound_play, headless_run, eight demo_* and four golden_*; wide_* for all twelve, scale3_* for four, separation_0/10_* for all twelve; net_play/net_lan/net_relay; gpu_rle, gpu_geometry, gpu_cache, optional gpu_gl (synthetic GL, not gameplay).
+
+New standard-library runner:
+
+    python3 tests/renderer_verify.py selftest
+    python3 tests/renderer_verify.py cpu --exe /absolute/path/to/firefight --out results/cpu
+    python3 tests/renderer_verify.py matrix > matrix.json
+    python3 tests/renderer_verify.py compare --cpu-trace cpu.json --gpu-trace gpu.json --out results/parity
+
+CPU runner checks exit status and full-demo sync markers, stores logs and repeats process timing at least three times. Process time includes loading and is NOT frame time; headless fill is not a presentation test. Output directory must be fresh. The matrix is a planned drawable-size/settings matrix, not proof the settings were applied. CTest registers the runner self-test if Python is present. The existing CI workflow runs CTest.
+
+## Final instrumentation adapter contract (proposed, not wired)
+
+Export one JSON trace per run from actual backend instrumentation, not from requested settings. Top-level actual_backend (cpu/gpu), fallback (boolean), strict (boolean), gpu_gameplay (boolean), hardware (object: CPU/GPU/driver/OS/browser/build identity), conditions (object identical for paired runs: demo/input hash, seed, viewport, actual drawable size, scale, smooth, fill, cadence, mode parity/smooth, vsync, warmup, tick range, build configuration). frames is an ordered array with tick, checksum, frame_ms and optional simulation_ms, cpu_render_ms, gpu_render_ms, present_ms, vsync_ms. This first adapter expects one sampled frame per increasing tick; high-refresh interpolation traces require a separate frame sequence with tick plus fraction. Missing phase timings remain null, not zero. All GPU frames must include nonnegative per-frame uploaded_bytes, readback_bytes, copied_bytes, draw_calls, whole_frame_uploads, whole_frame_readbacks, atlas_misses, dropped_frames. Capture runs are separate from steady-state transfer gate; explicit screenshot/debug readback exceptions must not contaminate benchmarks. captures maps fixed tick/fraction identifiers to indexed_sha256 and rgba_sha256 computed on canonical tightly packed top-down bytes; include dimensions and palette/gamma in conditions. Exact parity checks both; smooth mode requires separate visual validation and does not return pass.
+
+GPU adapter missing today. compare without traces returns unavailable (77); supplied malformed/fallback traces fail. It is a validator, not a GPU launch mechanism. Backend code must provide strict selection and reliable actual-backend evidence; never infer GPU gameplay from gl=1. Add real runner once R8/R9 hooks land.
+
+## Benchmark protocol and remaining gates
+
+Use same executable/configuration, recordings, settings and hardware; CPU+GL versus GPU+GL, optionally CPU+SDL. Run at least three independent repetitions with warmup excluded, equal measured ticks, actual 1080p/1440p/4K drawables, and separate vsync-on/off runs. Record individual run medians/p95/p99 (nearest rank tails), not FPS averages. Collect title, busy mission, effect-heavy mission, scrolling/wide; asynchronous GPU queries only, discard disjoint samples, never label submission time GPU time. Record memory, atlas misses, transfer counters and dropped frames; report hardware, driver and refresh rate. No thresholds until real baseline.
+
+Pending: launch adapter, actual viewport/fill/resize/fullscreen coverage, raw capture producer, high-refresh fractional motion (fixed camera moving sprite, fixed sprite moving camera, terrain/parallax wrap and seams, stationary stability; equal tick/fraction, crisp palette and silhouettes), desktop real GL gameplay, browser Chrome/Firefox/Safari JSPI/Asyncify smoke (click Play, observe first frame, replay level1 to normal exit, fail console errors/context fallback), mixed CPU/GPU LAN and relay with existing input scripts, browser relay both host directions, context loss and strict unavailable behavior. Existing LAN/relay remain unchanged. These are outstanding, not passing.
+
+After integrating R1–R9, wire adapters to actual renderer, add strict GPU CTest and browser automation, execute the full matrix and publish raw logs/trace reports. Keep legacy parity and smooth visual acceptance distinct. Do not merge or enable auto default before section 11 gates.
