@@ -32,6 +32,37 @@ extern "C" void _uniput_scaled(int,intptr_t,int,int);
 #define APIENTRY
 #endif
 
+// Exercise actual GL texture deletion/recreation while earlier draws are
+// already submitted. A two-pixel budget forces eviction on every miss.
+static int cache_eviction_commands()
+{
+  using namespace ff_render;
+  auto gpu=std::make_shared<SurfaceStorage>(5,1,5,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),99);
+  ff_gpu::SpriteCache cache(4,vd_gl_sprite_create,vd_gl_sprite_free,true);
+  unsigned char data[]={7,0,1,0,0,0,1,0,0,255,255};
+  const unsigned char expected[]={7,0,23,7,0};
+  const std::uint64_t ids[]={1,2,3,1,2};
+  const auto transfers=vd_gl_frame_transfers();
+  for(int i=0;i<5;++i) {
+    data[8]=expected[i];
+    const auto tex=cache.get(ids[i],1,data,sizeof(data),1,1);
+    if(!tex || cache.bytes()>4 || !vd_gl_scene_sprite(tex,float(i),0,1,1)) return 90;
+  }
+  // Delete remaining names before readback; prior draws must still be valid.
+  cache.clear();
+  const auto after=vd_gl_frame_transfers();
+  if(cache.bytes() || after.legacy_uploads!=transfers.legacy_uploads ||
+     after.scene_seeds!=transfers.scene_seeds ||
+     after.scene_readbacks!=transfers.scene_readbacks) return 91;
+  const auto actual=backend.capture();
+  if(actual.size()!=sizeof(expected) ||
+     !std::equal(actual.begin(),actual.end(),expected)) return 92;
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -674,6 +705,7 @@ int main(int argc, char** argv)
       if (driver.find(name)!=std::string::npos) software=true;
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
+    if (!result) result=cache_eviction_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
