@@ -344,12 +344,36 @@ int Screen::checknc (int x, int y, int mask)
   return(cpu_read()[y*real_llen+x]&mask);
 }
 
+// Preserve the full rectangle until native pixel-center clipping. Integer
+// pre-clipping would discard fractional coverage at the picture boundary.
+static bool native_fractional_rectangle(const Screen& screen,ff_render::Command& c,
+                                        int x,int y,int w,int h)
+{
+  if(screen.type!=Spr::hires || !screen.fine_on || !screen.fractional_fine ||
+     screen.ox!=screen.fine_refx || screen.oy!=screen.fine_refy ||
+     !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view()))
+    return false;
+  if(w<=0 || h<=0) return true;
+  c.coordinates=ff_render::Coordinates::fractional16;
+  c.x16=int64_t(x)*65536+screen.fine_residual_x16;
+  c.y16=int64_t(y)*65536+(Video::upside_down?-screen.fine_residual_y16:screen.fine_residual_y16);
+  c.w16=int64_t(w)*65536; c.h16=int64_t(h)*65536;
+  ff_render::executeScreenCommand(c);
+  return true;
+}
+
 void Screen::rectangle (int color,int x,int y,int w,int h)
 {
   w=convert(w);
   h=convert(h);
   x=convert(x)+real_ox;
   y=Video::upside_down ?(real_sy-convert(y)-h-real_oy) :(convert(y)+real_oy);
+
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view())) {
+    ff_render::Command c(ff_render::Operation::rectangle,render_view());
+    c.color=(unsigned char)color;
+    if(native_fractional_rectangle(*this,c,x,y,w,h)) return;
+  }
 
   if(x<0)
   {
@@ -380,6 +404,12 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
   h=convert(h);
   x=convert(x)+real_ox;
   y=Video::upside_down ?(real_sy-convert(y)-h-real_oy) :(convert(y)+real_oy);
+
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view())) {
+    ff_render::Command c(ff_render::Operation::effect,render_view());
+    c.lut.assign(t.conv,t.conv+256);
+    if(native_fractional_rectangle(*this,c,x,y,w,h)) return;
+  }
 
   if(x<0)
   {

@@ -77,6 +77,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 native frame initialization: each acquired mission frame clears the packed physical target with the world clear palette index before drawing; same-size reuse never carries uncovered pixels forward, and allocation/resize does not touch legacy picture or collision data. Added reuse/custom clear/partial draw/resize fixtures. This policy is native-only; visual parity for conditional backgrounds is still to be measured. Activation gate remains closed; CI pending.
 
+- CPU-4 native fractional world rectangles: solid and LUT Screen rectangles use prepared fractional residuals only for a matching hires native scope; defer clipping until projection, preserve legacy/HUD origins and upside-down sign. Added native pixel-center clipping and adjacent LUT fixture. Engine adapter runtime coverage and CI pending; gate remains closed.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

@@ -107,6 +107,24 @@ int main() {
     rejects([&]{cpu.execute(rect);});
     require(ScopedRenderTarget::capture(full)==before);
   }
+  // Fractional rectangles clip after native projection, including LUT seams.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuTarget native(picture,8,4);
+    Command clear(Operation::clear,picture); clear.color=2; native.execute(clear);
+    Command rect(Operation::rectangle,picture);
+    rect.coordinates=Coordinates::fractional16;
+    rect.x16=-32768; rect.y16=0; rect.w16=131072; rect.h16=65536;
+    rect.color=9; native.execute(rect);
+    Command effect=rect; effect.op=Operation::effect;
+    effect.x16=98304; effect.w16=65536;
+    effect.lut.resize(256);
+    for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+1);
+    native.execute(effect);
+    for(int y=0;y<4;++y) for(int x=0;x<8;++x)
+      require(native.view().cpuRead()[y*8+x]==
+              (y<2?(x<3?9:x<5?3:2):2));
+  }
   // 4x3 logical picture, 7x5 physical pixels; nested views meet at x=3.
   {
     auto picture=std::make_shared<SurfaceStorage>(4,3,6);
