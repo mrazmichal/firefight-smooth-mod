@@ -105,19 +105,147 @@ Coordinates: signed 16.16 world positions; subtract camera before float conversi
 
 ## Work queue — implement in order
 
-| Gate | Work | Exit evidence |
-|---|---|---|
-| A / P0 | Baseline CI, desktop/GLES integer readback, R3 asset audit, explicit GpuBackend begin/end, root/view/clip validation, ordered clear/rect/effect/copy/sprite/shcopy; R8 pure lifecycle contracts early | CPU goldens + strict synthetic CPU/GPU stream parity incl. views, stride, mirrors, overlap, LUT, context generations |
-| B / P0 | Full parity gameplay: R6 terrain/static and dynamic plane order; subpixel operation inventory, snow/fog/cloud/shadow; one GPU-owned scene; explicit temporary sources; R7 fonts/capture/transition paths | Strict real mission GPU rasterization, exact indexed frame comparison and deterministic replay, no recurring full-frame transfers |
-| C / P0 | Native smooth: R5/R6/subpixel fixed-point projection, layer phases, physical drawable, world/UI transforms; design zoom viewport early | Native indexed oracle at 1080p/1440p/4K, real sub-texel sprite and camera motion, stationary stability, no seams |
-| D / P0 | Complete HUD/menu/title/FLC/capture; R8 actual renderer selection, resize/fullscreen/context recovery; web RAF pacing | Title → mission → menu and screenshots on actual GPU; strict failure/recovery across desktop/browser |
-| E / P1 | R9 atlas, ordered batches, clipped scratch, LUT cache; R10 real trace adapter/counters | Optimized/unoptimized index parity, bounded memory, real hardware performance |
-| F / P1 | Feature active prediction: detached local movement, non-consuming input, one-tick horizon, telemetry and snap correction | No simulation changes; measured visual error/latency, disable gates |
-| G / P1 | Zoom 100–150, expanded read-only gather, HUD/markers, input mapping, fog/night coverage | 100 parity; 150 wider/taller world, unchanged checksums and mixed multiplayer; document pop-in |
-| H / P2 | Optional finer-grid subpixel RGB reconstruction | Same indexed effects/order, measured quality/cost; not a native renderer blocker |
-| I / P0/P1 | Frame pacing, final platform/demo/network/visual matrix | All acceptance gates below; no hidden fallbacks |
+This is the remaining implementation checklist, updated against head `8dde594` and verified CI evidence on 2026-11-29. The ten phases below refine the original A–I gates, not a competing roadmap. A checked item means the stated evidence exists; a partially implemented feature is not an accepted gate. P0 is mandatory correctness/core functionality, P1 required presentation/performance work, P2 optional.
 
-Immediate next code task: complete A. Stabilize CI, reconcile readback, then implement actual ff_render::GpuBackend and synthetic mixed-command parity tests. Do not add more isolated gpu_sprite_pass/gpu_terrain/gpu_fractional_demo production modes. Replace per-sprite transfer diagnostic once pass equivalent works. Test each small commit.
+| Phase | Original gate | Priority | Status |
+|---|---|---|---|
+| 1. Runtime crash fixes | A/B | P0 | Diagnostic workflow implemented; two crashes unresolved |
+| 2. Complete indexed GPU parity | A/B | P0 | Synthetic/desktop tests pass 6/6; real title and level1 fail 0/2 |
+| 3. Native drawable rendering | C | P0 | Not integrated |
+| 4. Fractional movement and terrain | C | P0 | Not integrated |
+| 5. UI, configuration and lifecycle | D | P0 | Partial |
+| 6. Performance | E | P1 | Partial caches and transfer counters |
+| 7. Active prediction | F | P1 | Not integrated |
+| 8. Zoom-out | G | P1 | Not integrated |
+| 9. Optional RGB reconstruction | H | P2 | Not integrated; not a release blocker |
+| 10. Final acceptance | I | P0/P1 | Not acceptance-ready |
+
+### Phase 1 — Fix runtime crashes (A/B, P0)
+
+- [x] Reproduce both failures in real gameplay CI and expose process logs.
+- [x] Add dedicated ASan/UBSan Debug build and GDB diagnostic workflow (8dde594).
+- [ ] Verify diagnostic workflow execution; obtain precise allocation/free and throw-site stack traces.
+- [ ] Identify and fix the title shutdown heap corruption (`corrupted double-linked list`); audit SurfaceStorage, SurfaceView, last_screen, asset caches and destruction order. Do not assume a particular root cause before evidence.
+- [ ] Identify exact level1 caller of `CPU surface not authoritative`; migrate remaining visual CPU access to ordered typed commands or explicitly justified region transfers. Keep collision/simulation CPU-only.
+- [ ] Add regression tests for both fixes, including repeated mode teardown and stale views where applicable.
+- [ ] Run strict title and mission successfully to completion, without hidden fallback or ownership bypass.
+
+Exit: both real GPU processes complete normally; no sanitizer errors in the relevant paths. Current diagnostic run [46302244898](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46302244898) was in progress at inspection. Diagnostics are not fixes.
+
+### Phase 2 — Complete indexed GPU parity (A/B, P0)
+
+Sources: R1–R4, R6–R7 and existing Screen operation inventory.
+
+- [x] Establish canonical persistent GPU root and synthetic/desktop regression group (6/6 in run 46300304489).
+- [ ] Complete baseline CPU golden regression and portable desktop/GLES integer readback; test odd widths, padding, top-down orientation and real drivers.
+- [ ] Audit asset revisions, direct CPU visual borrows, shadow-copy callers and temporary source lifetimes; retain exact legacy row/snapshot ordering.
+- [ ] Complete GPU terrain/static/dynamic ordering, fog, snow, cloud, lightning, radar and special effects; preserve original LUT and covered-zero semantics.
+- [ ] Keep FLC decoding on CPU; upload only changed decoded regions through explicit ownership/commands. Complete font/capture/transition paths required for parity.
+- [ ] Pass title ten-frame raw index and BMP comparisons.
+- [ ] Pass level1 full replay with equal sparse raw index and BMP captures.
+- [ ] Extend strict GPU replay coverage to all eight original and existing golden demos; compare deterministic tick/RNG/checksum traces.
+- [ ] Verify no recurring whole CPU framebuffer uploads/readbacks; explicit captures and documented asset transfers only.
+
+Exit: exact indexed parity in legacy mode, deterministic real demos, strict GPU rendering and verified transfer invariants. Title run 46300304489 captured 10 frames with zero uploads but crashed before comparison; level1 aborted on ownership violation. Neither is a parity pass.
+
+### Phase 3 — Native drawable resolution (C, P0)
+
+Source: R5; design viewport contract for zoom early.
+
+- [ ] Integrate RenderViewport / drawable_view and Smooth::visual_position with the canonical command stream.
+- [ ] Separate original artwork grid, logical world and physical drawable; exclude letterbox.
+- [ ] Extend command geometry without double-applying Screen::k; retain selectable integer parity mode.
+- [ ] Render directly into native indexed targets at 1080p, 1440p, 4K where supported; test high-DPI, widescreen and letterbox.
+- [ ] Port native indexed oracle and geometry fixtures.
+
+Exit: direct native-resolution rasterization, not enlarged 640x400 CPU/GPU framebuffer.
+
+### Phase 4 — Fractional sprite, camera and terrain motion (C, P0)
+
+Sources: R5/R6, feature/subpixel-scrolling.
+
+- [ ] Keep signed 16.16 positions through camera subtraction and final projection.
+- [ ] Integrate fractional sprite/camera motion and independent terrain/background/parallax phases.
+- [ ] Preserve special fog/cloud/backdrop/marker offsets, effect order, clipping, tile wrapping and map edges.
+- [ ] Verify crisp original texels, stationary stability, unchanged silhouettes, no seams or relative jitter.
+- [ ] Test controlled interpolation fractions and varied display cadence; verify real motion smaller than one source texel.
+
+Exit: visible independent sub-texel movement in native drawable pixels, with legacy indexed parity still selectable.
+
+### Phase 5 — UI, configuration and lifecycle (D, P0)
+
+Sources: R7/R8 and feature/web-raf-mission-pacing.
+
+- [ ] Complete HUD, all fonts, menu, title, statistics, FLC, transition and capture paths.
+- [ ] Separate world-space and screen-space transforms; preserve raw palette versus gamma-correct screenshot semantics.
+- [ ] Implement actual `renderer=cpu|gpu|auto` selection, CLI/browser precedence and evidence; CPU remains default, Node/headless CPU-only.
+- [ ] Test resize, fullscreen and repeated mode transitions; restore context and rebuild assets safely at frame boundaries, invalidating stale generations.
+- [ ] Strict GPU fails explicitly on unsupported/unavailable GL; auto fallback only with valid state or complete rebuild at safe boundaries.
+- [ ] Integrate browser RAF pacing only after auditing Eem queue guard, without double refresh waiting or changes to event-to-tick assignment.
+- [ ] Exercise title → mission → menu and screenshots on real desktop and browser contexts.
+
+Exit: full game/UI lifecycle works on supported GL/GLES/WebGL contexts, with safe recovery and strict failure.
+
+### Phase 6 — Performance and actual tracing (E, P1)
+
+Sources: R9/R10.
+
+- [x] Add bounded scene caches for solid mask, LUT, glyph and selected static copy source; clipped scratch copies and framebuffer transfer counters.
+- [ ] Integrate actual atlas pages, allocation/eviction, pinning, asset revision and context generation handling.
+- [ ] Implement ordered compatible batches with barriers for dependent effects; compare optimized/unoptimized index output.
+- [ ] Reduce repeated CPU packing, dynamic uploads and temporary textures; profile clipped scratch and LUT cache rather than assume speedup.
+- [ ] Wire real renderer trace adapter and per-frame draw/transfer/cache/memory/timing metrics (multiple frames per simulation tick).
+- [ ] Benchmark representative hardware with repeatable scenes, median/p95/p99, memory bounds and no meaningful scale-1 regression; show improvement at higher supported scales.
+
+Exit: exact parity under optimization, bounded memory and measured real hardware improvement; Mesa correctness is not hardware performance evidence.
+
+### Phase 7 — Active prediction (F, P1)
+
+Source: feature/active-prediction.
+
+- [ ] Integrate detached Myship::predict_visual movement state and non-consuming Vkey live input into existing Smooth.
+- [ ] Preserve interpolation/extrapolation/active prediction modes and at most one-tick forecast horizon.
+- [ ] Keep camera and ship coherent; snap baseline/correction without speculative gameplay effects.
+- [ ] Disable prediction for demo/network/pause/menu/focus loss/shake/unusual modes/controller until validated.
+- [ ] Measure endpoint error and visual latency at matching timestamps; verify unchanged tick input, RNG and checksums.
+
+Exit: improved visual response with unchanged authoritative simulation.
+
+### Phase 8 — Zoom-out 100–150% (G, P1)
+
+Source: docs/zoom-out-plan.
+
+- [ ] Extend RenderViewport with zoom; 100% reference parity, 150% world extent in both axes (480x300 vs 320x200).
+- [ ] Implement read-only expanded gather and terrain rendering, fog/night coverage and map-edge handling.
+- [ ] Keep HUD screen-space, world markers and inverse input mapping correct.
+- [ ] Do not expand simulation activation, collision, AI or RNG; document dormant-object pop-in or cap viewport.
+- [ ] Test continuous supported zoom, widescreen, mixed multiplayer zoom values and identical checksums.
+
+Exit: expanded view without gameplay changes; target stays at physical drawable size.
+
+### Phase 9 — Optional RGB reconstruction (H, P2)
+
+- [ ] Evaluate finer-grid sampling from feature/subpixel-scrolling using the canonical command stream.
+- [ ] Reconstruct resolved RGB only, never interpolate palette indices; retain ordered indexed effects and crisp native mode.
+- [ ] Measure image quality, latency and cost before exposing an option.
+
+Exit: optional quality enhancement with measured benefit; skipping this phase does not block native rendering acceptance.
+
+### Phase 10 — Final acceptance (I, P0/P1)
+
+- [ ] Run unchanged CPU title/sprite/data goldens and all original/golden demos on Windows, Linux, macOS and Node/WASM.
+- [ ] Verify actual strict GPU on supported desktop GL/GLES and browser WebGL (Chrome, Firefox, Safari; supported JSPI/Asyncify paths).
+- [ ] Verify scale, smooth modes, widescreen, fill, resize, fullscreen, screenshot semantics and long-running/repeated mode stability.
+- [ ] Verify LAN/relay multiplayer and tick-assigned inputs at zero/30/60/120/144/240 FPS and irregular cadence; unchanged RNG, builder activation and checksums.
+- [ ] Verify prediction/zoom gates and native visual oracles; record any platform limitations.
+- [ ] Record repeatable physical GPU benchmarks, frame pacing and latency, median/p95/p99, transfers, cache/memory and driver details per protocol below.
+- [ ] Confirm all mandatory acceptance criteria, document results/configuration and assess readiness for merge; do not merge to main without explicit direction.
+
+Exit: mandatory acceptance matrix passes, zero hidden strict fallback, no concealed regression or unsupported performance claim.
+
+### Immediate execution rules
+
+Start with phase 1: obtain ASan/UBSan/GDB evidence, fix each actual crash with a regression fixture, then close phase 2. Do not create parallel renderers or more isolated production diagnostics. While CI runs, prepare independent pure viewport math, prediction fixtures or atlas allocator work if it does not disturb the parity path; production activation follows gate order. Each implementation change must be small, committed to this branch, accompanied by relevant test evidence (or explicitly unverified), and recorded in the current checkpoint. CI polling alone is not implementation progress.
 
 ## Source selection and overlap
 
