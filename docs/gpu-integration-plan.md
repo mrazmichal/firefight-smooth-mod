@@ -181,6 +181,8 @@ Phase 3/4 native shadow slice: wire native_shcopy_spans to ordered GL per-pixel 
 
 Phase 3 logical/physical bridge: project_native_legacy_command converts canonical legacy picture subview clear, rectangle, LUT, sprite and glyph commands to separate physical root. Preserve original artwork dimensions, project subview clip and avoid CPU fallback. Reject copy/sampled/shadow until explicitly mapped. GL/GLES fixture exercises logical subview clear and glyph on nonuniform physical root. Not bound to production Screen yet; new code not built or executed. Full parity remains confirmed at 732e8f1; bf138481 remaining suite in progress.
 
+Phase 3 logical source bridge: map same-root sampledEffect and integral-translation copy from distinct logical subviews to physical root; sample the center of the original logical pixel, preserve copy order/transparency, reject unresolved source/clip and unsupported independent source. GL/GLES fixture checks original sample and copied pixels using independent oracle. New code not built or executed; native production binding remains disabled. bf138481 remaining parity in progress; 1c91168 crash diagnostics successful but not full parity evidence.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

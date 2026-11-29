@@ -149,6 +149,22 @@ inline bool project_native_legacy_command(const Command& logical,
     if(!contains(clip,a)) return false;
     if(c.op==Operation::clear) c.op=Operation::rectangle;
     if(!project_native_rectangle(c,viewport,l*ux,t*uy,r*ux,b*uy)) return false;
+  } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
+    if(!logical.source.aliases(logical.destination)||!contains(clip,a)) return false;
+    logical.source.validate();
+    const auto s=logical.source.rect;
+    const auto sa=logical.sourceArea;
+    if(!contains({0,0,s.w,s.h},sa)) return false;
+    const double sx=double(s.x)+sa.x,sy=double(s.y)+sa.y;
+    if(logical.op==Operation::sampledEffect) {
+      if(sa.w!=1||sa.h!=1||
+         !project_native_sampled_effect(c,viewport,l*ux,t*uy,r*ux,b*uy,
+           (sx+0.5)*ux,(sy+0.5)*uy)) return false;
+    } else {
+      if(sa.w!=a.w||sa.h!=a.h||
+         !project_native_copy(c,viewport,sx*ux,sy*uy,l*ux,t*uy,a.w*ux,a.h*uy))
+        return false;
+    }
   } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
     // Retain artwork scale and decode dimensions; only raster geometry changes.
     // Shadow byte offsets require explicit physical translation at the emitter.

@@ -359,6 +359,46 @@ static int native_logical_commands()
   return 0;
 }
 
+// Independent logical source/destination subviews alias one physical root.
+static int native_logical_source_commands()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
+  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  GpuBackend backend;
+  backend.begin(SurfaceView(gpu),11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 144;
+  SurfaceView src(logical,{1,1,4,4}),dst(logical,{3,2,4,4});
+  Command seed(Operation::rectangle,src); seed.area={1,1,1,1}; seed.color=7;
+  Command native(Operation::rectangle,SurfaceView(gpu));
+  if(!project_native_legacy_command(seed,SurfaceView(gpu),viewport,10,8,native)) return 145;
+  backend.execute(native);
+  Command sampled(Operation::sampledEffect,dst);
+  sampled.source=src; sampled.sourceArea={1,1,1,1}; sampled.area={0,0,2,2};
+  sampled.lut.resize(256);
+  for(int i=0;i<256;++i) sampled.lut[i]=static_cast<unsigned char>((i+31)&255);
+  if(!project_native_legacy_command(sampled,SurfaceView(gpu),viewport,10,8,native) ||
+     native.sourceArea.x!=5||native.sourceArea.y!=5) return 146;
+  backend.execute(native);
+  Command copy(Operation::copy,dst);
+  copy.source=src; copy.sourceArea={1,1,2,2}; copy.area={1,2,2,2};
+  if(!project_native_legacy_command(copy,SurfaceView(gpu),viewport,10,8,native)) return 147;
+  backend.execute(native);
+  const auto raw=backend.capture();
+  auto prior=[](int x,int y) {
+    if(x>=6&&x<10&&y>=4&&y<8) return 38;
+    if(x>=4&&x<6&&y>=4&&y<6) return 7;
+    return 11;
+  };
+  for(int y=0;y<16;++y) for(int x=0;x<20;++x) {
+    const int expected=x>=8&&x<12&&y>=8&&y<12?prior(x-4,y-4):prior(x,y);
+    if(raw[size_t(y)*20+x]!=expected) return 148;
+  }
+  backend.end();
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -1048,6 +1088,7 @@ int main(int argc, char** argv)
     if (!result) result=native_copy_commands();
     if (!result) result=native_shadow_commands();
     if (!result) result=native_logical_commands();
+    if (!result) result=native_logical_source_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
