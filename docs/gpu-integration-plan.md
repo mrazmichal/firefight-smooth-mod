@@ -149,6 +149,8 @@ Phase 2 verification scheduling: run strict net3 parity as its own first gamepla
 
 Phase 2 CI repair and LRU evidence: 534d4be workflow run 46311708852 failed before executing jobs because the previous replacement expanded dollar-apostrophe regex endings into duplicated YAML suffixes. Restore the known-good workflow and insert the two intended blocking replay steps using literal slicing; check the unique analysis/artifact steps and anchored expressions. LRU diagnostic run 46311390415 reached the normal KbdStat::demo_check throw on net3 instead of the prior sprite throw. This is encouraging but GDB stopped before normal replay exit, image/trace comparisons and transfer checks; no full parity claim. No production changes in this repair.
 
+Independent Phase 3 preparation: port R5 gpuConversion5 native indexed raster oracle to current drawable_view/project_quad and portable desktop/GLES readback. Exercise actual 1920x1080, 2560x1440 and 3840x2160 R8UI targets, covered zero, transparent texel, fractional displacement, stationary repeat and camera-relative invariance against full-target pixel-center oracle. No production activation or simulation changes. Current parity 46311821649 pending at inspection; this fixture not built or executed. Explicit full-target readbacks are test-only.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

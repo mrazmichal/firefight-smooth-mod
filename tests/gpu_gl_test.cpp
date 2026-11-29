@@ -63,6 +63,49 @@ static int cache_eviction_commands()
   return 0;
 }
 
+// R5 native-target oracle: actual indexed rasterization, no enlarged legacy
+// buffer. Readback normalizes desktop GL and GLES integer formats.
+static int native_target_commands()
+{
+  const unsigned char art[]={0,1,7,1,0,0,9,1};
+  const auto sprite=vd_gl_sprite_create(2,2,art);
+  if(!sprite) return 93;
+  for(int nh : {1080,1440,2160}) {
+    const int nw=nh*16/9;
+    if(!vd_gl_scene_resize(nw,nh)) return 94;
+    std::vector<unsigned char> last;
+    for(int frame=0;frame<4;++frame) {
+      const std::int64_t cam=frame==3?65536:0;
+      ff_gpu::ViewTransform view{};
+      if(!ff_gpu::drawable_view(cam,cam,nw,nh,200.0*nw/nh,200,view)) return 95;
+      view.origin_x=16.17; view.origin_y=12.17;
+      ff_gpu::DrawableQuad q{};
+      if(!ff_gpu::project_quad(view,cam+(frame?8192:0),cam,1,1,false,q)) return 96;
+      if(!vd_gl_scene_begin(11) ||
+         !vd_gl_scene_sprite(sprite,float(q.x),float(q.y),float(q.w),float(q.h))) return 97;
+      std::vector<unsigned char> raw(std::size_t(nw)*nh);
+      if(!vd_gl_scene_read_indices(raw.data(),raw.size())) return 98;
+      vd_gl_scene_end();
+      for(int y=0;y<nh;++y) for(int x=0;x<nw;++x) {
+        const double sx=(x+0.5-q.x)*2/q.w, sy=(y+0.5-q.y)*2/q.h;
+        unsigned expected=11;
+        if(sx>=0 && sx<2 && sy>=0 && sy<2) {
+          if(sy<1) expected=sx<1?0:7;
+          else if(sx>=1) expected=9;
+        }
+        if(raw[std::size_t(y)*nw+x]!=expected) {
+          std::cerr<<"native mismatch "<<nw<<"x"<<nh<<" frame "<<frame<<" at "<<x<<","<<y<<"\n";
+          return 99;
+        }
+      }
+      if((frame==1 && raw==last) || (frame>=2 && raw!=last)) return 100;
+      last.swap(raw);
+    }
+  }
+  vd_gl_sprite_free(sprite);
+  return 0;
+}
+
 static int mixed_commands()
 {
   using namespace ff_render;
@@ -706,6 +749,7 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) result=cache_eviction_commands();
+    if (!result) result=native_target_commands();
     if (!result) result=mixed_commands();
     if (!result) result=shadow_commands();
     if (!result) result=ownership_commands();
