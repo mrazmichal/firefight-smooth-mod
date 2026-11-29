@@ -101,6 +101,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-5 opt-in frame_trace=1: emit FRAMETRACE rows (mission frame ordinal, local tick, consumed ticks since previous render, interpolation alpha, start-to-start interval ms, total simulation ms, draw ms, conversion ms, presentation ms). First interval is zero; diagnostic logging can perturb performance, and presentation time includes existing waits. No scheduler/rAF change. Parser and timed runtime verification pending; native gate stays closed.
 
+- CPU-5/8 diagnostic frame trace analysis: tests/frame_trace.py parses opt-in FRAMETRACE logs, separates mission sequences, rejects invalid or missing rows, reports FPS, median/p95/p99/max phase durations, catch-up and interpolation counts, optional estimated missed refreshes and warmup exclusion. Synthetic tests run independently in renderer fixtures workflow; diagnostic logging is not hardware acceptance evidence. No scheduler or gameplay changes. Runtime traces pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
