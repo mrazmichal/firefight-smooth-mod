@@ -4,7 +4,7 @@ name: Pages
 on:
   workflow_dispatch:
   push:
-    branches: [main, experimental/mission-render-separation, feature/active-prediction]
+    branches: [main]
     paths-ignore:
       - 'docker/**'
       - '.github/workflows/build-image.yml'
@@ -178,6 +178,8 @@ jobs:
           path: site
 
   deploy:
+    # Only main may publish the assembled site under the Pages environment rules.
+    if: github.ref == 'refs/heads/main'
     needs: assemble
     runs-on: ubuntu-24.04
     permissions:
