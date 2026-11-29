@@ -73,6 +73,8 @@ Gate A lifecycle follow-up: cleared and seeded indexed passes share one raster-s
 
 Gate D transfer instrumentation: cumulative counters record attempted legacy full framebuffer uploads, explicit indexed seeds and indexed readbacks with logical pixel totals. GPU-to-GPU copies and asset/LUT transfers are excluded. Capture fixture now asserts three persistent presentations cause no counted transfers and two explicit captures count exactly two full-root reads. This is synthetic instrumentation, not gameplay trace evidence or measured bandwidth; no local runtime execution claimed.
 
+Gate D gameplay transfer gate: opt-in gpu_transfer_stats=1 logs cumulative framebuffer counters at strict video-mode teardown. Title and level1 parity scripts require no legacy uploads or seeds, and exactly one full-root readback per saved explicit capture (640x400). Missing diagnostics fail the test. Asset uploads and GPU-to-GPU copies remain outside these counters. No runtime execution claimed; CI pending at inspection.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

@@ -303,6 +303,18 @@ void    VD_sdl::quit(int changemode)
   indexed_binding.reset();
   indexed_backend.reset();
   if(indexed_root.storage) {
+    if(Cmd_line::get_int("gpu_transfer_stats",0)) {
+      const auto stats=vd_gl_frame_transfers();
+      char report[256];
+      snprintf(report,sizeof(report),
+        "GPU frame transfers: legacy=%llu seed=%llu readback=%llu uploaded=%llu readpixels=%llu",
+        static_cast<unsigned long long>(stats.legacy_uploads),
+        static_cast<unsigned long long>(stats.scene_seeds),
+        static_cast<unsigned long long>(stats.scene_readbacks),
+        static_cast<unsigned long long>(stats.uploaded_pixels),
+        static_cast<unsigned long long>(stats.readback_pixels));
+      MESSAGE("%s",report);
+    }
     // End the owning pass before destroying its scene and mode-local caches.
     // Even a same-size replacement mode must acquire a fresh scene generation.
     if(gl_on) vd_gl_scene_free();
