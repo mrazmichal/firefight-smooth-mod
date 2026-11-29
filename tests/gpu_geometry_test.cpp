@@ -161,5 +161,25 @@ int main()
   if(viewport_from_world(0,0,0,0,0,0,320,200,viewport) ||
      viewport_from_world(100,100,10,0,100,100,320,200,viewport) ||
      viewport.world_w!=400) return 54;
+  // World-to-command geometry: anchor offsets in original hires texels.
+  if(!viewport_from_world(1920,1080,0,0,1920,1080,320,200,viewport)) return 55;
+  NativeSpriteGeometry sprite{};
+  if(!native_sprite_geometry(viewport,65536+8192,65536,65536,65536,
+      -1,2,4,6,0,0,320,200,sprite)) return 56;
+  if(sprite.x16!=-147456 || sprite.y16!=353894 ||
+     sprite.w!=12 || std::abs(sprite.h-16.2)>1e-9 ||
+     sprite.clip.x||sprite.clip.y||sprite.clip.w!=1920||sprite.clip.h!=1080) return 57;
+  NativeSpriteGeometry same{};
+  if(!native_sprite_geometry(viewport,INT64_MAX,INT64_MIN+1,INT64_MAX-8192,INT64_MIN+1,
+      -1,2,4,6,0,0,320,200,same) ||
+      same.x16!=sprite.x16||same.y16!=sprite.y16) return 58;
+  if(!native_sprite_geometry(viewport,0,0,0,0,0,0,4,6,0.25,1,2,3,same) ||
+     same.clip.x!=1||same.clip.y!=5||same.clip.w!=11||same.clip.h!=11) return 59;
+  std::int64_t fixed=123;
+  if(physical_fixed16(140737488355328.0,fixed)||fixed!=123 ||
+     !physical_fixed16(-140737488355328.0,fixed)||fixed!=INT64_MIN ||
+     physical_fixed16(NAN,fixed)) return 60;
+  if(native_sprite_geometry(viewport,0,0,0,0,0,0,0,6,0,0,320,200,same) ||
+     same.clip.w!=11) return 61;
   return 0;
 }

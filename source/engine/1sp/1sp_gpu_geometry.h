@@ -137,4 +137,46 @@ inline bool drawable_scissor(int target_w,int target_h,double left,double top,
   out={l,target_h-b,r-l,b-t};
   return true;
 }
+// Encode a projected sprite for the canonical fractional16 command.
+// The artwork extent remains independent of the physical raster extent.
+// Offsets are in original hires texels, not scaled legacy pixels.
+struct NativeSpriteGeometry {
+  std::int64_t x16,y16;
+  double w,h;
+  CopyBounds clip; // top-left physical coordinates, unlike GL scissor
+};
+inline bool physical_fixed16(double p,std::int64_t& out)
+{
+  const double scaled=std::round(p*65536.0);
+  // 2^63 is exactly representable; INT64_MAX rounded to double is not.
+  const double limit=9223372036854775808.0;
+  if(!std::isfinite(scaled)||scaled < -limit||scaled>=limit) return false;
+  out=static_cast<std::int64_t>(scaled);
+  return true;
+}
+inline bool native_sprite_geometry(const RenderViewport& viewport,
+                    std::int64_t x,std::int64_t y,std::int64_t cx,std::int64_t cy,
+                    int offset_x,int offset_y,int texels_w,int texels_h,
+                    double left,double top,double right,double bottom,
+                    NativeSpriteGeometry& out)
+{
+  ViewTransform view{};
+  if(!viewport.transform(cx,cy,view)||texels_w<=0||texels_h<=0) return false;
+  // Add artwork anchor offsets after camera subtraction, avoiding signed
+  // fixed-point overflow even near the limits of world coordinates.
+  view.origin_x=offset_x*0.5*view.pixels_per_unit_x;
+  view.origin_y=offset_y*0.5*view.pixels_per_unit_y;
+  DrawableQuad quad{};
+  if(!project_quad(view,x,y,texels_w*0.5,texels_h*0.5,false,quad)) return false;
+  NativeSpriteGeometry next{};
+  if(!physical_fixed16(quad.x,next.x16)||!physical_fixed16(quad.y,next.y16)) return false;
+  CopyBounds scissor{};
+  if(!drawable_scissor(viewport.w,viewport.h,left*view.pixels_per_unit_x,
+      top*view.pixels_per_unit_y,right*view.pixels_per_unit_x,
+      bottom*view.pixels_per_unit_y,scissor)) return false;
+  next.w=quad.w; next.h=quad.h;
+  next.clip={scissor.x,viewport.h-scissor.y-scissor.h,scissor.w,scissor.h};
+  out=next;
+  return true;
+}
 } // namespace ff_gpu

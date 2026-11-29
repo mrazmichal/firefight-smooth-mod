@@ -161,6 +161,8 @@ Phase 3 device contract: route strict indexed VD_sdl presentation through Render
 
 Phase 3 canonical fractional sprite slice: define fractional16 command origin as root-local physical 16.16 pixels, with independent nativeW/nativeH and unchanged scaled artwork extent for RLE decode. GpuBackend accepts fractional sprite commands on full root, preserves clip and mirror, rejects legacy byte-offset shadows and other fractional operations fail-closed. Add GL/GLES command-stream oracle with fractional position, nonuniform extent, scale 3 artwork, clipping, mirror and covered zero; verify unsupported shadow invalidates pass. No production emitter or native root activation; remaining parity suite 46312076909 still running. New code not built or executed.
 
+Phase 3 geometry adapter: add native_sprite_geometry and checked physical_fixed16 encoding for canonical fractional sprite origin, extent and top-left clip. Original hires texel offsets are applied after camera subtraction, avoiding double Screen::k and signed overflow. Tests cover near-limit camera invariance, anisotropic projection, fractional clip and invalid input preservation. Still no production emitter or native activation; CI 46312076909 remaining missions running, new code not built or executed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
