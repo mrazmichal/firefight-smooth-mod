@@ -57,6 +57,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0 regression gate: CI [46310318942](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46310318942) on 22c1bb5 reports MSVC C3493 in fractionalBounds (local constants used by a captureless lambda). Explicitly capture the constants; arithmetic and raster behavior unchanged. Pages [46310318855](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46310318855) succeeded for 22c1bb5. Linux/Node jobs were still running at inspection. Rebuild and regression acceptance remain pending.
 
+- CPU-0 browser smoke extension: existing tests/renderer_smoke.py gains explicit GL/SDL selection, timed smooth replay with composited canvas nonuniformity check, Ready and restart-to-Ready checks, and failed request reporting. Existing fast GL invocation remains the default; real browser execution and full acceptance remain pending. No game code or pacing change.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

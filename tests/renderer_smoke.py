@@ -1,5 +1,6 @@
 """Desktop presentation and browser demo smoke; neither proves GPU gameplay."""
 import argparse
+import base64
 import json
 import subprocess
 import tempfile
@@ -19,28 +20,70 @@ def desktop(exe):
         if "using the SDL renderer" in log or "video: SDL renderer" in log:
             raise RuntimeError("desktop GL presentation fallback")
 
-def browser(url, engine, asyncify):
+def nonblank_frame(page):
+    # Read the composited canvas, not the WebGL drawing buffer (which may
+    # already have been discarded after presentation).
+    png = page.locator("#canvas").screenshot(timeout=10000)
+    return page.evaluate("""async encoded => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + encoded;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, 64, 64);
+        const data = ctx.getImageData(0, 0, 64, 64).data;
+        for (let i = 4; i < data.length; i += 4) {
+            if (data[i] !== data[0] || data[i+1] !== data[1] ||
+                data[i+2] !== data[2]) return true;
+        }
+        return false;
+    }""", base64.b64encode(png).decode("ascii"))
+
+
+def browser(url, engine, asyncify, gl=1, timed=False, restart=False):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         instance = getattr(p, engine).launch(headless=True)
         try:
             page = instance.new_page()
-            logs, errors = [], []
+            logs, errors, missing = [], [], []
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(url.rstrip("/") + "/?demo=level1&fast&gl=1" + ("&asyncify" if asyncify else ""))
+            page.on("response", lambda response: missing.append(f"{response.status} {response.url}")
+                    if response.status >= 400 else None)
+            page.on("requestfailed", lambda request: missing.append(f"{request.failure} {request.url}"))
+            page.goto(url.rstrip("/") + f"/?demo=level1&gl={gl}" +
+                      ("&smooth=2" if timed else "&fast") + ("&asyncify" if asyncify else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
+            page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
             page.locator("#play").click(timeout=120000)
             page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
-            page.wait_for_function("document.querySelector('#status').textContent === 'The game has ended.'", timeout=240000)
-            if errors or not any("in sync to the end" in line for line in logs):
-                raise RuntimeError("browser replay failed: " + str(errors))
-            if not any("video: OpenGL " in line for line in logs) or any("using the SDL renderer" in line for line in logs):
-                raise RuntimeError("browser GL presentation not proven")
+            if timed:
+                # A first-frame callback alone does not prove visible pixels.
+                for _ in range(30):
+                    if nonblank_frame(page):
+                        break
+                    page.wait_for_timeout(100)
+                else:
+                    raise RuntimeError("no nonuniform canvas frame observed")
+            page.wait_for_function("document.querySelector('#status').textContent === 'The game has ended.'", timeout=600000 if timed else 240000)
+            if errors or missing or not any("in sync to the end" in line for line in logs):
+                raise RuntimeError("browser replay failed: " + str(errors + missing))
+            if gl:
+                if not any("video: OpenGL " in line for line in logs) or any("using the SDL renderer" in line for line in logs):
+                    raise RuntimeError("browser GL presentation not proven")
+            elif not any("video: SDL renderer" in line for line in logs):
+                raise RuntimeError("browser SDL presentation not proven")
+            if restart:
+                page.get_by_role("button", name="Play again").click()
+                page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
+                if errors or missing:
+                    raise RuntimeError("browser restart failed: " + str(errors + missing))
         finally:
-            print(json.dumps({"console": logs, "page_errors": errors}, indent=2))
+            print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": missing}, indent=2))
             instance.close()
     return 0
 
@@ -51,6 +94,9 @@ def main():
     p.add_argument("--url")
     p.add_argument("--engine", choices=["chromium", "firefox", "webkit"], default="chromium")
     p.add_argument("--asyncify", action="store_true")
+    p.add_argument("--gl", type=int, choices=[0, 1], default=1, help="browser presentation backend")
+    p.add_argument("--timed", action="store_true", help="browser real-time smooth replay and canvas check")
+    p.add_argument("--restart", action="store_true", help="verify browser reload returns to Ready")
     a = p.parse_args()
     if a.mode == "desktop":
         if not a.exe:
@@ -59,7 +105,7 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
-    return browser(a.url, a.engine, a.asyncify)
+    return browser(a.url, a.engine, a.asyncify, a.gl, a.timed, a.restart)
 
 if __name__ == "__main__":
     raise SystemExit(main())
