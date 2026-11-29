@@ -1,0 +1,40 @@
+name: GPU standalone fixtures
+on:
+  push:
+    branches: [gpuConversionIntegration]
+    paths:
+      - 'source/engine/1sp/**'
+      - 'tests/**'
+      - '.github/workflows/gpu-standalone-fixtures.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run independent fixtures
+        env:
+          CXX: ${{ matrix.compiler }}
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: |
+          set -eu
+          for fixture in render_surface gpu_geometry gpu_rle gpu_cache gpu_optimization renderer_config flic_decode; do
+            echo "::group::$fixture"
+            "$CXX" -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -I source/engine/1sp "tests/${fixture}_test.cpp" -o "/tmp/${fixture}_test"
+            "/tmp/${fixture}_test"
+            echo "::endgroup::"
+          done
+  frame-trace-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'frame_trace_test.py'

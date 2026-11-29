@@ -20,6 +20,8 @@ Latest CPU tip at inspection: [6396392](https://github.com/mrazmichal/firefight-
 
 P0-1: 1sp_lreb.cpp is already byte-identical to donor; retain it. Extract bounded FLC decoder, production wrapper, palette scratch capacity guard and packet fixture from current donor; port optional ordered RLE run metadata and boundary/atomic failure fixture without changing default pixel output or losing existing GPU RLE tests. Register flic_decode in CTest and synthetic GPU parity workflow. Existing GPU-specific code, frame transfer policy and goldens unchanged. Recipient CI 46324226598 and parity 46324226612 pending at inspection; current engine build unverified. No new prediction/zoom activation. Next P0-2: obtain actual build evidence and correct errors; port independent sanitizer/cadence fixtures.
 
+P0-2 standalone gate: donor tip rechecked, unchanged at 6396392. Import donor frame_trace.py and frame_trace_test.py verbatim (analysis consumer only; actual FRAMETRACE producer remains P1-6). Add independent GPU standalone GCC/Clang ASan/UBSan workflow covering existing branch-specific surface, geometry, RLE, cache, optimization, renderer configuration and FLC fixtures without SDL/GL or full dependency build; no concurrency cancellation policy. Keep GPU-specific fixtures, do not replace with incompatible NativeCpuTarget tests. CI 46324757826 and parity 46324757839 pending on c53db1c, prior runs cancelled. New workflow has not executed; no current engine or sanitizer acceptance. Next reconcile cadence trace producer and investigate actual CI results before enabling features.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
