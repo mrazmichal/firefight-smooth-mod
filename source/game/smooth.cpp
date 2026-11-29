@@ -3,14 +3,16 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
-#include "headers.h"
 #include <1sp_subpixel.h>
+#include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
 
 int Smooth::smooth_mode=Smooth::OFF;
 int Smooth::frame_active=0;
 int Smooth::in_main_loop=0;
+static int subpixel_requested=0;
+int Smooth::subpixel_enabled(void) { return subpixel_requested&&frame_active; }
 
 namespace {
 
@@ -67,7 +69,7 @@ Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camer
 Spot ship_fine={0,0};
 
 // Frame-owned transforms, prepared once before any draw call.
-struct VisualEntry { Visible *v; int px,py; };
+struct VisualEntry { Visible *v; int px,py; double dx,dy; };
 VisualEntry visual[TABLE_SIZE];
 struct PlaneTransform { int origin[2]; int fx,fy; double sample_x,sample_y; };
 PlaneTransform planes[9];
@@ -204,6 +206,9 @@ void Smooth::init(void)
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
+  int sub=(int)Registry::get_int("Mods","subpixel",0);
+  Registry::set_int("Mods","subpixel",(unsigned)(sub!=0));
+  subpixel_requested=Cmd_line::get_int("subpixel",sub)!=0;
   SDL_DisplayMode m;
   if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
     refresh_gap=1.0/m.refresh_rate;
@@ -395,7 +400,7 @@ void Smooth::end_frame(void)
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
 // position model wants it (screen_pixels); View::run's origin is the simulation's camera.
-static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy,double &dx,double &dy)
 {
   long long x=v->get_fine_x();
   long long y=v->get_fine_y();
@@ -419,8 +424,11 @@ static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
     }
   }
   int s=scale();
-  fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
-  fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);
+  const int rx=screen_pixels(x,cam.x,standing), ry=screen_pixels(y,cam.y,standing);
+  fx=rx-s*(ax-sim_cam_x);
+  fy=ry-s*(ay-sim_cam_y);
+  dx=(standing?to_pixels(x)-(double)cam.x*s/ONE:(double)(x-cam.x)*s/ONE)-rx;
+  dy=(standing?to_pixels(y)-(double)cam.y*s/ONE:(double)(y-cam.y)*s/ONE)-ry;
 }
 
 namespace {
@@ -433,7 +441,7 @@ void prepare_object(Visible *v)
     if (e.v==v) return;
     if (!e.v)
     {
-      calculate_object_shift(v,0,0,e.px,e.py);
+      calculate_object_shift(v,0,0,e.px,e.py,e.dx,e.dy);
       e.v=v;
       return;
     }
@@ -441,7 +449,7 @@ void prepare_object(Visible *v)
 }
 }
 
-static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy,double &dx,double &dy)
 {
   unsigned i=slot_of(v);
   for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
@@ -451,12 +459,13 @@ static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
     {
       fx=e.px-scale()*ax;
       fy=e.py-scale()*ay;
+      dx=e.dx; dy=e.dy;
       return;
     }
     if (!e.v) break;
   }
   // Radar targets can be outside the view list. Retain the same visual model.
-  calculate_object_shift(v,ax,ay,fx,fy);
+  calculate_object_shift(v,ax,ay,fx,fy,dx,dy);
 }
 
 void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
@@ -469,8 +478,9 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     return;
   }
   int fx,fy;
-  object_shift(v,v->get_x(),v->get_y(),fx,fy);
-  screen.set_fine(refx,refy,fx,fy);
+  double dx,dy;
+  object_shift(v,v->get_x(),v->get_y(),fx,fy,dx,dy);
+  screen.set_fine(refx,refy,fx,fy,dx,dy);
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
@@ -478,8 +488,9 @@ void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
   if (!frame_active||!v)
     return;
   int fx,fy;
-  object_shift(v,ax,ay,fx,fy);
-  screen.set_fine(screen.ox,screen.oy,fx,fy);
+  double dx,dy;
+  object_shift(v,ax,ay,fx,fy,dx,dy);
+  screen.set_fine(screen.ox,screen.oy,fx,fy,dx,dy);
 }
 
 Visible *Smooth::followed_ship(void)
@@ -537,6 +548,14 @@ double Smooth::parallax_delta(double mul,int w,int vertical)
     return 0;
   double c=vertical?cam_y:cam_x;
   return mul*c-w;
+}
+
+double Smooth::parallax_residual(double mul,int w,int vertical,int raster_shift)
+{
+  if (!frame_active) return 0;
+  const double d=-scale()*parallax_delta(mul,w,vertical)-raster_shift;
+  // Background may clamp the integer shift to its drawing margin.
+  return d>-1.001&&d<1.001?d:0;
 }
 
 int Smooth::pixels_per_unit(void)
