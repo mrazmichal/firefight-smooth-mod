@@ -47,19 +47,30 @@ static std::vector<unsigned char> gpu_reference;
 
 bool Screen::gpu_sprite_pass_begin()
 {
+  const bool strict=Cmd_line::get_int("gpu_sprite_pass",0)>=2;
   if (gpu_pass_screen || onscreen || type!=Spr::hires || debug_origins ||
-      !adr || real_sx<=0 || real_sy<=0 || real_llen<real_sx) return false;
-  if (!vd_gl_scene_resize(real_sx,real_sy) || !vd_gl_scene_begin(0)) return false;
-  if (!vd_gl_scene_seed(adr,real_llen)) { vd_gl_scene_end(); return false; }
-  gpu_pass_screen=this;
-  gpu_pass_ok=true;
-  gpu_pass_draws=0;
-  gpu_pass_verify=Cmd_line::get_int("gpu_sprite_pass",0)>=2;
-  if (gpu_pass_verify) {
+      !adr || real_sx<=0 || real_sy<=0 || real_llen<real_sx) {
+    if (strict) FAILURE("R3 strict GPU sprite pass: unsupported screen");
+    return false;
+  }
+  if (strict) {
     gpu_reference.resize(size_t(real_llen)*real_sy);
     for (int y=0;y<real_sy;++y)
       memcpy(gpu_reference.data()+size_t(y)*real_llen,adr+size_t(y)*real_llen,real_sx);
   }
+  if (!vd_gl_scene_resize(real_sx,real_sy) || !vd_gl_scene_begin(0)) {
+    if (strict) FAILURE("R3 strict GPU sprite pass: no indexed GL target");
+    return false;
+  }
+  if (!vd_gl_scene_seed(adr,real_llen)) {
+    vd_gl_scene_end();
+    if (strict) FAILURE("R3 strict GPU sprite pass: seed failed");
+    return false;
+  }
+  gpu_pass_screen=this;
+  gpu_pass_ok=true;
+  gpu_pass_draws=0;
+  gpu_pass_verify=strict;
   return true;
 }
 
