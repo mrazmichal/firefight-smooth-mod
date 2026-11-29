@@ -32,3 +32,14 @@ unsigned vd_gl_sprite_create(int w, int h, const unsigned char *index_coverage);
 void vd_gl_sprite_free(unsigned texture);
 int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
                       int view_w, int view_h);
+
+// Experimental indexed scene target. Only opaque sprites so far. Render at
+// drawable resolution, end the pass, then resolve the palette to the window.
+// All calls use the owning GL context; do not interleave legacy draws in a pass.
+void vd_gl_palette(const unsigned *argb);
+int vd_gl_scene_resize(int w, int h);
+void vd_gl_scene_free();
+int vd_gl_scene_begin(unsigned color);
+int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
+void vd_gl_scene_end();
+int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);

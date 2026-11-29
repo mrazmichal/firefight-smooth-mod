@@ -45,6 +45,12 @@
   X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
   X(void, Clear, (GLbitfield)) \
   X(void, Disable, (GLenum)) \
+  X(void, GenFramebuffers, (GLsizei, GLuint*)) \
+  X(void, DeleteFramebuffers, (GLsizei, const GLuint*)) \
+  X(void, BindFramebuffer, (GLenum, GLuint)) \
+  X(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
+  X(GLenum, CheckFramebufferStatus, (GLenum)) \
+  X(void, ClearBufferuiv, (GLenum, GLint, const GLuint*)) \
   X(void, DrawArrays, (GLenum, GLint, GLsizei))
 
 namespace {
@@ -56,6 +62,9 @@ struct Gl { FF_GL_FUNCTIONS(FF_GL_DECLARE) } gl;
 SDL_GLContext context;
 GLuint program, vao, image, palette;
 GLuint sprite_program;
+GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
+int scene_w, scene_h;
+bool scene_active;
 GLint sprite_origin, sprite_extent, sprite_view;
 GLint  u_size, u_sharp;
 int    tex_w, tex_h;
@@ -184,6 +193,52 @@ bool init_sprite_program()
   return true;
 }
 
+const char *scene_fragment =
+#ifdef __EMSCRIPTEN__
+  "precision highp usampler2D;\n"
+#endif
+  "uniform usampler2D sprite;\n"
+  "in vec2 uv;\n"
+  "layout(location=0) out uint index_out;\n"
+  "void main() {\n"
+  "  ivec2 n = textureSize(sprite, 0);\n"
+  "  uvec2 t = texelFetch(sprite, clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n-1), 0).rg;\n"
+  "  if (t.g == 0u) discard;\n"
+  "  index_out = t.r;\n"
+  "}\n";
+
+const char *scene_present_fragment =
+#ifdef __EMSCRIPTEN__
+  "precision highp usampler2D;\n"
+#endif
+  "uniform usampler2D scene;\n"
+  "uniform sampler2D palette;\n"
+  "in vec2 uv;\n"
+  "out vec4 color;\n"
+  "void main() {\n"
+  "  ivec2 n = textureSize(scene, 0);\n"
+  "  ivec2 p = clamp(ivec2(floor(vec2(uv.x, 1.0-uv.y)*vec2(n))), ivec2(0), n-1);\n"
+  "  color = texelFetch(palette, ivec2(int(texelFetch(scene,p,0).r),0),0);\n"
+  "}\n";
+
+GLuint link_scene_program(const char *vertex, const char *fragment)
+{
+  GLuint vs = compile(GL_VERTEX_SHADER, vertex);
+  if (!vs) return 0;
+  GLuint fs = compile(GL_FRAGMENT_SHADER, fragment);
+  if (!fs) { gl.DeleteShader(vs); return 0; }
+  GLuint p = gl.CreateProgram();
+  gl.AttachShader(p, vs);
+  gl.AttachShader(p, fs);
+  gl.LinkProgram(p);
+  gl.DeleteShader(vs);
+  gl.DeleteShader(fs);
+  GLint ok = 0;
+  gl.GetProgramiv(p, GL_LINK_STATUS, &ok);
+  if (!ok) { gl.DeleteProgram(p); return 0; }
+  return p;
+}
+
 int fail (const char *what)
 {
   if (what)
@@ -298,6 +353,9 @@ void vd_gl_quit (void)
 {
   if (context)
   {
+    vd_gl_scene_free();
+    if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
+    if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);
     vd_gl_free_texture();
     if (gl.DeleteTextures && palette)
       gl.DeleteTextures(1, &palette);
@@ -310,6 +368,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
+  scene_draw_program = scene_present_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
   memset(&gl, 0, sizeof(gl));
@@ -356,10 +415,9 @@ void vd_gl_free_texture (void)
   tex_w = tex_h = 0;
 }
 
-void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
+void vd_gl_palette(const unsigned *argb)
 {
-  if (!image)
-    return;
+  if (!context || !argb) return;
   unsigned char now[256*4];
   for (int i = 0; i < 256; i++)  // 0xAARRGGBB to R, G, B, A bytes
   {
@@ -377,6 +435,13 @@ void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
     gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     gl.ActiveTexture(GL_TEXTURE0);
   }
+}
+
+void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
+{
+  if (!image) return;
+  vd_gl_palette(argb);
+  gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RED, GL_UNSIGNED_BYTE, buf);
 }
@@ -442,6 +507,112 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
   gl.Uniform2f(sprite_origin, x, y);
   gl.Uniform2f(sprite_extent, w, h);
   gl.Uniform2f(sprite_view, float(view_w), float(view_h));
+  gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  gl.BindTexture(GL_TEXTURE_2D, image);
+  gl.UseProgram(program);
+  return gl.GetError() == GL_NO_ERROR;
+}
+
+void vd_gl_scene_free()
+{
+  if (context && scene_fbo && gl.DeleteFramebuffers)
+  {
+    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.DeleteFramebuffers(1, &scene_fbo);
+  }
+  if (context && scene_image && gl.DeleteTextures)
+    gl.DeleteTextures(1, &scene_image);
+  scene_fbo = scene_image = 0;
+  scene_w = scene_h = 0;
+  scene_active = false;
+}
+
+int vd_gl_scene_resize(int w, int h)
+{
+  if (!context || w <= 0 || h <= 0 || scene_active) return 0;
+  if (scene_fbo && w == scene_w && h == scene_h) return 1;
+  if (!scene_draw_program)
+    scene_draw_program = link_scene_program(sprite_vertex_src, scene_fragment);
+  if (!scene_present_program)
+    scene_present_program = link_scene_program(vertex_src, scene_present_fragment);
+  if (!scene_draw_program || !scene_present_program) return 0;
+  vd_gl_scene_free();
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.GenTextures(1, &scene_image);
+  gl.BindTexture(GL_TEXTURE_2D, scene_image);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  gl.TexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, w, h, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, NULL);
+  gl.GenFramebuffers(1, &scene_fbo);
+  gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+  gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, scene_image, 0);
+  bool ok = scene_fbo && scene_image &&
+    gl.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  gl.BindTexture(GL_TEXTURE_2D, image);
+  if (gl.GetError() != GL_NO_ERROR || !ok) { vd_gl_scene_free(); return 0; }
+  scene_w = w;
+  scene_h = h;
+  return 1;
+}
+
+int vd_gl_scene_begin(unsigned color)
+{
+  if (!context || !scene_fbo || scene_active || color > 255) return 0;
+  gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+  gl.Viewport(0, 0, scene_w, scene_h);
+  gl.Disable(GL_BLEND);
+  gl.Disable(GL_DEPTH_TEST);
+  gl.Disable(GL_DITHER);
+  gl.Disable(GL_SCISSOR_TEST);
+  const GLuint value[4] = {color, 0, 0, 0};
+  gl.ClearBufferuiv(GL_COLOR, 0, value);
+  if (gl.GetError() != GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER, 0); return 0; }
+  scene_active = true;
+  return 1;
+}
+
+int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h)
+{
+  if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0)) return 0;
+  gl.UseProgram(scene_draw_program);
+  gl.BindVertexArray(vao);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D, texture);
+  gl.Uniform1i(gl.GetUniformLocation(scene_draw_program, "sprite"), 0);
+  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "origin"), x, y);
+  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "extent"), w, h);
+  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "view"), float(scene_w), float(scene_h));
+  gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  gl.BindTexture(GL_TEXTURE_2D, image);
+  gl.UseProgram(program);
+  return gl.GetError() == GL_NO_ERROR;
+}
+
+void vd_gl_scene_end()
+{
+  if (!scene_active) return;
+  gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  scene_active = false;
+}
+
+int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
+{
+  if (!context || !scene_fbo || scene_active || !palette_valid ||
+      out_w <= 0 || out_h <= 0 || w <= 0 || h <= 0) return 0;
+  gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  gl.Viewport(0, 0, out_w, out_h);
+  gl.ClearColor(0, 0, 0, 1);
+  gl.Clear(GL_COLOR_BUFFER_BIT);
+  gl.Viewport(x, out_h-y-h, w, h);
+  gl.UseProgram(scene_present_program);
+  gl.BindVertexArray(vao);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D, scene_image);
+  gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "scene"), 0);
+  gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "palette"), 1);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
