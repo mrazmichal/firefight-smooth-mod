@@ -67,7 +67,7 @@ void View::run(Screen& screen,int plane)
       Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
       Visible *v=space[j].ptr;
       long long x,y,cx,cy;
-      if (plane<9 && Smooth::visual_position(v,x,y,cx,cy))
+      if (gpu_demo_enabled() && plane<9 && Smooth::visual_position(v,x,y,cx,cy))
         gpu_demo_object(screen,x,y,cx,cy,v->get_x(),v->get_y());
       v->draw_object(screen,plane);
       gpu_demo_object_end();
