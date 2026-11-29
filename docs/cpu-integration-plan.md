@@ -15,6 +15,12 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 - [x] SurfaceStorage/View, Command, Backend, CpuBackend, Queue and legacy sprite adapter exist; fractional geometry is not yet implemented.
 - [ ] Verify CI and real browser runtime. At inspection CI 46304764137 and Pages 46304764169 in progress. Other branch Pages workflows may overwrite /cpu/; coordinate deployment only with explicit permission to edit those branches.
 
+## Current user-reported bugs and HUD task — 2026-11-29
+
+- [ ] **Weather coverage (rain and snow):** tile the existing periodic particle field across the entire visible world viewport, including both widescreen side strips and zoom-out margins. Preserve original density, size, interpolation, simulation and RNG. Widescreen fix committed in [c6b2df1](https://github.com/mrazmichal/firefight-smooth-mod/commit/c6b2df145d8c4a5c5f276f69149b06dea7bc4da3); build and visual verification pending.
+- [ ] **Black screen after player death:** reproduce in the CPU web build, diagnose the existing single-player death/fade/mission restart sequence and restore original behavior (automatic mission restart where intended). Inspect legacy/native framebuffer handoff only where applicable; verify restart actually completes, including JSPI and Asyncify. No fix committed yet.
+- [ ] **HUD/UI scale:** reduce the in-mission HUD to 50% of its original linear size (half width and half height), keeping the HUD horizontally centered in the visible viewport, not moving it to the widescreen edges. Preserve original proportions, relative layout and vertical anchoring; keep HUD scaling independent of world/camera projection and do not change gameplay or input coordinates. Verify readability, placement and clipping at stock and widescreen aspect ratios and with zoom-out. No fix committed yet.
+
 ## Implementation checkpoint — 2026-11-29
 
 - [x] CPU-0 shared RLE/FLC alignment and offset fixes extracted from bdd717b into [9257497](https://github.com/mrazmichal/firefight-smooth-mod/commit/92574976151e75d9e44de3ffb5c66b213e58408a). Current CPU file blobs matched source parent; RLE Buffer uses a fixed allocation, so retained write pointers do not move. Full sprite/demo/golden/sanitizer verification pending.
