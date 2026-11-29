@@ -191,10 +191,11 @@ inline bool project_native_legacy_command(const Command& logical,
                                logical.logicalShadowDx) return false;
       const double dx=double(logical.logicalShadowDx)*viewport.w/picture_w;
       const double dy=double(logical.logicalShadowDy)*viewport.h/picture_h;
-      const double ix=std::round(dx),iy=std::round(dy);
-      if(!std::isfinite(dx)||!std::isfinite(dy)||
-         std::abs(dx-ix)>1e-9||std::abs(dy-iy)>1e-9||
-         std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
+      // Same pixel-center nearest-index contract as native rectangle copy.
+      // Quantize only the source displacement, not the sprite coverage.
+      if(!std::isfinite(dx)||!std::isfinite(dy)) return false;
+      const double ix=std::floor(dx+0.5),iy=std::floor(dy+0.5);
+      if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
       c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
       c.shadowOffset=0;
     }

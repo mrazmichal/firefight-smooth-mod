@@ -447,6 +447,18 @@ static int logical_shadow_projection()
   if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 151;
   c.logicalShadow=true; c.shadowOffset=9;
   if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 152;
+  // Nonuniform fractional scale, including signed half ties. Keep the
+  // logical byte offset consistent with the explicit 2D displacement.
+  auto fractional=std::make_shared<SurfaceStorage>(17,12,17,Role::visual);
+  if(!ff_gpu::viewport_from_world(17,12,0,0,17,12,10,8,viewport)) return 164;
+  for(int dx : {-3,-2,-1,0,1,2,3}) for(int dy : {-3,-1,0,1,3}) {
+    c.logicalShadowDx=dx; c.logicalShadowDy=dy; c.shadowOffset=dy*10+dx;
+    if(!project_native_legacy_command(c,SurfaceView(fractional),viewport,10,8,out)||
+       !out.nativeShadow||out.shadowDx!=int(std::floor(dx*17.0/10+0.5))||
+       out.shadowDy!=int(std::floor(dy*12.0/8+0.5))||
+       out.shadowOffset!=0||out.coordinates!=Coordinates::fractional16)
+      return 165;
+  }
   return 0;
 }
 

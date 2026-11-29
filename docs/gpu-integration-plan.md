@@ -205,6 +205,8 @@ Phase 3 fractional same-root copy: define nearest indexed source by floor(destin
 
 Regression fix: crash diagnostics 46316543480 built successfully but strict title and net3 aborted with GL operation failed. Source inspection found mode 10 branch accidentally inserted into prototype RGB sprite shader (undeclared uniforms/output), not indexed scene effect shader. Move it to scene_effect_fragment; legacy prototype unchanged. This is a concrete shader defect; rerun required to verify all failures resolved. Fractional shadow work deferred to prioritize parity.
 
+Phase 3 fractional native shadow projection: use the same pixel-center nearest-index displacement as same-root copy, leaving fractional sprite coverage and ordered shadow execution intact. Add 35 signed translation cases at nonuniform 17x12/10x8 scaling including half ties. Legacy byte-offset validation remains mandatory. New projection test unexecuted; shader regression fix a85694f still awaiting CI, no parity acceptance claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
