@@ -470,7 +470,7 @@ void Game::main_loop(void)
       // Explicit replay-only visual probe. Exercise the no-step render path
       // once per rendered tick without polling input or advancing simulation.
       if (stepped && render_every==1 && Eem::untimed && !Comm::headless &&
-          Smooth::smooth_mode==Smooth::FRAMES &&
+          Smooth::interpolated_frames_enabled() &&
           Cmd_line::get_int("replay_interpolation_probe",0) &&
           Cmd_line::get_int("replay_visual_clock",0) &&
           Cmd_line::get_int("fast",0) && Cmd_line::get_int("sos_none",0))

@@ -21,6 +21,8 @@ class Visible;
 class Smooth
 {
   public:
+  static bool interpolated_frames_enabled() { return smooth_mode==FRAMES; }
+
    enum Mode
    {
      OFF    =0,

@@ -247,6 +247,8 @@ Phase 4 cross-mode determinism: use the smooth=0 CPU trace as a CTest fixture fo
 
 Phase 4 CI fixture reuse: run smooth=0, smooth=1 and deterministic smooth=2 in a single CTest invocation, so the shared baseline is executed once and fixture dependencies are respected. Keep resolution matrix independent even on failure. No acceptance criteria removed. New workflow not executed; dependent smooth tests are intentionally skipped if the reference fixture fails.
 
+Build regression repair: diagnostic runs 46320179991 and 46320030011 failed debug/release compilation because game.cpp accessed private Smooth::smooth_mode. Expose a read-only predicate for FRAMES and use it in the replay probe gate. Earlier native acceptance run 46317560473 failed with Native backend not activated, not timeout; independent run 46318895624 completed native level1 (4278 blocks) and net3 (1897 blocks). Full strict title/remaining mission parity passed on 7e690d7. New repair not built; native acceptance and newer synthetic failures remain open.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
