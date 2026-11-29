@@ -47,6 +47,8 @@ Gate A/D strict selection follow-up after 9d4edc3: VD_sdl rejects gpu_indexed=1 
 
 Gate A/B diagnostic isolation follow-up: the scoped binding now exposes whether a persistent scene is active. The legacy gpu_sprite_pass diagnostic is suppressed for all destinations during that binding, including independent CPU-only roots; tryGpuSprite also refuses direct calls during a binding, before any GL operation. Added binding lifetime/independent-root assertions to render_surface. CI 46296923307 was queued at inspection; no local runtime verification. FLC/gameplay migration remains pending.
 
+Gate A/B/D real-title verification follow-up: explicit shot_indices=1 saves packed raw palette indices alongside requested frame dumps; strict capture rejects missing GPU ownership and activation is logged. Optional FF_GPU_GAMEPLAY_TEST registers gpu_title_parity, comparing 10 fixed title frames in CPU+GL vs strict indexed GPU at scale 1, including raw bytes and BMP hashes. No normal-frame transfer added. CI 46297058373 was pending at inspection; this new test is unexecuted and not enabled by default. Mission parity and FLC routing remain pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

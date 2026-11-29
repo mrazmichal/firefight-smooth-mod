@@ -310,6 +310,17 @@ add_test(NAME golden_title
           -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
 set_tests_properties(golden_title PROPERTIES TIMEOUT 300)
 
+# Opt-in real title parity (requires a working GL display). Separate from
+# synthetic GL tests until the full title/gameplay routing is verified.
+option(FF_GPU_GAMEPLAY_TEST "Register strict indexed game frame parity tests" OFF)
+if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
+  add_test(NAME gpu_title_parity
+    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_title_parity
+      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_title.cmake)
+  set_tests_properties(gpu_title_parity PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+endif()
+
 # Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the
 # smooth scrolling off the title frames, each saved as one pixel of every block (and only when
 # every block is one colour), must match the same golden hashes.

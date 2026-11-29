@@ -367,6 +367,7 @@ Screen *VD_sdl::get_screen (int mode)
       indexed_backend->begin(indexed_root,0);
       indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
         indexed_root,*indexed_backend);
+      MESSAGE("strict indexed GPU scene active");
     }
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
   } else last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
@@ -560,6 +561,20 @@ void    VD_sdl::dump_frame (void)
     if(captured.size()!=size_t(width)*height)
       throw std::logic_error("GPU frame capture size mismatch");
     frame=captured.data();
+  } else if(strict_indexed()) {
+    throw std::logic_error("strict indexed frame capture requires GPU scene");
+  }
+  // Explicit test capture only: preserve palette indices, independently of
+  // the palette-resolved BMP and without downscaling or stride padding.
+  if(Cmd_line::get_int("shot_indices",0)) {
+    char raw_name[_MAX_PATH+32];
+    sprintf(raw_name,"%sframe_%06d.idx",Comm::pref_path,Video::frames);
+    FILE* raw=fopen(raw_name,"wb");
+    if(!raw) throw std::logic_error("cannot open indexed frame capture");
+    const size_t count=size_t(width)*height;
+    const size_t written=fwrite(frame,1,count,raw);
+    const int closed=fclose(raw);
+    if(written!=count || closed) throw std::logic_error("cannot save indexed frame capture");
   }
   int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
   int sw=width/k, sh=height/k;
