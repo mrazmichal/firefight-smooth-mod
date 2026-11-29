@@ -662,6 +662,19 @@ void Background::prepare_visual(void)
   visual_fy=smooth_fine(my,wy,1);
 }
 
+void Background::set_visual_origin(Screen& screen,int refx,int refy)
+{
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+    const double s=Smooth::pixels_per_unit()*65536.0;
+    const double lim=s*smooth_margin;
+    const double dx=-s*Smooth::parallax_delta(mx,wx,0);
+    const double dy=-s*Smooth::parallax_delta(my,wy,1);
+    screen.set_fine_exact(refx,refy,visual_fx,visual_fy,
+      static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx),
+      static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy));
+  } else screen.set_fine(refx,refy,visual_fx,visual_fy);
+}
+
 void Background::draw_object(Screen& screen,int plane)
 {
   DBG_CHECK(!plane);
@@ -688,17 +701,8 @@ void Background::draw_object(Screen& screen,int plane)
   int y=this->y-m;
   if (y<0) y+=ysize;
   screen.origin(-e,-m);
-  if (m) {
-    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
-      const double s=Smooth::pixels_per_unit()*65536.0;
-      const double lim=s*smooth_margin;
-      const double dx=-s*Smooth::parallax_delta(mx,wx,0);
-      const double dy=-s*Smooth::parallax_delta(my,wy,1);
-      screen.set_fine_exact(-e,-m,visual_fx,visual_fy,
-        static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx),
-        static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy));
-    } else screen.set_fine(-e,-m,visual_fx,visual_fy);
-  }
+  if (m)
+    set_visual_origin(screen,-e,-m);
   look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
   look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
@@ -1295,7 +1299,7 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   if (y<0) y+=back->ysize;
   screen.origin(-e,-m);
   if (m)
-    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    back->set_visual_origin(screen,-e,-m);
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);

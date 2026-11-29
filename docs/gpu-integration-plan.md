@@ -215,6 +215,8 @@ Phase 4 terrain/parallax planes: retain exact signed 16.16 residual in each prep
 
 Phase 4 independent parallax effects: Background, Fog and Cloud draw paths now use exact signed 16.16 camera residuals via native-owned Screen; preserve integer shifts for CPU/parity, original backdrop margin clamp and cloud velocity multipliers. Fog rechecks periodic anchor with exact residual to avoid wrap seam. Snow-specific background path unchanged. No changes to tick state or RNG. New code not built or executed; coverage tests, background gather bounds and full native acceptance pending.
 
+Phase 4 snow backdrop: share Background::set_visual_origin between normal and Snow::draw_snow paths, retaining exact native shift, margin clamp and legacy integer path, including weather LUT branches. Snow::draw_2plane inherits exact terrain origin; snow particle plotting unchanged. New code unbuilt/untested. Crash diagnostics 46317560478 on 7e690d7 and 46317263031 on 2d21a0d succeeded; full parity and native acceptance pending.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

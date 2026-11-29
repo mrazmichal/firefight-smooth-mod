@@ -218,6 +218,7 @@ public Visible
    Background(void);
    virtual ~Background(void);
    virtual void prepare_visual(void);
+  void set_visual_origin(Screen& screen,int refx,int refy);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
 };
