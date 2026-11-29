@@ -75,9 +75,10 @@ inline bool project_native_sampled_effect(Command& c,const ff_gpu::RenderViewpor
   return true;
 }
 
-// Same-root copies in native pixels retain the original snapshot/row
-// ordering. Only integral physical translations are supported here: a
-// fractional translation needs a different sampling contract.
+// Same-root copies in native pixels retain snapshot/row ordering.
+// A destination pixel center i+0.5 samples floor(i+0.5+translation).
+// For pure translation this is a constant integer source displacement;
+// exact half ties select the increasing top-left source coordinate.
 inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewport,
        double sx,double sy,double dx,double dy,double w,double h)
 {
@@ -92,10 +93,9 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
   if(!viewport.transform(0,0,view)) return false;
   const double tx=(sx-dx)*view.pixels_per_unit_x;
   const double ty=(sy-dy)*view.pixels_per_unit_y;
-  const double ix=std::round(tx),iy=std::round(ty);
-  if(!std::isfinite(tx)||!std::isfinite(ty)||
-     std::abs(tx-ix)>1e-9||std::abs(ty-iy)>1e-9||
-     std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
+  if(!std::isfinite(tx)||!std::isfinite(ty)) return false;
+  const double ix=std::floor(tx+0.5),iy=std::floor(ty+0.5);
+  if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
   Command projected(Operation::rectangle,c.destination);
   if(!project_native_rectangle(projected,viewport,dx,dy,dx+w,dy+h)) return false;
   // Clip destination and source together without changing translation.

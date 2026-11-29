@@ -273,8 +273,11 @@ static int native_copy_commands()
   if(!project_native_copy(c,viewport,-1,0,1,1,7,4)) return 131;
   if(c.area.x!=4||c.area.y!=2||c.area.w!=12||c.area.h!=8||
      c.sourceArea.x!=0||c.sourceArea.y!=0) return 132;
-  if(project_native_copy(c,viewport,0.25,0,1,1,7,4)||
-     c.area.x!=4||c.sourceArea.x!=0) return 133;
+  // Exact half tie: physical translation -1.5 samples displacement -1.
+  Command fractional=c;
+  if(!project_native_copy(fractional,viewport,0.25,0,1,1,7,4)||
+     fractional.area.x!=2||fractional.sourceArea.x!=1||
+     fractional.sourceArea.y!=0) return 133;
   const auto before=vd_gl_frame_transfers();
   backend.execute(c);
   const auto after=vd_gl_frame_transfers();
@@ -286,6 +289,28 @@ static int native_copy_commands()
     const unsigned expected=y>=2&&y<10&&x>4&&x<16?x-4:x;
     if(raw[size_t(y)*20+x]!=expected) return 135;
   }
+  // Exercise fractional positive/negative offsets for both overlap orders.
+  for(auto order : {CopyOrder::snapshot,CopyOrder::legacyRows})
+    for(double delta : {-1.75,-1.5,-1.25,0.25,0.5,0.75}) {
+      std::vector<uint8_t> initial(240);
+      for(int x=0;x<20;++x) {
+        Command stripe(Operation::rectangle,SurfaceView(gpu));
+        stripe.area={x,0,1,12}; stripe.color=x; backend.execute(stripe);
+        for(int y=0;y<12;++y) initial[size_t(y)*20+x]=x;
+      }
+      Command copy(Operation::copy,SurfaceView(gpu));
+      copy.copyOrder=order; copy.transparent=0; copy.keyedCopy=true;
+      if(!project_native_copy(copy,viewport,2+delta/2,1,2,1,5,3)) return 162;
+      backend.execute(copy);
+      auto expected=initial;
+      for(int y=2;y<8;++y) for(int x=4;x<14;++x) {
+        const int source=int(std::floor(x+0.5+delta));
+        const auto i=size_t(y)*20+source;
+        const auto v=order==CopyOrder::snapshot?initial[i]:expected[i];
+        if(v) expected[size_t(y)*20+x]=v;
+      }
+      if(backend.capture()!=expected) return 163;
+    }
   backend.end();
   return 0;
 }

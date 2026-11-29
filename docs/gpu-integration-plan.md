@@ -201,6 +201,8 @@ Phase 3 resolution matrix: test-only gpu_test_window_w/h request a windowed nati
 
 Phase 3 native independent copy: project CPU-authoritative source subviews to fractional physical destination geometry, retain original packed source dimensions and keyed transparency using a nearest-index shader mode, no CPU destination scaling or full-frame transfer. GL/GLES fixture covers padded source stride, subviews and zero key. Same-root fractional translation remains unsupported. New code not built or executed; prior synthetic regression unresolved.
 
+Phase 3 fractional same-root copy: define nearest indexed source by floor(destination pixel center + physical translation), ties toward increasing top-left coordinate. Pure translation reduces to a constant integer offset, preserving paired clipping and existing snapshot/ordered row GL operations. Extend synthetic fixture with both signs, half ties and overlap orders. This is native-only sampling, not a change to legacy parity. Fractional shadow projection still pending. New test not built or executed; previous synthetic regression unresolved.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
