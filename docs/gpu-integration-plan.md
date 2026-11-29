@@ -77,6 +77,8 @@ Gate D gameplay transfer gate: opt-in gpu_transfer_stats=1 logs cumulative frame
 
 Verified CI evidence (daa53230f244bcaa58533e0aa7d03f5e02b718c5, run [46297637484](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46297637484)): Linux GCC Debug 74/74 and Release 74/74 passed; `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl$' --no-tests=error --output-on-failure` passed 1/1 (2.12 s); renderer_desktop_smoke passed 1/1 (9.65 s). Linux Clang job succeeded. Windows and Node jobs still running at inspection. This predates subsequent renderer changes and the experimental real-game parity CI step. Latest code d2da5a0 run 46299077228 pending; no current-head or mission parity acceptance claimed.
 
+Independent GPU verification workflow: `.github/workflows/gpu-parity.yml` runs Linux GCC Release with strict synthetic GL, desktop smoke and real title/level1 parity tests. It has a distinct concurrency group and preserves logs/captures even on failure; tests are blocking in this workflow. Push trigger restricted to gpuConversionIntegration; existing multiplatform CI remains unchanged. No runtime result claimed.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership

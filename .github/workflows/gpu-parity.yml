@@ -1,0 +1,53 @@
+name: GPU parity
+on:
+  workflow_dispatch:
+  push:
+    branches: [gpuConversionIntegration]
+    paths:
+      - '.github/workflows/gpu-parity.yml'
+      - 'source/**'
+      - 'tests/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - '.github/actions/setup/**'
+      - 'cmake/**'
+concurrency:
+  group: gpu-parity-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  parity:
+    if: github.ref == 'refs/heads/gpuConversionIntegration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Build release with strict GPU tests
+        id: build
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON
+          cmake --build --preset linux-gcc-release
+      - name: Synthetic and desktop GL tests
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_geometry|gpu_cache|gpu_rle|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
+      - name: Strict title and mission parity
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-parity-evidence
+          path: |
+            build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_level1_parity/
+          if-no-files-found: warn
