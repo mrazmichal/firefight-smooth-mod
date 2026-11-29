@@ -271,6 +271,40 @@ int main() {
     ScopedRenderTarget::execute(clear,cpu);
     require(picture.cpuRead()[0]==2 && native.view().cpuRead()[2]==7);
   }
+  // Mode-local target reuse, resize and zero-sized drawable suspension.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuSession session;
+    CpuBackend cpu;
+    require(session.prepare(picture,8,4));
+    require(!session.prepare(picture,8,4));
+    require(session.beginFrame(picture,8,4));
+    Command clear(Operation::clear,picture); clear.color=13;
+    ScopedRenderTarget::execute(clear,cpu);
+    const auto old=ScopedRenderTarget::cpuPresentation(picture);
+    require(old.cpuRead()[0]==13);
+    rejects([&]{session.prepare(picture,9,5);});
+    rejects([&]{session.beginFrame(picture,8,4);});
+    session.endFrame();
+    require(!ScopedRenderTarget::active());
+    require(!session.beginFrame(picture,0,0));
+    require(!ScopedRenderTarget::active());
+    rejects([&]{session.prepare(picture,32767,32767);});
+    require(session.beginFrame(picture,8,4));
+    require(ScopedRenderTarget::cpuPresentation(picture).aliases(old));
+    session.endFrame();
+    require(session.prepare(picture,9,5));
+    require(session.beginFrame(picture,9,5));
+    const auto resized=ScopedRenderTarget::cpuPresentation(picture);
+    require(!resized.aliases(old) && resized.rect.w==9 && resized.rect.h==5);
+    require(resized.cpuRead()[0]==0);
+    require(old.cpuRead()[0]==13 && picture.cpuRead()[0]==0);
+    session.reset();
+    require(!ScopedRenderTarget::active());
+    require(session.prepare(picture,9,5));
+    SurfaceView replacement(std::make_shared<SurfaceStorage>(4,2,6));
+    require(session.prepare(replacement,9,5));
+  }
   // Non-integer and downscaled capture uses the same center mapping as reads.
   for(int width : {3,7}) {
     SurfaceView picture(std::make_shared<SurfaceStorage>(4,3,6));

@@ -183,4 +183,51 @@ public:
     backend_.execute(c);
   }
 };
+
+// Mode-local allocation and frame-scoped binding. A changed drawable or
+// picture identity requires a complete redraw; never resample stale indices.
+// The caller supplies the physical picture viewport (excluding letterbox).
+class NativeCpuSession {
+  std::unique_ptr<NativeCpuTarget> target_;
+  std::unique_ptr<ScopedRenderTarget> binding_;
+public:
+  NativeCpuSession()=default;
+  NativeCpuSession(const NativeCpuSession&)=delete;
+  NativeCpuSession& operator=(const NativeCpuSession&)=delete;
+  // Zero-sized drawables suspend acquisition while retaining the last target.
+  // Return true when a fresh target was allocated and requires full redraw.
+  bool prepare(const SurfaceView& picture,int w,int h) {
+    if(ScopedRenderTarget::active())
+      throw std::logic_error("cannot prepare native target during a render scope");
+    picture.validate();
+    if(w<0 || h<0) throw std::invalid_argument("negative drawable size");
+    if(!w || !h) return false;
+    if(target_) {
+      const auto& old=target_->pictureView();
+      if(old.aliases(picture) && old.generation==picture.generation &&
+         old.rect.x==picture.rect.x && old.rect.y==picture.rect.y &&
+         old.rect.w==picture.rect.w && old.rect.h==picture.rect.h &&
+         target_->view().rect.w==w && target_->view().rect.h==h)
+        return false;
+    }
+    // Construct first: a failed allocation leaves the previous target intact.
+    auto replacement=std::make_unique<NativeCpuTarget>(picture,w,h);
+    target_=std::move(replacement);
+    return true;
+  }
+  bool beginFrame(const SurfaceView& picture,int w,int h) {
+    if(ScopedRenderTarget::active())
+      throw std::logic_error("nested native frame");
+    prepare(picture,w,h);
+    if(!w || !h) return false;
+    binding_=std::make_unique<ScopedRenderTarget>(
+      picture,*target_,ScopedRenderTarget::Kind::nativeCpu);
+    return true;
+  }
+  void endFrame() { binding_.reset(); }
+  void reset() {
+    endFrame();
+    target_.reset();
+  }
+};
 }

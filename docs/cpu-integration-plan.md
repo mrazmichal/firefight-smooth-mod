@@ -67,6 +67,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-3 SDL/GL presentation consumer: distinguish scoped native CPU ownership from GPU scene ownership, borrow packed physical pixels, resize indexed/ARGB upload textures on dimension changes, preserve logical viewport/mouse layout, bypass legacy sharp resampling for native pixels. Existing scope activation remains disabled; native target lifecycle, resize redraw and real presentation tests remain pending. No simulation or pacing changes. CI pending.
 
+- CPU-3 native framebuffer lifecycle groundwork: NativeCpuSession owns mode-local allocation and frame-scoped dispatch; reuses exact picture identity/generation and dimensions, suspends zero-sized drawable acquisition, replaces allocation transactionally on resize and releases binding before storage. A replacement requires a complete redraw (no stale framebuffer resampling). Added lifecycle fixtures for reuse, resize, allocation rejection, nested scope, zero size and mode identity. Live driver binding and redraw scheduling remain pending; no activation, pacing or default changes. CI pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.
