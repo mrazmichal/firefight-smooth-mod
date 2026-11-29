@@ -57,3 +57,16 @@ New desktop smoke (strict **presentation GL**, not gameplay GPU): enable FF_GPU_
     python tests/renderer_smoke.py browser --url http://localhost:8000 --engine chromium
 
 Repeat with firefox/webkit (Playwright WebKit is not Safari). JSPI absence returns 77. Both smoke paths require full replay and GL presentation log evidence, not final GPU gameplay. Browser smoke is manual opt-in and not yet executed. Desktop smoke is wired into Linux CI. New renderer_net_lan and renderer_net_relay vary CPU peer scale/smooth/widescreen; these do not test mixed GPU peers yet. Trace comparison now requires matching hardware and explicit conditions/tick bounds. CPU repetitions use separate preference directories. No local build available; new tests await CI.
+
+## Third checkpoint: adapter and image fixtures
+
+The benchmark launcher now accepts a backend-supplied executable adapter rather than inventing unsupported game flags. Adapter capability handshake and CLI are documented in tests/renderer_benchmark.py. It alternates CPU/GPU order, requires at least three independent runs, checks actual conditions, preserves traces/logs and reports per-run median/p95/p99 plus GPU counter totals. No adapter exists in the current game. Run without --adapter to produce explicit unavailable status (77); use a conditions JSON matching the trace schema above. The adapter must emit actual measured conditions and separate capture operations from steady-state counters.
+
+    python tests/renderer_benchmark.py --conditions conditions.json --adapter /path/to/adapter --out results/pair
+
+The raw image comparison utility supports exact indexed and RGBA comparisons with mismatch counts and first differing coordinates. A 32x16 synthetic fixture exercises quarter-texel sprite and camera translation and stationary stability at four drawable pixels per source texel. It is an oracle, not a GPU capture generator. Implement fixture rendering in the backend and write sprite-0.idx ... sprite-4.idx, camera-0.idx ... camera-4.idx, stationary-0.idx ... stationary-4.idx; compare:
+
+    python tests/renderer_visual.py motion --folder actual-captures
+    python tests/renderer_visual.py compare --cpu cpu.rgba --gpu gpu.rgba --width 1920 --height 1080 --channels 4
+
+Do not use generated expected fixtures as actual backend output. Terrain wrap, parallax, real sprite assets and multiple refresh rates still require integrated renderer instrumentation. CTest runs the synthetic oracle self-test only. Previous CI run 46281957374 was in progress at inspection; no new runtime results claimed.

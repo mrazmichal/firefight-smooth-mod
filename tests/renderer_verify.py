@@ -51,16 +51,18 @@ def cpu(args, out):
                    f"scale={k}", f"widescreen={wide}", f"smooth={smooth}", f"fill={fill}",
                    f"mission_render_every={cadence}"]
         durations = []
+        commands = []
         for repeat in range(args.repeat):
             command[4] = str(pref) + "-" + str(repeat)
+            commands.append(command.copy())
             code, log, elapsed = run(command, ROOT)
             (out / f"cpu-{i}-{repeat}.log").write_text(log, encoding="utf-8")
             if code or "in sync to the end" not in log or "without object_deleted" in log:
-                rows.append({"command": command, "status": "fail", "exit": code})
+                rows.append({"commands": commands, "status": "fail", "exit": code})
                 break
             durations.append(elapsed)
         else:
-            rows.append({"command": command, "status": "pass", "process_seconds": stats(durations)})
+            rows.append({"commands": commands, "status": "pass", "process_seconds": stats(durations)})
     return rows
 
 def compare(cpu_path, gpu_path):

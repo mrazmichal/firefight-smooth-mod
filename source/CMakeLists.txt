@@ -516,3 +516,8 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN)
     set_tests_properties(renderer_desktop_smoke PROPERTIES TIMEOUT 300)
   endif()
 endif()
+
+if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+  add_test(NAME renderer_visual_selftest
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_visual.py" selftest)
+endif()
