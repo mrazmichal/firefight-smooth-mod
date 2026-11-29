@@ -37,6 +37,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - [x] CPU-3 NativeCpuTarget: separate physical indexed CPU allocation (32 MiB limit), canonical clear/rectangle/effect/glyph/sprite projection with nested view clipping and root identity validation. Added odd drawable and untouched legacy surface fixtures. No live Screen binding or presentation yet; copy, sampled effects, shadow copy and raw accesses still require migration. Test and build validation pending.
 
+- [x] CPU-2/3 fractional snapshot copy and sampled LUT: canonical CPU backend supports independent sources and snapshot aliases with nearest pixel-center sampling; NativeCpuTarget maps internal source rectangles and samples the projected source center. Legacy alias row order remains restricted to exact integer translations without clipping or rescaling; fractional legacy aliases and shadow mode 4 reject. Added native copy, transparency, source identity and sampled effect tests. Live Screen binding still pending; no default or timing change.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

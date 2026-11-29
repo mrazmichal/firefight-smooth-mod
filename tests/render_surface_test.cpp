@@ -130,6 +130,27 @@ int main() {
     for(int i=0;i<18;++i) require(picture->cpuRead()[i]==0);
     Command copy(Operation::copy,p);
     rejects([&]{native.execute(copy);});
+    // Independent source is sampled directly, not through the legacy root.
+    SurfaceView external(std::make_shared<SurfaceStorage>(2,1,3));
+    external.cpuWrite()[0]=11; external.cpuWrite()[1]=0;
+    copy.source=external; copy.sourceArea={0,0,2,1}; copy.area={0,2,2,1};
+    copy.transparent=0; copy.copyOrder=CopyOrder::legacyRows;
+    native.execute(copy);
+    require(native.view().cpuRead()[4*7]==11 &&
+            native.view().cpuRead()[4*7+2]==4);
+    Command sampled(Operation::sampledEffect,p);
+    sampled.area={2,1,2,1}; sampled.sourceArea={0,2,1,1};
+    sampled.lut.resize(256);
+    for(int i=0;i<256;++i) sampled.lut[i]=uint8_t(i+1);
+    native.execute(sampled);
+    require(native.view().cpuRead()[2*7+4]==12);
+    // Snapshot alias must observe the native pixels, not the untouched picture.
+    copy.source=p; copy.sourceArea={0,2,2,1}; copy.area={2,2,2,1};
+    copy.copyOrder=CopyOrder::snapshot; copy.transparent=-1;
+    native.execute(copy);
+    require(native.view().cpuRead()[4*7+3]==11);
+    copy.copyOrder=CopyOrder::legacyRows;
+    rejects([&]{native.execute(copy);});
     Command unrelated(Operation::clear,SurfaceView(std::make_shared<SurfaceStorage>(4,3,4)));
     rejects([&]{native.execute(unrelated);});
     rejects([&]{NativeCpuTarget oversized(p,32767,32767);});

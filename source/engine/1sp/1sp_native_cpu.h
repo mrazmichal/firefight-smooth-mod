@@ -47,7 +47,8 @@ public:
       throw std::logic_error("invalid native picture view");
     if(input.op!=Operation::clear && input.op!=Operation::sprite &&
        input.op!=Operation::rectangle && input.op!=Operation::effect &&
-       input.op!=Operation::glyph)
+       input.op!=Operation::glyph && input.op!=Operation::copy &&
+       input.op!=Operation::sampledEffect)
       throw std::logic_error("native CPU operation not migrated");
     if(input.op==Operation::sprite && input.mode==4)
       throw std::logic_error("native shadow copy not migrated");
@@ -74,6 +75,35 @@ public:
     const auto q=project(c.x16+int64_t(v.x)*65536,c.y16+int64_t(v.y)*65536,c.w16,c.h16);
     c.x16=q.x; c.y16=q.y; c.w16=q.w; c.h16=q.h;
     c.coordinates=Coordinates::fractional16;
+    if(input.op==Operation::copy || input.op==Operation::sampledEffect) {
+      const auto b=input.sourceArea,sv=input.source.rect;
+      if(!contains({0,0,sv.w,sv.h},b) || b.w<=0 || b.h<=0)
+        throw std::logic_error("invalid native source");
+      if(input.source.aliases(picture_)) {
+        const auto mapped=mapRect({sv.x+b.x,sv.y+b.y,b.w,b.h});
+        c.sourceArea=mapped;
+        if(input.op==Operation::sampledEffect) {
+          if(b.w!=1 || b.h!=1) throw std::logic_error("invalid native sample");
+          // Pick the physical pixel containing the projected source center.
+          const auto center=project((int64_t(sv.x)+b.x)*65536+32768,
+                                    (int64_t(sv.y)+b.y)*65536+32768,0,0);
+          c.sourceArea={int(center.x/65536),int(center.y/65536),1,1};
+        } else if(input.copyOrder==CopyOrder::legacyRows) {
+          // Preserve legacy ordering only for an exact integer translation
+          // at identical scale; never silently turn an alias into a snapshot.
+          const auto dest=fractionalBounds(c);
+          if(c.x16%65536 || c.y16%65536 || c.w16%65536 || c.h16%65536 ||
+             dest.w!=mapped.w || dest.h!=mapped.h ||
+             int64_t(dest.w)*65536!=c.w16 || int64_t(dest.h)*65536!=c.h16)
+            throw std::logic_error("fractional legacy alias not migrated");
+          c.coordinates=Coordinates::parity; c.area=dest;
+        }
+      } else {
+        if(input.op==Operation::sampledEffect || input.source.storage->role()!=Role::cpu)
+          throw std::logic_error("invalid external native source");
+        c.source=input.source; c.sourceArea=b;
+      }
+    }
     if(c.op==Operation::clear) c.op=Operation::rectangle;
     if(!c.w16 || !c.h16 || !c.clip.w || !c.clip.h) return;
     backend_.execute(c);

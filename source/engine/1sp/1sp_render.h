@@ -286,6 +286,48 @@ inline void executeFractionalPrimitive(const Command& c) {
     }
   }
 }
+// Fractional copies sample an explicit integer source rectangle. Snapshot
+// preserves overlapping copies; legacy row order is only defined at parity.
+inline void executeFractionalCopy(const Command& c) {
+  const auto a=fractionalBounds(c);
+  const auto b=c.sourceArea;
+  const auto& s=c.source;
+  const auto& d=c.destination;
+  if(!contains({0,0,s.rect.w,s.rect.h},b) || b.w<=0 || b.h<=0 ||
+     b.w>32767 || b.h>32767 ||
+     (c.copyOrder==CopyOrder::legacyRows && s.aliases(d)))
+    throw std::logic_error("unsupported fractional copy");
+  if(!a.w || !a.h) return;
+  const auto* src=s.cpuRead()+size_t(b.y)*s.storage->stride()+b.x;
+  std::vector<uint8_t> snapshot;
+  int stride=s.storage->stride();
+  if(s.aliases(d)) {
+    snapshot.resize(size_t(b.w)*b.h);
+    for(int y=0;y<b.h;++y)
+      std::memcpy(snapshot.data()+size_t(y)*b.w,src+size_t(y)*stride,b.w);
+    src=snapshot.data(); stride=b.w;
+  }
+  auto* dst=d.cpuWrite();
+  for(int64_t y=a.y;y<int64_t(a.y)+a.h;++y) {
+    const auto sy=((y*65536+32768-c.y16)*b.h)/c.h16;
+    for(int64_t x=a.x;x<int64_t(a.x)+a.w;++x) {
+      const auto sx=((x*65536+32768-c.x16)*b.w)/c.w16;
+      const auto v=src[size_t(sy)*stride+size_t(sx)];
+      if(int(v)!=c.transparent) dst[size_t(y)*d.storage->stride()+size_t(x)]=v;
+    }
+  }
+}
+inline void executeFractionalSampledEffect(const Command& c) {
+  const auto a=fractionalBounds(c),b=c.sourceArea;
+  if(c.lut.size()!=256 || !c.source.aliases(c.destination) ||
+     b.w!=1 || b.h!=1 || !contains({0,0,c.source.rect.w,c.source.rect.h},b))
+    throw std::logic_error("invalid fractional sampled LUT");
+  if(!a.w || !a.h) return;
+  const auto value=c.lut[c.source.cpuRead()[size_t(b.y)*c.source.storage->stride()+b.x]];
+  auto* dst=c.destination.cpuWrite();
+  const int stride=c.destination.storage->stride();
+  fillRows(dst+size_t(a.y)*stride+a.x,stride,a.w,a.h,value);
+}
 class CpuBackend final: public Backend {
   using SpriteExecutor=void(*)(const Command&);
   SpriteExecutor sprite_;
@@ -300,7 +342,10 @@ public:
       sprite_(c); return;
     }
     if(c.coordinates==Coordinates::fractional16) {
-      executeFractionalPrimitive(c); return;
+      if(c.op==Operation::copy) executeFractionalCopy(c);
+      else if(c.op==Operation::sampledEffect) executeFractionalSampledEffect(c);
+      else executeFractionalPrimitive(c);
+      return;
     }
     if(c.op==Operation::glyph) {
       const auto a=c.area;
