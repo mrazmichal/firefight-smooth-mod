@@ -159,6 +159,10 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  // Immediate CPU presentation borrow, valid only until the next target change.
+  virtual SurfaceView cpuPresentationView(const SurfaceView&) {
+    throw std::logic_error("backend CPU presentation unavailable");
+  }
   virtual Rect captureBounds(const SurfaceView& view) { return {0,0,view.rect.w,view.rect.h}; }
   virtual std::vector<uint8_t> capturePhysicalView(const SurfaceView& view) {
     return captureView(view);
@@ -534,6 +538,12 @@ public:
       return current_->backend_.sampleView(view,x,y);
     }
     return view.cpuRead()[size_t(y)*view.storage->stride()+x];
+  }
+  static SurfaceView cpuPresentation(const SurfaceView& view) {
+    view.validate();
+    if(!nativeCpuOwns(view)) throw std::logic_error("no native CPU presentation target");
+    current_->root_.validate();
+    return current_->backend_.cpuPresentationView(view);
   }
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {

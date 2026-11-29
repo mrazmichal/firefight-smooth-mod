@@ -63,6 +63,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - CPU-0/2 FLC decoder alignment follow-up: replace packed palette/FLI/SS2 word loads and typed packet-pointer increments with explicit little-endian byte reads; retain signed SS2 opcodes, packet traversal and decoded output. Sprite-build and original/golden regression plus sanitizer verification pending. No presentation, timing or default changes; live FLC/presentation audit remains open.
 
+- CPU-3 presentation bridge groundwork: scoped native CPU backend exposes its authoritative physical indexed root as an immediate presentation view (no packed capture allocation, no GPU scene ownership). Reject subviews, unrelated roots and unbound scopes; added scope/identity/pixel fixture. SDL/GL driver consumption, resize and activation remain pending. No timing or default changes. Tests pending.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

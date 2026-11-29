@@ -249,6 +249,11 @@ int main() {
       require(ScopedRenderTarget::capture(picture.subview({1,0,2,2}))==
               std::vector<uint8_t>({7,7,7,7}));
       require(ScopedRenderTarget::capture(native.view()).size()==32);
+      const auto presented=ScopedRenderTarget::cpuPresentation(picture);
+      require(presented.aliases(native.view()) && presented.rect.w==8 && presented.rect.h==4);
+      require(presented.cpuRead()[2]==7 && presented.cpuRead()[6]==0);
+      rejects([&]{ScopedRenderTarget::cpuPresentation(child);});
+      rejects([&]{ScopedRenderTarget::cpuPresentation(independent);});
       rejects([&]{native.captureView(independent);});
       rejects([&]{ScopedRenderTarget::sample(picture,4,0);});
       Command clear(Operation::clear,independent); clear.color=4;
@@ -261,6 +266,7 @@ int main() {
       rejects([&]{ScopedRenderTarget nested(picture,native,ScopedRenderTarget::Kind::nativeCpu);});
     }
     require(!ScopedRenderTarget::active() && !ScopedRenderTarget::nativeCpuActive());
+    rejects([&]{ScopedRenderTarget::cpuPresentation(picture);});
     Command clear(Operation::clear,picture); clear.color=2;
     ScopedRenderTarget::execute(clear,cpu);
     require(picture.cpuRead()[0]==2 && native.view().cpuRead()[2]==7);

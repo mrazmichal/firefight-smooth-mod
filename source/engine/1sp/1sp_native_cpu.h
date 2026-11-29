@@ -38,6 +38,13 @@ public:
   }
   const SurfaceView& view() const { return root_; }
   const SurfaceView& pictureView() const { return picture_; }
+  SurfaceView cpuPresentationView(const SurfaceView& view) override {
+    picture_.validate(); view.validate();
+    if(!view.aliases(picture_) || view.rect.x || view.rect.y ||
+       view.rect.w!=picture_.rect.w || view.rect.h!=picture_.rect.h)
+      throw std::logic_error("native presentation requires picture root");
+    return root_;
+  }
   Rect captureBounds(const SurfaceView& view) override {
     picture_.validate(); view.validate();
     if(!view.aliases(picture_)) throw std::logic_error("invalid native capture view");
