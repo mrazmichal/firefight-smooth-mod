@@ -269,6 +269,37 @@ static void output_size (int *w, int *h)
     SDL_GetRendererOutputSize(sdl_renderer,w,h);
 }
 
+// Rebuild only at screen acquisition, never while presenting a completed
+// command stream. Minimized windows keep the last valid target.
+static bool refresh_native_target(int picture_w,int picture_h)
+{
+  int dw,dh,sharp;
+  SDL_Rect dst;
+  output_size(&dw,&dh);
+  if(dw<=0||dh<=0) return false;
+  layout(picture_w,picture_h,dw,dh,&dst,&sharp);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
+                                  screen_sx,screen_sy,viewport)) return false;
+  if(native_root.storage && native_root.rect.w==dst.w && native_root.rect.h==dst.h)
+    return true;
+  // Preserve the logical token and its views; retire the physical generation
+  // before allocating the replacement. No seed/readback on resize.
+  indexed_binding.reset();
+  native_backend.reset();
+  indexed_backend->end();
+  native_root=ff_render::SurfaceView();
+  native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+    dst.w,dst.h,dst.w,ff_render::Role::visual));
+  indexed_backend->begin(native_root,0);
+  indexed_root.storage->gpuWritten();
+  native_backend=std::make_unique<ff_render::NativeCommandBackend>(
+    indexed_root,native_root,*indexed_backend,viewport);
+  indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+    indexed_root,native_root,*native_backend);
+  return true;
+}
+
 void    VD_sdl::init(int x, int y)
 {
   width=x;
@@ -284,22 +315,8 @@ void    VD_sdl::init(int x, int y)
       width,height,width,ff_render::Role::visual));
     indexed_backend=std::make_unique<ff_render::GpuBackend>();
     if(native_indexed()) {
-      int dw,dh,sharp;
-      SDL_Rect dst;
-      output_size(&dw,&dh);
-      layout(width,height,dw,dh,&dst,&sharp);
-      ff_gpu::RenderViewport viewport{};
-      if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
-                                      screen_sx,screen_sy,viewport))
+      if(!refresh_native_target(width,height))
         throw std::logic_error("native indexed renderer requires positive drawable");
-      native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-        dst.w,dst.h,dst.w,ff_render::Role::visual));
-      indexed_backend->begin(native_root,0);
-      indexed_root.storage->gpuWritten();
-      native_backend=std::make_unique<ff_render::NativeCommandBackend>(
-        indexed_root,native_root,*indexed_backend,viewport);
-      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
-        indexed_root,native_root,*native_backend);
       MESSAGE("experimental native indexed GPU scene active");
     } else {
       indexed_backend->begin(indexed_root,0);
@@ -418,6 +435,7 @@ Screen *VD_sdl::get_screen (int mode)
   if(strict_indexed()) {
     if(!gl_on || mode!=Spr::hires || Video::headless)
       throw std::logic_error("strict indexed renderer requires hires GL");
+    if(native_indexed()) refresh_native_target(width,height);
     if(!indexed_binding)
       throw std::logic_error("strict indexed renderer has no scene");
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
@@ -486,6 +504,10 @@ void    VD_sdl::present (void)
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
+    // A resize between screen acquisition and presentation is deferred to
+    // the next acquisition; never scale or destroy the completed native frame.
+    if(native_root.storage && (out_w<=0||out_h<=0||
+       dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) return;
     if(indexed) {
       // Share the physical presentation rectangle with the future native
       // target. The existing parity pass still owns its legacy-sized root.

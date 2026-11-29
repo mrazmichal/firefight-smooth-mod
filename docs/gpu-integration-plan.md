@@ -193,6 +193,8 @@ Phase 3 scoped native binding: add NativeCommandBackend and optional dual-root S
 
 Phase 3 experimental VD_sdl activation: explicit gpu_native=1 selects strict hires GL with separate logical visual token and physical drawable destination-sized scene, NativeCommandBackend and dual-root binding. Existing gpu_indexed parity and default CPU selection unchanged. Capture IDX/BMP uses physical dimensions and disables legacy block downscale in native mode; teardown invalidates logical token after unbinding. Runtime drawable resize currently fails explicitly through native presentation size check; unsupported copy/shadow variants also fail rather than fall back. Experimental path not acceptance-ready. New code not built or executed; prior synthetic regression unresolved.
 
+Phase 3/5 native resize: refresh_native_target rebuilds physical root at Screen acquisition when destination dimensions change, retaining logical token and invalidating old physical generation. No CPU seed or readback; minimized drawable retains last valid root; mismatched presentation is skipped until next acquisition. Replacement starts cleared, so partial redraw/menu preservation is not yet guaranteed; initial minimized startup still rejects. New code not built or tested. Previous synthetic failure unresolved; parity workflow 46315697164 queued at inspection.
+
 Only update this table when evidence changes. Record commit, exact test command/result, blockers and remaining work here (or in a linked dated test-result file, not a new competing roadmap). Latest audit used 291be2f and checked 21 branch histories, file inventories, reports and selected implementation files; not an exhaustive line audit or runtime validation.
 
 ## Architecture and ownership
