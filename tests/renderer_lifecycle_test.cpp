@@ -19,5 +19,14 @@ int main() {
     if(l.state!=State::cpu || l.generation!=2) return 6;
     l.configure(resolve("gpu",nullptr,true,true),true);
     if(l.state!=State::failed) return 7;
+    l.configure(resolve("cpu",nullptr,true,true),false);
+    if(l.state!=State::failed) return 8;
+    l.configure(resolve("auto",nullptr,true,false),false);
+    l.unavailable("probe failed");
+    if(l.state!=State::cpu) return 9;
+    l.configure(resolve("auto",nullptr,false,true),false);
+    if(l.state!=State::failed) return 10;
+    l.configure(resolve("bad",nullptr,true,false),false);
+    if(l.state!=State::failed) return 11;
     return 0;
 }

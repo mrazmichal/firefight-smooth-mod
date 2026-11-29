@@ -13,6 +13,7 @@ struct Lifecycle {
     void configure(Options value, bool headless) {
         options = value;
         if (value.requested == Mode::invalid) { state=State::failed; reason="invalid renderer"; }
+        else if (value.strict && value.requested == Mode::cpu) { state=State::failed; reason="strict GPU conflicts with renderer=cpu"; }
         else if (headless) unavailable("headless/Node requires CPU");
         else if (value.requested == Mode::cpu && !value.strict) { state=State::cpu; reason="CPU requested"; }
         else if (!value.gl) unavailable("gl=0 disables GPU");

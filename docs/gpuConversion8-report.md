@@ -58,11 +58,13 @@ safe_boundary(true) permits CPU fallback only when authoritative data exists.
    at a boundary that rebuilds all required CPU-authoritative surfaces.
    Otherwise fail cleanly. Strict mode must fail in either case.
 
+Desktop CPU presentation allocation/upload/draw failures now attempt SDL window and texture recreation at the presentation boundary. The framebuffer remains CPU-owned; the failed presentation is dropped. Strict mode and GPU-authoritative states reject this path. Browser presentation failures remain fatal because canvas context type switching is not guaranteed. The render-thread generation is exposed by vd_sdl_renderer_generation().
+
 ## Verification
 
 Standalone renderer_config_test and renderer_lifecycle_test were reported
 passing in the development session using GCC 14.2.0, C++17 and strict warnings.
-Full engine build, CTest, golden/demo regressions and real GL tests have not
+Additional lifecycle cases added after that run remain unverified. Full engine build, CTest, golden/demo regressions and real GL tests have not
 been verified. The GitHub connector allowed remote commits but a complete
 local checkout was unavailable.
 
@@ -77,7 +79,7 @@ Suggested verification:
 ## Limitations / outstanding work
 
 Live GPU activation, backend cache and generation wiring, native-sized GPU
-target recreation, desktop runtime context failure recovery and GPU-only frame
+target recreation, GPU-only frame
 rebuild require further integration. Browser restoration is implemented but
 unverified on real WebGL contexts. A failed restoration currently terminates
 rather than attempting a browser canvas context-type switch. No platform
