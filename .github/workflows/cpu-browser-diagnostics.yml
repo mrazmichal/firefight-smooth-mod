@@ -7,6 +7,9 @@ on:
       - '.github/workflows/cpu-browser-diagnostics.yml'
       - 'tests/renderer_smoke.py'
       - 'source/game/main.cpp'
+      - 'source/game/game.cpp'
+      - 'source/game/world.cpp'
+      - 'source/game/gman.cpp'
 permissions:
   contents: read
   packages: read
@@ -193,5 +196,55 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpu-browser-${{ matrix.runtime }}-diagnostics
+          path: diagnostics/
+          if-no-files-found: warn
+
+  restart:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [jspi, asyncify]
+        gl: [0, 1]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpu-browser-bundle
+          path: site
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Run unattended in-place restart
+        shell: bash
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          GL: ${{ matrix.gl }}
+        run: |
+          mkdir -p diagnostics
+          python -m http.server 8000 --bind 127.0.0.1 -d site >diagnostics/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          args=()
+          if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
+          set +e
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-restart --gl "$GL" --restart-output diagnostics "${args[@]}" >diagnostics/restart.log 2>&1
+          rc=$?
+          set -e
+          echo "$rc" >diagnostics/exit-code.txt
+          tail -n 30 diagnostics/restart.log
+          exit "$rc"
+      - name: Preserve restart evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-restart-${{ matrix.runtime }}-gl${{ matrix.gl }}
           path: diagnostics/
           if-no-files-found: warn
