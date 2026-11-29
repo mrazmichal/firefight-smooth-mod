@@ -19,6 +19,8 @@ char *patch_path=NULL;
 World *world=NULL;
 GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
+// Presentation-to-update notification, never written into the message manager by drawing.
+static bool screenshot_complete=false;
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -442,31 +444,41 @@ void Game::main_loop(void)
       if (!step)
         break;
       double step_t0=Smooth::now();
-      run_service();
-      // Keep the legacy checksum before activation and the post-service pause/menu gate.
-      // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
-      // changed in this experiment and must be checked with timed replays and activation traces.
-      if (!paused&&(NoNet::is_network_mode()||!Menu::in_use()))
-      {
-        work_mode=DISPLAYING;
-        world->activate_display_layers();
-        work_mode=OTHER;
-      }
-      Smooth::tick_done();
+      simulation_step();
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    Smooth::begin_frame(stepped);
-    double draw_t0=Smooth::now();
-    display_service(Display::screen());
-    double draw_t1=Smooth::now();
-    Display::copy2vga();
-    Smooth::fps_frame(draw_t1-draw_t0);
-    Smooth::end_frame();
+    render_frame(stepped);
   } while (1);
+}
+
+void Game::simulation_step(void)
+{
+  run_service();
+  // Keep the legacy checksum before activation and the post-service pause/menu gate.
+  // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
+  // changed in this experiment and must be checked with timed replays and activation traces.
+  if (!paused&&(NoNet::is_network_mode()||!Menu::in_use()))
+  {
+    work_mode=DISPLAYING;
+    world->activate_display_layers();
+    work_mode=OTHER;
+  }
+  Smooth::tick_done();
+}
+
+void Game::render_frame(int stepped)
+{
+  Smooth::begin_frame(stepped);
+  double draw_t0=Smooth::now();
+  display_service(Display::screen());
+  double draw_t1=Smooth::now();
+  Display::copy2vga();
+  Smooth::fps_frame(draw_t1-draw_t0);
+  Smooth::end_frame();
 }
 
 void Game::header_net(void)
@@ -761,6 +773,11 @@ void Game::run_service(void)
       }
     }
   }
+  if (screenshot_complete)
+  {
+    screenshot_complete=false;
+    MSGTXT("screenshot made",NoNet::get_this_id());
+  }
   keyboard_service();
   Menu::serve();
   if (++flicker>20)
@@ -805,7 +822,7 @@ void Game::display_service(Screen& screen)
   if (capt!=IDLE)
   {
     screen.capture();
-    MSGTXT("screenshot made",NoNet::get_this_id());
+    screenshot_complete=true;
     capt=IDLE;
   }
   if (KbdStat::is_demo()==KbdStat::SAVE_DEMO)
@@ -821,7 +838,7 @@ void Game::display_service(Screen& screen)
 
 void Game::draw_snail(Screen &screen)
 {
-  int phs=Mysprites::snail.phases>0?(int)(Smooth::now()*30.0)%Mysprites::snail.phases:0;
+  int phs=Mysprites::snail.phases>0?(int)((long long)(Smooth::now()*30.0)%Mysprites::snail.phases):0;
   if (Video::frame_rate<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
   else if (Video::frame_rate<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
   else if (Video::frame_rate<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
@@ -1039,6 +1056,7 @@ void Game::make_csum(void)
 void Game::_clear_flags(void)
 {
   Game::capt=IDLE;
+  screenshot_complete=false;
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
