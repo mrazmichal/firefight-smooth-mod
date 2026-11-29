@@ -10,6 +10,28 @@ template<class F> static void rejects(F f) {
 }
 int main() {
   {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(12,8,12));
+    NativeCpuTarget native(picture,24,16);
+    ScopedRenderTarget binding(picture,native,ScopedRenderTarget::Kind::nativeCpu);
+    Command clear(Operation::clear,picture); clear.color=3; native.execute(clear);
+    {
+      ScopedRenderTarget::HalfHudScope hud(picture);
+      rejects([&]{ScopedRenderTarget::HalfHudScope nested(picture);});
+      rejects([&]{NativeCpuTarget::WorldPass zoom(native,150);});
+      Command r(Operation::rectangle,picture); r.area={2,0,8,2}; r.color=9; native.execute(r);
+      r.area={2,6,8,2}; r.color=7; native.execute(r);
+      Command effect(Operation::effect,picture); effect.area={2,0,2,2};
+      for(int i=0;i<256;++i) effect.lut.push_back(uint8_t(i+1));
+      native.execute(effect);
+    }
+    const auto* px=native.view().cpuRead();
+    require(px[8]==10&&px[10]==9&&px[7]==3&&px[16]==3);
+    require(px[2*24+8]==3&&px[14*24+8]==7&&px[15*24+15]==7);
+    Command r(Operation::rectangle,picture); r.area={0,0,1,1}; r.color=5; native.execute(r);
+    require(px[0]==5);
+  }
+
+  {
     const auto l=half_hud_layout(12,8,8,8);
     require(l.valid()&&l.left==4&&l.destX(7)==7);
     require(l.destY(0)==0&&l.destY(3)==1&&l.destY(4)==6&&l.destY(7)==7);

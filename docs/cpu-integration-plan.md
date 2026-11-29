@@ -149,6 +149,8 @@ CPU rasterization on desktop and browser (JSPI/Asyncify), native drawable resolu
 
 - HUD task: add centered half-size indexed composition for the ship panel on the legacy CPU surface, seed from destination pixels before drawing so LUT effects and untouched pixels survive; top and bottom anchors preserved. Opt-in hud_scale=50; original default retained for parity. Added geometry, stride, unchanged-frame and index-zero fixtures. Native HUD projection and other overlays remain pending. Restart safeguard fixtures passed at 3557928 (46317562739), full build pending.
 
+- HUD task: add native half-size HUD command scope, independent of world zoom, with centered horizontal transform and top/bottom anchors. Draw indexed primitives directly into physical target, preserving LUT effects and original texel sampling without scratch compositing. Reject overlapping scopes and unsupported commands. Ship panel uses it for hud_scale=50; other overlays and live validation remain pending. Added native scope/geometry/LUT fixtures. Latest previous HUD fixture workflow still running at inspection.
+
 ## Ordered work
 ### CPU-0: runnable baseline
 - [ ] Verify unchanged native and Node regressions, all original and golden demos. Verify shared shutdown and level snapshot bounds repairs with ASan/UBSan.

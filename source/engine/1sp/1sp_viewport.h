@@ -119,6 +119,15 @@ template<class Draw> inline bool half_hud_compose(uint8_t* dst,int stride,
       dst[size_t(l.destY(y))*stride+l.destX(x)]=scratch[size_t(y)*stock_w+x];
   return true;
 }
+// Native HUD coordinates retain the original full-picture origin. Halve
+// horizontal displacement about the center and vertical displacement about
+// the relevant screen edge, before projecting to drawable pixels.
+inline int64_t half_hud_x(int64_t x,int width) {
+  return x/2+int64_t(width)*16384;
+}
+inline int64_t half_hud_y(int64_t y,int height,bool bottom) {
+  return y/2+(bottom?int64_t(height)*32768:0);
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

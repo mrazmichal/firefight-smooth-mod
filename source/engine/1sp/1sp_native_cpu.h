@@ -12,7 +12,7 @@ class NativeCpuTarget final: public Backend {
   SurfaceView picture_,root_;
   CpuBackend backend_;
   ZoomExtent worldZoom_{};
-  bool worldPass_=false, worldScope_=false;
+  bool worldPass_=false, worldScope_=false, halfHud_=false;
   static int edgePixel(int64_t fixed) {
     const int64_t n=fixed-32768;
     return int(n/65536+(n%65536>0?1:0));
@@ -49,7 +49,7 @@ public:
     NativeCpuTarget& target_;
   public:
     explicit WorldPass(NativeCpuTarget& target,int percent):target_(target) {
-      if(target_.worldScope_) throw std::logic_error("nested native world pass");
+      if(target_.worldScope_ || target_.halfHud_) throw std::logic_error("nested native world pass");
       const auto z=zoom_extent(target_.picture_.rect.w,target_.picture_.rect.h,percent);
       if(!z.valid()) throw std::invalid_argument("invalid native zoom extent");
       target_.worldScope_=true;
@@ -60,6 +60,14 @@ public:
     WorldPass& operator=(const WorldPass&)=delete;
     ~WorldPass() { target_.worldPass_=false; target_.worldScope_=false; }
   };
+  void beginHalfHud(const SurfaceView& v) override {
+    v.validate();
+    if(halfHud_||worldScope_||!v.aliases(picture_)||v.rect.x||v.rect.y||
+       v.rect.w!=picture_.rect.w||v.rect.h!=picture_.rect.h)
+      throw std::logic_error("invalid native half HUD scope");
+    halfHud_=true;
+  }
+  void endHalfHud() noexcept override { halfHud_=false; }
   bool expandedWorld(const SurfaceView& v) const override {
     return worldPass_ && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
            v.rect.w==picture_.rect.w && v.rect.h==picture_.rect.h;
@@ -203,6 +211,23 @@ public:
     if(c.x16 < -limit || c.x16>limit || c.y16 < -limit || c.y16>limit ||
        c.w16<0 || c.w16>limit || c.h16<0 || c.h16>limit)
       throw std::logic_error("invalid picture geometry");
+    if(halfHud_) {
+      if(v.x||v.y||v.w!=picture_.rect.w||v.h!=picture_.rect.h ||
+         input.op==Operation::clear || input.op==Operation::copy ||
+         input.op==Operation::sampledEffect || (input.op==Operation::sprite && input.mode==4))
+        throw std::logic_error("unsupported half HUD command");
+      const int64_t middle=int64_t(picture_.rect.h)*32768;
+      const bool bottom=c.y16>=middle;
+      if(!bottom && c.y16+c.h16>middle)
+        throw std::logic_error("HUD primitive crosses vertical anchor");
+      const auto right=half_hud_x(c.x16+c.w16,picture_.rect.w);
+      const auto lower=half_hud_y(c.y16+c.h16,picture_.rect.h,bottom);
+      c.x16=half_hud_x(c.x16,picture_.rect.w);
+      c.y16=half_hud_y(c.y16,picture_.rect.h,bottom);
+      c.w16=right-c.x16; c.h16=lower-c.y16;
+      if(input.clip.x||input.clip.y||input.clip.w!=v.w||input.clip.h!=v.h)
+        throw std::logic_error("explicit half HUD clip unsupported");
+    }
     const auto q=project(c.x16+int64_t(v.x)*65536,c.y16+int64_t(v.y)*65536,c.w16,c.h16);
     c.x16=q.x; c.y16=q.y; c.w16=q.w; c.h16=q.h;
     c.coordinates=Coordinates::fractional16;

@@ -2749,6 +2749,12 @@ void Myship::draw_hud(Screen& screen)
   // Keep exact legacy rendering available. The half-size panel is opt-in
   // until the visual and demo regression gates have passed.
   if(Cmd_line::get_int("hud_scale",100)==50 && screen.type==Spr::hires &&
+     ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
+    ff_render::ScopedRenderTarget::HalfHudScope hud(screen.render_view());
+    dispinfo->draw_object(screen,9);
+    return;
+  }
+  if(Cmd_line::get_int("hud_scale",100)==50 && screen.type==Spr::hires &&
      !ff_render::ScopedRenderTarget::owns(screen.render_view())) {
     const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
     const auto layout=ff_render::half_hud_layout(screen.real_sx,screen.real_sy,w,h);

@@ -160,6 +160,8 @@ public:
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
   virtual bool expandedWorld(const SurfaceView&) const { return false; }
+  virtual void beginHalfHud(const SurfaceView&) { throw std::logic_error("half HUD unavailable"); }
+  virtual void endHalfHud() noexcept {}
   virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) {
     throw std::logic_error("night mask projection unavailable");
   }
@@ -546,6 +548,18 @@ public:
   static bool expandedWorld(const SurfaceView& view) {
     return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
   }
+  class HalfHudScope {
+    Backend* backend_=nullptr;
+  public:
+    explicit HalfHudScope(const SurfaceView& view) {
+      if(!nativeCpuOwns(view)) throw std::logic_error("half HUD requires native target");
+      current_->backend_.beginHalfHud(view);
+      backend_=&current_->backend_;
+    }
+    HalfHudScope(const HalfHudScope&)=delete;
+    HalfHudScope& operator=(const HalfHudScope&)=delete;
+    ~HalfHudScope() { if(backend_) backend_->endHalfHud(); }
+  };
   static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
     if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
     current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
