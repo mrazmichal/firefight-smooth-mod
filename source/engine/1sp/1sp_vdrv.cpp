@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include "1sp_gl.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -66,6 +67,14 @@ static RECT          mouse_rect;   // the picture's area in the window, as last 
 static int           fill_screen=-1;
 static SDL_Texture  *fill_texture;  // the whole multiple, scaled down to the window
 static int           fill_w, fill_h;
+// Mods: gl. Settings [Mods] gl: 1 = the palette and the scaling in a shader (default; 1sp_gl.cpp),
+// 0 = the SDL renderer, which converts the palette on the CPU. The engine switch gl=<n> overrides it
+// for one run. A GL that can't start (context, shaders) falls back to the renderer by itself.
+static int           gl_on;          // the window has a GL context and the shader
+static int           window_wanted;  // create_window was called (not headless); opened on first use
+static char          window_title[256];
+static void open_window (void);
+static void output_size (int *w, int *h);
 
 // The 20 colours Windows reserved in an 8-bit palette. The DirectDraw device kept them at
 // indices 0-9 and 246-255 (GetSystemPaletteEntries), so those indices always showed these
@@ -108,11 +117,12 @@ int vd_sdl_fill (void)
 // without fill only a factor of the multiple, so the picture still shows at a whole multiple.
 int vd_sdl_auto_scale (void)
 {
-  if(!sdl_window||!sdl_renderer)
+  open_window();
+  if(!sdl_window||(!sdl_renderer&&!gl_on))
     return 1;
   int pw=screen_sx*2, ph=Video::stretch_43 ?480 :400;
   int w=0,h=0;
-  SDL_GetRendererOutputSize(sdl_renderer,&w,&h);
+  output_size(&w,&h);
   if(Video::fullscreen&&(desktop_mode.w>0))
   {
     // The window may not have gone full screen yet; the desktop in the renderer's pixels.
@@ -139,6 +149,7 @@ int vd_sdl_auto_scale (void)
 
 void vd_sdl_fit_window (void)
 {
+  open_window();
 #ifdef __EMSCRIPTEN__
   return;  // the page sizes the canvas
 #endif
@@ -161,34 +172,83 @@ void vd_sdl_fit_window (void)
   }
 }
 
+// Port: the window opens on first use (open_window), when the settings ([Mods] gl, fullscreen,
+// widescreen) are known: the registry starts after create_window.
 void    VD_sdl::create_window (const char *title)
 {
   if(SDL_InitSubSystem(SDL_INIT_VIDEO)!=0)
     FAILURE2(Spr_error::ddraw_failure,"cannot initialize SDL video: %s",(char*)SDL_GetError());
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"nearest");
+  if(SDL_GetDesktopDisplayMode(0,&desktop_mode)!=0)  // mods: was a local desktop
+    memset(&desktop_mode,0,sizeof(desktop_mode));
+  SDL_strlcpy(window_title,title ?title :"",sizeof(window_title));
+  window_wanted=1;
+  // Windows activated a new window (WM_ACTIVATEAPP); until then nothing is shown.
+  Video_device::active=1;
+}
+
+static void open_window (void)
+{
+  if(sdl_window||!window_wanted)
+    return;
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
   int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
   int scale=2;
-  if(SDL_GetDesktopDisplayMode(0,&desktop_mode)==0)  // mods: was a local desktop
+  if(desktop_mode.w>0)
     while((scale>1)&&((base_w*scale>desktop_mode.w*9/10)||(base_h*scale>desktop_mode.h*9/10)))
       scale--;
   Uint32 flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
   if(Video::fullscreen)
     flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
-  sdl_window=SDL_CreateWindow(title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
-    base_w*scale,base_h*scale,flags);
-  if(!sdl_window)
-    FAILURE2(Spr_error::ddraw_failure,"cannot create window: %s",(char*)SDL_GetError());
-  sdl_renderer=SDL_CreateRenderer(sdl_window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
-  if(!sdl_renderer)
-    sdl_renderer=SDL_CreateRenderer(sdl_window,-1,0);
-  if(!sdl_renderer)
-    FAILURE2(Spr_error::ddraw_failure,"cannot create renderer: %s",(char*)SDL_GetError());
-  SDL_RendererInfo info;
-  if(SDL_GetRendererInfo(sdl_renderer,&info)==0)
-    SYSINFO("video: SDL renderer %s, %s", (char*)info.name, Video::fullscreen ?"full screen" :"window");
-  // Windows activated a new window (WM_ACTIVATEAPP); until then nothing is shown.
-  Video_device::active=1;
+  // Mods: gl (see gl_on).
+  int want_gl=(int)Registry::get_int("Mods","gl",1);
+  Registry::set_int("Mods","gl",(unsigned)(want_gl!=0));
+  want_gl=(int)Cmd_line::get_int("gl",want_gl);  // this run only, not saved
+  if(want_gl)
+  {
+    vd_gl_attributes();
+    sdl_window=SDL_CreateWindow(window_title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
+      base_w*scale,base_h*scale,flags|SDL_WINDOW_OPENGL);
+    const char *error=SDL_GetError();
+    if(sdl_window&&vd_gl_init(sdl_window,&error))
+    {
+      gl_on=1;
+      SYSINFO("video: OpenGL %s, %s", (char*)vd_gl_info(), Video::fullscreen ?"full screen" :"window");
+    }
+    else
+    {
+      SYSINFO("video: OpenGL not available (%s), using the SDL renderer", (char*)error);
+      if(sdl_window)
+        SDL_DestroyWindow(sdl_window);
+      sdl_window=NULL;
+      SDL_GL_ResetAttributes();
+    }
+  }
+  if(!gl_on)
+  {
+    sdl_window=SDL_CreateWindow(window_title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
+      base_w*scale,base_h*scale,flags);
+    if(!sdl_window)
+      FAILURE2(Spr_error::ddraw_failure,"cannot create window: %s",(char*)SDL_GetError());
+    sdl_renderer=SDL_CreateRenderer(sdl_window,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
+    if(!sdl_renderer)
+      sdl_renderer=SDL_CreateRenderer(sdl_window,-1,0);
+    if(!sdl_renderer)
+      FAILURE2(Spr_error::ddraw_failure,"cannot create renderer: %s",(char*)SDL_GetError());
+    SDL_RendererInfo info;
+    if(SDL_GetRendererInfo(sdl_renderer,&info)==0)
+      SYSINFO("video: SDL renderer %s, %s", (char*)info.name, Video::fullscreen ?"full screen" :"window");
+  }
+}
+
+// The drawable's size in pixels (high-DPI displays have more than the window).
+static void output_size (int *w, int *h)
+{
+  *w=*h=0;
+  if(gl_on)
+    vd_gl_drawable_size(sdl_window,w,h);
+  else if(sdl_renderer)
+    SDL_GetRendererOutputSize(sdl_renderer,w,h);
 }
 
 void    VD_sdl::init(int x, int y)
@@ -197,6 +257,9 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
+  open_window();
+  if(gl_on&&!vd_gl_texture(x,y))
+    FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
     sdl_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,x,y);
@@ -224,8 +287,15 @@ void    VD_sdl::quit(int changemode)
     SDL_DestroyTexture(fill_texture);
     fill_texture=NULL;
   }
+  if(gl_on)  // mods: gl
+    vd_gl_free_texture();
   if(!changemode)
   {
+    if(gl_on)
+    {
+      vd_gl_quit();
+      gl_on=0;
+    }
     if(sdl_renderer)
     {
       SDL_DestroyRenderer(sdl_renderer);
@@ -235,6 +305,10 @@ void    VD_sdl::quit(int changemode)
     {
       SDL_DestroyWindow(sdl_window);
       sdl_window=NULL;
+    }
+    if(window_wanted)
+    {
+      window_wanted=0;
       SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
   }
@@ -283,77 +357,103 @@ void    VD_sdl::release_screen (void)
 
 // Letterboxed: the largest whole-number scale that fits, or a fractional one when the window is
 // smaller than the picture. Square pixels by default; Video::stretch_43 shows 640x400 at 4:3.
-void    VD_sdl::present (void)
+// Mods: fill. *sharp is the whole multiple the picture is scaled up to before it is scaled down
+// to dst (see fill_screen), 0 for a plain nearest copy.
+static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, int *sharp)
 {
-  if(!sdl_texture||!screen_buf)
-    return;
-  Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
-  void *pixels;
-  int pitch;
-  if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
-    return;
-  for (int y=0; y<height; y++)
-  {
-    const unsigned char *src=screen_buf+y*width;
-    unsigned *dst=(unsigned*)((char*)pixels+y*pitch);
-    int x=0;
-    for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
-    {
-      unsigned int four;
-      memcpy(&four,src+x,4);
-      dst[x]=argb[four&255];
-      dst[x+1]=argb[(four>>8)&255];
-      dst[x+2]=argb[(four>>16)&255];
-      dst[x+3]=argb[four>>24];
-    }
-    for (; x<width; x++)
-      dst[x]=argb[src[x]];
-  }
-  SDL_UnlockTexture(sdl_texture);
-  Uint64 pc1=SDL_GetPerformanceCounter();
-  Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
-
-  int out_w,out_h;
-  SDL_GetRendererOutputSize(sdl_renderer,&out_w,&out_h);
   double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
   double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
   if((scale>=1.0)&&!vd_sdl_fill())
     scale=SDL_floor(scale);
-  SDL_Rect dst;
-  dst.w=(int)(width*scale);
-  dst.h=(int)(aspect_h*scale);
-  dst.x=(out_w-dst.w)/2;
-  dst.y=(out_h-dst.h)/2;
-  SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
-  // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+  dst->w=(int)(width*scale);
+  dst->h=(int)(aspect_h*scale);
+  dst->x=(out_w-dst->w)/2;
+  dst->y=(out_h-dst->h)/2;
   int k=(int)SDL_ceil(SDL_max(scale,aspect_h*scale/height));
-  int sharp=fill_screen&&(k>=2)&&((dst.w!=width*k)||(dst.h!=height*k));
-  if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
+  *sharp=(fill_screen&&(k>=2)&&((dst->w!=width*k)||(dst->h!=height*k))) ?k :0;
+}
+
+void    VD_sdl::present (void)
+{
+  if((!sdl_texture&&!gl_on)||!screen_buf)
+    return;
+  Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
+  Uint64 pc1;
+  int out_w,out_h,sharp;
+  SDL_Rect dst;
+  if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    if(fill_texture)
-      SDL_DestroyTexture(fill_texture);
-    fill_w=width*k;
-    fill_h=height*k;
-    fill_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,fill_w,fill_h);
-    if(fill_texture)
-    {
-      SDL_SetTextureScaleMode(fill_texture,SDL_ScaleModeLinear);
-      SDL_SetTextureScaleMode(sdl_texture,SDL_ScaleModeNearest);
-    }
-  }
-  if(sharp&&fill_texture&&(SDL_SetRenderTarget(sdl_renderer,fill_texture)==0))
-  {
-    SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,NULL);
-    SDL_SetRenderTarget(sdl_renderer,NULL);
-    SDL_RenderClear(sdl_renderer);
-    SDL_RenderCopy(sdl_renderer,fill_texture,NULL,&dst);
+    vd_gl_upload(screen_buf,argb);
+    pc1=SDL_GetPerformanceCounter();
+    Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
+    output_size(&out_w,&out_h);
+    layout(width,height,out_w,out_h,&dst,&sharp);
+    vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+#ifndef __EMSCRIPTEN__
+    // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
+    // SDL's swap there would only yield once more (emscripten_sleep(0)).
+    vd_gl_swap(sdl_window);
+#endif
   }
   else
   {
-    SDL_RenderClear(sdl_renderer);
-    SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+    void *pixels;
+    int pitch;
+    if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
+      return;
+    for (int y=0; y<height; y++)
+    {
+      const unsigned char *src=screen_buf+y*width;
+      unsigned *row=(unsigned*)((char*)pixels+y*pitch);
+      int x=0;
+      for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
+      {
+        unsigned int four;
+        memcpy(&four,src+x,4);
+        row[x]=argb[four&255];
+        row[x+1]=argb[(four>>8)&255];
+        row[x+2]=argb[(four>>16)&255];
+        row[x+3]=argb[four>>24];
+      }
+      for (; x<width; x++)
+        row[x]=argb[src[x]];
+    }
+    SDL_UnlockTexture(sdl_texture);
+    pc1=SDL_GetPerformanceCounter();
+    Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
+
+    output_size(&out_w,&out_h);
+    layout(width,height,out_w,out_h,&dst,&sharp);
+    SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
+    // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+    int k=sharp;
+    if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
+    {
+      if(fill_texture)
+        SDL_DestroyTexture(fill_texture);
+      fill_w=width*k;
+      fill_h=height*k;
+      fill_texture=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_TARGET,fill_w,fill_h);
+      if(fill_texture)
+      {
+        SDL_SetTextureScaleMode(fill_texture,SDL_ScaleModeLinear);
+        SDL_SetTextureScaleMode(sdl_texture,SDL_ScaleModeNearest);
+      }
+    }
+    if(sharp&&fill_texture&&(SDL_SetRenderTarget(sdl_renderer,fill_texture)==0))
+    {
+      SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,NULL);
+      SDL_SetRenderTarget(sdl_renderer,NULL);
+      SDL_RenderClear(sdl_renderer);
+      SDL_RenderCopy(sdl_renderer,fill_texture,NULL,&dst);
+    }
+    else
+    {
+      SDL_RenderClear(sdl_renderer);
+      SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+    }
+    SDL_RenderPresent(sdl_renderer);
   }
-  SDL_RenderPresent(sdl_renderer);
   Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
 
   // The mouse works in window coordinates, which differ from the renderer's pixels on high-DPI

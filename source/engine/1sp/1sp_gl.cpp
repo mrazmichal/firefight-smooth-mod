@@ -1,0 +1,342 @@
+// Mods: gl. See 1sp_gl.h. Every GL function comes from SDL_GL_GetProcAddress, so nothing links
+// against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
+
+#include "1sp_gl.h"
+#include <SDL.h>
+#include <SDL_opengl.h>
+#include <string.h>
+#include <stdio.h>
+
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+
+#define FF_GL_FUNCTIONS(X) \
+  X(GLenum, GetError, (void)) \
+  X(const GLubyte*, GetString, (GLenum)) \
+  X(GLuint, CreateShader, (GLenum)) \
+  X(void, ShaderSource, (GLuint, GLsizei, const GLchar *const*, const GLint*)) \
+  X(void, CompileShader, (GLuint)) \
+  X(void, GetShaderiv, (GLuint, GLenum, GLint*)) \
+  X(void, GetShaderInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
+  X(void, DeleteShader, (GLuint)) \
+  X(GLuint, CreateProgram, (void)) \
+  X(void, AttachShader, (GLuint, GLuint)) \
+  X(void, LinkProgram, (GLuint)) \
+  X(void, GetProgramiv, (GLuint, GLenum, GLint*)) \
+  X(void, GetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
+  X(void, DeleteProgram, (GLuint)) \
+  X(void, UseProgram, (GLuint)) \
+  X(GLint, GetUniformLocation, (GLuint, const GLchar*)) \
+  X(void, Uniform1i, (GLint, GLint)) \
+  X(void, Uniform2f, (GLint, GLfloat, GLfloat)) \
+  X(void, GenTextures, (GLsizei, GLuint*)) \
+  X(void, DeleteTextures, (GLsizei, const GLuint*)) \
+  X(void, BindTexture, (GLenum, GLuint)) \
+  X(void, ActiveTexture, (GLenum)) \
+  X(void, TexParameteri, (GLenum, GLenum, GLint)) \
+  X(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
+  X(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)) \
+  X(void, PixelStorei, (GLenum, GLint)) \
+  X(void, GenVertexArrays, (GLsizei, GLuint*)) \
+  X(void, BindVertexArray, (GLuint)) \
+  X(void, DeleteVertexArrays, (GLsizei, const GLuint*)) \
+  X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
+  X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
+  X(void, Clear, (GLbitfield)) \
+  X(void, Disable, (GLenum)) \
+  X(void, DrawArrays, (GLenum, GLint, GLsizei))
+
+namespace {
+
+#define FF_GL_DECLARE(ret, name, args) ret (APIENTRY *name) args;
+struct Gl { FF_GL_FUNCTIONS(FF_GL_DECLARE) } gl;
+#undef FF_GL_DECLARE
+
+SDL_GLContext context;
+GLuint program, vao, image, palette;
+GLint  u_size, u_sharp;
+int    tex_w, tex_h;
+unsigned char rgba[256*4];
+int    palette_valid;
+char   info[256];
+char   error_text[512];
+
+// A triangle strip over the viewport; uv (0,0) is the top left of the picture.
+const char *vertex_src =
+  "out vec2 uv;\n"
+  "void main() {\n"
+  "  vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
+  "  uv = vec2(p.x, 1.0 - p.y);\n"
+  "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+  "}\n";
+
+// px: one framebuffer pixel through the palette. sharp>=2 does in one pass what the SDL renderer
+// path does in two: the framebuffer scaled up sharp times by nearest (texel j of the big picture is
+// pixel j/sharp), then sampled bilinearly between the four big texels around the point.
+const char *fragment_src =
+  "uniform sampler2D image;\n"
+  "uniform sampler2D palette;\n"
+  "uniform vec2 size;\n"
+  "uniform int sharp;\n"
+  "in vec2 uv;\n"
+  "out vec4 color;\n"
+  "vec4 px(ivec2 t) {\n"
+  "  t = clamp(t, ivec2(0), ivec2(size) - 1);\n"
+  "  int i = int(texelFetch(image, t, 0).r * 255.0 + 0.5);\n"
+  "  return texelFetch(palette, ivec2(i, 0), 0);\n"
+  "}\n"
+  "void main() {\n"
+  "  if (sharp < 2) {\n"
+  "    color = px(ivec2(floor(uv * size)));\n"
+  "    return;\n"
+  "  }\n"
+  "  vec2 q = uv * size * float(sharp) - 0.5;\n"
+  "  vec2 j = floor(q);\n"
+  "  vec2 f = q - j;\n"
+  "  ivec2 a = ivec2(j);\n"
+  "  ivec2 b = a + 1;\n"
+  "  a = ivec2(max(a.x, 0), max(a.y, 0)) / sharp;\n"
+  "  b = b / sharp;\n"
+  "  color = mix(mix(px(a), px(ivec2(b.x, a.y)), f.x),\n"
+  "              mix(px(ivec2(a.x, b.y)), px(b), f.x), f.y);\n"
+  "}\n";
+
+#ifdef __EMSCRIPTEN__
+const char *header = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+#else
+const char *header = "#version 330 core\n";
+#endif
+
+GLuint compile (GLenum type, const char *src)
+{
+  GLuint s = gl.CreateShader(type);
+  const GLchar *parts[2] = {header, src};
+  gl.ShaderSource(s, 2, parts, NULL);
+  gl.CompileShader(s);
+  GLint ok = 0;
+  gl.GetShaderiv(s, GL_COMPILE_STATUS, &ok);
+  if (!ok)
+  {
+    char log[400] = "";
+    gl.GetShaderInfoLog(s, sizeof(log), NULL, log);
+    snprintf(error_text, sizeof(error_text), "%s shader: %s",
+             type == GL_VERTEX_SHADER ? "vertex" : "fragment", log);
+    gl.DeleteShader(s);
+    return 0;
+  }
+  return s;
+}
+
+int fail (const char *what)
+{
+  if (what)
+    snprintf(error_text, sizeof(error_text), "%s: %s", what, SDL_GetError());
+  vd_gl_quit();
+  return 0;
+}
+
+} // namespace
+
+void vd_gl_attributes (void)
+{
+  SDL_GL_ResetAttributes();
+#ifdef __EMSCRIPTEN__
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);  // WebGL 2
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);  // gives 4.1 core, which has GLSL 3.30
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#else
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#endif
+#endif
+  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+  SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+  SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+}
+
+int vd_gl_init (SDL_Window *window, const char **error)
+{
+  error_text[0] = 0;
+  *error = error_text;
+  context = SDL_GL_CreateContext(window);
+  if (!context)
+    return fail("cannot create the context");
+  if (SDL_GL_MakeCurrent(window, context) != 0)
+    return fail("cannot make the context current");
+#define FF_GL_LOAD(ret, name, args) \
+  gl.name = (ret (APIENTRY *) args)SDL_GL_GetProcAddress("gl" #name); \
+  if (!gl.name) { snprintf(error_text, sizeof(error_text), "no gl" #name); return fail(NULL); }
+  FF_GL_FUNCTIONS(FF_GL_LOAD)
+#undef FF_GL_LOAD
+  const char *version = (const char*)gl.GetString(GL_VERSION);
+  const char *renderer = (const char*)gl.GetString(GL_RENDERER);
+  snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
+
+  GLuint vs = compile(GL_VERTEX_SHADER, vertex_src);
+  if (!vs)
+    return fail(NULL);
+  GLuint fs = compile(GL_FRAGMENT_SHADER, fragment_src);
+  if (!fs)
+  {
+    gl.DeleteShader(vs);
+    return fail(NULL);
+  }
+  program = gl.CreateProgram();
+  gl.AttachShader(program, vs);
+  gl.AttachShader(program, fs);
+  gl.LinkProgram(program);
+  gl.DeleteShader(vs);
+  gl.DeleteShader(fs);
+  GLint ok = 0;
+  gl.GetProgramiv(program, GL_LINK_STATUS, &ok);
+  if (!ok)
+  {
+    char log[400] = "";
+    gl.GetProgramInfoLog(program, sizeof(log), NULL, log);
+    snprintf(error_text, sizeof(error_text), "link: %s", log);
+    return fail(NULL);
+  }
+  gl.UseProgram(program);
+  gl.Uniform1i(gl.GetUniformLocation(program, "image"), 0);
+  gl.Uniform1i(gl.GetUniformLocation(program, "palette"), 1);
+  u_size = gl.GetUniformLocation(program, "size");
+  u_sharp = gl.GetUniformLocation(program, "sharp");
+  gl.GenVertexArrays(1, &vao);  // the core profile draws only with one bound
+  gl.BindVertexArray(vao);
+
+  gl.GenTextures(1, &palette);
+  gl.ActiveTexture(GL_TEXTURE1);
+  gl.BindTexture(GL_TEXTURE_2D, palette);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  memset(rgba, 0, sizeof(rgba));
+  gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+  palette_valid = 0;
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  gl.Disable(GL_DEPTH_TEST);
+  gl.Disable(GL_BLEND);
+  if (gl.GetError() != GL_NO_ERROR)
+  {
+    snprintf(error_text, sizeof(error_text), "GL error during setup");
+    return fail(NULL);
+  }
+#ifndef __EMSCRIPTEN__
+  SDL_GL_SetSwapInterval(1);  // vsync, as the renderer's SDL_RENDERER_PRESENTVSYNC
+#endif
+  // In a browser the swap does nothing: the canvas shows when the game waits for the next
+  // animation frame (browser_next_frame), as with the SDL renderer.
+  return 1;
+}
+
+void vd_gl_quit (void)
+{
+  if (context)
+  {
+    vd_gl_free_texture();
+    if (gl.DeleteTextures && palette)
+      gl.DeleteTextures(1, &palette);
+    if (gl.DeleteVertexArrays && vao)
+      gl.DeleteVertexArrays(1, &vao);
+    if (gl.DeleteProgram && program)
+      gl.DeleteProgram(program);
+    SDL_GL_DeleteContext(context);
+  }
+  context = NULL;
+  palette = vao = program = image = 0;
+  tex_w = tex_h = 0;
+  memset(&gl, 0, sizeof(gl));
+}
+
+const char *vd_gl_info (void)
+{
+  return info;
+}
+
+void vd_gl_drawable_size (SDL_Window *window, int *w, int *h)
+{
+  SDL_GL_GetDrawableSize(window, w, h);
+}
+
+int vd_gl_texture (int w, int h)
+{
+  if (!context)
+    return 0;
+  vd_gl_free_texture();
+  gl.GenTextures(1, &image);
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D, image);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);  // the shader does the filtering
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  gl.TexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+  if (gl.GetError() != GL_NO_ERROR)
+  {
+    vd_gl_free_texture();
+    return 0;
+  }
+  tex_w = w;
+  tex_h = h;
+  return 1;
+}
+
+void vd_gl_free_texture (void)
+{
+  if (image && gl.DeleteTextures)
+    gl.DeleteTextures(1, &image);
+  image = 0;
+  tex_w = tex_h = 0;
+}
+
+void vd_gl_upload (const unsigned char *buf, const unsigned *argb)
+{
+  if (!image)
+    return;
+  unsigned char now[256*4];
+  for (int i = 0; i < 256; i++)  // 0xAARRGGBB to R, G, B, A bytes
+  {
+    now[i*4+0] = (unsigned char)(argb[i] >> 16);
+    now[i*4+1] = (unsigned char)(argb[i] >> 8);
+    now[i*4+2] = (unsigned char)argb[i];
+    now[i*4+3] = 255;
+  }
+  if (!palette_valid || memcmp(now, rgba, sizeof(rgba)))
+  {
+    memcpy(rgba, now, sizeof(rgba));
+    palette_valid = 1;
+    gl.ActiveTexture(GL_TEXTURE1);
+    gl.BindTexture(GL_TEXTURE_2D, palette);
+    gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    gl.ActiveTexture(GL_TEXTURE0);
+  }
+  gl.BindTexture(GL_TEXTURE_2D, image);
+  gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RED, GL_UNSIGNED_BYTE, buf);
+}
+
+void vd_gl_draw (int out_w, int out_h, int dst_x, int dst_y, int dst_w, int dst_h, int sharp)
+{
+  if (!image)
+    return;
+  gl.Viewport(0, 0, out_w, out_h);
+  gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  gl.Clear(GL_COLOR_BUFFER_BIT);
+  gl.Viewport(dst_x, out_h - dst_y - dst_h, dst_w, dst_h);  // GL counts rows from the bottom
+  gl.Uniform2f(u_size, (GLfloat)tex_w, (GLfloat)tex_h);
+  gl.Uniform1i(u_sharp, sharp);
+  gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+void vd_gl_swap (SDL_Window *window)
+{
+  SDL_GL_SwapWindow(window);
+}
