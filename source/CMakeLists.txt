@@ -233,6 +233,10 @@ add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
 target_include_directories(gpu_rle_test PRIVATE engine/1sp)
 ff_modern_options(gpu_rle_test)
 add_test(NAME gpu_rle COMMAND gpu_rle_test)
+add_executable(gpu_geometry_test ${CMAKE_SOURCE_DIR}/tests/gpu_geometry_test.cpp)
+target_include_directories(gpu_geometry_test PRIVATE engine/1sp)
+ff_modern_options(gpu_geometry_test)
+add_test(NAME gpu_geometry COMMAND gpu_geometry_test)
 
 # Tests that run the game from a script (tests/check_*.cmake) start it through EMULATOR: Node.js
 # for the Emscripten build, whose firefight is a .js file; nothing on the desktop. Tests that run
