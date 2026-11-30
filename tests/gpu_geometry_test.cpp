@@ -126,6 +126,23 @@ int main()
     const auto sub=native.project(65536+8192,-65536);
     if(std::abs(sub.x-width/2560.0)>1e-9) return 15;
   }
+  // Donor fixture: isotropic subpixel motion in a widescreen world, and
+  // independent axis scales for odd-sized drawables (no integer rounding).
+  for(int h : {1080,1440,2160}) {
+    const int w=h*16/9;
+    if(!drawable_view(0,0,w,h,200.0*16/9,200,native)) return 238;
+    const auto motion=native.project(8192,8192);
+    const double expected=h/1600.0;
+    if(std::abs(motion.x-expected)>1e-12 || std::abs(motion.y-expected)>1e-12) return 239;
+    if(!drawable_view(8192,8192,w,h,200.0*16/9,200,native)) return 240;
+    const auto stationary=native.project(8192,8192);
+    const auto ground=native.project(0,0);
+    if(stationary.x!=0 || stationary.y!=0 ||
+       std::abs(ground.x+motion.x)>1e-12 || std::abs(ground.y+motion.y)>1e-12) return 241;
+  }
+  if(!drawable_view(-65536,65536,1001,701,320,200,native)) return 242;
+  const auto half=native.project(-32768,98304);
+  if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 243;
   // Letterbox-excluded 4:3 rectangle, expanded world extent for zoom.
   if(!drawable_view(0,0,2880,2160,480,300,native)) return 16;
   const auto zoom=native.project(240LL*65536,150LL*65536);
@@ -447,6 +464,10 @@ int main()
   if(ff_render::weather_anchor(0,2,0.5,320)!=319 ||
      ff_render::weather_anchor(17,0,0.5,320)!=17 ||
      ff_render::weather_anchor(319,-2,0.5,320)!=0) return 147;
+  // Donor boundary cases: more than one period and fraction clamping.
+  if(ff_render::weather_anchor(1,642,0,320)!=319 ||
+     ff_render::weather_anchor(10,3,-1,320)!=7 ||
+     ff_render::weather_anchor(10,3,2,320)!=10) return 245;
   // Particle interpolation is continuous at wrapped seams; reset displacement
   // on respawn leaves the current anchor unchanged.
   for(int i=0;i<=16;++i) {
@@ -601,6 +622,9 @@ int main()
         if(actual!=expected) return 222;
       }
     }
+  // Donor's explicit legacy dither pattern, independent of partition coverage.
+  const int night_columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};
+  for(int i=0;i<13;++i) if(ff_render::night_edge_column(i)!=night_columns[i]) return 244;
   // Night mask partition: every destination pixel is covered once,
   // the central mask is unchanged and all reflected samples stay in bounds.
   for(int wide : {0,53,80}) for(int zoom=100;zoom<=150;++zoom)
@@ -706,6 +730,11 @@ int main()
   }
   policy.tick_duration=0;
   if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
+  if(ff_render::prediction_fraction(0.25,1)!=0.25 ||
+     ff_render::prediction_position(-65536,65536,0.25)!=-32768 ||
+     ff_render::prediction_position(65536,-65536,0.25)!=32768 ||
+     ff_render::prediction_position(10,20,-1)!=10 ||
+     ff_render::prediction_position(10,20,2)!=20) return 246;
   // Common motion and changing look-ahead share the same fixed-point phase.
   for(std::int64_t ship : {-1000001LL,0LL,1000001LL})
     for(std::int64_t offset : {-655361LL,0LL,655361LL})
