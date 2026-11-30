@@ -71,6 +71,26 @@ int main()
     if(std::int64_t(2*k)*(anchor-gather)*65536+residual!=std::int64_t(2*k)*90112)
       return 210;
   }
+  // A sprite on a unit-parallax tile shares its exact camera-relative
+  // edge, independent of artwork scale and the legacy rounded shift.
+  for(int k : {1,2,3,4}) for(int phase=-65536;phase<=65536;phase+=4096) {
+    const int scale=2*k, gather=0, anchor=3, picture=400*k;
+    const auto residual=ff_render::object_origin_fixed(3*65536,phase,scale,anchor,gather);
+    const int rounded=int(std::floor(double(residual)/65536));
+    const auto sprite=ff_render::exact_picture_origin(scale*anchor+rounded,rounded,residual);
+    const auto terrain=std::int64_t(scale*anchor)*65536+
+      ff_render::terrain_origin_fixed(phase,scale,1.0,gather);
+    if(sprite!=terrain) return 211;
+    const auto mirrored=ff_render::exact_picture_origin(picture-scale*anchor-rounded-k,
+      rounded,residual,true);
+    if(mirrored!=std::int64_t(picture-k)*65536-sprite) return 212;
+    const auto edge=ff_render::project_edge(sprite,640*k,1728);
+    if(edge!=ff_render::project_edge(std::int64_t(3*65536-phase)*2,640,1728))
+      return 213;
+    const auto a=ff_render::project_quad(terrain,0,k*65536,65536,640*k,picture,1728,1080);
+    const auto b=ff_render::project_quad(terrain+k*65536,0,k*65536,65536,640*k,picture,1728,1080);
+    if(a.x+a.w!=b.x || a.x!=edge) return 214;
+  }
   // Native viewport math, independent of the CPU framebuffer scale.
   ViewTransform native{};
   for(int height : {1080,1440,2160}) {

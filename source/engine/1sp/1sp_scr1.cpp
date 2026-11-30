@@ -1,6 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_render.h"
 #include "1sp_gpu_geometry.h"
+#include "1sp_visual_phase.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -86,12 +87,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     (doit!=UPshcopy || shadow_source) &&
     scr.fine_on && scr.fine_exact && scr.ox==scr.fine_refx &&
     scr.oy==scr.fine_refy && ff_render::ScopedRenderTarget::nativeOwns(scr.render_view());
-  const int64_t unit=65536;
   int64_t x16=0,y16=0;
   if(exact) {
-    x16=int64_t(rle.x)*unit+scr.fine_x16-int64_t(scr.fine_x)*unit;
-    const int64_t correction=scr.fine_y16-int64_t(scr.fine_y)*unit;
-    y16=int64_t(rle.y)*unit+(Video::upside_down?-correction:correction);
+    x16=ff_render::exact_picture_origin(rle.x,scr.fine_x,scr.fine_x16);
+    y16=ff_render::exact_picture_origin(rle.y,scr.fine_y,scr.fine_y16,Video::upside_down!=0);
     if(!ff_gpu::sprite_intersects_picture(x16,y16,rle.sx,rle.sy,
                                           scr.real_sx,scr.real_sy)) return;
   }

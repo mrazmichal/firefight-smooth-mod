@@ -20,6 +20,13 @@ inline std::int64_t object_origin_fixed(std::int64_t position,std::int64_t camer
   return std::int64_t(scale)*(position-camera-
     (std::int64_t(anchor)-gather_camera)*65536);
 }
+// Restore the exact picture origin from an already shifted raster anchor.
+// The residual is already scaled to picture pixels; never multiply by k again.
+inline std::int64_t exact_picture_origin(int raster,int rounded,
+                                        std::int64_t exact,bool reversed=false) {
+  const auto correction=exact-std::int64_t(rounded)*65536;
+  return std::int64_t(raster)*65536+(reversed?-correction:correction);
+}
 inline double exact_plane_camera(std::int64_t camera,int scale,double multiplier) {
   return double(scale)*multiplier*(double(camera)/65536.0);
 }
