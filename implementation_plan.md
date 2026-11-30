@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 10; TODO: 90; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 11/101 (10.9 %).
-- Akceptovaný progres: 10/101 (9.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B03**. B02 čeká na build/CI. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 12; TODO: 89; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 12/101 (11.9 %).
+- Akceptovaný progres: 12/101 (11.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **B04**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -32,7 +32,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 1/11 | Indexed GPU a lifecycle |
+| B | P0 | 3/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
@@ -179,8 +179,8 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | B01 | DONE | Auditovat vlastnictví ploch | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | Seznam raw přístupů rozdělen na visual a collision/work; žádný nezdůvodněný visual raw access. | Statický inventář Screen/renderer a relevantních volajících, raw legacy API guard pro B02; viz Evidence B01. |
-| B02 | IMPLEMENTED | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | Adaptován donor legacyRead/Write guard pro bound logical/physical GPU roots; rozšířen render_surface fixture; build/CI čeká, viz Evidence B02. |
-| B03 | TODO | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | — |
+| B02 | DONE | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | Adaptován donor legacyRead/Write guard pro bound logical/physical GPU roots; rozšířen render_surface fixture; GCC/Clang sanitizer fixtures a indexed CI PASS, viz Evidence B02/B03. |
+| B03 | DONE | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | GL/GLES fixtures 11/11, indexed parity 13/13 + net3 + optimization PASS na f968dcb; viz Evidence B03. |
 | B04 | TODO | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | — |
 | B05 | TODO | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | — |
 | B06 | TODO | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | — |
@@ -221,6 +221,14 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Rozšířen existující tests/render_surface_test.cpp: bound synchronized root/subview odmítnut před i po readback, independent CPU write/read zachován, autorita both nezměněna při odmítnutí, po unbind CPU borrow funguje; physical root a jeho subview rovněž odmítnuty během binding. Test nepoužívá skutečný GL.
 - Statická kontrola přesných anchorů a minimálního diff; nový build/test zatím nespuštěn (bez lokálního checkoutu/SDK). Automatická push CI pokryje fixture a integraci; žádný duplicitní dispatch. Stav IMPLEMENTED, nikoli DONE, do doložení výsledků. B03 může prověřit existující parity scénáře a nové výsledky bez změny goldens; neakceptovat regresi B02.
 - CI jednorázově před změnou: 46431012100 in_progress; native drawable failure 46428894763 zůstává C07/C08.
+
+## Evidence B03 — indexed parity a reconciliation B02 (2026-11-30)
+
+- Testovaná revize i výchozí HEAD `f968dcb45e891f076074e45ce4a2f61c9c6bc231`. [Standalone fixtures 46438293367](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293367) success: jobs 141916121425 (clang++) a 141916122184 (g++), skutečné sanitizer fixture příkazy a render_surface/gpu_rle/flic_decode skupiny dokončeny. Nové guard regresní testy B02 tak prošly na obou kompilátorech.
+- [GPU parity 46438293646 / job 141916121150](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646/job/141916121150): Release link PASS; software GL/GLES a související fixtures 11/11 PASS (render_surface, gpu_rle, flic_decode, gpu_gl, gpu_gl_es aj.); strict net3 1/1 PASS, native baseline/smooth 3/3 PASS, strict title a rozšířené mission/sparse parity 13/13 PASS, atlas/batching 1/1 PASS. Příkaz syntetické skupiny: `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|flic_decode|gpu_optimization|renderer_config|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure`. Kontrola tests/gpu_gl_test.cpp potvrzuje reálné dependent LUT, glyph mask/index zero, sampledEffect, shadow/copy fixtures; replay testy vyžadují pixel parity a nulové legacy uploads. Žádné změny goldens.
+- [CI 46438293764](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293764): Linux GCC job 141927791860 79/79 Debug i Release, GPU GL, desktop smoke, title/level1 parity PASS; Linux Clang a Node jobs success. Windows MSVC job 141927791679 Debug/Release build PASS, render_surface/gpu_rle/flic_decode Debug PASS, ale 78/79 Debug testů: wide_level3 Timeout. Stejný test Timeout již před B02 na 83ca31b (run 46431012100, job 141904262842), nejde o nově prokázanou regresi B02. Příčina timeoutu neověřena; Windows Release testy nejsou akceptovány, otevřeno pro H04/F15. Node na starší 83ca31b failed, aktuální Node success.
+- Native drawable resolution matrix 0/3 (1080/1440/2160) opakuje předchozí chybu `native test window requires positive dimensions and windowed mode` z 0a84c36; C07/C08 zůstává nevyřešeno. Nelze považovat celý GPU parity workflow za PASS. Indexed parity a B02 guard akceptace tím nejsou dotčeny. [Browser restart 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) success, jednotlivé lifecycle acceptance až B07–B11.
+- B02 DONE na základě nových guard fixtures a skutečné integrace/replay; B03 DONE pro indexed operace. Nové lokální testy ani dispatch v tomto cyklu neprovedeny, použity dokončené automatické push testy přesné revize. B04 je nezávislý statický audit View invalidace a může začít.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
