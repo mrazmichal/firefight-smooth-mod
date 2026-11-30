@@ -29,14 +29,19 @@ jobs:
       - name: Matched CPU and native GPU timing (software GL diagnostics)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          status=0
           for size in "1920 1080" "2560 1440"; do
             read -r width height <<< "$size"
-            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' cmake \
+            if ! LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' cmake \
               -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" -DDATA="$PWD/data" \
               -DPREF="$PWD/build/linux-gcc/gpu_native_level1_perf_${height}" \
               -DDRAWABLE_W="$width" -DDRAWABLE_H="$height" -DSMOOTH_MODE=2 -DPERFORMANCE_ONLY=ON \
-              -P tests/check_gpu_native.cmake
+              -P tests/check_gpu_native.cmake; then
+              echo "Timing diagnostics failed at ${width}x${height}" >&2
+              status=1
+            fi
           done
+          exit "$status"
       - name: Synthetic, desktop GL and GLES tests
         # Correctness is independent of performance diagnostics; retain failures in both steps.
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
