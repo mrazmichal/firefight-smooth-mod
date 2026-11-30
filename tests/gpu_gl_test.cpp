@@ -366,8 +366,18 @@ static int native_terrain_seams()
       tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
       tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
       tile.logicalSpriteOrigin=true;
-      tile.logicalX16=int64_t(x)*65536+shift;
-      tile.logicalY16=int64_t(y)*65536-shift;
+      // Alternate terrain and object origin construction along every seam.
+      // Both residuals are already picture pixels, including artwork scale.
+      const bool object=(j%10+j/10)%2!=0;
+      const auto origin=[&](int anchor,int phase) {
+        const auto residual=object
+          ? object_origin_fixed(int64_t(anchor)*65536,phase,1,anchor,0)
+          : terrain_origin_fixed(phase,1,1.0,0);
+        const int rounded=int(std::floor(double(residual)/65536));
+        return exact_picture_origin(anchor+rounded,rounded,residual);
+      };
+      tile.logicalX16=origin(x,-shift);
+      tile.logicalY16=origin(y,shift);
       Command native(Operation::sprite,p);
       if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 172;
       backend.execute(native);
