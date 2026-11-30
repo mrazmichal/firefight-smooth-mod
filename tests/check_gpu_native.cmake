@@ -1,6 +1,7 @@
 # Native replay acceptance: simulation parity, not legacy pixel parity.
 cmake_minimum_required(VERSION 3.16)
-# This replay fixes scale=1, widescreen=0 and uses square pixels.
+# This replay fixes widescreen=0 and uses square pixels. The native
+# capture must fit the stock aspect independently of the art-grid scale.
 # Allow one pixel for floating-point truncation in VD_sdl::layout.
 function(native_capture_fits w h dw dh result)
   if(dw LESS 1 OR dh LESS 1 OR w LESS 1 OR h LESS 1)
@@ -25,6 +26,12 @@ function(native_capture_fits w h dw dh result)
   endif()
 endfunction()
 
+if(NOT DEFINED ART_SCALE)
+  set(ART_SCALE 1)
+endif()
+if(NOT ART_SCALE MATCHES "^[1-4]$")
+  message(FATAL_ERROR "Invalid native replay art scale")
+endif()
 if(NOT DEFINED SMOOTH_MODE)
   set(SMOOTH_MODE 0)
 endif()
@@ -52,6 +59,10 @@ foreach(backend IN ITEMS cpu native)
       set(replay_timeout 720)
     endif()
   endif()
+  set(downscale 0)
+  if(native_enabled)
+    set(downscale 1)
+  endif()
   set(window_args "")
   if(native_enabled AND DEFINED DRAWABLE_W AND DEFINED DRAWABLE_H)
     list(APPEND window_args gpu_test_window_w=${DRAWABLE_W} gpu_test_window_h=${DRAWABLE_H} fill=1)
@@ -63,10 +74,10 @@ foreach(backend IN ITEMS cpu native)
   file(MAKE_DIRECTORY "${PREF}/${backend}")
   message(STATUS "Native replay: backend=${backend}, gpu_native=${native_enabled}, smooth=${SMOOTH_MODE}, window=${window_args}")
   file(WRITE "${PREF}/${backend}/configuration.txt"
-    "backend=${backend}\ngpu_native=${native_enabled}\nsmooth=${SMOOTH_MODE}\nwindow=${window_args}\n")
+    "backend=${backend}\ngpu_native=${native_enabled}\nsmooth=${SMOOTH_MODE}\nscale=${ART_SCALE}\nshot_downscale=${downscale}\nwindow=${window_args}\n")
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
-    shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=${SMOOTH_MODE} widescreen=0
+    shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=${ART_SCALE} shot_downscale=${downscale} smooth=${SMOOTH_MODE} widescreen=0
     sos_none=1 replay_visual_clock=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")

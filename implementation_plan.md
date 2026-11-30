@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 76; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 5; DEFERRED: 0.
-- Implementační progres: 25/101 (24.8 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 75; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 6; DEFERRED: 0.
+- Implementační progres: 26/101 (25.7 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **C07**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -308,7 +308,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | C03 | VERIFYING | Ověřit projekci spritů | NativeCommandBackend, GPU geometry | Mirroring, coverage/index 0 a nested clip odpovídají referenci. | Existující native_scoped_commands rozšířen o nested clip + fractional sprite + mirror + covered zero/transparent oracle; GL/GLES CI pending. |
 | C04 | VERIFYING | Ověřit projekci primitiv a glyphů | 1sp_render.h, GPU backend | Solid, LUT, glyph, sampled copy mají správné okraje a pořadí. | Rozšířen existující native_glyph_commands o solid → glyph → LUT → sampled effect, nezávislý pixel oracle a kontrolu nulových transferů; GL/GLES pending. |
 | C05 | VERIFYING | Ověřit shadow a alias copy | GPU backend, donor fractional reference | Pořadí write-dependent overlap a displacement zachováno; parity fixture. | Rozšířen native_shadow_commands o vertikální/diagonální overlap, mirror a mixed literal/fill traversal oracle; GL/GLES pending. |
-| C06 | TODO | Ověřit nativní target a capture | 1sp_vdrv.cpp, 1sp_gl.cpp | Fyzický indexed target a screenshot mají rozměry drawable viewportu, ne art grid. | — |
+| C06 | VERIFYING | Ověřit nativní target a capture | 1sp_vdrv.cpp, 1sp_gl.cpp | Fyzický indexed target a screenshot mají rozměry drawable viewportu, ne art grid. | Existující replay BMP/IDX + transfer checks rozšířeny o scale=2 v 1440p a native shot_downscale=1; runtime pending. |
 | C07 | TODO | Ověřit HiDPI, fullscreen, letterbox | Viewport a device lifecycle | Správné rozměry a aspect po resize, minimizaci a obnově. | — |
 | C08 | TODO | Ověřit nativní GPU gameplay | 1080p a druhé dostupné rozlišení | Běžná mise, žádný pravidelný whole-frame upload/readback; evidence counters. | — |
 | C09 | TODO | Ověřit zachování simulation/render split | game.cpp, smooth.cpp | Tick 33 ms; render nepřidává tick, nemění RNG ani input assignment. | — |
@@ -341,6 +341,12 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - HEAD d93102702933946f6e3c87264b0d92378cee3a56; standalone 46463408716 success; parity 46463409043 and CI 46463408715 in progress. No new GL acceptance evidence for B10/C03/C04. B11 unresolved.
 - Existing native_copy_commands covers snapshot/legacyRows, keyed clipping and positive/negative fractional horizontal translations. Existing native_shadow_commands covers mixed literal/fill fractional horizontal dependency. Extended the latter only with distinct per-pixel initial indices and 12 vertical/diagonal cases (dx=-1/0/1, dy=-1/+1, both vertical mirror states). Independent pixel-center oracle preserves encoded row and literal/fill traversal; checks no implicit scene readback/seed/legacy upload. No production/golden changes.
 - Static review of bounds and RLE traversal completed; new compiled GL/GLES result pending automatic parity. C05 VERIFYING; C06 independent target/capture audit next.
+
+## Evidence C06 — physical capture (2026-11-30)
+
+- HEAD 1d20b599cebc3b6a5ffda0db99aa3ce757b59dfe; standalone 46465208555 success, parity 46465208545 pending; previous parity 46463409043 in progress. Existing B10/C03–C05 runtime evidence pending, B11 unresolved.
+- VD_sdl::dump_frame already captures native_root.rect and forces k=1 for native even with shot_downscale. Existing check_gpu_native.cmake already validates every BMP width/height against IDX byte count, expected fitted drawable and explicit readback totals; native_target_commands already tests 1080/1440/2160 physical GL targets. No production change needed.
+- Reuse existing native resolution replay matrix: ART_SCALE defaults to 1 (validated 1..4), 1440p uses 2, native replay explicitly requests shot_downscale=1 while CPU reference keeps 0, logs both settings. No additional long replay or workflow changes. Existing 1080/2160 scale=1 coverage retained. Static review only, runtime pending; prior native window configuration failure remains unresolved for C07. C06 VERIFYING, C07 next.
 
 ## D. Zoom, HUD, počasí a aiming (P1)
 
