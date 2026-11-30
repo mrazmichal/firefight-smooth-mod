@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 7; TODO: 94; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 7/101 (6.9 %).
-- Akceptovaný progres: 7/101 (6.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **A08**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 8; TODO: 93; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 8/101 (7.9 %).
+- Akceptovaný progres: 8/101 (7.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **A09**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -31,7 +31,7 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 7/9 | Reprodukovatelný společný základ |
+| A | P0 | 8/9 | Reprodukovatelný společný základ |
 | B | P0 | 0/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
@@ -51,7 +51,7 @@
 | A05 | DONE | Sjednotit build registraci | source/CMakeLists.txt, ci.yml | CPU i GPU targety zachovány, žádné ztracené existující testy. | Všechny donor targety a ekvivalentní testy zachovány; CI build/test PASS na nezměněné registraci, viz Evidence A05. |
 | A06 | DONE | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | Configure a link Debug/Release PASS Linux GCC/Clang, Windows MSVC na nezměněném build obsahu; viz Evidence A06. |
 | A07 | DONE | Ověřit legacy CPU start | Renderer config, běžná mise | Title a mise skutečně vykresleny; CPU zůstává default. | CPU default + desktop title/level1 capture parity a smoke PASS na nezměněných zdrojích; viz Evidence A07. |
-| A08 | TODO | Ověřit strict GPU start | 1sp_renderer_config.h, 1sp_gl.cpp | Title a mise se strict GPU, bez tichého fallbacku. | — |
+| A08 | DONE | Ověřit strict GPU start | 1sp_renderer_config.h, 1sp_gl.cpp | Title a mise se strict GPU, bez tichého fallbacku. | Lokální renderer_config GCC/Clang PASS; strict indexed title/level1 CI PASS na identických zdrojích; viz Evidence A08. |
 | A09 | TODO | Zachytit referenční replay | Existující demo, GPU cadence test | Uložené tick/sync/RNG výsledky a příkaz pro opakování; bez změn goldens. | — |
 
 ## Evidence A02 — výchozí prostředí (2026-11-30)
@@ -157,6 +157,14 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 - Stejný job: gpu_title_parity PASS (2.46 s) a gpu_demo_level1_parity PASS (80.45 s). Kontrola zdrojů tests/check_gpu_title.cmake a tests/check_gpu_demo.cmake: CPU reference používá reálné okno, gl=1, gpu_indexed=0, scale=1, smooth=0, widescreen=0; title vyžaduje 10 IDX/BMP párů (640x400), level1 s mission_render_every=1 vyžaduje nejméně dva shodné páry IDX/BMP, souvislý sync/state trace a replay do konce. Oba testy ověřují skutečné zachycené vykreslení a shodu hashů CPU/GPU; golden_title navíc porovnává existující referenční title goldens. Příkaz CI: `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure`; desktop smoke obdobně -R '^renderer_desktop_smoke$'. CPU rasterizace s GL prezentací není strict GPU rasterizace.
 - Porovnání nezkrácených Git trees testované SHA a HEAD: rozdíly pouze ci.yml, pages.yml a šest Markdown souborů; všechny zdroje, data, presety, testy a goldens identické. Žádné nové spuštění ani ruční vizuální kontrola screenshotů; akceptace vychází z existujících automatických capture a replay testů. Interaktivní gameplay matice zůstává F15/H05.
 - Jednorázová CI kontrola: 46431012100 na 83ca31b in_progress, ostatní dostupné stavy shodné s A06. Native drawable matrix 46428894763 zůstává nevyřešena pro C07/C08; neblokuje A08 strict indexed start.
+
+## Evidence A08 — strict indexed GPU start (2026-11-30)
+
+- HEAD `d99bc79c4f8c3e3891838a267794ef9cf788a747`. RendererConfig::resolve rozlišuje CPU, strict indexed parity a native; 1sp_vdrv.cpp odmítá invalid konfiguraci, strict GL init failure, chybějící GL drawable/hires GL, chybějící GPU scene při prezentaci/capture. Strict režim se nevrací tiše k CPU. Existující kód již splňuje rozsah A08.
+- Nově lokálně spuštěn existující renderer_config_test.cpp s 1sp_renderer_config.h; oba soubory přesně ověřeny git hash-object (43027330398a47ad4185b280104671ea23dcb980, f9913fab692e84d380ce142fd9924dd053524802). GCC 14.2 a Clang 17, oba PASS (exit 0), příkaz pro každý CXX: `"$CXX" -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I. renderer_config_test.cpp -o renderer_config_test; ./renderer_config_test`. Dočasné kopie mimo repo, žádná změna fixture.
+- [CI 46428894752 / Linux GCC job 141883070858](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070858), SHA `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`: gpu_gl PASS (3.31 s), gpu_title_parity PASS (2.46 s), gpu_demo_level1_parity PASS (80.45 s). Příkaz `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure`. Testy vyžadují marker strict indexed GPU scene active, GL prezentaci bez SDL fallbacku, shodné IDX/BMP captures a transfer counters legacy=0, seed=0, uploaded=0; replay navíc souvislé sync/state trace a úspěšný konec. Testovaný GPU režim gpu_indexed=1, gl=1, fullscreen=0, scale=1, smooth=0, widescreen=0; software Mesa GL, nikoli fyzické GPU.
+- Nezkrácené Git trees potvrzují mezi testovanou SHA a HEAD pouze změny ci.yml, pages.yml a šesti Markdown souborů; zdroje, data, presety a testy identické. Nové grafické replaye nebyly spuštěny (lokální checkout a SDK chybí); použity existující výsledky dle AGENTS.md. A08 akceptuje strict indexed start, ne native drawable matrix C07/C08.
+- Jednorázová CI kontrola: 46431012100 na 83ca31b in_progress, ostatní dostupné stavy shodné s A07. A09 může pokračovat auditováním uloženého referenčního replaye; native drawable failure zůstává otevřeno.
 
 ## B. Indexed GPU a lifecycle (P0)
 
