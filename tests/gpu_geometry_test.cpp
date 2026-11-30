@@ -91,6 +91,19 @@ int main()
     const auto b=ff_render::project_quad(terrain+k*65536,0,k*65536,65536,640*k,picture,1728,1080);
     if(a.x+a.w!=b.x || a.x!=edge) return 214;
   }
+  // Each parallax layer rounds independently, not from a rounded camera.
+  for(int k : {1,2,3,4}) for(int i=-257;i<=257;++i)
+    for(double m : {0.0,0.125,0.25,0.5,0.75,1.0,1.5}) {
+      const std::int64_t camera=std::int64_t(i)*4097;
+      const int scale=2*k;
+      const double expected=double(camera)*scale*m/65536.0;
+      const int raster=ff_render::plane_camera_pixels(camera,scale,m);
+      if(raster!=int(std::ceil(expected))) return 215;
+      const int gather=int(std::floor(double(raster)/scale));
+      const auto shift=ff_render::terrain_origin_fixed(camera,scale,m,gather);
+      const auto actual=std::int64_t(scale)*gather*65536-shift;
+      if(actual!=std::int64_t(expected*65536)) return 216;
+    }
   // Native viewport math, independent of the CPU framebuffer scale.
   ViewTransform native{};
   for(int height : {1080,1440,2160}) {

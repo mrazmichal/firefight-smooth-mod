@@ -30,6 +30,10 @@ inline std::int64_t exact_picture_origin(int raster,int rounded,
 inline double exact_plane_camera(std::int64_t camera,int scale,double multiplier) {
   return double(scale)*multiplier*(double(camera)/65536.0);
 }
+// The raster camera rounds once per axis and layer from the exact camera.
+inline int plane_camera_pixels(std::int64_t camera,int scale,double multiplier) {
+  return static_cast<int>(std::ceil(exact_plane_camera(camera,scale,multiplier)));
+}
 inline double background_residual(double delta,int scale,int rounded,int margin) {
   const double limit=double(scale)*margin;
   return std::max(-limit,std::min(limit,-delta*scale))-rounded;

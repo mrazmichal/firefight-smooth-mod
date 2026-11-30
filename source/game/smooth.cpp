@@ -554,7 +554,7 @@ static int plane_pixels(float mul,long long c)
 {
   if (mul==1.0f)
     return to_pixels_up(c);
-  return iceil_d((double)scale()*(double)mul*((double)c/ONE));
+  return ff_render::plane_camera_pixels(c,scale(),mul);
 }
 
 void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)
