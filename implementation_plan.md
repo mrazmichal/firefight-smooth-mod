@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 17; TODO: 81; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 2; DEFERRED: 0.
-- Implementační progres: 20/101 (19.8 %).
+- Celkem: 101 kroků; DONE: 17; TODO: 80; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 3; DEFERRED: 0.
+- Implementační progres: 21/101 (20.8 %).
 - Akceptovaný progres: 17/101 (16.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C01**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **C02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -293,11 +293,17 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Audit: předchozí check_browser_gl_loss vždy ukončil hru, ačkoli vd_gl_restore_presentation již umí zahodit stará GL jména bez delete a obnovit palette/program/VAO. Donor CPU recovery nepřenesen. Přidán sticky lost/restored handshake (pre.js/browser.cpp) a explicitní native GPU recovery před Game::render_frame (plný world redraw); čekání na restored je omezeno na 10 s a používá stávající browser_next_frame. Uvolnění bindingu, abandon GL/cache jmen před ukončením starého backendu, invalidace starých root views, fresh logical/physical scene a generation check, žádný framebuffer seed/upload/readback. Zachovány CPU default, simulace, registry, strict GPU a existující pacing. Ztracený frame během browser wait se nepočítá jako submission; CONTEXTTRACE gameplay-present až po následné skutečné submission. Ostatní partial UI/CPU/parity cesty zůstávají fail-closed, včetně ztráty mimo bezpečnou hranici; B11 není kompletní akceptace všech obrazovek.
 - Existující browser smoke rozšířen o opt-in --context-recovery: po ověřeném GPU restartu vyvolá skutečnou ztrátu pomocí WEBGL_lose_context, čeká na restored event a ordered CONTEXTTRACE lost/restored/gameplay-present, kontroluje neuniformní recovered.png a chyby browseru. Dva extra GPU-only scénáře JSPI/Asyncify v existujícím workflow, původních 12 scénářů zachováno. Statická kontrola source/fixture provedena, nový build a browser runtime zatím nedoloženy. B11 VERIFYING; C01 viewport kontrakt je samostatný bezpečný krok během CI, žádný duplicitní dispatch.
 
+## Evidence C01 — viewport contract (2026-11-30)
+
+- HEAD f9f723c7174c2b4d66b43fd0c05d25f0e3e9db45; porovnány existující shared viewport a donor 6396392. Jedna kontrola viewport_fits v 1sp_viewport.h nyní obsluhuje render_viewport, viewport_from_world a stock_input_viewport. Zachována dosavadní geometrie fit/stretch/fill, scale a validace, žádná změna sim ani renderer defaults. Dokumentovány odd letterbox, art grid × Screen::k, world a fyzický drawable vs window points.
+- Rozšířen existující gpu_geometry_test: přesný odd fit, shoda obou konstruktorů při k=1..4 a všech fit/stretch kombinacích, nulové a neplatné rozsahy včetně INT32_MAX. Statická kontrola; nový standalone CI čeká, lokální test zatím neproveden.
+- B11 browser 46453988900 na f9f723c: build a 12/12 restart PASS, oba context recovery FAIL (JSPI exception, Asyncify target crashed), příčina nevyřešena; B11 VERIFYING, bez tvrzení o akceptaci. C01 nezávislé na context recovery; žádný duplicitní dispatch.
+
 ## C. Nativní GPU geometrie a plynulost (P0)
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| C01 | TODO | Sjednotit viewport kontrakt | 1sp_viewport.h, 1sp_gpu_geometry.h | Dokumentovaný vztah art grid/world/drawable, fit/stretch, odd sizes, zero size; geometrické fixtures. | — |
+| C01 | VERIFYING | Sjednotit viewport kontrakt | 1sp_viewport.h, 1sp_gpu_geometry.h | Dokumentovaný vztah art grid/world/drawable, fit/stretch, odd sizes, zero size; geometrické fixtures. | Sdílený viewport_fits pro GPU a vstup, dokumentovaný art/world/drawable kontrakt, rozšířená geometrická fixture; CI pending. |
 | C02 | TODO | Sjednotit fractional sampling | 1sp_render.h, 1sp_gpu_geometry.h; donor c3015dd/4156d4a | Jedno pravidlo pixel-center a half-open hranic; záporné a sousední hrany bez mezer. | — |
 | C03 | TODO | Ověřit projekci spritů | NativeCommandBackend, GPU geometry | Mirroring, coverage/index 0 a nested clip odpovídají referenci. | — |
 | C04 | TODO | Ověřit projekci primitiv a glyphů | 1sp_render.h, GPU backend | Solid, LUT, glyph, sampled copy mají správné okraje a pořadí. | — |

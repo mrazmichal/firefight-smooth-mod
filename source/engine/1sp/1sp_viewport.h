@@ -10,6 +10,17 @@ struct Viewport {
   int sharp=0;
   bool valid() const { return w>0 && h>0; }
 };
+// Drawable pixels, top-left origin, half-open rectangle; window points are
+// a separate input coordinate space. Subtraction avoids signed overflow.
+inline bool viewport_fits(Viewport rect,int drawable_w,int drawable_h) {
+  return drawable_w>0 && drawable_h>0 && rect.valid() &&
+    rect.x>=0 && rect.y>=0 && rect.w<=drawable_w && rect.h<=drawable_h &&
+    rect.x<=drawable_w-rect.w && rect.y<=drawable_h-rect.h;
+}
+// Legacy picture = hires art grid (2 texels/world unit) times Screen::k.
+// Fit uses whole multiples where possible unless fill is enabled; stretch
+// changes only display aspect (6:5 vertical), never the world extent.
+// Odd leftover pixels belong to the right/bottom letterbox.
 inline Viewport picture_viewport(int width,int height,int out_w,int out_h,
                                  bool stretch,bool fill) {
   if(width<=0 || height<=0 || out_w<=0 || out_h<=0) return {};
@@ -73,9 +84,8 @@ inline int input_zoom_percent(bool native,bool aiming,int percent) {
 inline Viewport stock_input_viewport(Viewport dst,int base_w,int base_h,
                                      int stock_w,int stock_h,int percent,
                                      int out_w,int out_h,int win_w,int win_h) {
-  if(!dst.valid()||out_w<=0||out_h<=0||win_w<=0||win_h<=0||
+  if(!viewport_fits(dst,out_w,out_h)||win_w<=0||win_h<=0||
      stock_w<=0||stock_h<=0||stock_w>base_w||stock_h>base_h) return {};
-  if(dst.x<0||dst.y<0||int64_t(dst.x)+dst.w>out_w||int64_t(dst.y)+dst.h>out_h) return {};
   const auto z=zoom_extent(base_w,base_h,percent);
   if(!z.valid()) return {};
   auto edge=[](int offset,int length,int expanded,int stock,bool end,int output,int window) {

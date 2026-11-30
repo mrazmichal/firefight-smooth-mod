@@ -277,7 +277,39 @@ int main()
   if(stretch.x!=240 || stretch.y!=0 || stretch.w!=1440 || stretch.h!=1080) return 130;
   if(picture_viewport(640,400,0,1080,false,true).valid()) return 131;
   const auto odd_view=picture_viewport(640,400,1001,701,false,true);
-  if(!odd_view.valid() || odd_view.w>1001 || odd_view.h>701) return 132;
+  if(odd_view.x!=0 || odd_view.y!=38 || odd_view.w!=1001 ||
+     odd_view.h!=625 || odd_view.sharp!=2) return 132;
+  // Same physical destination and world extent for either constructor,
+  // independent of the legacy art-grid multiplier.
+  for(bool stretch : {false,true}) for(bool fill : {false,true}) {
+    const auto dst=picture_viewport(640,400,1001,701,stretch,fill);
+    if(!ff_render::viewport_fits(dst,1001,701)) return 201;
+    RenderViewport world{};
+    if(!viewport_from_world(1001,701,dst.x,dst.y,dst.w,dst.h,320,200,world))
+      return 202;
+    for(int k : {1,2,3,4}) {
+      RenderViewport art{};
+      if(!render_viewport(1001,701,dst.x,dst.y,dst.w,dst.h,640*k,400*k,k,art))
+        return 203;
+      ViewTransform a{},b{};
+      if(!art.transform(0,0,a)||!world.transform(0,0,b)||
+         art.world_w!=world.world_w||art.world_h!=world.world_h||
+         a.pixels_per_unit_x!=b.pixels_per_unit_x||
+         a.pixels_per_unit_y!=b.pixels_per_unit_y||
+         a.origin_x!=0||a.origin_y!=0) return 204;
+    }
+  }
+  for(const auto bad : {ff_render::Viewport{0,0,0,1,0},
+                        ff_render::Viewport{-1,0,1,1,0},
+                        ff_render::Viewport{INT32_MAX,0,1,1,0},
+                        ff_render::Viewport{0,1,1001,701,0}}) {
+    if(ff_render::viewport_fits(bad,1001,701)) return 205;
+    if(viewport_from_world(1001,701,bad.x,bad.y,bad.w,bad.h,320,200,viewport)||
+       render_viewport(1001,701,bad.x,bad.y,bad.w,bad.h,640,400,1,viewport))
+      return 206;
+  }
+  if(ff_render::viewport_fits(odd_view,0,701)||
+     picture_viewport(640,400,1001,0,true,true).valid()) return 207;
   // Two adjoining source quads share exactly one projected boundary.
   const auto left=ff_render::project_quad(-32768,0,65536,65536,640,400,1728,1080);
   const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);

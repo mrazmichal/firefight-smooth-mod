@@ -91,8 +91,7 @@ inline bool render_viewport(int drawable_w,int drawable_h,
                             int picture_w,int picture_h,int artwork_scale,
                             RenderViewport& out)
 {
-  if(drawable_w<=0||drawable_h<=0||x<0||y<0||w<=0||h<=0||
-     w>drawable_w||h>drawable_h||x>drawable_w-w||y>drawable_h-h||
+  if(!ff_render::viewport_fits({x,y,w,h,0},drawable_w,drawable_h)||
      picture_w<=0||picture_h<=0||artwork_scale<=0) return false;
   // Hires artwork has two original texels per world unit; Screen::k
   // expands the legacy picture but must not affect native projection.
@@ -107,8 +106,7 @@ inline bool viewport_from_world(int drawable_w,int drawable_h,
                                 int x,int y,int w,int h,
                                 int world_w,int world_h,RenderViewport& out)
 {
-  if(drawable_w<=0||drawable_h<=0||x<0||y<0||w<=0||h<=0||
-     w>drawable_w||h>drawable_h||x>drawable_w-w||y>drawable_h-h||
+  if(!ff_render::viewport_fits({x,y,w,h,0},drawable_w,drawable_h)||
      world_w<=0||world_h<=0) return false;
   out={drawable_w,drawable_h,x,y,w,h,double(world_w),double(world_h)};
   return true;
