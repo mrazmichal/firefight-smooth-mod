@@ -4,7 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 1; TODO: 100; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 1; TODO: 100; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 1/101 (1.0 %).
 - Akceptovaný progres: 1/101 (1.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **A02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
@@ -13,13 +14,18 @@
 ## Pravidla práce a aktualizace
 
 1. Číst AGENTS.md, CLAUDE.md a oba nadřazené plány. Pracovat pouze na cílové větvi. Tento seznam je detailní rozpad, nikoli paralelní fronta úkolů; v nadřazeném plánu udržovat jen souhrn milestone.
-2. Kroky provádět v uvedeném pořadí. Každý krok implicitně závisí na předchozím DONE (výjimka: schválené odložení G). Nejvýše jeden IN_PROGRESS. Pokud se objeví blocker, zaznamenat jej a řešit v aktuálním kroku; přeskočení jen s explicitním rozhodnutím a zaznamenanou závislostí.
+2. Dodržet pořadí implementace, nikoli pořadí dokončení CI. Nejvýše jeden IN_PROGRESS, více IMPLEMENTED/VERIFYING současně. Po dokončení kódu pokračovat nejbližším bezpečným krokem, pokud jeho skutečné závislosti existují a výsledek čekajícího testu není nutný. Zaznamenat důvod pokračování. Nepřeskakovat chybějící implementační závislosti; schválené odložení G zůstává výjimkou. Při skutečném blockeru zastavit jen závislou práci.
 3. Před změnou porovnat aktuální implementaci s donorem. Pokud již splňuje kritéria, nepsat duplicitní kód; doložit a označit DONE.
-4. Stav: TODO = nezačato; IN_PROGRESS = rozpracováno; IMPLEMENTED = kód existuje, akceptace ještě neprošla; DONE = splněné kritérium a skutečný důkaz; BLOCKED = konkrétní překážka; DEFERRED = výslovně odloženo, nezapočítává se jako hotovo.
+4. Stav: TODO = nezačato; IN_PROGRESS = rozpracováno; IMPLEMENTED = kód existuje, akceptace ještě neprošla; VERIFYING = ověřování bylo zadáno a čeká na výsledek; DONE = splněné kritérium a skutečný důkaz; BLOCKED = konkrétní překážka; DEFERRED = výslovně odloženo, nezapočítává se jako hotovo.
 5. Každý řádek má stabilní ID, stav a pole Evidence. Při změně stavu aktualizovat stejný řádek: commit/revize, přesný test/příkaz a výsledek nebo konkrétní blocker a další akci. U vizuálních kontrol uvést konfiguraci, scénu a odkaz na log/screenshot, pokud existuje. Nezakládat per-commit deník. Přepočítat souhrn i aktuální ID.
-6. Malý krok je jednotka sledování, ne povinný samostatný commit. Preferovat ucelené commity a nejmenší relevantní existující test. Po implementaci kroku, kde je test smysluplný, jej spustit; pokud dostupný není, IMPLEMENTED/BLOCKED, nikdy vymyšlené PASS. Úplná matice až H.
+6. Malý krok je jednotka sledování, nikoli povinný commit ani samostatný test. Priorita je dokončit merge a použitelné funkce. Seskupovat související změny a ověření, používat existující cílené testy jen tam, kde přinášejí hodnotu; žádné nové testovací frameworky ani kompletní matice po každé změně. Úplná existující matice až H. Bez dostupného důkazu IMPLEMENTED/VERIFYING, nikoli vymyšlené PASS.
 7. Neměnit simulaci (33 ms, RNG, activation, collisions, input assignment, demos/network), goldens, default renderer, main, donor ani deployment. Zachovat strict GPU bez fallbacku, GPU ownership, jeden ff_render/Smooth a browser pacing. Žádné hromadné merge/cherry-pick.
 8. Při zjištění nové práce vložit podkrok s ID např. C05a, kritériem a závislostí, upravit počty a vysvětlit důvod. Neměnit ID hotových kroků.
+
+9. Na začátku pracovního cyklu jednou zkontrolovat dostupné předchozí výsledky CI. Žádné pasivní čekání, polling smyčky ani duplicitní ruční dispatch. Preferovat automatické CI po uceleném commitu. Evidovat run ID/URL, testovaný SHA a skutečný stav; cancelled/skipped nejsou PASS. Novější běh může nahradit starší pouze při pokrytí relevantních změn.
+10. Selhání testu nejdřív klasifikovat: potvrzená regrese kódu, chybný/zastaralý test, infrastruktura, nevyjasněné. Ověřit očekávané chování podle kontraktu hry, fixture a konfigurace. Opravit prokázanou relevantní regresi před závislou prací. Chybný test opravit pouze s nezávislým zdůvodněním a zachováním pokrytí; neměnit goldens, neoslabovat assertions ani nevypínat testy jen kvůli zelenému CI. Podezřelé či nesouvisející selhání evidovat a pokračovat bezpečnou nezávislou prací; povinný nevyřešený test není akceptován.
+11. Akceptace etapy zůstává podmíněna důkazy; čekající CI samo o sobě neblokuje implementaci další nezávislé etapy. G01 a finální H mají výslovné akceptační brány. Pokud bezpečná práce nezbývá, zapsat blocker a ukončit pracovní cyklus bez čekání.
+12. Měřit odděleně implementační progres (IMPLEMENTED + VERIFYING + DONE) a akceptovaný progres (DONE). Kroky čistě ověřovací mohou být VERIFYING bez změny kódu. Aktuální ID je nejbližší bezpečně proveditelný krok; čekající ověření zůstávají viditelná.
 
 ## Milestones
 
