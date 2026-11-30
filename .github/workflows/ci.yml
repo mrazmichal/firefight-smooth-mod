@@ -138,3 +138,59 @@ jobs:
             ${{ env.VCPKG_ROOT }}/buildtrees/*/*.log
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
           if-no-files-found: ignore
+
+  # E10: separate validation build; never change the normal build's defaults.
+  prediction-validation:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.event_name == 'push' && contains(github.event.head_commit.message, '[prediction-validation]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Build desktop prediction validation binary
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=ON
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Exercise timed local mission and verify forecast samples
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        shell: bash
+        run: |
+          mkdir -p prediction-diagnostics
+          result=0
+          for renderer in cpu gpu; do
+            (
+              set -euo pipefail
+              pref="$PWD/prediction-diagnostics/$renderer"
+              mkdir -p "$pref"
+              log="$pref/run.log"
+              expected="$renderer-gl"
+              timeout 150s xvfb-run -a build/linux-gcc/source/Release/firefight \
+                --data "$PWD/data" --pref "$pref" --quit-after 45 \
+                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
+                fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
+                restart_test_autostart=1 restart_test_tick=120 2>&1 | tee "$log"
+              grep -Fq 'prediction enabled: experimental desktop validation mode' "$log"
+              grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log"
+              # A startup message alone does not demonstrate an eligible forecast.
+              grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log"
+              if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
+                exit 1
+              fi
+              if [[ "$renderer" == gpu ]]; then
+                grep -Fq 'strict indexed GPU scene active' "$log"
+              fi
+            ) || result=1
+          done
+          exit "$result"
+      - name: Preserve prediction validation logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prediction-validation
+          path: prediction-diagnostics/
+          if-no-files-found: warn
