@@ -1,8 +1,12 @@
 name: Pages
 
-# Build stable automatically; refresh GPU snapshot only on request.
+# Build stable and CPU/GPU integration automatically; refresh GPU snapshot only on request.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    branches: [cpuGpuIntegrationMerge]
+    types: [completed]
   push:
     branches: [main]
     paths-ignore:
@@ -24,7 +28,7 @@ jobs:
   build:
     strategy:
       matrix:
-        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot') && '[{"ref":"main","variant":"stable"},{"ref":"gpuConversionIntegration","variant":"gpu"}]' || '[{"ref":"main","variant":"stable"}]') }}
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot') && '[{"ref":"main","variant":"stable"},{"ref":"cpuGpuIntegrationMerge","variant":"cpuGpuIntegrationMerge"},{"ref":"gpuConversionIntegration","variant":"gpu"}]' || '[{"ref":"main","variant":"stable"},{"ref":"cpuGpuIntegrationMerge","variant":"cpuGpuIntegrationMerge"}]') }}
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -165,6 +169,10 @@ jobs:
           name: web-stable
           path: site
       - uses: actions/download-artifact@v4
+        with:
+          name: web-cpuGpuIntegrationMerge
+          path: site/cpuGpuIntegrationMerge
+      - uses: actions/download-artifact@v4
         if: env.REFRESH_GPU == 'true'
         with:
           name: web-gpu
@@ -183,7 +191,7 @@ jobs:
           gh release download gpu-web-snapshot --pattern gpu-web.tar.gz --dir "$RUNNER_TEMP"
           mkdir -p site/gpu
           tar -xzf "$RUNNER_TEMP/gpu-web.tar.gz" -C site/gpu
-      - run: test -f site/index.html && test -f site/gpu/index.html
+      - run: test -f site/index.html && test -f site/gpu/index.html && test -f site/cpuGpuIntegrationMerge/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
