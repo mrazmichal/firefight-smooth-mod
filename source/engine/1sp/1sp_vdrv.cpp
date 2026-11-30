@@ -353,6 +353,36 @@ static bool refresh_native_target(int picture_w,int picture_h)
   return true;
 }
 
+// World coordinates remain relative to the stock camera. The expanded
+// Screen adds exact half-margins in hires pixels (including odd world extents).
+// A temporary GPU token has no backing CPU pixels or extra GL scene.
+bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context)
+{
+  constexpr bool validated_zoom=false;
+  if(!validated_zoom || !draw || !native_backend || &stock!=&last_screen ||
+     stock.type!=Spr::hires || !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
+    return false;
+  const auto z=ff_render::zoom_extent(stock.sx,stock.sy,int(Cmd_line::get_int("zoom",100)));
+  if(!z.valid()||z.percent==100) return false;
+  const int w=Screen::convert(z.width,stock.type),h=Screen::convert(z.height,stock.type);
+  if(w<=0||h<=0||w>32767||h>32767) throw std::logic_error("expanded world picture too large");
+  auto storage=std::make_shared<ff_render::SurfaceStorage>(w,h,w,ff_render::Role::visual);
+  storage->gpuWritten();
+  const ff_render::SurfaceView token(storage);
+  Screen expanded;
+  expanded.init_visual(token,z.width,z.height,stock.type);
+  expanded.base_ox=stock.base_ox;
+  expanded.visual_offset_x=(w-stock.real_sx)/2;
+  expanded.visual_offset_y=(h-stock.real_sy)/2;
+  expanded.debug_origins=stock.debug_origins;
+  expanded.origin(stock.ox,stock.oy);
+  {
+    ff_render::NativeCommandBackend::ExpandedWorldScope scope(*native_backend,token,z.percent);
+    draw(expanded,z.gatherExtraX(),z.gatherExtraY(),context);
+  }
+  return true;
+}
+
 void    VD_sdl::init(int x, int y)
 {
   width=x;

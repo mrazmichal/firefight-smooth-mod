@@ -215,6 +215,7 @@ public:
   Screen *onscreen=nullptr;
   int onx=0,ony=0;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
+  int visual_offset_x=0,visual_offset_y=0; // real picture pixels, expanded GPU root only
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
@@ -355,6 +356,8 @@ public:
   static int  closest (int r, int g, int b) {return closest(Color(r,g,b));}
   //----- metody wspolpracy z ekranami
   static Screen *get_screen (void);
+  // Gated presentation-only world pass; callback receives gather margins.
+  static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
   static void release_screen (void);
   static void set_mode (int mode_flag);
   static void show_screen (void);
