@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 63; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 5; VERIFYING: 14; DEFERRED: 0.
-- Implementační progres: 38/101 (37.6 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 62; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 5; VERIFYING: 15; DEFERRED: 0.
+- Implementační progres: 39/101 (38.6 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **D05**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **D06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -211,7 +211,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | D02 | IMPLEMENTED | Dokončit read-only expanded gather | world.cpp/.h, 1sp_lev.cpp | Rozšířený výběr objektů nemění activation/builders/RNG; pop-in zdokumentován. | Expanded replay callback porovnává existující hash, aktivní počet, RNG a input/sync tick před/po; zoom test vyžaduje marker. Dormant pop-in zdokumentován; runtime pending. |
 | D03 | IMPLEMENTED | Dokončit world pass | game.cpp, 1sp_vdrv.cpp | Správný clip a projection scope; návrat na stock UI scope. | Expanded world pouze aktivní gameplay; pause/menu/fade/capture bez UI používají stock projekci. Existující scope fixture rozšířena o clip margin a návrat overlay; numerický oracle 720 pixelů PASS, GL runtime pending. |
 | D04 | IMPLEMENTED | Rozšířit terén a pozadí | 1sp_lev.cpp, neutral.cpp | Zoom margins bez prázdných pruhů; správný fog/cloud wrapping. | Background a Snow používají společné weather_margins jako fog/cloud; zachován smooth přesah a stock větvení. Numerická ekvivalence a pokrytí 1020 konfigurací PASS; vizuální runtime pending. |
-| D05 | TODO | Rozšířit déšť | neutral.cpp/.h; donor e3d9653/0734e64 | Celý widescreen + zoom-out, původní hustota/velikost/RNG, bez švů. | — |
+| D05 | VERIFYING | Rozšířit déšť | neutral.cpp/.h; donor e3d9653/0734e64 | Celý widescreen + zoom-out, původní hustota/velikost/RNG, bez švů. | Native rain používá společné fixed-point periodické kopie, přesná fáze a velikost 1 world unit, bez zásahu do RNG/ticku. Model 240 seam konfigurací PASS; standalone fixture a vizuální runtime pending. |
 | D06 | TODO | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | — |
 | D07 | TODO | Ověřit lightning/night | neutral.cpp, game.cpp | Efekty pokrývají celý world viewport bez změn simulace. | — |
 | D08 | TODO | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | — |

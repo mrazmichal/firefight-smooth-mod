@@ -1198,15 +1198,15 @@ static void draw_weather_wide(Screen& screen,int color,const Particle* particles
       const auto& p=particles[i];
       const double x=ff_render::weather_anchor(p.x,p.visual_dx,alpha,Mp::SX);
       const double y=ff_render::weather_anchor(p.y,p.visual_dy,alpha,Mp::SY);
-      ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
-        ff_render::weather_repeats(y,Mp::SY,-ey-1,Mp::SY+ey,[&](double py) {
+      ff_render::weather_dot_repeats(x,Mp::SX,ex,block,[&](int64_t px) {
+        ff_render::weather_dot_repeats(y,Mp::SY,ey,block,[&](int64_t py) {
           ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
           c.area={0,0,block,block};
           c.logicalRectangleOrigin=true;
-          c.logicalX16=int64_t(screen.real_ox)*65536+ff_render::residual_fixed(px*block);
+          c.logicalX16=int64_t(screen.real_ox)*65536+px;
           c.logicalY16=Video::upside_down?
-            int64_t(screen.real_sy-screen.real_oy-block)*65536-ff_render::residual_fixed(py*block):
-            int64_t(screen.real_oy)*65536+ff_render::residual_fixed(py*block);
+            int64_t(screen.real_sy-screen.real_oy-block)*65536-py:
+            int64_t(screen.real_oy)*65536+py;
           c.color=(unsigned char)color;
           ff_render::executeScreenCommand(c);
         });

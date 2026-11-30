@@ -84,6 +84,21 @@ template<class F> inline void weather_repeats(double anchor,int period,double lo
   const double first=anchor+std::ceil((low-anchor)/period)*period;
   for(double v=first;v<high;v+=period) emit(v);
 }
+// Enumerate one-world-unit weather dots in exact art-grid 16.16 units.
+// Quantize the anchor once before wrapping; all copies have identical phase.
+// A dot touching a boundary without overlapping it is not emitted.
+template<class F> inline void weather_dot_repeats(double anchor,int period,int margin,int scale,F emit) {
+  if(period<=0||margin<0||scale<=0||!std::isfinite(anchor)) return;
+  const std::int64_t unit=std::int64_t(scale)*65536;
+  const std::int64_t span=std::int64_t(period)*unit;
+  const std::int64_t low=-std::int64_t(margin)*unit;
+  const std::int64_t high=(std::int64_t(period)+margin)*unit;
+  auto v=residual_fixed(anchor*scale)%span;
+  if(v<0) v+=span;
+  while(v-unit>=low) v-=span;
+  while(v+unit<=low) v+=span;
+  for(;v<high;v+=span) emit(v);
+}
 // Enumerate periodic background copies covering [0, extent). The source
 // offset is camera-relative, and may be negative or span many periods.
 template<class F> inline void background_repeats(int offset,int period,int extent,F emit) {

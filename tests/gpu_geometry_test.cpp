@@ -546,6 +546,22 @@ int main()
   ff_render::background_repeats(0,0,100,[&](int){++emitted;});
   ff_render::background_repeats(0,10,0,[&](int){++emitted;});
   if(emitted) return 158;
+  // Fixed-point weather dots straddling a seam retain precisely one phase.
+  for(int scale : {2,4,6,8}) for(int period : {200,320})
+    for(int margin : {0,1,53,80,240}) for(double anchor :
+      {-0.25,0.0,0.25,double(period)-0.25,double(period)-0.00000001,double(period)}) {
+      const int64_t unit=int64_t(scale)*65536,span=period*unit;
+      const int64_t a=ff_render::residual_fixed(anchor*scale);
+      const int64_t lo=-margin*unit,hi=(period+margin)*unit;
+      std::vector<int64_t> actual,expected;
+      ff_render::weather_dot_repeats(anchor,period,margin,scale,
+        [&](int64_t v){actual.push_back(v);});
+      for(int k=-5;k<=5;++k) {
+        const auto v=a+k*span;
+        if(v<hi && v+unit>lo) expected.push_back(v);
+      }
+      if(actual!=expected) return 220;
+    }
   // Expanded weather copies retain the stock torus and include fractional
   // anchors crossing either seam. Check against an independent lattice.
   for(int percent=100;percent<=150;++percent) {
