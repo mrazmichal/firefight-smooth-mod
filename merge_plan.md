@@ -122,6 +122,8 @@ Zachovat 1sp_gpu_backend.h, 1sp_gpu_atlas.h, 1sp_gpu_batch.h, 1sp_gpu_cache.h, 1
 
 ## 10. Implementační backlog
 
+Tato kapitola je strategický přehled, nikoli druhý checklist. Živý stav a detailní pořadí jsou výhradně v [implementation_plan.md](implementation_plan.md). Pracovní protokol stanovuje [AGENTS.md](AGENTS.md): sekvenční implementace, neblokující CI, cílené a seskupené ověřování bez povinného testu pro každý krok. Hlavním cílem je dokončit použitelný merge; podezřelé testy posuzovat podle kontraktu hry, ne automaticky podle barvy CI.
+
 ### 1. Společný základ (P0)
 - [ ] Dokončit porovnání blobů společných souborů.
 - [ ] Přenést chybějící přenositelnostní a bezpečnostní opravy.
