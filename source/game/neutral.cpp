@@ -13,6 +13,22 @@ static void weather_margins(const Screen& screen,int& ex,int& ey)
   }
 }
 
+// Opt-in command-emission diagnostics only. A row is not a GPU submission
+// or a framebuffer observation. No readback, simulation or RNG changes.
+static bool weather_trace_enabled()
+{
+  return Cmd_line::get_int("weather_trace",0)==1;
+}
+static void weather_trace_copy(bool enabled,const char* layer,Screen& screen,
+  int item,int phase,int x,int y,int fx,int fy,long long dx,long long dy,int px,int py)
+{
+  if(!enabled) return;
+  MESSAGE("WEATHERTRACE layer=%s native=%d viewport=%d,%d offset=%d,%d item=%d phase=%d anchor=%d,%d fine=%d,%d exact16=%lld,%lld period=%d,%d",
+    layer,int(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())),
+    screen.sx,screen.sy,screen.visual_offset_x,screen.visual_offset_y,
+    item,phase,x,y,fx,fy,dx,dy,px,py);
+}
+
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
 Posit(_x,_y,chl),
@@ -677,15 +693,20 @@ void Background::prepare_visual(void)
 
 void Background::set_visual_origin(Screen& screen,int refx,int refy)
 {
+  const bool trace=weather_trace_enabled();
   if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
     const double s=Smooth::pixels_per_unit()*65536.0;
     const double lim=s*smooth_margin;
     const double dx=-s*Smooth::parallax_delta(mx,wx,0);
     const double dy=-s*Smooth::parallax_delta(my,wy,1);
-    screen.set_fine_exact(refx,refy,visual_fx,visual_fy,
-      static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx),
-      static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy));
-  } else screen.set_fine(refx,refy,visual_fx,visual_fy);
+    const auto fx=static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx);
+    const auto fy=static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy);
+    screen.set_fine_exact(refx,refy,visual_fx,visual_fy,fx,fy);
+    weather_trace_copy(trace,"background-scope",screen,0,0,refx,refy,visual_fx,visual_fy,fx,fy,0,0);
+  } else {
+    screen.set_fine(refx,refy,visual_fx,visual_fy);
+    weather_trace_copy(trace,"background-scope",screen,0,0,refx,refy,visual_fx,visual_fy,0,0,0,0);
+  }
 }
 
 void Background::draw_object(Screen& screen,int plane)
@@ -859,11 +880,15 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
+  const bool trace=weather_trace_enabled();
+  int fx=0,fy=0;
+  long long dx=0,dy=0;
   if (Smooth::active()) {
+    fx=visual_fx; fy=visual_fy;
     if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
       const double s=Smooth::pixels_per_unit()*65536.0;
-      const auto dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
-      const auto dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
+      dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
+      dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
       // Re-evaluate the periodic anchor using the exact residual so the
       // four wrapped draws cover the same domain across a fractional seam.
       x=ff_render::wrap_fixed_anchor(x,xsize,Smooth::pixels_per_unit(),dx);
@@ -871,6 +896,10 @@ void Fog::draw_object(Screen& screen,int plane)
       screen.set_fine_exact(0,0,visual_fx,visual_fy,dx,dy);
     } else screen.set_fine(0,0,visual_fx,visual_fy);
   }
+  auto emit=[&](int px,int py,int i) {
+    screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+    weather_trace_copy(trace,"fog",screen,0,i,px,py,fx,fy,dx,dy,xsize,ysize);
+  };
   int ex,ey; weather_margins(screen,ex,ey);
   if((screen.visual_offset_x || screen.visual_offset_y) && xsize>0 && ysize>0) {
     for(int i=0;i<get_phases_num();++i) {
@@ -879,16 +908,16 @@ void Fog::draw_object(Screen& screen,int plane)
       const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
       ff_render::weather_repeats(x,xsize,-ex-mx,Mp::SX+ex+mx,[&](double px) {
         ff_render::weather_repeats(y,ysize,-ey-my,Mp::SY+ey+my,[&](double py) {
-          screen.shape(int(px),int(py),get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+          emit(int(px),int(py),i);
         });
       });
     }
   } else for(int i=0;i<get_phases_num();i++)
   {
-    screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x-xsize,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x-xsize,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+    emit(x,y,i);
+    emit(x-xsize,y,i);
+    emit(x,y-ysize,i);
+    emit(x-xsize,y-ysize,i);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
@@ -1623,18 +1652,27 @@ void Cloud::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
+  const bool trace=weather_trace_enabled();
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
+    int fx=0,fy=0;
+    long long dx=0,dy=0;
     if (Smooth::active()) {
       const auto& offset=visual_offsets[i];
+      fx=offset.fx; fy=offset.fy;
       if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
         const double s=Smooth::pixels_per_unit()*65536.0;
-        screen.set_fine_exact(0,0,offset.fx,offset.fy,
-          static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0)),
-          static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1)));
+        dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
+        dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
+        screen.set_fine_exact(0,0,offset.fx,offset.fy,dx,dy);
       } else screen.set_fine(0,0,offset.fx,offset.fy);
     }
+    auto emit=[&](int px,int py) {
+      screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+      weather_trace_copy(trace,"cloud",screen,i,t->spr,px,py,fx,fy,dx,dy,
+        Mp::SX+2*overscan,Mp::SY+2*overscan);
+    };
     int ex,ey; weather_margins(screen,ex,ey);
     if((screen.visual_offset_x || screen.visual_offset_y) &&
        (ex>overscan || ey>overscan)) {
@@ -1643,10 +1681,10 @@ void Cloud::draw_object(Screen& screen,int plane)
       const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
       ff_render::weather_repeats(t->x,Mp::SX+2*overscan,-ex-mx,Mp::SX+ex+mx,[&](double px) {
         ff_render::weather_repeats(t->y,Mp::SY+2*overscan,-ey-my,Mp::SY+ey+my,[&](double py) {
-          screen.put(int(px),int(py),get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+          emit(int(px),int(py));
         });
       });
-    } else screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+    } else emit(t->x,t->y);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
