@@ -267,8 +267,9 @@ static void open_window (void)
   const int test_w=Cmd_line::get_int("gpu_test_window_w",0);
   const int test_h=Cmd_line::get_int("gpu_test_window_h",0);
   if(test_w||test_h) {
-    if(!native_indexed()||Video::fullscreen||test_w<=0||test_h<=0)
-      throw std::logic_error("native test window requires positive dimensions and windowed mode");
+    if((!native_indexed() && !Cmd_line::get_int("frame_trace",0)) ||
+       Video::fullscreen||test_w<=0||test_h<=0)
+      throw std::logic_error("test window requires native GPU or frame trace, positive dimensions and windowed mode");
     window_w=test_w; window_h=test_h;
   }
   Uint32 flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
@@ -546,8 +547,7 @@ void    VD_sdl::quit(int changemode)
     indexed_root.storage->invalidateGpu();
     native_root=ff_render::SurfaceView();
   }
-  if(indexed_root.storage) {
-    if(Cmd_line::get_int("gpu_perf_stats",0)) {
+  if(gl_on && Cmd_line::get_int("gpu_perf_stats",0)) {
       const auto p=vd_gl_performance();
       char report[512];
       snprintf(report,sizeof(report),
@@ -560,7 +560,8 @@ void    VD_sdl::quit(int changemode)
         (unsigned long long)p.scratch_copies,(unsigned long long)p.scratch_bytes,
         (unsigned long long)p.atlas_resident,(unsigned long long)p.atlas_peak);
       MESSAGE("%s",report);
-    }
+  }
+  if(indexed_root.storage) {
     if(Cmd_line::get_int("gpu_transfer_stats",0)) {
       const auto stats=vd_gl_frame_transfers();
       char report[256];
@@ -731,6 +732,12 @@ void    VD_sdl::present (void)
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
+    if(Cmd_line::get_int("frame_trace",0)) {
+      const int test_w=Cmd_line::get_int("gpu_test_window_w",0);
+      const int test_h=Cmd_line::get_int("gpu_test_window_h",0);
+      if((test_w||test_h)&&(out_w!=test_w||out_h!=test_h))
+        throw std::logic_error("frame trace drawable dimensions differ from request");
+    }
     // A minimized drawable cannot be laid out or presented. Still yield
     // to the browser: skipping the swap must not skip its frame pacing.
     if(native_root.storage && (out_w<=0||out_h<=0)) {
