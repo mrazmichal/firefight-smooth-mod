@@ -73,6 +73,12 @@ target_compile_definitions(cwengine PUBLIC EXCLUDE_LIBS
 target_link_libraries(cwengine PUBLIC compat ff::sdl2 ff::mixer ff::enet)
 ff_legacy_options(cwengine)
 
+# Explicit test build only; never enable unvalidated zoom in ordinary binaries.
+option(FF_GPU_ZOOM_REPLAY_TEST "Build and register experimental GPU zoom acceptance" OFF)
+if(FF_GPU_ZOOM_REPLAY_TEST AND NOT EMSCRIPTEN)
+  target_compile_definitions(cwengine PRIVATE FF_GPU_ZOOM_REPLAY_TEST=1)
+endif()
+
 # --- regdata: settings model shared with the original launcher ----------------------------
 add_library(regdata STATIC regdata/1regdata.cpp)
 target_include_directories(regdata PUBLIC regdata)
@@ -368,6 +374,13 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
           -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
       set_tests_properties(gpu_native_level1_${h} PROPERTIES TIMEOUT 1020 RUN_SERIAL TRUE)
     endforeach()
+  endif()
+  if(FF_GPU_ZOOM_REPLAY_TEST)
+    add_test(NAME gpu_zoom_level1
+      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
+        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_zoom_level1
+        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_zoom.cmake)
+    set_tests_properties(gpu_zoom_level1 PROPERTIES TIMEOUT 2400 RUN_SERIAL TRUE)
   endif()
   # Keep level1 as the first gate; extended cases are individually selectable.
   option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)

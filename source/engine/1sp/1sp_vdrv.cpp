@@ -363,7 +363,12 @@ static bool refresh_native_target(int picture_w,int picture_h)
 bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context)
 {
   constexpr bool validated_zoom=false;
-  if(!validated_zoom || !draw || !native_backend || &stock!=&last_screen ||
+#ifdef FF_GPU_ZOOM_REPLAY_TEST
+  const bool test_zoom=Cmd_line::get_int("gpu_zoom_replay_test",0)==1;
+#else
+  constexpr bool test_zoom=false;
+#endif
+  if((!validated_zoom && !test_zoom) || !draw || !native_backend || &stock!=&last_screen ||
      stock.type!=Spr::hires || !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
     return false;
   const auto z=ff_render::zoom_extent(stock.sx,stock.sy,int(Cmd_line::get_int("zoom",100)));
@@ -385,6 +390,15 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
     draw(expanded,z.gatherExtraX(),z.gatherExtraY(),context);
   }
   native_frame_zoom=z.percent;
+#ifdef FF_GPU_ZOOM_REPLAY_TEST
+  if(test_zoom) {
+    static int reported_percent=0;
+    if(reported_percent!=z.percent) {
+      MESSAGE("GPU zoom replay active percent=%d extent=%dx%d",z.percent,z.width,z.height);
+      reported_percent=z.percent;
+    }
+  }
+#endif
   return true;
 }
 
