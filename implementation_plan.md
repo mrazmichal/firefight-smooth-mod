@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 24; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 38; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 25; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 37; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 24/101 (23.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E10–E12 / akceptace A–F** (G01 až po GPU-first gate). E10–E12: CPU/GPU gameplay validace PASS, běžný opt-in, vizuální akceptace a referenční replay pending; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Akceptovaný progres: 25/101 (24.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **E10–E11 / akceptace A–F** (G01 až po GPU-first gate). E10–E11: CPU/GPU gameplay validace PASS, běžný opt-in a vizuální akceptace pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -42,7 +42,7 @@
 | B | P0 | 8/11 | Indexed GPU a lifecycle |
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
-| E | P1 | 0/12 | Aktivní predikce |
+| E | P1 | 1/12 | Aktivní predikce |
 | F | P1 | 5/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
@@ -237,7 +237,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | E09 | VERIFYING | Přidat statistiku forecast error | smooth.cpp | Volitelná mean/max odchylka endpointu bez změny hry. | [CI 46501711994](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46501711994/job/142141164064) d347138: CPU/GPU PREDICTTRACE a kontrola stavu PASS po opravě životního cyklu vzorku. Výpočet mean/max L1 ověřen staticky; skutečný souhrn mean/max v artefaktu dosud neověřen. |
 | E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | [CI 46501711994](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46501711994/job/142141164064) d347138: validation build a CPU/GPU timed gameplay PASS, strict GPU bez SDL fallback. Běžný opt-in mimo FF_PREDICTION_VALIDATION stále pending. |
 | E11 | VERIFYING | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | [CI 46501711994](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46501711994/job/142141164064) d347138: CPU/GPU X11 pohyb/otočení/zastavení, post-restart backend, PREDICTTRACE, PREDICTSTATE a normální exit PASS. Vizuální akceptace kamery a pohybu pending. |
-| E12 | VERIFYING | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | [CI 46501711994](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46501711994/job/142141164064) d347138: CPU/GPU PREDICTSTATE, FF_SYNC, STATETRACE PASS. Validační CI rozšířeno o existující A09 cadence test (4278 ticků, původní SHA sync/state), výsledek pending. |
+| E12 | DONE | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | [CI 46503217878](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46503217878/job/142146487014) e38fada: CPU/GPU lokální PREDICTSTATE a sync/state PASS; headless CPU level1 ve 6 kadencích, 4278 souvislých ticků a oba původní A09 SHA-256 PASS. Validační build; grafická replay parita C15 zvlášť. |
 
 ## F. Diagnostika, výkon a desktop/web (P1)
 
