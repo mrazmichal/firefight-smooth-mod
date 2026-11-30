@@ -131,6 +131,28 @@ jobs:
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^renderer_desktop_smoke$' --no-tests=error --output-on-failure
 
+      - name: Native gameplay window resize
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          pref="$PWD/build/linux-gcc/native-resize"
+          mkdir -p "$pref"
+          printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a -s '-screen 0 1280x1024x24' bash tests/resize_input.sh \
+            "$pref/run.log" build/linux-gcc/source/Release/firefight \
+            --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=gpu gl=1 \
+            smooth=2 fullscreen=0 widescreen=0 fill=1 sos_none=1 resize_trace=1 \
+            restart_trace=1 restart_test_autostart=1 restart_test_tick=120
+
+      - name: Preserve native resize evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-resize
+          path: build/linux-gcc/native-resize/
+          if-no-files-found: warn
+
       - name: Desktop mission restart matrix
         if: matrix.preset == 'linux-gcc'
         shell: bash

@@ -371,11 +371,18 @@ static bool refresh_native_target(int picture_w,int picture_h)
   // before allocating the replacement. No seed/readback on resize.
   indexed_binding.reset();
   native_backend.reset();
+  const auto retired=native_root;
+  const auto generation=vd_gl_scene_generation();
+  const auto transfers=vd_gl_frame_transfers();
   indexed_backend->end();
   native_root=ff_render::SurfaceView();
   native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
     dst.w,dst.h,dst.w,ff_render::Role::visual));
   indexed_backend->begin(native_root,0);
+  if(retired.storage && (retired.storage->authority()!=ff_render::Authority::invalid ||
+       retired.generation==retired.storage->generation() || vd_gl_scene_generation()==generation ||
+       !same_frame_transfers(transfers,vd_gl_frame_transfers())))
+    throw std::logic_error("native resize failed generation or transfer contract");
   indexed_root.storage->gpuWritten();
   native_backend=std::make_unique<ff_render::NativeCommandBackend>(
     indexed_root,native_root,*indexed_backend,viewport);
@@ -899,6 +906,24 @@ void    VD_sdl::present (void)
     presentation_submission_backend=indexed_submitted?
       (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
+    if(indexed_submitted && gameplay_redraw && native_root.storage &&
+       Cmd_line::get_int("resize_trace",0)) {
+      static int prev_w=0,prev_h=0;
+      static std::uint64_t prev_generation=0;
+      const auto generation=vd_gl_scene_generation();
+      if(out_w!=prev_w || out_h!=prev_h || generation!=prev_generation) {
+        const auto stats=vd_gl_frame_transfers();
+        char report[384];
+        snprintf(report,sizeof(report),
+          "RESIZETRACE drawable=%dx%d target=%dx%d generation=%llu legacy=%llu seed=%llu readback=%llu uploaded=%llu readpixels=%llu",
+          out_w,out_h,native_root.rect.w,native_root.rect.h,
+          (unsigned long long)generation,(unsigned long long)stats.legacy_uploads,
+          (unsigned long long)stats.scene_seeds,(unsigned long long)stats.scene_readbacks,
+          (unsigned long long)stats.uploaded_pixels,(unsigned long long)stats.readback_pixels);
+        MESSAGE("%s",report);
+        prev_w=out_w; prev_h=out_h; prev_generation=generation;
+      }
+    }
     if(indexed_submitted && gameplay_redraw && context_redraw_pending) {
       // Resource rebuilding alone does not establish that the first recovered
       // frame avoided a stale framebuffer upload or a readback.
