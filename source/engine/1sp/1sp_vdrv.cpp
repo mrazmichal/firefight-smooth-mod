@@ -628,6 +628,11 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
 }
 
 static unsigned long presentation_submission_serial=0;
+static const char* presentation_submission_backend="unknown";
+const char* vd_sdl_presentation_submission_backend(void)
+{
+  return presentation_submission_backend;
+}
 unsigned long vd_sdl_presentation_submission_serial(void)
 {
   return presentation_submission_serial;
@@ -792,6 +797,8 @@ void    VD_sdl::present (void)
   browser_next_frame();
   if(indexed_submitted || cpu_submitted) {
     check_browser_gl_loss();
+    presentation_submission_backend=indexed_submitted?
+      (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
   }
 }

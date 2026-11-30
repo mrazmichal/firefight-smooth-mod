@@ -2,6 +2,7 @@
 
 // SDL presentation submission evidence; the private device header is not part of 1cw.h.
 extern unsigned long vd_sdl_presentation_submission_serial(void);
+extern const char* vd_sdl_presentation_submission_backend(void);
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -607,7 +608,8 @@ void Game::render_frame(int stepped)
   if(restart_present_pending && restart_gameplay_drawn &&
      vd_sdl_presentation_submission_serial()!=submission_before) {
     restart_present_pending=false;
-    MESSAGE("RESTARTTRACE gameplay-present %d",KbdStat::local_frame());
+    MESSAGE("RESTARTTRACE gameplay-present %d backend=%s",KbdStat::local_frame(),
+      (char*)vd_sdl_presentation_submission_backend());
   }
 }
 

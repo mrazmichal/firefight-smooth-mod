@@ -72,6 +72,26 @@ def restart_completed(logs, death):
             index = 0
     return False
 
+def restart_renderer_verified(logs, renderer, gl):
+    """Require the actual submitted gameplay backend, not shutdown-only SYSINFO."""
+    expected = "gpu-gl" if renderer == "gpu" else "cpu-gl" if gl else "cpu-sdl"
+    submissions = []
+    for line in logs:
+        if re.search(r"\bRESTARTTRACE\s+gameplay-present\b", line):
+            match = re.search(r"\bRESTARTTRACE\s+gameplay-present\s+\d+\s+backend=(\S+)", line)
+            if not match:
+                return False
+            submissions.append(match.group(1))
+    gpu_active = any("experimental native indexed GPU scene active" in line for line in logs)
+    strict_active = any("strict indexed GPU scene active" in line for line in logs)
+    if renderer == "gpu" and not gl:
+        return False
+    if gpu_active != (renderer == "gpu") or strict_active != (renderer == "gpu"):
+        return False
+    if gl and any("using the SDL renderer" in line or "video: SDL renderer" in line for line in logs):
+        return False
+    return bool(submissions) and all(backend == expected for backend in submissions)
+
 def desktop_restart(exe, death, output, timeout):
     """Run the real game with a fresh pilot and a bounded timed mission."""
     output = output.resolve()
@@ -91,10 +111,8 @@ def desktop_restart(exe, death, output, timeout):
             raise RuntimeError("desktop restart exited with code " + str(result.returncode))
         if not restart_completed(logs, death):
             raise RuntimeError("ordered desktop restart transaction not observed")
-        if not any("experimental native indexed GPU scene active" in line for line in logs):
-            raise RuntimeError("native GPU renderer not activated")
-        if any("using the SDL renderer" in line or "video: SDL renderer" in line for line in logs):
-            raise RuntimeError("desktop renderer fallback")
+        if not restart_renderer_verified(logs, "gpu", 1):
+            raise RuntimeError("desktop GPU gameplay submission not proven")
     return 0
 
 def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1):
@@ -126,16 +144,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                 page.wait_for_timeout(100)
             else:
                 raise RuntimeError("ordered restart transaction not observed")
-            gpu_active = any("experimental native indexed GPU scene active" in x for x in logs)
-            sdl_active = any("video: SDL renderer" in x for x in logs)
-            gl_fallback = any("using the SDL renderer" in x for x in logs)
-            gl_active = any("video: OpenGL " in x for x in logs) and not gl_fallback
-            if gpu_active != (renderer == "gpu"):
-                raise RuntimeError("unexpected indexed GPU renderer selection")
-            if gl and (not gl_active or sdl_active or gl_fallback):
-                raise RuntimeError("requested GL presentation not proven")
-            if not gl and (not sdl_active or gl_active):
-                raise RuntimeError("requested SDL presentation not proven")
+            if not restart_renderer_verified(logs, renderer, gl):
+                raise RuntimeError(f"requested {renderer} gl={gl} gameplay submission not proven")
             page.locator("#canvas").screenshot(path=str(output / "gameplay.png"))
             from PIL import Image
             with Image.open(output / "gameplay.png") as image:

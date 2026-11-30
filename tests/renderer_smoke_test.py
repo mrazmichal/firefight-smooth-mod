@@ -1,5 +1,5 @@
 import unittest
-from renderer_smoke import restart_completed
+from renderer_smoke import restart_completed, restart_renderer_verified
 
 class RestartTraceTest(unittest.TestCase):
     def trace(self, death=False):
@@ -34,6 +34,39 @@ class RestartTraceTest(unittest.TestCase):
 
     def test_noise(self):
         self.assertTrue(restart_completed(["unrelated"] + self.trace() + ["other"], False))
+
+class RestartRendererTest(unittest.TestCase):
+    def trace(self, backend):
+        return ["RESTARTTRACE gameplay-present 30 backend=" + backend]
+
+    def test_live_submissions_without_sysinfo(self):
+        gpu = ["experimental native indexed GPU scene active",
+               "strict indexed GPU scene active"] + self.trace("gpu-gl")
+        for renderer, gl, logs in (("gpu", 1, gpu),
+                                   ("cpu", 1, self.trace("cpu-gl")),
+                                   ("cpu", 0, self.trace("cpu-sdl"))):
+            self.assertTrue(restart_renderer_verified(logs, renderer, gl))
+            self.assertTrue(restart_completed(
+                RestartTraceTest().trace()[:-1] + logs, False))
+        self.assertFalse(restart_renderer_verified(gpu, "cpu", 1))
+        self.assertFalse(restart_renderer_verified(gpu, "gpu", 0))
+
+    def test_missing_wrong_or_mixed_backend(self):
+        for logs in ([], ["RESTARTTRACE gameplay-present 30"],
+                     ["video: OpenGL driver"], self.trace("cpu-sdl"),
+                     self.trace("cpu-gl") + self.trace("cpu-sdl"),
+                     self.trace("cpu-gl") + ["RESTARTTRACE gameplay-present 31"]):
+            self.assertFalse(restart_renderer_verified(logs, "cpu", 1))
+
+    def test_gpu_activation_and_fallback(self):
+        self.assertFalse(restart_renderer_verified(self.trace("gpu-gl"), "gpu", 1))
+        gpu = ["experimental native indexed GPU scene active",
+               "strict indexed GPU scene active"] + self.trace("gpu-gl")
+        self.assertFalse(restart_renderer_verified(gpu + ["video: SDL renderer software"], "gpu", 1))
+        self.assertFalse(restart_renderer_verified(
+            self.trace("cpu-gl") + ["using the SDL renderer"], "cpu", 1))
+        self.assertFalse(restart_renderer_verified(
+            self.trace("cpu-gl") + ["strict indexed GPU scene active"], "cpu", 1))
 
 if __name__ == "__main__":
     unittest.main()
