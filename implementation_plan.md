@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 75; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 6; DEFERRED: 0.
-- Implementační progres: 26/101 (25.7 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 74; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 7; DEFERRED: 0.
+- Implementační progres: 27/101 (26.7 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C07**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **C08**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -193,7 +193,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | C04 | VERIFYING | Ověřit projekci primitiv a glyphů | 1sp_render.h, GPU backend | Solid, LUT, glyph, sampled copy mají správné okraje a pořadí. | native_glyph_commands rozšířen o ordered solid/glyph/LUT/sampled effect a transfer checks; statická kontrola, GL/GLES pending ([CI 46465208545](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46465208545)). |
 | C05 | VERIFYING | Ověřit shadow a alias copy | GPU backend, donor fractional reference | Pořadí write-dependent overlap a displacement zachováno; parity fixture. | native_shadow_commands rozšířen o 12 vertikálních/diagonálních overlap a mirror případů včetně transfer checks; statická kontrola, GL/GLES pending ([CI 46465208545](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46465208545)). |
 | C06 | VERIFYING | Ověřit nativní target a capture | 1sp_vdrv.cpp, 1sp_gl.cpp | Fyzický indexed target a screenshot mají rozměry drawable viewportu, ne art grid. | Replay BMP/IDX a transfer checks: 1440p scale=2, native shot_downscale=1; statická kontrola, runtime pending ([CI 46465208545](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46465208545)). Native window failure viz C07. |
-| C07 | TODO | Ověřit HiDPI, fullscreen, letterbox | Viewport a device lifecycle | Správné rozměry a aspect po resize, minimizaci a obnově. | Otevřený problém: native drawable matrix 0/3 (1080/1440/2160), chyba „native test window requires positive dimensions and windowed mode“, [CI 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) na f968dcb. Vyšetřit konfiguraci vs kontrakt před akceptací C07/C08. |
+| C07 | VERIFYING | Ověřit HiDPI, fullscreen, letterbox | Viewport a device lifecycle | Správné rozměry a aspect po resize, minimizaci a obnově. | [CI 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) 0/3 na f968dcb: registry fullscreen default a fit_window přepisují testovací geometrii. Izolované prefs a zachování explicitního okna opraveny; runtime matrix, interaktivní HiDPI/fullscreen/minimize pending. |
 | C08 | TODO | Ověřit nativní GPU gameplay | 1080p a druhé dostupné rozlišení | Běžná mise, žádný pravidelný whole-frame upload/readback; evidence counters. | Závislé ověření native drawable matrix viz C07; dosud neakceptováno. |
 | C09 | TODO | Ověřit zachování simulation/render split | game.cpp, smooth.cpp | Tick 33 ms; render nepřidává tick, nemění RNG ani input assignment. | — |
 | C10 | TODO | Sjednotit vizuální pozici kamery | smooth.cpp/.h, donor a59b989/e976b26 | Jedna unrounded kamera; společný pohyb kamery a objektu bez relativního jitteru. | — |

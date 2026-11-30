@@ -212,6 +212,12 @@ void vd_sdl_fit_window (void)
 #endif
   if(!sdl_window)
     return;
+  // open_window has validated the explicit native test dimensions.
+  // Preserve the requested window aspect so layout exercises letterboxing,
+  // instead of resizing the test window to the picture's aspect.
+  if(Cmd_line::get_int("gpu_test_window_w",0) ||
+     Cmd_line::get_int("gpu_test_window_h",0))
+    return;
   if(Video::fullscreen)  // mods: [Mods] fullscreen, set after the window was made
   {
     if(!(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP))
