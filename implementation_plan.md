@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 13; TODO: 88; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 13/101 (12.9 %).
-- Akceptovaný progres: 13/101 (12.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B05**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 14; TODO: 87; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 14/101 (13.9 %).
+- Akceptovaný progres: 14/101 (13.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **B06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -32,7 +32,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 4/11 | Indexed GPU a lifecycle |
+| B | P0 | 5/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
@@ -182,7 +182,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B02 | DONE | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | Adaptován donor legacyRead/Write guard pro bound logical/physical GPU roots; rozšířen render_surface fixture; GCC/Clang sanitizer fixtures a indexed CI PASS, viz Evidence B02/B03. |
 | B03 | DONE | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | GL/GLES fixtures 11/11, indexed parity 13/13 + net3 + optimization PASS na f968dcb; viz Evidence B03. |
 | B04 | DONE | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | Donor invalidace již přítomna; statická kontrola aktivních seznamů a 4/4 browser restart jobs PASS na identickém kódu; viz Evidence B04. |
-| B05 | TODO | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | — |
+| B05 | DONE | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | Statický audit resetu obou snapshotů, live camera a rebindu + 4/4 browser restart scénářů PASS na shodném kódu; viz Evidence B05. |
 | B06 | TODO | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | — |
 | B07 | TODO | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | — |
 | B08 | TODO | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | — |
@@ -236,6 +236,13 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Update::realase (world.cpp:279–348) v obou revizích volá View::flush před Smooth::restart_visual, Display::clear_vga, ShipFucker::quit, Kill::run, Listmanager::quit a gm->clean_up. Po destrukci obnoví level/parameters, init Listmanager/NoNet, nastaví current displayed a znovu registruje objekty; žádný pozdní View::flush nemaže nové registrace. Demo větev vyhazuje TerminateMission před in-place restartem. Relevantní donor ochrana již přítomna, bez změny produkčního kódu. B05 samostatně ověří obsah Smooth resetu a camera rebind.
 - [Browser restart diagnostics 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na `f968dcb45e891f076074e45ce4a2f61c9c6bc231`: build 141916123079 success; Exercise in-place restart success ve všech 4 jobs: asyncify death 141917399476, asyncify restart 141917399512, JSPI restart 141917399576, JSPI death 141917399592. Ověřeny job logy s příkazem `python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$SCENARIO" --restart-output diagnostics "${args[@]}"`. Nezkrácené Git trees testované revize a HEAD se liší pouze implementation_plan.md. Runtime důkaz doplňuje statickou kontrolu dosažitelnosti; není to samostatný sanitizer důkaz absence UAF ani akceptace všech B07–B11 scénářů.
 - Jednorázová CI kontrola: stejné dokončené běhy jako B03, žádná nová relevantní regrese. Native drawable C07/C08 a Windows wide_level3 timeout F15/H04 zůstávají otevřené. Nové lokální testy/dispatch nebyly spuštěny; dokumentační změna nemění kód. B04 DONE v rozsahu invalidace View, B05 následuje.
+
+## Evidence B05 — Smooth reset a camera rebind (2026-11-30)
+
+- Audit HEAD `7e7df888b80ebfa610dda7a9abc18ec45809898f` proti pinned donor `6396392a4a5d0bf94e277a3ca3b03ee8bca44113`: smooth.cpp:96–103,228–240 invaliduje obě Step.frame=-1, camera_set/ship_set, všechny table pointers, live_camera_frame, visual pointers, filling, ship_v, blend, alpha, tick_time a frame_active. Donor má navíc reset forecast_sample/forecast_heading, které zde dosud neexistují (E07); nepřenášet mimo B05.
+- world.cpp:294–315 resetuje před destrukcí, po NoNet::init_resources obnovuje displayed_now na NoNet::get_this_id() stejně jako game.cpp:375–378. my.cpp:1153–1159 aktualizuje live kameru nové lodi; Smooth::tick_done (261–294) načte nový world camera a použije live hodnoty jen pro odpovídající tick a souhlas s world camera. Smooth::begin_frame (326–417) odmítne neplatný snapshot, blend vyžaduje předchozí tick; aktuální kamera a ship_v jsou vypočteny z nového snapshotu a NoNet. Před prvním tickem zůstává frame_active=0, bez interpolace; žádný starý snapshot není dosažitelný. Relevantní donor ochrany již přítomny.
+- Jednorázová CI kontrola: [browser restart 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na `f968dcb45e891f076074e45ce4a2f61c9c6bc231`: Exercise in-place restart PASS 4/4 (asyncify death 141917399476, asyncify restart 141917399512, JSPI restart 141917399576, JSPI death 141917399592); build success. GitHub compare testované revize s HEAD: pouze implementation_plan.md změněn. Runtime evidence doplňuje statickou kontrolu, neobsahuje samostatnou numerickou aserci polohy kamery. Ostatní poslední CI výsledky beze změny proti B04; native drawable C07/C08 a Windows wide_level3 F15/H04 zůstávají otevřené, bez nové relevantní regrese.
+- B05 DONE: existující implementace + restart smoke na shodném kódu. Nový build/test ani dispatch nebyl spuštěn; pouze dokumentační změna. B06 následuje samostatně.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
