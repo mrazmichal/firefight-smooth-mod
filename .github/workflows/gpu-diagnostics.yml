@@ -16,6 +16,7 @@ on:
       - 'source/game/game.cpp'
       - 'source/game/myweap.cpp'
       - 'source/game/alienwea.cpp'
+      - 'tests/renderer_smoke.py'
       - 'source/engine/1sp/**'
 jobs:
   diagnose:
@@ -51,6 +52,17 @@ jobs:
         run: |
           cmake --preset linux-gcc -DCMAKE_CXX_FLAGS="" -DCMAKE_C_FLAGS="" -DCMAKE_EXE_LINKER_FLAGS="" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O2 -g -DNDEBUG"
           cmake --build --preset linux-gcc-release --target firefight
+      - name: Desktop native GPU restart and death
+        if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
+        timeout-minutes: 8
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          result=0
+          for scenario in restart death; do
+            xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --timeout 180 --restart-output "diagnostics/desktop-$scenario" || result=1
+          done
+          exit "$result"
       - name: Diagnose native level1 replay
         if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
         timeout-minutes: 8

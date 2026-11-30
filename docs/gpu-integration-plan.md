@@ -52,6 +52,8 @@ P0-4 browser death/restart runner: donor rechecked unchanged 6396392. On 19a5a15
 
 P0-4 CI browser matrix: donor unchanged 6396392; standalone 46327869288 passed on a920db1; full CI/parity pending. Reuse existing Pages SDK/build steps without deployment, build current branch once and run independent restart/death x JSPI/Asyncify jobs; unsupported JSPI fails the matrix rather than claiming a pass. Preserve console and screenshot artifacts. Add independent trace parser tests and reject out-of-order lifecycle markers, uniform screenshot smoke check (not a pixel oracle). Workflow and fixtures not yet executed; desktop restart and full parity remain open.
 
+P0-4 desktop diagnostic: donor unchanged 6396392. Standalone 46328046674 including trace parser passed on 80be554; browser matrix 46328046704 building. Diagnostic 46327439544 instrumented/release/title and native level1 steps passed on 19a5a15; smooth replay ongoing. Diagnostic 46327869287 both builds/title passed on a920db1. Add timed desktop native GPU scenarios using isolated preferences, existing quit-after timer, explicit opt-in death/restart injection, shared ordered trace parser and native activation/no-fallback checks. Run both under software GL/Xvfb in crash diagnostics; preserve logs even on failure. No fast clock or demo mode. Desktop checks submission evidence only (no pixel capture added); browser screenshot check independent. New test not executed; final restart acceptance and full parity remain open.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

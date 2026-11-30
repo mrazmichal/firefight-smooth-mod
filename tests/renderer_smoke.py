@@ -72,6 +72,31 @@ def restart_completed(logs, death):
             index = 0
     return False
 
+def desktop_restart(exe, death, output, timeout):
+    """Run the real game with a fresh pilot and a bounded timed mission."""
+    output = output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    log_path = output / "restart.log"
+    with tempfile.TemporaryDirectory() as pref:
+        args = [str(exe.resolve()), "--data", str(ROOT / "data"), "--pref", pref,
+                "--quit-after", "90", "renderer=gpu", "gl=1", "smooth=2",
+                "fullscreen=0", "sos_none=1", "restart_trace=1",
+                "restart_test_autostart=1", "restart_test_tick=120",
+                "restart_test_death=" + str(int(death))]
+        with log_path.open("w", encoding="utf-8") as log:
+            result = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT,
+                                    timeout=timeout)
+        logs = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if result.returncode:
+            raise RuntimeError("desktop restart exited with code " + str(result.returncode))
+        if not restart_completed(logs, death):
+            raise RuntimeError("ordered desktop restart transaction not observed")
+        if not any("experimental native indexed GPU scene active" in line for line in logs):
+            raise RuntimeError("native GPU renderer not activated")
+        if any("using the SDL renderer" in line or "video: SDL renderer" in line for line in logs):
+            raise RuntimeError("desktop renderer fallback")
+    return 0
+
 def mission_restart(url, engine, asyncify, death, output, timeout):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
@@ -139,6 +164,8 @@ def main():
     if a.mode == "desktop":
         if not a.exe:
             p.error("--exe required")
+        if a.automatic_restart or a.automatic_death:
+            return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout)
         desktop(a.exe)
         return 0
     if not a.url:
