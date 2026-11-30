@@ -22,6 +22,19 @@ class WeatherScopeTest(unittest.TestCase):
 #include <tuple>
 #include <vector>
 #include <cstdlib>
+#include <cstdio>
+#include <string>
+struct Cmd_line {
+    inline static int trace=0;
+    static int get_int(const char* key,int fallback) { return std::string(key)=="weather_trace"?trace:fallback; }
+};
+static std::vector<std::string> messages;
+template<class... Args> void MESSAGE(const char* fmt,Args... args) {
+    char buf[512];
+    int n=std::snprintf(buf,sizeof(buf),fmt,args...);
+    assert(n>=0 && n<int(sizeof(buf)));
+    messages.emplace_back(buf);
+}
 struct Mp { static constexpr int SX=320,SY=200; };
 struct Video { inline static int wide_extra=0; };
 struct Screen;
@@ -104,7 +117,8 @@ struct Cloud {
     void draw_object(Screen&,int);
 };
 '''
-        for signature in ("static void weather_margins(", "void Fog::prepare_visual(",
+        for signature in ("static void weather_margins(", "static bool weather_trace_enabled(",
+                          "static void weather_trace_copy(", "void Fog::prepare_visual(",
                           "void Fog::draw_object(", "void Cloud::prepare_visual(",
                           "void Cloud::draw_object(", "void Background::prepare_visual(",
                           "void Background::set_visual_origin(", "int Background::smooth_fine("):
@@ -218,6 +232,36 @@ int main() {
             });
             for(int count:coverage) assert(count==1);
         }
+    // Trace must be silent by default and exactly match recorded draw commands.
+    ff_render::ScopedRenderTarget::native=true;
+    Smooth::scale=2; Smooth::dx=0.125; Smooth::dy=-0.125;
+    Fog tf; Cloud tc; tf.prepare_visual(); tc.prepare_visual();
+    for(int enabled:{0,1}) {
+        Cmd_line::trace=enabled;
+        Screen ts;
+        ts.sx=480; ts.sy=300; ts.visual_offset_x=80; ts.visual_offset_y=50;
+        messages.clear();
+        tf.draw_object(ts,0);
+        const auto fog_count=ts.draws.size();
+        tc.draw_object(ts,0);
+        assert(fog_count>0 && ts.draws.size()>fog_count);
+        assert(messages.size()==(enabled?ts.draws.size():0));
+        for(size_t i=0;i<messages.size();++i) {
+            const auto& d=ts.draws[i];
+            const std::string fields=" anchor="+std::to_string(d.x)+","+std::to_string(d.y)+
+              " fine="+std::to_string(d.fx)+","+std::to_string(d.fy)+
+              " exact16="+std::to_string(d.dx)+","+std::to_string(d.dy);
+            assert(messages[i].find(fields)!=std::string::npos);
+            assert(messages[i].find(i<fog_count?"layer=fog":"layer=cloud")!=std::string::npos);
+            assert(messages[i].find("native=1 viewport=480,300 offset=80,50")!=std::string::npos);
+        }
+        restored(ts);
+        messages.clear();
+        Background bg; bg.prepare_visual(); bg.set_visual_origin(ts,-16,-16);
+        assert(messages.size()==size_t(enabled));
+        if(enabled) assert(messages[0].find("layer=background-scope")!=std::string::npos);
+    }
+    Cmd_line::trace=0;
     SysSet::detail=false;
     Fog f; Cloud c; Screen s;
     f.draw_object(s,0); c.draw_object(s,0);
