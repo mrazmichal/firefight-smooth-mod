@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 23; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 36; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 24; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 16; VERIFYING: 36; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 23/101 (22.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Akceptovaný progres: 24/101 (23.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E10–E12 / akceptace A–F** (G01 až po GPU-first gate). E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -43,7 +43,7 @@
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
-| F | P1 | 4/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 5/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
 
@@ -245,7 +245,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 |---|---|---|---|---|---|
 | F01 | IMPLEMENTED | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | Donor FRAMETRACE adaptován do Smooth; opt-in `frame_trace=1`, mise resetuje sekvenci, alpha před end_frame a timing před resetem HUD. Statická kontrola formátu proti shodnému parseru; build a runtime pending. |
 | F02 | IMPLEMENTED | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | Zachován FF_SYNC/STATETRACE a cadence test; `simulation_trace=1` používá stejný producent i lokálně, state po skutečném update. Lokální sync=0 dle make_csum, RNG a hash čteny bez změn simulace. Statický audit; build a runtime pending. |
-| F03 | IMPLEMENTED | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | Zachovány CPU GL/SDL a strict GPU restart/context scénáře; doplněno Ready, HTTP/request failures i replay reload `--restart`, parser fixture HTTP status [46486787482](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46486787482) na f40170e PASS. Browser runtime pending; F13–F15 akceptace samostatně. |
+| F03 | DONE | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | [Browser CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490 17/17 PASS: Ready/reload, CPU GL/SDL a strict GPU restart/death/context, kontrola obrazu a HTTP/request errors. [Standalone 46493232467](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232467) 4/4 PASS včetně parseru. |
 | F04 | DONE | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Doplněny společné donor geometry fixtures; registrace zachována, Native CPU až G. [Standalone 46487291027](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487291027) na 79e64bb: GCC/Clang ASan/UBSan a Python PASS. |
 | F05 | DONE | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | [Browser CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490 17/17 PASS: sdílený build obou bundle, replay/reload, CPU GL/SDL a GPU restart/death/context. [Standalone 46493232467](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232467) PASS. GPU jobs zachovány, Pages nezměněny. |
 | F06 | VERIFYING | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | [Replay 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) na f968dcb: atlas/batch matrix PASS, celý workflow FAIL. Přidán packed cache fixture explicitní invalidace stejné revize, pin a chybná revize; [Standalone 46487855974](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487855974) na 4cc3430 PASS. Aktuální timed gameplay on/off a parity pending. |
