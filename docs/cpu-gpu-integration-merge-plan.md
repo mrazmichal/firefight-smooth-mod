@@ -19,7 +19,7 @@ Ownership boundaries:
 - Command layer: source/engine/1sp/1sp_render.h/.cpp, 1sp_scr1.cpp, 1sp_scr2.cpp, SurfaceStorage/View, Backend and ScopedRenderTarget. One command contract, no parallel recorder.
 - GPU: 1sp_gpu_backend.h, 1sp_gl.cpp/.h, atlas/cache/effects/geometry helpers; native logical-to-physical adapter. GPU owns visual pixels; no ordinary CPU framebuffer upload/readback.
 - Device/presentation: 1sp_vdrv.cpp, 1sp_vide.cpp, 1sp.h. One lifecycle, one renderer selection, one browser pacing mechanism. CPU headless remains independent.
-- CPU compatibility: keep legacy CPU renderer. A native CPU backend is optional follow-up, not a second priority renderer rewrite.
+- CPU compatibility: keep legacy CPU renderer. Native CPU is an approved integration deliverable for academic study and reference rendering; preserve legacy CPU as the default.
 
 ## 2. Source decisions and current maturity
 | System | GPU recipient | CPU donor | Decision |
@@ -41,7 +41,7 @@ Ownership boundaries:
 Status language: implemented means code exists; usable means the feature can be selected and exercised in ordinary gameplay; accepted means the agreed smoke/invariants pass. Do not equate a compile-time test override with a usable feature.
 
 ## 3. Ordered implementation — no parallel feature work
-Priority 0 is core, priority 1 completes the user-facing feature set, priority 2 is optional. Finish implementation in checklist order; verification may overlap subsequent safe independent steps. A pending CI run is not a blocker unless its result is a real prerequisite. Document actual blockers and do not start unrelated feature rewrites. Use direct semantic diff against pinned donor. Never merge the CPU branch wholesale or cherry-pick all 160 commits.
+Priority 0 is core, priority 1 completes the user-facing feature set, priority 2 includes the approved Native CPU deliverable, after GPU-first acceptance; other P2 enhancements remain optional. Finish implementation in checklist order; verification may overlap subsequent safe independent steps. A pending CI run is not a blocker unless its result is a real prerequisite. Document actual blockers and do not start unrelated feature rewrites. Use direct semantic diff against pinned donor. Never merge the CPU branch wholesale or cherry-pick all 160 commits.
 
 ### 1. Establish one runnable integration base (P0)
 Goal: normal CPU and strict GPU modes build and launch from the same revision.
@@ -114,8 +114,8 @@ Goal: a maintainable integration ready for review.
 - Update user-facing configuration docs and concise current status. Existing full regression suite at the final milestone; preserve original goldens, demos and network behavior. No merge to main without explicit instruction.
 - Done: all required features usable, known limitations listed, no unintentional changes to simulation or default/deployment policy.
 
-### 10. Optional follow-up (P2, not blockers)
-Native CPU physical renderer as a selectable advanced mode only if needed and requested; its donor code is valuable but currently gated and overlaps GPU command projection. RGB reconstruction/filters after palette resolve; further shader/cache optimization only on measured demand. Start Native CPU only after the GPU-first A–F acceptance gate and explicit P2 scope decision in the detailed checklist; final consolidation H follows the agreed scope.
+### 10. Native CPU backend (P2, approved scope)
+Deliver Native CPU physical rendering as a selectable advanced mode, approved by the user for academic study, comparative benchmarking and a reference for GPU rasterization. Reuse donor code and the shared Game/Smooth/Viewport and ff_render command contract. Parameterize existing gameplay and parity scenarios across backends; add backend-specific fixtures only where necessary. Compare indexed/RGBA output where exact parity is defined and measure performance under matched conditions. Start after the GPU-first A–F acceptance gate; final consolidation H follows G. Legacy CPU remains the default. RGB reconstruction/filters and further shader/cache optimization remain optional and demand-driven.
 
 ## 4. Detailed donor extraction map
 - Shared FLC/RLE: donor 9257497, 29c0025, 6b874ae/f8d71cf, 98fcb85. GPU already has bounded FLC and ordered metadata; inspect before touching.
