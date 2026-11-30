@@ -1,3 +1,4 @@
+#include "../source/engine/1ee/1ee_mouse_geometry.h"
 #include "1sp_viewport.h"
 #include "1sp_visual_phase.h"
 #include "1sp_gpu_effects.h"
@@ -489,5 +490,17 @@ int main()
       if(rect.x!=l||rect.y!=top||rect.w!=r-l||rect.h!=bottom-top) return 167;
     }
   }
+  for(int value=-100;value<=1100;++value) {
+    const int p=ff_input::remap_pointer(value,0,1000,167,833);
+    if(p<167||p>=833) return 168;
+    const int before=ff_input::logical_pointer(value,0,1000,320);
+    const int after=ff_input::logical_pointer(p,167,833,320);
+    if(after<0||after>=320||std::abs(before-after)>1) return 169;
+    const int restored=ff_input::remap_pointer(p,167,833,0,1000);
+    if(std::abs(ff_input::logical_pointer(restored,0,1000,320)-before)>1) return 170;
+  }
+  if(ff_input::logical_pointer(999,0,1000,200)!=199||
+     ff_input::logical_pointer(-1,0,1000,200)!=0||
+     ff_input::logical_pointer(2,0,0,200)!=0) return 171;
   return 0;
 }
