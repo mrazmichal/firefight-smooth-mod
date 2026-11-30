@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 22; TODO: 30; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 32; DEFERRED: 0.
-- Implementační progres: 71/101 (70.3 %).
+- Celkem: 101 kroků; DONE: 22; TODO: 29; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 33; DEFERRED: 0.
+- Implementační progres: 72/101 (71.3 %).
 - Akceptovaný progres: 22/101 (21.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **F14**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **F15**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -153,7 +153,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS na feac977 [CI 46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840), potvrzeno na beb8d31 [CI 46452718590](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718590). Samostatné instance; bez důkazu všech mezilehlých snímků. |
 | B09 | IMPLEMENTED | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | Opt-in lifecycle_trace loguje skutečné submission; interaktivní kontrola pause/menu a přechodu mise s logem a obrazem dosud chybí (viz Evidence B09). |
 | B10 | VERIFYING | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | native_resize_commands rozšířen o generation a active/same-size guard; nové GL/GLES parity a interaktivní resize pending ([CI 46465208545](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46465208545)). Historický PASS nepokrývá nové aserce. |
-| B11 | VERIFYING | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | [CI 46489103883](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46489103883) e0725e9: restart 12/12 PASS, context 0/2 bez CONTEXTTRACE lost (artefakty 15411217110/15410618370). Přímá detekce GL loss před JS eventem, diagnostika boundary/event; příčina nepotvrzena, browser CI pending. |
+| B11 | VERIFYING | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | [CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490: context JSPI/Asyncify 2/2 PASS, restart 12/12 PASS. Potvrzen ordered recovery/redraw a neuniformní obraz; explicitní důkaz nulových whole-frame transferů pending. |
 
 ### Evidence B01 — vlastnictví ploch (2026-11-30)
 
@@ -255,8 +255,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | F10 | IMPLEMENTED | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | main.cpp sjednocuje explicitní renderer/zoom/presentation/widescreen/atlas/batch a trace URL/CLI přepínače s key=value. Dokumentace kombinací a runtime pending; predikční gate nezměněna. |
 | F11 | VERIFYING | Ověřit Node/headless | Node Emscripten preset | Build a demo bez GPU závislosti; replay invariant. | Explicitní CPU CLI, zákaz grafické aktivace, level1 A09 hash/4278 ticků a stávající cadence matrix. [Node CI 46482407339](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46482407339) na 2d10b2b PASS; nové Node ověření `[ci-web]` vyžádáno. |
 | F12 | DONE | Sestavit web | Web Emscripten preset | Úspěšný build a lokálně servírovaná stránka; žádný deployment. | [Build 46489888991](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46489888991) na 8938b91 PASS; artefakt 15410249011 SHA256 ověřen, lokální HTTP 7/7 souborů 200, WASM magic/MIME PASS. HEAD pouze test/docs změny. Chromium lokálně blokuje navigaci administrátorem; browser runtime F13–F14. |
-| F13 | VERIFYING | Ověřit JSPI | Reálný browser, existující smoke | CPU i strict GPU pokud podporováno; Ready, mise, restart, zoom/predikce v podporovaných režimech. | JSPI replay/restart/death/context PASS na 2aa2294 ([CI 46491091926](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46491091926)); smoke vyžaduje správný JS/WASM bundle i po reload. Přidán unit test; nový browser CI a zoom/predikce v podporovaných režimech pending. |
-| F14 | TODO | Ověřit Asyncify | Reálný browser s ?asyncify | Stejná matice jako JSPI; jedna pacing cesta, bez zablokování. | — |
+| F13 | VERIFYING | Ověřit JSPI | Reálný browser, existující smoke | CPU i strict GPU pokud podporováno; Ready, mise, restart, zoom/predikce v podporovaných režimech. | [CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490: JSPI restart/death/context 7/7 PASS se správným JS/WASM bundle; [standalone 46493232467](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232467) PASS. Replay/reload a zoom pending; predikce desktop validation-only. |
+| F14 | VERIFYING | Ověřit Asyncify | Reálný browser s ?asyncify | Stejná matice jako JSPI; jedna pacing cesta, bez zablokování. | [CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490: Asyncify CPU GL/SDL a GPU restart/death/context 7/7 PASS včetně JS/WASM kontroly. browser.cpp společné EM_ASYNC_JS čekání pro oba buildy, staticky ověřeno; replay/reload a zoom pending. |
 | F15 | TODO | Ověřit desktop produkt | Dostupný desktop build | CPU/GPU start, input, fullscreen/resize a restart; nepodporované platformy výslovně BLOCKED. | Windows wide_level3 Timeout na f968dcb ([CI 46438293764](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293764)), již dříve na 83ca31b. Příčina neověřena; Windows Release testy neakceptovány, viz H04. |
 
 ## G. Native CPU jako alternativní backend (P2, schválený rozsah)
