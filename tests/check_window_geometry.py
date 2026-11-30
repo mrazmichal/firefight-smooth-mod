@@ -38,13 +38,67 @@ def check(text):
     return rows
 
 
+INPUT = re.compile(
+    r"zoom=(\d+) rect=(\d+),(\d+),(\d+),(\d+) "
+    r"dst=(\d+),(\d+),(\d+),(\d+) drawable=(\d+),(\d+) window=(\d+),(\d+)"
+)
+
+
+def check_input(text, require_hidpi=False):
+    """Stock-aspect lifecycle only; validate every submitted input viewport."""
+    count = hidpi = 0
+    for line in text.splitlines():
+        if "INPUTVIEWTRACE " not in line:
+            continue
+        match = INPUT.fullmatch(line.split("INPUTVIEWTRACE ", 1)[1].strip())
+        if not match:
+            raise ValueError("malformed INPUTVIEWTRACE")
+        z, l, t, r, b, x, y, dw, dh, ow, oh, ww, wh = map(int, match.groups())
+        if not 100 <= z <= 150 or min(dw, dh, ow, oh, ww, wh) <= 0:
+            raise ValueError("invalid input geometry")
+        if x + dw > ow or y + dh > oh or x != (ow - dw) // 2 or y != (oh - dh) // 2:
+            raise ValueError("uncentered or out-of-bounds destination")
+        if ow * 5 <= oh * 8:
+            fits = dw == ow and ow * 5 // 8 - 1 <= dh <= ow * 5 // 8
+        else:
+            fits = dh == oh and oh * 8 // 5 - 1 <= dw <= oh * 8 // 5
+        if not fits:
+            raise ValueError("incorrect input destination aspect")
+        # Independent rational oracle. Round expanded world dimensions
+        # first (320x200 stock); retain fractional edges until conversion
+        # from physical pixels to logical window points.
+        ew, eh = (320 * z + 50) // 100, (200 * z + 50) // 100
+        def edge(offset, length, expanded, stock, output, window, end):
+            den = 2 * expanded
+            return (offset * den + length * (expanded + (stock if end else -stock))) * window // (output * den)
+        expected = (
+            edge(x, dw, ew, 320, ow, ww, False),
+            edge(y, dh, eh, 200, oh, wh, False),
+            edge(x, dw, ew, 320, ow, ww, True),
+            edge(y, dh, eh, 200, oh, wh, True),
+        )
+        if (l, t, r, b) != expected or not (0 <= l < r <= ww and 0 <= t < b <= wh):
+            raise ValueError(f"incorrect input rect: {(l, t, r, b)} != {expected}")
+        count += 1
+        hidpi += (ow, oh) != (ww, wh)
+    if not count:
+        raise ValueError("no input viewport submissions")
+    if require_hidpi and not hidpi:
+        raise ValueError("no non-1x drawable/window submissions")
+    return count, hidpi
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--require-hidpi", action="store_true", help="require at least one non-1x input submission")
     args = parser.parse_args()
     try:
-        for w, h, tw, th, g in check(args.log.read_text(encoding="utf-8", errors="replace")):
+        text = args.log.read_text(encoding="utf-8", errors="replace")
+        for w, h, tw, th, g in check(text):
             print(f"{w}x{h} -> {tw}x{th}, generation {g}")
+        count, hidpi = check_input(text, args.require_hidpi)
+        print(f"Input viewports: {count}; non-1x: {hidpi}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
