@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 2; TODO: 99; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 2/101 (2.0 %).
-- Akceptovaný progres: 2/101 (2.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **A03**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 3; TODO: 98; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 3/101 (3.0 %).
+- Akceptovaný progres: 3/101 (3.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **A04**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -31,7 +31,7 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 2/9 | Reprodukovatelný společný základ |
+| A | P0 | 3/9 | Reprodukovatelný společný základ |
 | B | P0 | 0/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
@@ -46,7 +46,7 @@
 |---|---|---|---|---|---|
 | A01 | DONE | Ověřit identické soubory donoru | 1sp_flic.cpp, 1sp_flic_decode.h, 1sp_gpu_rle.h, 1sp_lreb.cpp, tests/frame_trace.py | Shodné Git blob SHA na 6396392 a 0a84c36; nepřenášet znovu. | GitHub fetch_file: shoda blob SHA obou auditovaných revizí, audit 2026-11-30; runtime netestován. |
 | A02 | DONE | Zaznamenat prostředí a výchozí revizi | CLAUDE.md, CMakePresets.json, AGENTS.md | Zapsaná revize, OS, SDK, dostupné GPU/browser a přesné build příkazy. | Baseline a prostředí: viz A02 níže; ověřeno 2026-11-30, pouze dokumentace. |
-| A03 | TODO | Inventarizovat všechny donor-only změny | Git diff 6396392 vs cílový HEAD, merge_plan.md | Každý změněný soubor má kategorii převzít / již přítomno / adaptovat / odložit / odmítnout; nevyřešené rozdíly přiřazené ID. | — |
+| A03 | DONE | Inventarizovat všechny donor-only změny | Git diff 6396392 vs cílový HEAD, merge_plan.md | Každý změněný soubor má kategorii převzít / již přítomno / adaptovat / odložit / odmítnout; nevyřešené rozdíly přiřazené ID. | 51/51 cest klasifikováno, shoda compare a Git trees; viz Evidence A03. |
 | A04 | TODO | Prověřit portability a dekodéry | 1sp_lev.cpp, 1sp_lreb.cpp, 1sp_gpu_rle.h, FLC testy | Chybějící bezpečnostní opravy integrovány; existující FLC/RLE fixtures projdou. | — |
 | A05 | TODO | Sjednotit build registraci | source/CMakeLists.txt, ci.yml | CPU i GPU targety zachovány, žádné ztracené existující testy. | — |
 | A06 | TODO | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | — |
@@ -203,6 +203,66 @@
 Reference: [CPU donor](https://github.com/mrazmichal/firefight-smooth-mod/tree/6396392a4a5d0bf94e277a3ca3b03ee8bca44113), [přehled extrakce](merge_plan.md), [aktivní plán](docs/cpu-gpu-integration-merge-plan.md).
  --no-tests=error --output-on-failure`.
 - Jednorázová kontrola předchozího CI přes API: [46432957959](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46432957959) success na c61a3fe0e1079c0bbdfb80cb2dc85cf9bbcf9403; [46431012100](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46431012100) pending na 83ca31bdcf5125463f4cd16a3cfbdfcb7f42ba2f; na 0a84c3697dd2cbd57d7a4a48411c79557ebcec37 [46428894745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894745) success, [46428894731](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894731) a [46428894752](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752) in_progress. Jde o stav běhů, nikoli akceptaci jednotlivých testů nebo aktuálního HEAD. Žádné nové CI ani build nebyly spuštěny; dokumentační změna je mimo push build filtry. A03 je nezávislý statický audit a může pokračovat bez čekání na CI.
+
+## Evidence A03 — inventář donor-only změn (2026-11-30)
+
+Výchozí HEAD `b2ba0d9bbef0b3d0effd74d2c52dd7aba0e78040`, donor `6396392a4a5d0bf94e277a3ca3b03ee8bca44113`, společný předek `df3491aa78289d7e94566373f70f447635e88ffe`. GitHub compare HEAD...donor (160 donor-only commitů, 151 recipient-only) a tři nezkrácené recursive Git trees: 1442 / 1454 / 1466 položek v pořadí předek/donor/HEAD. Porovnání path + mode + SHA předek→donor dává 51 souborů; přesně stejná množina jako compare API (bez duplicity). Přímé donor→HEAD porovnání dává 77 rozdílných cest celkem, včetně 34 recipient-only cest (ty nepřenášet ani neodstraňovat). Z donor množiny 8 identických a 43 rozdílných. Kategorie jsou rozhodnutí o extrakci, nikoli hotová sémantická či runtime akceptace; dílčí hunks řeší přiřazené existující ID. Odložit znamená až po G01, nikoli schválené DEFERRED checklistu.
+
+| Cesta | Kategorie | ID | Důvod / rozsah |
+|---|---|---|---|
+| `.github/workflows/ci.yml` | adaptovat | A05, F05 | Zachovat cílovou concurrency politiku a GPU jobs. |
+| `.github/workflows/cpu-browser-diagnostics.yml` | adaptovat | F03, F05, F13, F14 | Scénáře připojit ke stávajícímu web CI. |
+| `.github/workflows/cpu-renderer-fixtures.yml` | adaptovat | F04, F05, G19 | Jen relevantní fixtures. |
+| `.github/workflows/pages.yml` | odmítnout | H01 | CPU-only deployment nepřenášet. |
+| `AGENTS.md` | odmítnout | H01 | Cílový pracovní protokol je autoritativní. |
+| `docs/README.md` | adaptovat | H03 | Index aktualizovat podle skutečné podpory. |
+| `docs/cpu-integration-plan.md` | odmítnout | H01 | Historický donor plán není živý checklist. |
+| `source/CMakeLists.txt` | adaptovat | A05, F04, G19 | Zachovat existující targety a registraci testů. |
+| `source/engine/1ee/1ee.h` | převzít | E01, E02 | Neinvazivní input API. |
+| `source/engine/1ee/1ee_kbrd.cpp` | převzít | E01 | Peek bez spotřeby eventů. |
+| `source/engine/1ee/1ee_mous.cpp` | adaptovat | D11, D12, E02 | Peek při zachování GPU transformace. |
+| `source/engine/1ee/1ee_virt.cpp` | převzít | E02 | Virtual peek. |
+| `source/engine/1sp/1sp.h` | adaptovat | B01, C11, D02, G09, G14 | Autorita, residual a world scope bez druhého backend kontraktu. |
+| `source/engine/1sp/1sp_flic.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `source/engine/1sp/1sp_flic_decode.h` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `source/engine/1sp/1sp_gl.cpp` | adaptovat | B10, B11, C06, G13 | GPU lifecycle zachovat; CPU upload jen v G. |
+| `source/engine/1sp/1sp_gl.h` | odložit | G13 | Native CPU rozhraní až po G01. |
+| `source/engine/1sp/1sp_gpu_geometry.h` | adaptovat | C01–C05 | Porovnat fractional geometry. |
+| `source/engine/1sp/1sp_gpu_rle.h` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `source/engine/1sp/1sp_lev.cpp` | adaptovat | A04, C11, D02, D04 | Bounds gather, kapacita a prezentace bez změn builderů. |
+| `source/engine/1sp/1sp_lreb.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `source/engine/1sp/1sp_native_cpu.h` | odložit | G07, G08 | Native CPU target/session po G01. |
+| `source/engine/1sp/1sp_render.h` | adaptovat | B01–B03, C02–C05, G02–G06, G09 | Společný kontrakt; CPU raster až G. |
+| `source/engine/1sp/1sp_scr1.cpp` | adaptovat | B02, C11, G09, G15 | Canonical dispatch a fractional anchor. |
+| `source/engine/1sp/1sp_scr2.cpp` | adaptovat | B01, B02, G09–G11 | Raw access, capture a scope. |
+| `source/engine/1sp/1sp_vdrv.cpp` | adaptovat | B06, B10, C06, D03, D09, D12, G12–G14 | Lifecycle a projekce; neobnovovat stale CPU pixely na GPU. |
+| `source/engine/1sp/1sp_vide.cpp` | adaptovat | A04 | Ověřit palette FLC scratch bounds. |
+| `source/engine/1sp/1sp_viewport.h` | adaptovat | C01, D01, D11 | Jednotná projekce. |
+| `source/engine/1sp/1sp_visual_phase.h` | adaptovat | C10–C13, E06 | Společná fáze. |
+| `source/game/game.cpp` | adaptovat | B06, C09, D03, D08, D12, F02, G14 | Lifecycle, world/HUD a trace. |
+| `source/game/gman.cpp` | převzít | B06, F02 | Restart fade trace, ne změna simulace. |
+| `source/game/main.cpp` | adaptovat | F10, G17 | Startup flags; CPU-specific opt-in až G. |
+| `source/game/my.cpp` | adaptovat | D08–D10, E03, E05, E06 | HUD a detached prediction. |
+| `source/game/my.h` | adaptovat | E03, E06 | Prediction API. |
+| `source/game/neutral.cpp` | adaptovat | C13, D04–D07 | Pozadí a počasí v GPU world scope. |
+| `source/game/neutral.h` | adaptovat | D05, D06 | Weather helper rozhraní. |
+| `source/game/smooth.cpp` | adaptovat | B05, C09–C14, E04–E10, F01 | Reset, kamera, forecast a trace. |
+| `source/game/smooth.h` | adaptovat | B05, E04–E07 | Forecast a reset rozhraní. |
+| `source/game/view.cpp` | adaptovat | B04, D08, D10 | Invalidace a HUD/world marks. |
+| `source/game/view.h` | adaptovat | B04 | Invalidace View. |
+| `source/game/world.cpp` | adaptovat | B04, B05, D02 | Restart a read-only gather. |
+| `source/game/world.h` | adaptovat | D02 | Read-only gather API. |
+| `tests/check_simulation_trace.cmake` | adaptovat | F02, E12 | Sjednotit s GPU cadence. |
+| `tests/flic_decode_test.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `tests/frame_trace.py` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `tests/frame_trace_test.py` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `tests/gpu_geometry_test.cpp` | adaptovat | C01–C05, F04 | Doplnit pouze chybějící fixtures. |
+| `tests/gpu_rle_test.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
+| `tests/render_surface_test.cpp` | adaptovat | F04, G03–G11, G19 | Společné fixtures nejdřív, native CPU až G. |
+| `tests/renderer_smoke.py` | adaptovat | F03, F13–F15 | Sloučit scénáře. |
+| `tests/renderer_smoke_test.py` | adaptovat | F03 | Sloučit parser fixtures. |
+
+Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2; součet 51, nezařazené 0. CI kontrola jednou: běhy 46432957959 (web, c61a3fe) a 46428894745 (fixtures, 0a84c36) success; 46431012100 (CI, 83ca31b) pending; 46428894731 (zoom) a 46428894752 (CI), oba 0a84c36, in_progress. Odkazy a plné SHA v A02; stav nezměněn. Žádný nový build ani runtime test, pouze statický inventář; A04 může bezpečně začít porovnáním dekodérů a bounds.
 
 ## B. Indexed GPU a lifecycle (P0)
 
