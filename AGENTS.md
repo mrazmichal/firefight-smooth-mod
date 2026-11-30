@@ -9,7 +9,7 @@
 ## Implementation first; verification is non-blocking
 
 - Follow checklist IDs in implementation order, at most one IN_PROGRESS. Multiple steps may be IMPLEMENTED or VERIFYING simultaneously. Finish the current code change before the next, but do not require all earlier tests to finish unless their results are actual prerequisites.
-- At the start of each work cycle reconcile available earlier CI results once, prioritize confirmed relevant regressions, then select the earliest actionable step. Continue safe independent work while CI runs, is queued, cancelled, or unavailable; record pending checks and why the next step is safe.
+- At the start of each work cycle reconcile available earlier CI results once, prioritize confirmed relevant regressions, then select the earliest actionable step. Continue safe independent work while CI runs, is queued, cancelled, or unavailable; record pending checks and explain continuation only for non-obvious dependencies or risks.
 - Never passively wait or poll CI in a sleep/retry loop. Do not manually dispatch duplicate runs. Prefer existing automatic push CI; group coherent changes into commits to avoid unnecessary CI runs. Documentation-only updates do not need a build. Respect current workflow triggers; do not modify workflows merely to suppress failures.
 - Main objective: finish the merge and usable features, not maximize test count. Reuse existing code before writing new code. Prefer a small local build or focused existing smoke when it materially reduces risk; reuse results for unchanged relevant code. No mandatory test run for each checklist row, no speculative new test infrastructure, no full matrix per patch. Batch verification at meaningful feature boundaries; full existing regression matrix at final consolidation.
 - A failing test is evidence to investigate, not proof of a production bug. Check its assertion, expected behavior, fixture, configuration, revision and environment against the actual game contract. Classify confirmed code regression, incorrect/stale test, infrastructure failure, or unresolved. Fix confirmed relevant code regressions first. Fix demonstrably incorrect tests only with a documented independent rationale and preserve intended coverage; never weaken assertions, change goldens or disable tests just to obtain green CI. Record unrelated or suspect failures and continue independent work if safe; do not call unresolved required checks PASS.
@@ -23,3 +23,12 @@
 - Track test/run URL or ID, tested SHA and result when available. Queued/cancelled/skipped are not passes; a newer run may replace an older one only if it covers the relevant changes. Do not attribute tests on one SHA to unrelated later code.
 - Update counts, next actionable ID and any blockers in the same ledger. Keep architecture/strategy documents as references; no competing task queues or per-commit diaries.
 - End each work cycle with concise actual changes, verification results/pending items, and the next step. Do not claim execution if only source inspection or remote edits were possible.
+
+## Documentation and implementation plan maintenance
+
+- Keep active plans concise, current and actionable. They are current-state checklists, not development journals; Git, test code and CI retain historical details.
+- Update or consolidate existing entries instead of appending chronological notes. Follow the evidence length and format rules in implementation_plan.md; use its Evidence / blocker column by default.
+- Record verified outcomes, tested revisions, traceable evidence and unresolved blockers, not routine implementation activity. Keep limitations and acceptance criteria intact; never turn pending or partial checks into DONE.
+- Use subordinate Markdown headings for exceptional evidence sections within the relevant phase. Preserve unique inventories, reproduction data and architectural decisions; avoid duplicate detail across documents.
+- Remove superseded evidence and resolved blockers unless they have lasting significance. Do not create additional progress diaries or evidence files unless explicitly requested or needed to preserve otherwise unavailable information.
+- Before committing, check heading hierarchy, stable checklist IDs, counts, milestones and acceptance criteria; make sure the next agent can identify actionable work without reading historical logs.
