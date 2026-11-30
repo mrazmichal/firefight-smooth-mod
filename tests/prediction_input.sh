@@ -150,7 +150,22 @@ trap - EXIT
 python3 "$(dirname "$0")/check_camera_trace.py" "$log" "$camera_backend" \
   >"$(dirname "$log")/camera-summary.txt"
 cat "$(dirname "$log")/camera-summary.txt"
-python3 "$(dirname "$0")/check_camera_present_trace.py" "$log" "$expected" \
+# The movement scenario starts after a confirmed restart. Keep the full
+# log for the other validators; presentation ticks are mission-local.
+post_restart_log="$(dirname "$log")/camera-post-restart.log"
+if ! awk -v backend="$expected" '
+  /RESTARTTRACE gameplay-present / {
+    if ($0 !~ ("RESTARTTRACE gameplay-present [0-9]+ backend=" backend "([[:space:]]|$)")) exit 2
+    if (++markers > 1) exit 2
+    next
+  }
+  markers == 1 { print }
+  END { if (markers != 1) exit 2 }
+' "$log" >"$post_restart_log"; then
+  echo "Expected exactly one confirmed restart for $expected" >&2
+  exit 1
+fi
+python3 "$(dirname "$0")/check_camera_present_trace.py" "$post_restart_log" "$expected" \
   >"$(dirname "$log")/camera-present-summary.txt"
 cat "$(dirname "$log")/camera-present-summary.txt"
 python3 "$(dirname "$0")/check_prediction_reset_trace.py" "$log" \
