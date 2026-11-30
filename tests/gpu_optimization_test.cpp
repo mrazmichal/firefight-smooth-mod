@@ -70,6 +70,31 @@ int main() {
       if (begin+count<=keys.size()) sizes.push_back(count);
     });
   if (sizes!=std::vector<std::size_t>{2,1,1,1}) return 2;
+  // Exhaust every stream of up to six commands: two sprite states and
+  // three destination-dependent barriers (LUT, shadow, copy).
+  for(std::size_t length=0, combinations=1;length<=6;++length,combinations*=5)
+    for(std::size_t encoded=0;encoded<combinations;++encoded) {
+      std::vector<BatchKey> stream;
+      auto value=encoded;
+      for(std::size_t i=0;i<length;++i,value/=5) {
+        const auto op=value%5;
+        stream.push_back({op<2?op:0,op>=2});
+      }
+      std::size_t cursor=0, submissions=0, expected=0;
+      for(std::size_t i=0;i<length;++i)
+        if(i==0||stream[i].barrier||stream[i-1].barrier||
+           stream[i].state!=stream[i-1].state) ++expected;
+      bool valid=true;
+      contiguous_batches(length,[&](std::size_t i){return stream[i];},
+        [&](std::size_t begin,std::size_t count){
+          if(begin!=cursor||!count||begin>length||count>length-begin) {valid=false; return;}
+          for(std::size_t i=begin;i<begin+count;++i)
+            if((count>1&&stream[i].barrier)||stream[i].state!=stream[begin].state) valid=false;
+          cursor+=count; ++submissions;
+        });
+      if(!valid||cursor!=length||submissions!=expected) return 17;
+    }
+  std::puts("19531 batch streams passed");
   keys.assign(100000,{1,false});
   for (std::size_t i=0;i<keys.size();i+=100) keys[i].barrier=true;
   std::size_t batches=0,commands=0;
