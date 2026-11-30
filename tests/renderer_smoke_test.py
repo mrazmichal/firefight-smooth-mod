@@ -96,6 +96,74 @@ class RestartRendererTest(unittest.TestCase):
         self.assertFalse(restart_renderer_verified(
             self.trace("cpu-gl") + ["strict indexed GPU scene active"], "cpu", 1))
 
+class BrowserZoomTest(unittest.TestCase):
+    def test_exact_submitted_extent(self):
+        verify = renderer_smoke.restart_zoom_verified
+        for zoom, extent in ((125, "400x250"), (150, "480x300")):
+            with self.subTest(zoom=zoom):
+                valid = f"RESTARTTRACE gameplay-present 30 backend=gpu-gl base=320x200 world={extent}"
+                self.assertTrue(verify(["unrelated", valid], zoom))
+                self.assertTrue(restart_renderer_verified([
+                    "experimental native indexed GPU scene active",
+                    "strict indexed GPU scene active", valid], "gpu", 1))
+                self.assertFalse(verify([valid], 275 - zoom))
+                for invalid in (valid.replace(extent, "320x200"),
+                                valid.replace("base=320x200", "base=400x200"),
+                                valid.replace("gpu-gl", "cpu-gl"),
+                                valid.rsplit(" world=", 1)[0],
+                                valid + "x", "zoom requested", ""):
+                    with self.subTest(invalid=invalid):
+                        self.assertFalse(verify([invalid], zoom))
+                        if "RESTARTTRACE" in invalid:
+                            self.assertFalse(verify([valid, invalid], zoom))
+        self.assertFalse(verify([], 125))
+        self.assertFalse(verify([valid], 100))
+
+    def test_runtime_url(self):
+        from urllib.parse import parse_qs, urlsplit
+        for asyncify in (False, True):
+            for zoom in (None, 125, 150):
+                with self.subTest(asyncify=asyncify, zoom=zoom):
+                    url = renderer_smoke.browser_restart_url(
+                        "http://localhost/", "gpu", 1, False, asyncify, zoom)
+                    query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+                    self.assertEqual("asyncify" in query, asyncify)
+                    self.assertEqual(query["renderer"], ["gpu"])
+                    self.assertEqual(query["gl"], ["1"])
+                    self.assertEqual(query["restart_test_tick"], ["120"])
+                    self.assertNotIn("gpu_zoom_replay_test", query)
+                    self.assertNotIn("demo", query)
+                    if zoom is None:
+                        self.assertNotIn("zoom", query)
+                        self.assertNotIn("widescreen", query)
+                    else:
+                        self.assertEqual(query["zoom"], [str(zoom)])
+                        self.assertEqual(query["widescreen"], ["0"])
+
+    def test_cli_scope(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        for asyncify in (False, True):
+            for zoom in (125, 150):
+                args = ["renderer_smoke.py", "browser", "--url", "http://localhost",
+                        "--automatic-restart", "--zoom", str(zoom)]
+                if asyncify:
+                    args.append("--asyncify")
+                with patch("sys.argv", args), patch.object(renderer_smoke, "mission_restart", return_value=0) as run:
+                    self.assertEqual(renderer_smoke.main(), 0)
+                    self.assertEqual(run.call_args.args[2], asyncify)
+                    self.assertEqual(run.call_args.args[-1], zoom)
+        for args in (["desktop", "--automatic-restart"],
+                     ["browser", "--automatic-death"], ["browser", "--restart"],
+                     ["browser", "--automatic-restart", "--renderer", "cpu"],
+                     ["browser", "--automatic-restart", "--gl", "0"],
+                     ["browser", "--automatic-restart", "--context-recovery"]):
+            with self.subTest(args=args), patch("sys.argv", ["renderer_smoke.py", "--zoom", "125"] + args), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as failure:
+                    renderer_smoke.main()
+                self.assertEqual(failure.exception.code, 2)
+
+
 class ContextRecoveryTest(unittest.TestCase):
     def test_requires_ordered_recovery_and_zero_transfer_deltas(self):
         trace = ["CONTEXTTRACE lost", "CONTEXTTRACE restored",

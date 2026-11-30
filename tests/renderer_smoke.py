@@ -126,6 +126,21 @@ def restart_renderer_verified(logs, renderer, gl):
         return False
     return bool(submissions) and all(backend == expected for backend in submissions)
 
+def restart_zoom_verified(logs, zoom):
+    """Check the submitted world Screen, not just the requested URL option."""
+    expected = {125: (400, 250), 150: (480, 300)}.get(zoom)
+    if expected is None:
+        return False
+    submissions = [line for line in logs
+                   if re.search(r"\bRESTARTTRACE\s+gameplay-present\b", line)]
+    for line in submissions:
+        match = re.search(r"\bRESTARTTRACE\s+gameplay-present\s+\d+\s+backend=gpu-gl"
+                          r"\s+base=320x200\s+world=(\d+)x(\d+)\s*$", line)
+        if not match or tuple(map(int, match.groups())) != expected:
+            return False
+    return bool(submissions)
+
+
 def context_recovery_completed(logs):
     """Require one ordered recovery and zero transfer deltas through presentation."""
     trace = [line.split("CONTEXTTRACE ", 1)[1] for line in logs
@@ -179,8 +194,16 @@ def desktop_restart(exe, death, output, timeout, renderer="gpu", gl=1, drawable=
             print(f"Strict GPU {width}x{height}: restart and zero whole-frame transfers verified")
     return 0
 
+def browser_restart_url(url, renderer, gl, death, asyncify, zoom=None):
+    return (url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
+            "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
+            + ("&restart_test_death=1" if death else "")
+            + ("&asyncify" if asyncify else "")
+            + (f"&zoom={zoom}&widescreen=0" if zoom is not None else ""))
+
+
 def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1,
-                    context_recovery=False):
+                    context_recovery=False, zoom=None):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
     logs, errors, failed = [], [], []
@@ -198,10 +221,7 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                     loaded.append(response.url)
             page.on("response", record_response)
             page.on("requestfailed", lambda r: failed.append(r.url))
-            page.goto(url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
-                      "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
-                      + ("&restart_test_death=1" if death else "")
-                      + ("&asyncify" if asyncify else ""))
+            page.goto(browser_restart_url(url, renderer, gl, death, asyncify, zoom))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
@@ -223,6 +243,9 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                 raise RuntimeError("ordered restart transaction not observed")
             if not restart_renderer_verified(logs, renderer, gl):
                 raise RuntimeError(f"requested {renderer} gl={gl} gameplay submission not proven")
+            if zoom is not None and not restart_zoom_verified(logs, zoom):
+                observed = [line for line in logs if "RESTARTTRACE gameplay-present" in line]
+                raise RuntimeError(f"GPU zoom={zoom} submitted world extent not proven: {observed}")
             page.locator("#canvas").screenshot(path=str(output / "gameplay.png"))
             from PIL import Image
             with Image.open(output / "gameplay.png") as image:
@@ -279,7 +302,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
             (output / "restart.json").write_text(json.dumps({
                 "console": logs, "page_errors": errors, "failed_requests": failed,
                 "engine": engine, "asyncify": asyncify, "death": death,
-                "renderer": renderer, "gl": gl, "context_recovery": context_recovery
+                "renderer": renderer, "gl": gl, "context_recovery": context_recovery,
+                "zoom": zoom
             }, indent=2), encoding="utf-8")
             instance.close()
     return 0
@@ -294,6 +318,8 @@ def main():
     p.add_argument("--renderer", choices=["gpu", "cpu"], default="gpu")
     p.add_argument("--gl", type=int, choices=[0, 1], default=1)
     p.add_argument("--context-recovery", action="store_true")
+    p.add_argument("--zoom", type=int, choices=[125, 150],
+                   help="browser strict GPU restart: verify expanded stock-world extent")
     scenario = p.add_mutually_exclusive_group()
     scenario.add_argument("--automatic-restart", action="store_true")
     scenario.add_argument("--automatic-death", action="store_true")
@@ -303,6 +329,9 @@ def main():
     p.add_argument("--drawable", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
                    help="desktop strict GPU restart: validate drawable and zero transfers")
     a = p.parse_args()
+    if a.zoom is not None and (a.mode != "browser" or a.renderer != "gpu" or
+                               not a.gl or not a.automatic_restart or a.context_recovery):
+        p.error("--zoom requires browser strict GPU --automatic-restart without context recovery")
     if a.drawable and (a.mode != "desktop" or a.renderer != "gpu" or not a.gl
                        or not (a.automatic_restart or a.automatic_death)
                        or any(v <= 0 for v in a.drawable)):
@@ -330,7 +359,7 @@ def main():
     if a.automatic_restart or a.automatic_death:
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
                                a.restart_output, a.timeout, a.renderer, a.gl,
-                               a.context_recovery)
+                               a.context_recovery, a.zoom)
     return browser(a.url, a.engine, a.asyncify, a.restart)
 
 if __name__ == "__main__":

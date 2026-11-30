@@ -30,6 +30,10 @@ static bool screenshot_complete=false;
 // Armed only by an opt-in in-place restart after recreation completes.
 static bool restart_present_pending=false;
 static bool restart_gameplay_drawn=false;
+// Logical extents of the world actually drawn for the pending restart submission.
+static struct RestartWorldExtent {
+  int base_w=0,base_h=0,world_w=0,world_h=0;
+} restart_world_extent;
 // Opt-in presentation-only lifecycle trace; reset for every full mission.
 static bool lifecycle_trace=false;
 static int lifecycle_presented_state=-1;
@@ -686,6 +690,7 @@ void Game::render_frame(int stepped)
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
   restart_gameplay_drawn=false;
+  restart_world_extent={};
   lifecycle_drawn_state=-1;
   display_service(Display::screen());
   double draw_t1=Smooth::now();
@@ -703,8 +708,10 @@ void Game::render_frame(int stepped)
   if(restart_present_pending && restart_gameplay_drawn &&
      vd_sdl_presentation_submission_serial()!=submission_before) {
     restart_present_pending=false;
-    MESSAGE("RESTARTTRACE gameplay-present %d backend=%s",KbdStat::local_frame(),
-      (char*)vd_sdl_presentation_submission_backend());
+    MESSAGE("RESTARTTRACE gameplay-present %d backend=%s base=%dx%d world=%dx%d",KbdStat::local_frame(),
+      (char*)vd_sdl_presentation_submission_backend(),
+      restart_world_extent.base_w,restart_world_extent.base_h,
+      restart_world_extent.world_w,restart_world_extent.world_h);
   }
 }
 
@@ -1040,6 +1047,8 @@ void Game::display_service(Screen& screen)
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
+  if(restart_gameplay_drawn)
+    restart_world_extent={screen.sx,screen.sy,screen.sx,screen.sy};
   if(lifecycle_trace && !fade_in_use && capt!=NODISPINFO)
     lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
   // Video owns the experimental zoom opt-in; the stock path is unchanged.
@@ -1067,6 +1076,10 @@ void Game::display_service(Screen& screen)
         }
       } else {
         world->display(target,*static_cast<int*>(context),extra_x,extra_y);
+      }
+      if(restart_gameplay_drawn) {
+        restart_world_extent.world_w=target.sx;
+        restart_world_extent.world_h=target.sy;
       }
     },&display_nine);
   if(!expanded)
@@ -1359,6 +1372,7 @@ void Game::_clear_flags(void)
   screenshot_complete=false;
   restart_present_pending=false;
   restart_gameplay_drawn=false;
+  restart_world_extent={};
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
