@@ -42,6 +42,8 @@ P0-4 native weather acceptance fixture: CPU donor rechecked unchanged at 6396392
 
 P0-4 restart lifecycle first slice: donor tip rechecked unchanged at 6396392; port donor 3557928 and 56b0f7e adapted to GPU Smooth state (no donor-only forecast fields). Clear View registrations and borrowed Smooth pointers before in-place destruction, reuse reset on normal mission start, restore local displayed camera after recreating network resources, opt-in begin/restored markers after demo termination guard. Preserve RNG, timers, recreation order and new registrations; no CPU framebuffer handoff. Previous standalone 46326409693 passed on ebfbd04; full CI/parity 46326409737/46326409744 pending, weather GL fixture not verified. New restart patch unbuilt; candidate fix only. Next record actual successful gameplay submission and adapt death/restart harness for native GPU/JSPI/Asyncify.
 
+P0-4 restart submission evidence: donor tip rechecked unchanged at 6396392; adapt donor 5e78b45 to strict indexed GPU. Monotonic indexed submission serial advances only after successful bound presentation and browser yield with context-loss check; skipped/minimized/resize and rejected presentations do not advance it. Arm trace after restored marker, reset on _clear_flags, consume only when actual unpaused gameplay draw and copy2vga advances serial. This is command submission evidence, not physical scanout or legacy CPU/SDL evidence. No readback or timing change. Main CI/parity 46326818907/46326818958 pending on 6419b1f; patch not built/tested. Next adapt deterministic death/restart harness and verify native GPU JSPI/Asyncify.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

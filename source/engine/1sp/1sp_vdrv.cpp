@@ -564,6 +564,12 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
   *sharp=view.sharp;
 }
 
+static unsigned long indexed_submission_serial=0;
+unsigned long vd_sdl_indexed_submission_serial(void)
+{
+  return indexed_submission_serial;
+}
+
 void    VD_sdl::present (void)
 {
   check_browser_gl_loss();
@@ -573,6 +579,7 @@ void    VD_sdl::present (void)
   Uint64 pc1;
   int out_w,out_h,sharp;
   SDL_Rect dst;
+  bool indexed_submitted=false;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
     const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
@@ -605,11 +612,12 @@ void    VD_sdl::present (void)
       // target. The existing parity pass still owns its legacy-sized root.
       ff_gpu::RenderViewport viewport{};
       if(ff_gpu::viewport_from_world(out_w,out_h,dst.x,dst.y,dst.w,dst.h,
-                                      screen_sx,screen_sy,viewport))
+                                      screen_sx,screen_sy,viewport)) {
         ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,
           viewport.drawable_w,viewport.drawable_h,
           {viewport.x,viewport.y,viewport.w,viewport.h});
-      else if(out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
+        indexed_submitted=true;
+      } else if(out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
         throw std::logic_error("invalid indexed presentation viewport");
     } else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
 #ifndef __EMSCRIPTEN__
@@ -703,6 +711,10 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
+  if(indexed_submitted) {
+    check_browser_gl_loss();
+    ++indexed_submission_serial;
+  }
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.

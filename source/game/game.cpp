@@ -21,6 +21,10 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+// Armed only by an opt-in in-place restart after recreation completes.
+static bool restart_present_pending=false;
+static bool restart_gameplay_drawn=false;
+void restart_trace_arm_present() { restart_present_pending=true; }
 // Opt-in parity harness: keep real-time HUD/audio telemetry out of frame comparisons.
 static bool deterministic_replay_visuals=false;
 static unsigned replay_visual_ticks=0;
@@ -550,11 +554,18 @@ void Game::render_frame(int stepped)
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
+  restart_gameplay_drawn=false;
   display_service(Display::screen());
   double draw_t1=Smooth::now();
+  const auto submission_before=vd_sdl_indexed_submission_serial();
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
+  if(restart_present_pending && restart_gameplay_drawn &&
+     vd_sdl_indexed_submission_serial()!=submission_before) {
+    restart_present_pending=false;
+    MESSAGE("RESTARTTRACE gameplay-present %d",KbdStat::local_frame());
+  }
 }
 
 void Game::header_net(void)
@@ -885,6 +896,7 @@ void Game::display_service(Screen& screen)
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
+  restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
   world->display(screen,display_nine);
   if (display_nine)
   {
@@ -1151,6 +1163,8 @@ void Game::_clear_flags(void)
 {
   Game::capt=IDLE;
   screenshot_complete=false;
+  restart_present_pending=false;
+  restart_gameplay_drawn=false;
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
