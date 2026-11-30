@@ -34,8 +34,25 @@ foreach(wide IN ITEMS 0 1)
        log MATCHES "without object_deleted|execution failed")
       message(FATAL_ERROR "Replay failed: wide=${wide} zoom=${zoom}, result=${result}; see ${dir}")
     endif()
+    # Startup reports the unzoomed art-grid width (two pixels per world unit).
+    # Auto widescreen depends on the display, not a hard-coded 16:9 width.
+    if(NOT log MATCHES "mods: widescreen ([0-9]+)x400 \\(([0-9]+) columns each side\\)")
+      message(FATAL_ERROR "Missing stock viewport evidence: ${dir}")
+    endif()
+    set(stock_pixels "${CMAKE_MATCH_1}")
+    set(side_pixels "${CMAKE_MATCH_2}")
+    math(EXPR expected_stock_pixels "640+2*${side_pixels}")
+    math(EXPR stock_w "${stock_pixels}/2")
+    math(EXPR stock_remainder "${stock_pixels}%4")
+    if(NOT stock_pixels EQUAL expected_stock_pixels OR stock_pixels LESS 640 OR
+       stock_pixels GREATER 1200 OR NOT stock_remainder EQUAL 0 OR
+       (wide EQUAL 0 AND NOT stock_pixels EQUAL 640))
+      message(FATAL_ERROR "Invalid stock viewport evidence: ${dir}")
+    endif()
+    math(EXPR expected_w "(${stock_w}*${zoom}+50)/100")
+    math(EXPR expected_h "(200*${zoom}+50)/100")
     if(zoom GREATER 100)
-      if(NOT log MATCHES "GPU zoom replay active percent=${zoom} extent=[1-9][0-9]*x[1-9][0-9]*([\r\n]|$)" OR
+      if(NOT log MATCHES "GPU zoom replay active percent=${zoom} extent=${expected_w}x${expected_h}([\r\n]|$)" OR
          NOT log MATCHES "ZOOMTRACE expanded state guard passed")
         message(FATAL_ERROR "Expanded world was not exercised: ${dir}")
       endif()

@@ -38,8 +38,20 @@ mode = os.environ['ZOOM_FIXTURE_MODE']
 zoom = next(a.split('=')[1] for a in sys.argv if a.startswith('zoom='))
 print('in sync to the end')
 print('experimental native indexed GPU scene active')
+wide = int(next(a.split('=')[1] for a in sys.argv if a.startswith('widescreen=')))
+if mode != 'missing_startup':
+    pixels = 712 if wide else 640
+    sides = (pixels - 640) // 2
+    if mode == 'bad_startup':
+        sides += 2
+    print(f'mods: widescreen {pixels}x400 ({sides} columns each side)')
 if zoom != '100' or mode == 'stock':
-    extent = {'truncated': '', 'zero': '0x400', 'suffix': '800x500broken'}.get(mode, '800x500')
+    expected = {(0, '125'): '400x250', (0, '150'): '480x300',
+                (1, '125'): '445x250', (1, '150'): '534x300'}.get((wide, zoom), '320x200')
+    extent = {'truncated': '', 'zero': '0x400', 'suffix': expected + 'broken',
+              'wrong_width': '401x250', 'wrong_height': '400x251'}.get(mode, expected)
+    if mode == 'wrong_wide' and wide:
+        extent = '400x250'
     print(f'GPU zoom replay active percent={zoom} extent={extent}')
     if mode != 'missing':
         print('ZOOMTRACE expanded state guard passed')
@@ -87,9 +99,13 @@ if 'weather_trace=1' in sys.argv and mode != 'weather_missing':
         self.run_replay('changed', 'state trace differs from A09', weather=True)
 
     def test_bad_extent(self):
-        for mode in ('truncated', 'zero', 'suffix'):
+        for mode in ('truncated', 'zero', 'suffix', 'wrong_width', 'wrong_height', 'wrong_wide'):
             with self.subTest(mode=mode):
                 self.run_replay(mode, 'Expanded world was not exercised')
+
+    def test_invalid_stock_viewport(self):
+        self.run_replay('missing_startup', 'Missing stock viewport evidence')
+        self.run_replay('bad_startup', 'Invalid stock viewport evidence')
 
     def test_missing_guard(self):
         self.run_replay('missing', 'Expanded world was not exercised')
