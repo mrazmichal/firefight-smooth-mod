@@ -420,13 +420,11 @@ void vd_sdl_end_gameplay_redraw() noexcept
 // A temporary GPU token has no backing CPU pixels or extra GL scene.
 bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context)
 {
-  constexpr bool validated_zoom=false;
+  // Experimental explicit opt-in via zoom; stock remains the default.
 #ifdef FF_GPU_ZOOM_REPLAY_TEST
   const bool test_zoom=Cmd_line::get_int("gpu_zoom_replay_test",0)==1;
-#else
-  constexpr bool test_zoom=false;
 #endif
-  if((!validated_zoom && !test_zoom) || !draw || !native_backend || &stock!=&last_screen ||
+  if(!draw || !native_backend || &stock!=&last_screen ||
      stock.type!=Spr::hires || !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
     return false;
   const auto z=ff_render::zoom_extent(stock.sx,stock.sy,int(Cmd_line::get_int("zoom",100)));

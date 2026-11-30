@@ -1009,8 +1009,7 @@ void Game::display_service(Screen& screen)
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
   if(lifecycle_trace && !fade_in_use && capt!=NODISPINFO)
     lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
-  // The zoom gate is owned by Video. Keep the stock path identical until
-  // the expanded world, environment and input acceptance tests pass.
+  // Video owns the experimental zoom opt-in; the stock path is unchanged.
   // Menus, fades and paused frames keep the stock world/UI projection.
   const bool expanded=display_nine && !paused && Video::draw_expanded_world(screen,
     [](Screen& target,int extra_x,int extra_y,void* context) {
