@@ -433,3 +433,12 @@ void Mouse::complete (void)
   st->y = (short)my;
 }
 //===========================================================================
+
+// Presentation reads the latest pointer, not the tick-assigned last_x/y.
+void Mouse::live_xy(int *x,int *y)
+{
+  *x=*y=0;
+  if (!clip_rect) return;
+  *x=ff_input::logical_pointer(pointer_x,clip_rect->left,clip_rect->right,screen_sx);
+  *y=ff_input::logical_pointer(pointer_y,clip_rect->top,clip_rect->bottom,screen_sy);
+}

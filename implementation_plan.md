@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 52; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 10; VERIFYING: 20; DEFERRED: 0.
-- Implementační progres: 49/101 (48.5 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 51; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 11; VERIFYING: 20; DEFERRED: 0.
+- Implementační progres: 50/101 (49.5 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **E03**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -226,8 +226,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| E01 | IMPLEMENTED | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan z donoru 6396392 čte SDL snapshot a focus, bez pump/consume či Eem zápisů. Statická kontrola; build a runtime pending. D14 nezávisle VERIFYING. |
-| E02 | TODO | Přenést mouse a virtual peek | 1ee_mous.cpp, 1ee_virt.cpp | Čtení bez spotřeby eventů a se zachováním D11 transformace. | — |
+| E01 | IMPLEMENTED | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan z donoru 6396392 čte SDL snapshot a focus, bez pump/consume či Eem zápisů. Deklarace opravena do Kbd jako závislost E02; statická kontrola, build/runtime pending. |
+| E02 | IMPLEMENTED | Přenést mouse a virtual peek | 1ee_mous.cpp, 1ee_virt.cpp | Čtení bez spotřeby eventů a se zachováním D11 transformace. | Mouse::live_xy sdílí D11 logical_pointer; model 34952 případů clamp/scale PASS. Vkey::live_is čte SDL snapshot, bez event consume; statická kontrola, build/runtime pending. |
 | E03 | TODO | Přenést detached motion | my.cpp/.h; donor f1b3a9c/3d60117 | VisualMotion/Myship::predict_visual pracuje pouze s value state; žádné audio, weapons, RNG, side effects. | — |
 | E04 | TODO | Přenést forecast policy | smooth.cpp/.h; donor 91d54c5/3b684ee | Bound max jeden tick; interpolace fallback; eligibility local single-player. | — |
 | E05 | TODO | Sladit kameru a loď | smooth.cpp, my.cpp | Forecast pozice používá společnou kameru bez relativního rozjezdu. | — |
