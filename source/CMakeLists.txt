@@ -127,6 +127,15 @@ target_compile_definitions(firefight_game PRIVATE UNPROTECT
 target_link_libraries(firefight_game PUBLIC regdata cwengine)
 ff_legacy_options(firefight_game)
 
+# Desktop validation builds only: ordinary binaries keep prediction gated.
+option(FF_PREDICTION_VALIDATION "Allow explicit presentation=2 for prediction validation" OFF)
+if(FF_PREDICTION_VALIDATION)
+  if(EMSCRIPTEN)
+    message(FATAL_ERROR "FF_PREDICTION_VALIDATION requires a desktop build")
+  endif()
+  target_compile_definitions(firefight_game PRIVATE FF_PREDICTION_VALIDATION=1)
+endif()
+
 add_executable(firefight)
 target_link_libraries(firefight PRIVATE firefight_game)
 ff_legacy_options(firefight)

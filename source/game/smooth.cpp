@@ -60,8 +60,13 @@ unsigned midpoint_frames=0,midpoint_between=0;
 
 // The frame being drawn
 double alpha=1;
-// Keep the feature closed until the complete prediction slice is validated.
+// Ordinary builds stay gated; explicit desktop validation builds allow
+// the existing opt-in, with all per-frame eligibility checks unchanged.
+#ifdef FF_PREDICTION_VALIDATION
+constexpr bool validated_prediction=true;
+#else
 constexpr bool validated_prediction=false;
+#endif
 bool prediction_requested=false;
 int forecast_heading=-1;
 bool prediction_stats=false;
@@ -266,7 +271,9 @@ void Smooth::mission_start(void)
   const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
     smooth_mode,validated_prediction,Comm::headless);
   prediction_requested=prediction==RendererConfig::Prediction::enabled;
-  if(prediction==RendererConfig::Prediction::pending_validation)
+  if(prediction_requested)
+    MESSAGE("prediction enabled: experimental desktop validation mode");
+  else if(prediction==RendererConfig::Prediction::pending_validation)
     MESSAGE("prediction requested: validation pending; using interpolation");
   else if(prediction==RendererConfig::Prediction::incompatible)
     MESSAGE("prediction requested: requires smooth=2 and graphical output; using existing smooth mode");
