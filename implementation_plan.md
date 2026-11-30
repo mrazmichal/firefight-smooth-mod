@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 20; TODO: 35; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 29; DEFERRED: 0.
-- Implementační progres: 66/101 (65.3 %).
-- Akceptovaný progres: 20/101 (19.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **F09**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 21; TODO: 33; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 18; VERIFYING: 29; DEFERRED: 0.
+- Implementační progres: 68/101 (67.3 %).
+- Akceptovaný progres: 21/101 (20.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **F11**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -43,7 +43,7 @@
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
-| F | P1 | 1/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 2/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
 
@@ -251,8 +251,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | F06 | VERIFYING | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | [Replay 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) na f968dcb: atlas/batch matrix PASS, celý workflow FAIL. Přidán packed cache fixture explicitní invalidace stejné revize, pin a chybná revize; [Standalone 46487855974](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487855974) na 4cc3430 PASS. Aktuální timed gameplay on/off a parity pending. |
 | F07 | VERIFYING | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | Existující GL fixture ověřuje LUT/copy/shadow a draw counters; doplněn exhaustive planner oracle 19 531 streamů, izolovaný GCC/Clang ASan/UBSan PASS. [Standalone 46488132676](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46488132676) na a28de5c PASS; aktuální GL/gameplay counters pending. |
 | F08 | VERIFYING | Změřit výkon | Frame trace, GPU counters | Stejná scéna/revize/config, CPU vs GPU, 1080p a další dostupné rozlišení; frame time a submissions. | Parametrizovaný timed level1 CPU/native, 1080p/1440p, stejný drawable, bez captures, FRAMETRACE a draw counters, A09 trace a zero GPU transfers. Software GL diagnostika `[gpu-parity]` vyžádána; výsledky a HW měření pending. |
-| F09 | TODO | Rozhodnout o optimalizačních volbách | Renderer config | Zdokumentovat měřený přínos či důvod ponechání opt-in; žádná neautorizovaná změna defaultu. | — |
-| F10 | TODO | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | — |
+| F09 | DONE | Rozhodnout o optimalizačních volbách | Renderer config | Zdokumentovat měřený přínos či důvod ponechání opt-in; žádná neautorizovaná změna defaultu. | Atlas/batching zůstávají opt-in: historická replay parity nestačí k prokázání přínosu, aktuální F08 timing a HW evidence chybí. Default nezměněn; batch vyžaduje atlas. |
+| F10 | IMPLEMENTED | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | main.cpp sjednocuje explicitní renderer/zoom/presentation/widescreen/atlas/batch a trace URL/CLI přepínače s key=value. Dokumentace kombinací a runtime pending; predikční gate nezměněna. |
 | F11 | TODO | Ověřit Node/headless | Node Emscripten preset | Build a demo bez GPU závislosti; replay invariant. | — |
 | F12 | TODO | Sestavit web | Web Emscripten preset | Úspěšný build a lokálně servírovaná stránka; žádný deployment. | — |
 | F13 | TODO | Ověřit JSPI | Reálný browser, existující smoke | CPU i strict GPU pokud podporováno; Ready, mise, restart, zoom/predikce v podporovaných režimech. | — |
