@@ -1,4 +1,6 @@
-# CPU + GPU integration merge — active implementation plan
+# CPU + GPU integration merge — architecture and milestone plan
+
+The single live execution/status ledger is [implementation_plan.md](../implementation_plan.md). [merge_plan.md](../merge_plan.md) records donor extraction strategy. [AGENTS.md](../AGENTS.md) defines the agent workflow; this document defines architecture and milestone acceptance, not a second checklist.
 
 ## 0. Mission and baseline
 Deliver a playable modern Fire Fight v1.1 with native GPU rendering, smooth motion, independent display FPS, active local prediction, zoom-out, correct HUD/weather and a reliable CPU compatibility path. Finish one feature at a time. This document supersedes the CPU/GPU historical plans on this branch only.
@@ -39,7 +41,7 @@ Ownership boundaries:
 Status language: implemented means code exists; usable means the feature can be selected and exercised in ordinary gameplay; accepted means the agreed smoke/invariants pass. Do not equate a compile-time test override with a usable feature.
 
 ## 3. Ordered implementation — no parallel feature work
-Priority 0 is core, priority 1 completes the user-facing feature set, priority 2 is optional. Finish the current item before starting the next; if blocked, document the exact blocker and make a deliberate decision, not a stream of unrelated commits. Use direct semantic diff against pinned donor. Never merge the CPU branch wholesale or cherry-pick all 160 commits.
+Priority 0 is core, priority 1 completes the user-facing feature set, priority 2 is optional. Finish implementation in checklist order; verification may overlap subsequent safe independent steps. A pending CI run is not a blocker unless its result is a real prerequisite. Document actual blockers and do not start unrelated feature rewrites. Use direct semantic diff against pinned donor. Never merge the CPU branch wholesale or cherry-pick all 160 commits.
 
 ### 1. Establish one runnable integration base (P0)
 Goal: normal CPU and strict GPU modes build and launch from the same revision.
@@ -113,7 +115,7 @@ Goal: a maintainable integration ready for review.
 - Done: all required features usable, known limitations listed, no unintentional changes to simulation or default/deployment policy.
 
 ### 10. Optional follow-up (P2, not blockers)
-Native CPU physical renderer as a selectable advanced mode only if needed and requested; its donor code is valuable but currently gated and overlaps GPU command projection. RGB reconstruction/filters after palette resolve; further shader/cache optimization only on measured demand. Do not start these before phases 1–9 finish.
+Native CPU physical renderer as a selectable advanced mode only if needed and requested; its donor code is valuable but currently gated and overlaps GPU command projection. RGB reconstruction/filters after palette resolve; further shader/cache optimization only on measured demand. Start Native CPU only after the GPU-first A–F acceptance gate and explicit P2 scope decision in the detailed checklist; final consolidation H follows the agreed scope.
 
 ## 4. Detailed donor extraction map
 - Shared FLC/RLE: donor 9257497, 29c0025, 6b874ae/f8d71cf, 98fcb85. GPU already has bounded FLC and ordered metadata; inspect before touching.
@@ -127,21 +129,9 @@ Native CPU physical renderer as a selectable advanced mode only if needed and re
 - Reference documents: [CPU plan](https://github.com/mrazmichal/firefight-smooth-mod/blob/6396392a4a5d0bf94e277a3ca3b03ee8bca44113/docs/cpu-integration-plan.md), [GPU plan](https://github.com/mrazmichal/firefight-smooth-mod/blob/008422136feddc431ebc875fa78b66f5270eb1f9/docs/gpu-integration-plan.md). Historical references, not competing task queues.
 
 ## 5. Work protocol for agents and humans
-1. Read this plan and CLAUDE.md for legacy/build rules. Select first open phase.
-2. Inspect current code and pinned donor semantic diff only for that feature. Reuse first, adapt second, write new code last.
-3. Implement the complete vertical slice: common logic, actual backend binding, settings/input, usable activation, and necessary lifecycle handling.
-4. Compile and perform the smallest meaningful existing smoke or real gameplay check. Do not create test suites or diagnostics unless needed to reproduce a concrete failure. Existing CI stays; do not require the entire matrix after every patch. Full matrix at final checkpoint and targeted replay after simulation-adjacent changes.
-5. Commit coherent feature changes, not each helper or speculative test. Fix confirmed blockers within current phase. Do not hide failures, disable strict mode, change goldens or claim tests not run.
-6. Record only status, actual evidence, remaining blocker and next feature in the checkpoint below. No per-commit historical diary. If environment prevents running, record limitation; do not mark feature accepted or endlessly polish.
+
+Follow AGENTS.md and implementation_plan.md. Reuse existing code and implement coherent vertical slices. Keep verification risk-based: focused existing checks when useful, batch at feature boundaries, full matrix at final consolidation. No mandatory test or CI run per row, duplicate manual dispatch, passive CI waits, or speculative testing infrastructure. Review failed tests against the actual game contract; preserve coverage and distinguish code regressions from faulty tests and infrastructure. Pending verification may overlap safe independent implementation; acceptance still requires evidence. Record current status, run SHA/results and blockers only in the live checklist.
 
 ## 6. Current checkpoint
-- [ ] 1. Runnable shared base
-- [ ] 2. Indexed GPU and lifecycle
-- [ ] 3. Native drawable rendering
-- [ ] 4. Smooth motion / independent FPS
-- [ ] 5. Zoom / HUD / aiming / environmental coverage
-- [ ] 6. Active prediction
-- [ ] 7. GPU performance
-- [ ] 8. Desktop/web integration
-- [ ] 9. Consolidation / final acceptance
-Next action: phase 1, semantic diff and runnable base. No production changes performed by this planning commit. CPU donor native CPU and prediction gates, GPU normal zoom gate are not proof of usable features. Existing GPU replay-only zoom override is not normal activation.
+
+See [implementation_plan.md](../implementation_plan.md) for live counts, next actionable ID and per-step evidence. Milestone acceptance is derived from that ledger, not tracked separately here. CPU native/prediction gates and GPU replay-only zoom are not proof of ordinary usable features.
