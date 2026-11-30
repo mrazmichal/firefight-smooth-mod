@@ -195,6 +195,27 @@ jobs:
             build/linux-gcc/lifecycle-*/run.log
           if-no-files-found: warn
 
+      - name: Distinct mission gameplay lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          pref="$PWD/build/linux-gcc/distinct-missions"
+          mkdir -p "$pref"
+          printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/mission_transition_input.sh \
+            "$pref/run.log" build/linux-gcc/source/Release/firefight \
+            --data "$PWD/data" --pref "$pref" --quit-after 150 renderer=gpu gl=1 \
+            smooth=2 fullscreen=0 widescreen=0 sos_none=1
+
+      - name: Preserve distinct mission lifecycle evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: distinct-mission-lifecycle
+          path: build/linux-gcc/distinct-missions/
+          if-no-files-found: warn
+
       - name: Native gameplay drawable and transfer checks
         if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         shell: bash
