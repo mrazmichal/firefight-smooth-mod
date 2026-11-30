@@ -1296,6 +1296,15 @@ void Game::go(void)
     Pilot::set_level(0);
     MESSAGE("RESTARTTRACE autostart");
     play();
+    // Explicit lifecycle harness only: after normal mission teardown, load a
+    // different mission in the same process, without changing campaign progress.
+    if (Cmd_line::get_int("mission_transition_test",0)==1 &&
+        Cmd_line::get_int("lifecycle_trace",0)==1 &&
+        !KbdStat::is_demo() && GameManager::level_descript.size("missions_order")>1)
+    {
+      Pilot::set_level(1);
+      play();
+    }
     throw TerminateGame();
   }
   if (Mp::BUILDSPRITESMODE)
