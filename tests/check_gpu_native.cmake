@@ -81,7 +81,7 @@ foreach(backend IN ITEMS cpu native)
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --fast --demo level1 --shot-every 60 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=${ART_SCALE} shot_downscale=${downscale} smooth=${SMOOTH_MODE} widescreen=0
-    sos_none=1 replay_visual_clock=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 mission_render_every=1 ${window_args}
+    sos_none=1 replay_visual_clock=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 simulation_state_trace=1 mission_render_every=1 ${window_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
@@ -131,6 +131,28 @@ foreach(backend IN ITEMS cpu native)
   endforeach()
   string(REPLACE ";" "\n" trace_text "${trace}")
   file(WRITE "${PREF}/${backend}/sync-trace.txt" "${trace_text}\n")
+  string(REGEX MATCHALL "STATETRACE [0-9]+ [0-9]+ [0-9]+" state "${stdout_log}")
+  list(LENGTH state state_count)
+  if(NOT count EQUAL 4278 OR NOT state_count EQUAL count)
+    message(FATAL_ERROR "${backend}: expected 4278 sync and state ticks, got ${count}/${state_count}")
+  endif()
+  set(tick 0)
+  foreach(entry IN LISTS state)
+    math(EXPR tick "${tick}+1")
+    if(NOT entry MATCHES "^STATETRACE ${tick} ")
+      message(FATAL_ERROR "${backend}: non-contiguous state trace at ${tick}")
+    endif()
+  endforeach()
+  string(REPLACE ";" "\n" state_text "${state}")
+  file(WRITE "${PREF}/${backend}/state-trace.txt" "${state_text}\n")
+  # Historical A09 reference (implementation_plan.md), not a newly generated
+  # golden. Comparing both traces catches shared CPU/GPU regressions.
+  string(SHA256 sync_hash "${trace_text}\n")
+  string(SHA256 state_hash "${state_text}\n")
+  if(NOT sync_hash STREQUAL "dc9607b29c19d6d264efec7a77598b8d0f605a332422d17d9eb2f41b5634d89d" OR
+     NOT state_hash STREQUAL "6610e0c2f5def0ef19099d48b3fec431a4c0edfe4e3354a144e0669195ccd959")
+    message(FATAL_ERROR "${backend}: replay differs from A09 (sync=${sync_hash}, state=${state_hash})")
+  endif()
 endforeach()
 if(CONFIGURATION_ONLY)
   if(NOT "${configurations}" STREQUAL "cpu:0:2:1:;native:1:2:1:gpu_test_window_w=1920;gpu_test_window_h=1080;fill=1")
