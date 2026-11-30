@@ -121,9 +121,12 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
 // Source/destination subviews are expressed in root-local legacy pixels.
 // The caller owns both roots and must keep the logical root out of CPU paths.
 // Unsupported commands fail explicitly; never dispatch to a CPU fallback.
+enum class NativeProjectionScope { overlay, world, hud };
+
 inline bool project_native_legacy_command(const Command& logical,
     const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
-    int picture_w,int picture_h,Command& out)
+    int picture_w,int picture_h,Command& out,
+    NativeProjectionScope scope=NativeProjectionScope::overlay,int zoom=100)
 {
   if(picture_w<=0||picture_h<=0||!logical.destination.storage||
      !physical.storage||logical.coordinates!=Coordinates::parity||
@@ -136,6 +139,26 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto d=logical.destination.rect;
   const double ux=viewport.world_w/picture_w,uy=viewport.world_h/picture_h;
   if(!std::isfinite(ux)||!std::isfinite(uy)||ux<=0||uy<=0) return false;
+  // Keep stock overlay projection separate. HUD anchors are integrated in
+  // Z5; until then HUD uses the centered stock rectangle at world scale.
+  int extent_w=picture_w,extent_h=picture_h;
+  if(scope!=NativeProjectionScope::overlay && zoom!=100) {
+    if(viewport.world_w<1||viewport.world_h<1||viewport.world_w>32767||
+       viewport.world_h>32767||std::floor(viewport.world_w)!=viewport.world_w||
+       std::floor(viewport.world_h)!=viewport.world_h) return false;
+    const auto z=zoom_extent(int(viewport.world_w),int(viewport.world_h),zoom);
+    if(!z.valid()||picture_w%z.base_w||picture_h%z.base_h) return false;
+    const int64_t ew=int64_t(z.width)*(picture_w/z.base_w);
+    const int64_t eh=int64_t(z.height)*(picture_h/z.base_h);
+    if(ew>32767||eh>32767) return false;
+    extent_w=int(ew); extent_h=int(eh);
+  }
+  const int64_t margin_x=int64_t(extent_w-picture_w)*32768;
+  const int64_t margin_y=int64_t(extent_h-picture_h)*32768;
+  auto mappedQuad=[&](int64_t x,int64_t y,int64_t w,int64_t h) {
+    return project_quad(x+margin_x,y+margin_y,w,h,extent_w,extent_h,
+                        viewport.w,viewport.h);
+  };
   Command c=logical;
   c.destination=physical;
   if(logical.source.aliases(logical.destination)) c.source=physical;
@@ -154,7 +177,7 @@ inline bool project_native_legacy_command(const Command& logical,
        w>limit || h>limit || picture_w>32767 || picture_h>32767 ||
        viewport.w<=0 || viewport.h<=0 || viewport.w>32767 || viewport.h>32767)
       return false;
-    q=project_quad(x+ox,y+oy,w,h,picture_w,picture_h,viewport.w,viewport.h);
+    q=mappedQuad(x+ox,y+oy,w,h);
     return true;
   };
   const auto clip=logical.clip;
@@ -167,9 +190,9 @@ inline bool project_native_legacy_command(const Command& logical,
     return Rect{l,t,r-l,b-t};
   };
   auto physicalClip=[&]() {
-    return pixelRect(project_quad((int64_t(d.x)+clip.x)*65536,
+    return pixelRect(mappedQuad((int64_t(d.x)+clip.x)*65536,
       (int64_t(d.y)+clip.y)*65536,int64_t(clip.w)*65536,
-      int64_t(clip.h)*65536,picture_w,picture_h,viewport.w,viewport.h));
+      int64_t(clip.h)*65536));
   };
   // Validate the common bounded projection once, before projecting any clip.
   NativeQuad quad{};
@@ -198,8 +221,8 @@ inline bool project_native_legacy_command(const Command& logical,
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
          c.lut.size()!=256) return false;
-      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
-      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
+      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768+margin_x,extent_w,viewport.w);
+      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768+margin_y,extent_h,viewport.h);
       if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
         return false;
       c.sourceArea={int(sx/65536),int(sy/65536),1,1};
@@ -209,8 +232,8 @@ inline bool project_native_legacy_command(const Command& logical,
       if(sa.w!=a.w||sa.h!=a.h) return false;
       if(logical.source.aliases(logical.destination)) {
         if(c.transparent < -1 || c.transparent > 255) return false;
-        const int ix=project_translation(s.x+sa.x-d.x-a.x,picture_w,viewport.w);
-        const int iy=project_translation(s.y+sa.y-d.y-a.y,picture_h,viewport.h);
+        const int ix=project_translation(s.x+sa.x-d.x-a.x,extent_w,viewport.w);
+        const int iy=project_translation(s.y+sa.y-d.y-a.y,extent_h,viewport.h);
         const auto dest=pixelRect(quad);
         const auto pair=clip_copy({dest.x+ix,dest.y+iy,dest.x,dest.y,dest.w,dest.h},
                                    viewport.w,viewport.h);
@@ -238,8 +261,8 @@ inline bool project_native_legacy_command(const Command& logical,
                                logical.logicalShadowDx) return false;
       // Preserve the GPU pixel-center half-tie rule, using exact rational
       // arithmetic rather than a floating point multiply/divide.
-      const int ix=project_translation(int(logical.logicalShadowDx),picture_w,viewport.w);
-      const int iy=project_translation(int(logical.logicalShadowDy),picture_h,viewport.h);
+      const int ix=project_translation(int(logical.logicalShadowDx),extent_w,viewport.w);
+      const int iy=project_translation(int(logical.logicalShadowDy),extent_h,viewport.h);
       if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
       c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
       c.shadowOffset=0;
@@ -658,6 +681,8 @@ class NativeCommandBackend final : public Backend {
   SurfaceView logical_,physical_;
   GpuBackend& gpu_;
   ff_gpu::RenderViewport viewport_;
+  NativeProjectionScope scope_=NativeProjectionScope::overlay;
+  int zoom_=100;
   void validate(const SurfaceView& view) const {
     logical_.validate(); physical_.validate(); view.validate();
     if(!view.aliases(logical_)||logical_.storage->authority()!=Authority::gpu||
@@ -678,6 +703,22 @@ public:
        physical_.rect.h!=physical_.storage->bounds().h)
       throw std::logic_error("invalid native roots");
   }
+  // Explicit, exception-safe scope for future mission drawing callsites.
+  // Default remains stock; no runtime zoom configuration is wired here.
+  class ProjectionScope {
+    NativeCommandBackend& backend_;
+    NativeProjectionScope saved_;
+    int saved_zoom_;
+  public:
+    ProjectionScope(NativeCommandBackend& backend,NativeProjectionScope scope,int zoom)
+      :backend_(backend),saved_(backend.scope_),saved_zoom_(backend.zoom_) {
+      backend_.scope_=scope;
+      backend_.zoom_=std::max(100,std::min(150,zoom));
+    }
+    ~ProjectionScope() { backend_.scope_=saved_; backend_.zoom_=saved_zoom_; }
+    ProjectionScope(const ProjectionScope&)=delete;
+    ProjectionScope& operator=(const ProjectionScope&)=delete;
+  };
   void execute(const Command& c) override {
     validate(c.destination);
     Command projected(Operation::rectangle,physical_);
@@ -705,7 +746,7 @@ public:
       return msg.str();
     };
     if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
-                                     logical_.rect.h,projected))
+                                     logical_.rect.h,projected,scope_,zoom_))
       throw std::logic_error(describe("projection rejected"));
     try {
       gpu_.execute(projected);

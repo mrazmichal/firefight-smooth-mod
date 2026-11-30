@@ -740,6 +740,32 @@ static int logical_sprite_origin_projection()
   return 0;
 }
 
+static int scoped_zoom_projection()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(640,400,640,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(960,600,960,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(960,600,0,0,960,600,320,200,viewport)) return 201;
+  Command c(Operation::rectangle,l);
+  c.area={0,0,640,400};
+  Command out(Operation::rectangle,p);
+  for(auto scope : {NativeProjectionScope::world,NativeProjectionScope::hud}) {
+    if(!project_native_legacy_command(c,p,viewport,640,400,out,scope,150)||
+       out.area.x!=160||out.area.y!=100||out.area.w!=640||out.area.h!=400) return 202;
+    if(!project_native_legacy_command(c,p,viewport,640,400,out,scope,100)||
+       out.area.x||out.area.y||out.area.w!=960||out.area.h!=600) return 203;
+  }
+  if(!project_native_legacy_command(c,p,viewport,640,400,out,NativeProjectionScope::overlay,150)||
+     out.area.x||out.area.y||out.area.w!=960||out.area.h!=600) return 204;
+  c.op=Operation::sprite; c.area={0,0,4,6};
+  if(!project_native_legacy_command(c,p,viewport,640,400,out,NativeProjectionScope::world,150)||
+     out.x16!=160LL*65536||out.y16!=100LL*65536||out.nativeW!=4||out.nativeH!=6||
+     out.clip.x!=160||out.clip.y!=100||out.clip.w!=640||out.clip.h!=400) return 205;
+  return 0;
+}
+
 static int logical_shadow_projection()
 {
   using namespace ff_render;
@@ -1649,6 +1675,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_resize_commands(); if(result) std::cerr<<"native_resize_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
+    if (!result) { result=scoped_zoom_projection(); if(result) std::cerr<<"scoped_zoom_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(true); if(result) std::cerr<<"mixed_commands atlas failed: "<<result<<"\n"; }
