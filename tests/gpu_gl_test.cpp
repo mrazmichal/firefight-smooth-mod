@@ -350,7 +350,7 @@ static int native_terrain_seams()
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 171;
   GpuBackend backend;
   backend.begin(p,11);
-  // Each tile has a distinct index. Draw both traversal orders, so a
+  // Each tile has a distinct pair of row indices. Draw both traversal orders, so a
   // crack, an overlapping edge or an incorrect seam cannot hide behind
   // a later opaque tile. The oracle maps each physical pixel center
   // back into the logical tile grid, independently of command projection.
@@ -363,14 +363,16 @@ static int native_terrain_seams()
         const int j=reverse?79-i:i;
         const int x=-2+2*(j%10),y=-2+2*(j/10);
         const auto index=static_cast<uint8_t>(32+j);
+        const auto lower=static_cast<uint8_t>(112+j);
+        const bool object=(j%10+j/10)%2!=0;
         Command tile(Operation::sprite,l);
         tile.area={k*x,k*y,2*k,2*k}; tile.scale=k; tile.rows=2;
         tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
-        tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
+        tile.mirror=object?2:0;
+        tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,lower,lower,255,255};
         tile.logicalSpriteOrigin=true;
         // Alternate terrain and object origin construction along every seam.
         // Both residuals are already picture pixels, including artwork scale.
-        const bool object=(j%10+j/10)%2!=0;
         const auto origin=[&](int anchor,int phase) {
           const auto residual=object
             ? object_origin_fixed(int64_t(anchor)*65536,phase,k,anchor,0)
@@ -389,11 +391,16 @@ static int native_terrain_seams()
       for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
         const double delta=shift/65536.0;
         const int tx=int(std::floor(((x+0.5)/2.5-delta)/2))+1;
-        const int ty=int(std::floor(((y+0.5)/2.5+delta)/2))+1;
+        const double wy=(y+0.5)/2.5+delta;
+        const int ty=int(std::floor(wy/2))+1;
         if(tx<0||tx>=10||ty<0||ty>=8) return 175;
-        if(raw[size_t(y)*40+x]!=32+ty*10+tx) {
+        // Mirror=2 reverses the encoded rows, not their geometry.
+        const int row=int(std::floor(wy))-2*(ty-1);
+        const bool mirrored=(tx+ty)%2!=0;
+        const int expected=32+ty*10+tx+80*(row^(mirrored?1:0));
+        if(raw[size_t(y)*40+x]!=expected) {
           std::fprintf(stderr,"terrain seam k=%d shift=%d reverse=%d pixel=(%d,%d) expected=%d actual=%u\n",
-                       k,shift,int(reverse),x,y,32+ty*10+tx,unsigned(raw[size_t(y)*40+x]));
+                       k,shift,int(reverse),x,y,expected,unsigned(raw[size_t(y)*40+x]));
           return 174;
         }
       }
