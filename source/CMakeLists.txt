@@ -533,7 +533,7 @@ foreach(demo IN ITEMS level1 green3)
   add_test(NAME simulation_cadence_${demo}
     COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
       -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/simulation_cadence_${demo}
-      "-DDEMO=${recording}" "-DEMULATOR=${FF_EMULATOR}"
+      "-DDEMO=${recording}" ${FF_EMULATOR}
       -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_simulation_cadence.cmake)
   set_tests_properties(simulation_cadence_${demo} PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
 endforeach()
