@@ -8,7 +8,7 @@
 - Implementační progres: 65/101 (64.4 %).
 - Akceptovaný progres: 20/101 (19.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **F08**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
-- GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
+- GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
 
@@ -259,11 +259,13 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | F14 | TODO | Ověřit Asyncify | Reálný browser s ?asyncify | Stejná matice jako JSPI; jedna pacing cesta, bez zablokování. | — |
 | F15 | TODO | Ověřit desktop produkt | Dostupný desktop build | CPU/GPU start, input, fullscreen/resize a restart; nepodporované platformy výslovně BLOCKED. | Windows wide_level3 Timeout na f968dcb ([CI 46438293764](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293764)), již dříve na 83ca31b. Příčina neověřena; Windows Release testy neakceptovány, viz H04. |
 
-## G. Native CPU jako alternativní backend (P2)
+## G. Native CPU jako alternativní backend (P2, schválený rozsah)
+
+Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní rasterizační backendy. Z akademických důvodů zachovat Native CPU jako samostatně volitelný režim a referenci pro GPU. Reuse existujících parametrizovaných scénářů pro smooth, zoom, HUD, počasí, aiming, predikci, lifecycle a replay; porovnávat indexed/RGBA výstup při shodném stavu, fázi a projekci tam, kde je definována přesná parita. Samostatné fixtures pouze pro backend-specifické operace a prostředky. Měřit výkon obou backendů za shodných podmínek; shoda sama o sobě není důkaz správnosti.
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE; rozhodnutí o aktivaci P2 zaznamenáno, do té doby nezačínat. | — |
+| G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE; rozhodnutí o aktivaci P2 již schváleno uživatelem, do splnění brány nezačínat. | — |
 | G02 | TODO | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | — |
 | G03 | TODO | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | — |
 | G04 | TODO | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | — |
@@ -291,8 +293,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | H02 | TODO | Odstranit prokazatelné duplicity | Společné geometry/phase/command helpers | Žádné používané rozhraní odstraněno; build a relevantní fixtures. | — |
 | H03 | TODO | Aktualizovat uživatelskou dokumentaci | docs/README.md a existující integrační plán | Skutečné podporované volby, omezení, stav milestone; žádné konkurenční checklisty. | — |
 | H04 | TODO | Spustit závěrečnou regresní matici | Existující CI/presety, původní goldens | Výsledky všech dostupných jobs na jedné revizi; selhání nejsou skryta. | Otevřené ověření Windows wide_level3 timeout viz F15; nezaměňovat dílčí PASS za celý workflow. |
-| H05 | TODO | Zopakovat finální gameplay matici | CPU/GPU/native CPU podle scope, desktop a browser | Mise, restart, HUD, počasí, zoom, prediction, resize, cadence a replay ověřeny. | — |
-| H06 | TODO | Uzavřít integraci | Tento checklist a merge_plan.md | Všechny povinné kroky DONE, případné P2 odložení explicitně schválené; žádné změny main/deployment. | — |
+| H05 | TODO | Zopakovat finální gameplay matici | Legacy CPU / Native GPU / Native CPU, desktop a browser | Mise, restart, HUD, počasí, zoom, prediction, resize, cadence a replay ověřeny. | — |
+| H06 | TODO | Uzavřít integraci | Tento checklist a merge_plan.md | Všechny kroky A–H DONE včetně Native CPU; žádné změny main/deployment. | — |
 
 ## Závěrečný report (vyplnit při H06)
 
