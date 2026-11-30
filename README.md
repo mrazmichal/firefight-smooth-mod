@@ -16,7 +16,36 @@ The main goal is to make the game feel smoother on modern hardware and displays,
 
 ## Features & improvements
 
-*Coming soon — a detailed overview of the changes, technical improvements and configuration options will be added as development progresses.*
+The integration branch has a legacy CPU renderer and an experimental native GPU renderer. Both preserve the original simulation tick and game rules. For current acceptance status, see [the integration checklist](implementation_plan.md).
+
+### Rendering and presentation options
+
+For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or the corresponding `--renderer gpu --zoom 125` arguments. In the browser, use URL parameters, for example `?renderer=gpu&zoom=125` (on a build of this branch, not the upstream web release).
+
+| Option | Current behavior |
+|---|---|
+| `renderer=cpu` | Legacy indexed CPU drawing (default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
+| `renderer=auto` | Conservatively selects legacy CPU. |
+| `renderer=gpu` | Experimental strict native GPU drawing; requires a working GL drawable (WebGL 2 in a browser). Does not silently fall back to CPU. |
+| `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
+| `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
+| `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |
+| `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
+| `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
+| `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
+| `presentation=2` | Requests active local prediction, currently gated to builds configured with `FF_PREDICTION_VALIDATION`. Requires `smooth=2` and graphical output; ordinary builds retain interpolation. |
+
+The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
+
+```sh
+firefight --renderer cpu --gl 0 --smooth 2
+firefight --renderer gpu --zoom 125 --widescreen 712
+firefight --renderer gpu --gpu_atlas 1 --gpu_batch 1
+```
+
+The legacy `gpu_indexed=1` (indexed GPU parity) and `gpu_native=1` (native GPU) switches are diagnostics; do not combine them with explicit `renderer=cpu`. Node/headless reference runs use CPU; explicit GPU requests without a drawable are rejected. `frame_trace=1` enables frame diagnostics; `gpu_perf_stats=1` and `gpu_transfer_stats=1` request GPU statistics. Use `?asyncify` to select the fallback browser build where provided.
+
+These options describe the current implementation, not a guarantee of acceptance on every platform. Native CPU physical rendering is planned but not selectable yet. Legacy CPU remains the default.
 
 ## Credits & upstream project
 
