@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 33; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 11; VERIFYING: 32; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 34; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 11; VERIFYING: 31; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 33/101 (32.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E10–E11 / akceptace A–F** (G01 až po GPU-first gate). E10–E11: CPU/GPU validační gameplay a vizuální vzorky PASS; desktop opt-in implementován, běžný build/runtime pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; C03–C05 GL/GLES PASS. Další forward skupina C06–C09/C15 dle dokončených CI scénářů.
+- Akceptovaný progres: 34/101 (33.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: validační gameplay a vizuální vzorky PASS, běžný build/runtime PASS, high-refresh pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; C03–C05 GL/GLES PASS. Další forward skupina C06–C09/C15 dle dokončených CI scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -42,7 +42,7 @@
 | B | P0 | 9/11 | Indexed GPU a lifecycle |
 | C | P0 | 5/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
-| E | P1 | 2/12 | Aktivní predikce |
+| E | P1 | 3/12 | Aktivní predikce |
 | F | P1 | 7/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
@@ -235,7 +235,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | E07 | IMPLEMENTED | Resetovat forecast | Smooth, focus, restart, pause/menu | Žádný stale forecast po diskontinuitě nebo ztrátě eligibility. | Reset frame-owned heading/ship/camera před frame, při end/restart/mission end; scope guard při výjimce. Statický audit focus/pause/menu/jump fallback PASS; build a runtime pending. |
 | E08 | VERIFYING | Vyloučit nepodporované režimy | Smooth policy, demo/network | Demo/network/pause/menu a nepodporované vstupy používají fallback. | Explicitní whitelist keyboard/mouse, ignore_my a NetMsg fallback; demo/network/pause/menu gate zachována. Statický audit a JS model 28 kombinací PASS; C++ fixture [46481764866](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481764866) na 5cce701 PASS; gameplay pending. |
 | E09 | DONE | Přidat statistiku forecast error | smooth.cpp | Volitelná mean/max odchylka endpointu bez změny hry. | [CI 46507301885](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46507301885) 8d9552d: PREDICTTRACE/PREDICTSTATE a skutečný souhrn L1 CPU 0.021/0.981 (1181), GPU 0.023/0.981 (1085), mean/max; artefakt ověřen; job PASS, audit 8f24e04: výpočet/akumulace beze změny, desktop opt-in řeší E10. |
-| E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Desktop opt-in bez FF_PREDICTION_VALIDATION; web gate a fallback zachovány. [CI 46507301885](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46507301885) 8d9552d: CPU/GPU gameplay, video a A09 PASS. Izolovaný C++17 UBSan startup 216 případů PASS; běžný build/gameplay pending. Běžný desktop CI `[prediction-validation]` vyžádán (OFF, nový marker); ostatní aserce beze změny. |
+| E10 | DONE | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Běžný desktop build FF_PREDICTION_VALIDATION=OFF, CPU/strict GPU opt-in, forecast samples, PREDICTSTATE a A09 replay PASS; [CI 46509012861](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509012861/job/142166961803) na 1e5637a, artefakty 15423555032 a 15422191869. Produkční zdroje do 6bcbae3 nezměněny; web gate/default zachovány. |
 | E11 | VERIFYING | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | [CI 46507301885](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46507301885) 8d9552d: CPU/GPU gameplay, restart, stav a video 300+300 snímků PASS; vizuální vzorky pohybu/otočení/zastavení bez zjevného rozjezdu kamery. Běžný build a high-refresh pending. |
 | E12 | DONE | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | [CI 46503217878](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46503217878/job/142146487014) e38fada: CPU/GPU lokální PREDICTSTATE a sync/state PASS; headless CPU level1 ve 6 kadencích, 4278 souvislých ticků a oba původní A09 SHA-256 PASS. Validační build; grafická replay parita C15 zvlášť. |
 
