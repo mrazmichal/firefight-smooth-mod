@@ -32,6 +32,7 @@ class NativeCaptureTest(unittest.TestCase):
 
     def report(self, legacy=0, readback=2, pixels=320):
         (self.pref / "native/stdout.log").write_text(
+            "video: OpenGL test\nexperimental native indexed GPU scene active\n"
             f"GPU frame transfers: legacy={legacy} seed=0 readback={readback} uploaded=0 readpixels={pixels}\n")
 
     def check(self, expected=None):
@@ -63,6 +64,32 @@ class NativeCaptureTest(unittest.TestCase):
     def test_truncated_bmp(self):
         (self.pref / "native/frame_60.bmp").write_bytes(bytes(20))
         self.check("Truncated BMP header")
+
+    def test_invalid_signature(self):
+        path = self.pref / "native/frame_60.bmp"
+        path.write_bytes(b"XX" + path.read_bytes()[2:])
+        self.check("Invalid BMP signature")
+
+    def test_truncated_pixels(self):
+        path = self.pref / "native/frame_60.bmp"
+        path.write_bytes(path.read_bytes()[:-1])
+        self.check("Truncated BMP pixels")
+
+    def test_invalid_layout(self):
+        path = self.pref / "native/frame_60.bmp"
+        data = bytearray(path.read_bytes())
+        struct.pack_into("<H", data, 26, 0)
+        path.write_bytes(data)
+        self.check("Invalid BMP layout")
+
+    def test_missing_activation(self):
+        path = self.pref / "native/stdout.log"
+        path.write_text(path.read_text().replace("experimental native indexed GPU scene active\n", ""))
+        self.check("does not establish strict native GPU activation")
+
+    def test_fallback(self):
+        (self.pref / "native/stderr.log").write_text("using the SDL renderer\n")
+        self.check("does not establish strict native GPU activation")
 
     def test_index_size(self):
         (self.pref / "native/frame_60.idx").write_bytes(b"x")
