@@ -30,18 +30,24 @@ def check(text, native):
         raise ValueError("no fractional interpolation sample")
     if not any(rx % 65536 or ry % 65536 for _, _, rx, ry in rows):
         raise ValueError("no fractional relative position")
+    phases = {}
+    for tick, alpha, _, _ in rows:
+        phases.setdefault(tick, set()).add(alpha)
+    if not any(len(values) > 1 for values in phases.values()):
+        raise ValueError("no distinct interpolation phases within one tick")
     return rows
 
 
 class CameraTraceTest(unittest.TestCase):
     good = ("log CAMERATRACE tick=10 alpha=0.250000 native=1 scale=2 relative16=-1,98304 legacy=-1,3\n"
-            "CAMERATRACE tick=11 alpha=0.750000 native=1 scale=8 relative16=8192,-8193 legacy=1,-2\n")
+            "CAMERATRACE tick=11 alpha=0.750000 native=1 scale=8 relative16=8192,-8193 legacy=1,-2\n"
+            "CAMERATRACE tick=11 alpha=0.875000 native=1 scale=8 relative16=8192,-8193 legacy=1,-2\n")
 
     def test_valid(self):
-        self.assertEqual(len(check(self.good, 1)), 2)
+        self.assertEqual(len(check(self.good, 1)), 3)
 
     def test_cpu(self):
-        self.assertEqual(len(check(self.good.replace("native=1", "native=0"), 0)), 2)
+        self.assertEqual(len(check(self.good.replace("native=1", "native=0"), 0)), 3)
 
     def test_invalid(self):
         for old, new in [("native=1", "native=0"), ("scale=2", "scale=3"),
@@ -51,13 +57,19 @@ class CameraTraceTest(unittest.TestCase):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 check(self.good.replace(old, new), 1)
 
+    def test_no_distinct_phases_within_tick(self):
+        for text in ("\n".join(self.good.splitlines()[:2]),
+                     self.good.replace("0.875000", "0.750000")):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "within one tick"):
+                check(text, 1)
+
     def test_no_samples(self):
         with self.assertRaises(ValueError):
             check("unrelated output", 1)
 
     def test_no_interpolation(self):
         with self.assertRaisesRegex(ValueError, "interpolation"):
-            check(self.good.replace("0.250000", "0.000000").replace("0.750000", "1.000000"), 1)
+            check(self.good.replace("0.250000", "0.000000").replace("0.750000", "1.000000").replace("0.875000", "1.000000"), 1)
 
     def test_no_fractional_position(self):
         text = self.good.replace("-1,98304 legacy=-1,3", "0,65536 legacy=0,2")
