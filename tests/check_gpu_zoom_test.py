@@ -1,5 +1,7 @@
 """Exercise zoom acceptance with mock replays and temporary synthetic hashes."""
 import hashlib
+import json
+import shutil
 import os
 from pathlib import Path
 import subprocess
@@ -11,7 +13,7 @@ SCRIPT = Path(__file__).with_name('check_gpu_zoom.cmake')
 
 @unittest.skipUnless(os.name == 'posix', 'requires POSIX mock executable')
 class ZoomReplayTest(unittest.TestCase):
-    def run_replay(self, mode, expected=None, historical=False):
+    def run_replay(self, mode, expected=None, historical=False, weather=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sync = ''.join(f'FF_SYNC tick={i} rng=0 checksum=0\n' for i in range(1, 4279))
@@ -27,6 +29,7 @@ class ZoomReplayTest(unittest.TestCase):
                     source = source.replace(old, hashlib.sha256(trace.encode()).hexdigest())
             harness = root / 'harness.cmake'
             harness.write_text(source)
+            shutil.copyfile(SCRIPT.with_name('check_weather_trace.py'), root / 'check_weather_trace.py')
             (root / 'trace').write_text(sync + state)
             game = root / 'game'
             game.write_text('''#!/usr/bin/env python3
@@ -44,22 +47,44 @@ trace = pathlib.Path(__file__).with_name('trace').read_text()
 if mode == 'changed' and zoom != '100':
     trace = trace.replace('STATETRACE 1 0 0', 'STATETRACE 1 1 0')
 print(trace, end='')
+if 'weather_trace=1' in sys.argv and mode != 'weather_missing':
+    native = 0 if mode == 'weather_legacy' else 1
+    offset = '80,50' if zoom != '100' and mode != 'weather_stock' else '0,0'
+    print(f'WEATHERTRACE layer=background-scope native={native} viewport=480,300 offset={offset} item=0 phase=0 anchor=-16,-16 fine=0,0 exact16=0,0 period=0,0')
 ''')
             game.chmod(0o755)
             result = subprocess.run(['cmake', f'-DFIREFIGHT={game}', f'-DDATA={root}',
-                                     f'-DPREF={root / "prefs"}', '-P', str(harness)],
+                                     f'-DPREF={root / "prefs"}', f'-DWEATHER_TRACE={int(weather)}', '-P', str(harness)],
                                     env=dict(os.environ, ZOOM_FIXTURE_MODE=mode),
                                     capture_output=True, text=True, timeout=30)
             log = result.stdout + result.stderr
             if expected is None:
                 self.assertEqual(result.returncode, 0, log)
                 self.assertEqual(log.count('Zoom replay passed:'), 6, log)
+                reports = list((root / 'prefs').glob('*/weather-report.json'))
+                self.assertEqual(len(reports), 6 if weather else 0)
+                for report in reports:
+                    data = json.loads(report.read_text())
+                    self.assertEqual(data['matching_layers'], {'background-scope': 1})
+                    self.assertTrue(data['native'])
+                    self.assertEqual(data['expanded_required'], not report.parent.name.endswith('zoom100'))
             else:
                 self.assertNotEqual(result.returncode, 0, log)
                 self.assertIn(expected, log)
 
     def test_valid_matrix(self):
         self.run_replay('valid')
+
+    def test_weather_matrix(self):
+        self.run_replay('valid', weather=True)
+
+    def test_weather_missing_or_wrong_scope(self):
+        for mode in ('weather_missing', 'weather_legacy', 'weather_stock'):
+            with self.subTest(mode=mode):
+                self.run_replay(mode, 'Weather trace validation failed', weather=True)
+
+    def test_weather_preserves_state_hash(self):
+        self.run_replay('changed', 'state trace differs from A09', weather=True)
 
     def test_bad_extent(self):
         for mode in ('truncated', 'zero', 'suffix'):
