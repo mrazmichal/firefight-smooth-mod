@@ -13,6 +13,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <algorithm>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5_webgl.h>
+#endif
 
 #ifndef APIENTRY
 #define APIENTRY
@@ -342,6 +345,8 @@ void vd_gl_attributes (void)
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 }
 
+static int rebuild_presentation();
+
 int vd_gl_init (SDL_Window *window, const char **error)
 {
   error_text[0] = 0;
@@ -356,6 +361,12 @@ int vd_gl_init (SDL_Window *window, const char **error)
   if (!gl.name) { snprintf(error_text, sizeof(error_text), "no gl" #name); return fail(NULL); }
   FF_GL_FUNCTIONS(FF_GL_LOAD)
 #undef FF_GL_LOAD
+  return rebuild_presentation();
+}
+
+static int rebuild_presentation()
+{
+  if(!context) return 0;
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
   header = version && strstr(version, "OpenGL ES") ?
@@ -510,6 +521,35 @@ void vd_gl_quit_lost()
   vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
   SDL_GL_DeleteContext(lost);
+}
+
+bool vd_gl_context_lost()
+{
+#ifdef __EMSCRIPTEN__
+  const auto handle=emscripten_webgl_get_current_context();
+  return !handle || emscripten_is_webgl_context_lost(handle);
+#else
+  return !context;
+#endif
+}
+
+// Only at an unbound frame boundary after restoration. Never delete old
+// names in the restored context: they belong to its previous generation.
+bool vd_gl_restore_presentation()
+{
+  if(!context || vd_gl_context_lost()) return false;
+  const auto saved=context;
+  context=nullptr;
+  if(packed_assets) packed_assets->abandon();
+  packed_assets.reset();
+  asset_cache().abandon();
+  vd_gl_scene_free();
+  context=saved;
+  scene_draw_program=scene_present_program=scene_effect_program=atlas_batch_program=0;
+  palette=vao=program=image=sprite_program=0;
+  tex_w=tex_h=0;
+  palette_valid=0;
+  return rebuild_presentation()!=0;
 }
 
 const char *vd_gl_info (void)

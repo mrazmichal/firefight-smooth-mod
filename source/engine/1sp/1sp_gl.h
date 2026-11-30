@@ -17,6 +17,9 @@ void vd_gl_quit (void);                       // the context and everything in i
 // Lost context: abandon all GL names, invalidate scene generation and dispose
 // of the SDL context wrapper. Caller must rebuild at a safe frame boundary.
 void vd_gl_quit_lost();
+bool vd_gl_context_lost();
+// Caller must first retire all bound scene owners; rebuild after restoration only.
+bool vd_gl_restore_presentation();
 const char *vd_gl_info (void);                // the GL version and renderer, for the log
 void vd_gl_drawable_size (SDL_Window *window, int *w, int *h);
 int  vd_gl_texture (int w, int h);            // the framebuffer texture (again after a mode change)
