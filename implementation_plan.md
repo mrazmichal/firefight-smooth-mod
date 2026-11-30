@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 8; TODO: 93; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 8/101 (7.9 %).
-- Akceptovaný progres: 8/101 (7.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **A09**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 9; TODO: 92; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 9/101 (8.9 %).
+- Akceptovaný progres: 9/101 (8.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **B01**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -31,7 +31,7 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 8/9 | Reprodukovatelný společný základ |
+| A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 0/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
@@ -52,7 +52,7 @@
 | A06 | DONE | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | Configure a link Debug/Release PASS Linux GCC/Clang, Windows MSVC na nezměněném build obsahu; viz Evidence A06. |
 | A07 | DONE | Ověřit legacy CPU start | Renderer config, běžná mise | Title a mise skutečně vykresleny; CPU zůstává default. | CPU default + desktop title/level1 capture parity a smoke PASS na nezměněných zdrojích; viz Evidence A07. |
 | A08 | DONE | Ověřit strict GPU start | 1sp_renderer_config.h, 1sp_gl.cpp | Title a mise se strict GPU, bez tichého fallbacku. | Lokální renderer_config GCC/Clang PASS; strict indexed title/level1 CI PASS na identických zdrojích; viz Evidence A08. |
-| A09 | TODO | Zachytit referenční replay | Existující demo, GPU cadence test | Uložené tick/sync/RNG výsledky a příkaz pro opakování; bez změn goldens. | — |
+| A09 | DONE | Zachytit referenční replay | Existující demo, GPU cadence test | Uložené tick/sync/RNG výsledky a příkaz pro opakování; bez změn goldens. | CI artefakt 15385226340, 4278 ticků CPU/GPU, shodné SHA-256 sync/state; lokální kontrola stop PASS, viz Evidence A09. |
 
 ## Evidence A02 — výchozí prostředí (2026-11-30)
 
@@ -165,6 +165,14 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 - [CI 46428894752 / Linux GCC job 141883070858](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070858), SHA `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`: gpu_gl PASS (3.31 s), gpu_title_parity PASS (2.46 s), gpu_demo_level1_parity PASS (80.45 s). Příkaz `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure`. Testy vyžadují marker strict indexed GPU scene active, GL prezentaci bez SDL fallbacku, shodné IDX/BMP captures a transfer counters legacy=0, seed=0, uploaded=0; replay navíc souvislé sync/state trace a úspěšný konec. Testovaný GPU režim gpu_indexed=1, gl=1, fullscreen=0, scale=1, smooth=0, widescreen=0; software Mesa GL, nikoli fyzické GPU.
 - Nezkrácené Git trees potvrzují mezi testovanou SHA a HEAD pouze změny ci.yml, pages.yml a šesti Markdown souborů; zdroje, data, presety a testy identické. Nové grafické replaye nebyly spuštěny (lokální checkout a SDK chybí); použity existující výsledky dle AGENTS.md. A08 akceptuje strict indexed start, ne native drawable matrix C07/C08.
 - Jednorázová CI kontrola: 46431012100 na 83ca31b in_progress, ostatní dostupné stavy shodné s A07. A09 může pokračovat auditováním uloženého referenčního replaye; native drawable failure zůstává otevřeno.
+
+## Evidence A09 — referenční replay (2026-11-30)
+
+- HEAD `a7402eb1a246c731f99aa6bcb9def2dcedb0a6ae`; testovaná SHA `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`. Nezkrácené Git trees potvrzují rozdíly pouze ci.yml, pages.yml a šest Markdown souborů; zdroje, data, presety, testy a goldens identické.
+- [CI 46428894752 / Linux GCC job 141883070858](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070858): gpu_demo_level1_parity PASS (80.45 s); simulation_cadence_level1 a simulation_cadence_green3 PASS v Debug i Release, cadence 1,2,3,10,0,-1. Existující cadence test porovnává kompletní FF_SYNC a STATETRACE v každé cadence, ověřuje souvislé ticky a sync do konce.
+- Nově stažený [artefakt gpu-game-parity 15385226340](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/artifacts/15385226340) (platnost do 2027-02-28), ZIP SHA-256 `8fa0b84212c52da4cad36480809316f866c3fe000da7da255dd543b8f3a773df` odpovídá GitHub API. Lokálně Python zipfile/hashlib/re: všechny čtyři soubory source/gpu_demo_level1_parity/{cpu,gpu}/{sync-trace,state-trace}.txt validní formát, přesně 4278 souvislých ticků (1..4278) každý. CPU/GPU sync SHA-256 shodné `dc9607b29c19d6d264efec7a77598b8d0f605a332422d17d9eb2f41b5634d89d`; state SHA-256 shodné `6610e0c2f5def0ef19099d48b3fec431a4c0edfe4e3354a144e0669195ccd959`. První sync: FF_SYNC tick=1 rng=15 checksum=9478; poslední: FF_SYNC tick=4278 rng=740 checksum=9315. První state: STATETRACE 1 931149597 1555; poslední: STATETRACE 4278 3434044086 1509. Referenční výsledky a kontrolní součty uloženy zde; celé stopy v CI artefaktu, nikoli nové goldens.
+- Reprodukce po přípravě desktop SDK: `cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON`; `cmake --build --preset linux-gcc-release`; `LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_level1_parity$' --no-tests=error --output-on-failure`; `ctest --preset linux-gcc-release -R '^simulation_cadence_(level1|green3)$' --no-tests=error --output-on-failure`. Reference level1: gl=1, gpu_indexed=0/1, smooth=0, scale=1, widescreen=0, fullscreen=0, replay_visual_clock=1, mission_render_every=1, replay_sync_trace=1, simulation_state_trace=1. Nový herní replay nebyl spuštěn; nová kontrola je nezávislá validace skutečných uložených stop.
+- Jednorázová CI kontrola: 46431012100 na 83ca31b in_progress, ostatní dostupné stavy shodné s A08. Native drawable matrix C07/C08 zůstává otevřena. Etapa A akceptována v rozsahu svých kritérií; B01 je nezávislý statický audit vlastnictví ploch.
 
 ## B. Indexed GPU a lifecycle (P0)
 
