@@ -2,7 +2,7 @@ name: GPU parity
 on:
   workflow_dispatch:
   push:
-    branches: [gpuConversionIntegration]
+    branches: [cpuGpuIntegrationMerge]
     paths:
       - '.github/workflows/gpu-parity.yml'
       - 'source/**'
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   parity:
-    if: github.ref == 'refs/heads/gpuConversionIntegration'
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

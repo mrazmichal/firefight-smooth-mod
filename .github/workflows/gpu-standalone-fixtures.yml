@@ -1,7 +1,7 @@
 name: GPU standalone fixtures
 on:
   push:
-    branches: [gpuConversionIntegration]
+    branches: [cpuGpuIntegrationMerge]
     paths:
       - 'source/engine/1sp/**'
       - 'tests/**'

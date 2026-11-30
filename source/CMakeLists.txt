@@ -310,11 +310,12 @@ endif()
 # missing sprite caches in data/ (git-ignored). The log is echoed to stderr, where the test
 # requires the loaded sprite totals, the demo's interactive section and a clean finish.
 add_test(NAME headless_run
-  COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/pref"
+  COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+    "-DEXPECTED_LOG=99 sprites, 2510 phases.*INTERACTIVE section entered.*quit time reached.*heap ok.*Program status:  completed successfully" "-DUNEXPECTED_LOG=execution failed"
+    -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+    $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/pref"
           --headless --quit-after 30)
 set_tests_properties(headless_run PROPERTIES
-  PASS_REGULAR_EXPRESSION "99 sprites, 2510 phases.*INTERACTIVE section entered.*quit time reached.*heap ok.*Program status:  completed successfully"
-  FAIL_REGULAR_EXPRESSION "execution failed"
   TIMEOUT 300)
 
 # Phase 3 rendering check: in fast mode (one simulation step per frame) every 20th frame of the
@@ -462,11 +463,12 @@ add_test(NAME crt_vectors
 # early (game.cpp, Game::go).
 foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C)
   add_test(NAME demo_${demo}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/demo_${demo}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/demo_${demo}"
             --headless --fast --demo ${demo})
   set_tests_properties(demo_${demo} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 
@@ -479,11 +481,12 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
     set(demo "!${FF_TEST_DEMOS}/${name}.rec")
   endif()
   add_test(NAME wide_${name}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
             --headless --fast --demo "${demo}" widescreen=1200)
   set_tests_properties(wide_${name} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 
@@ -495,11 +498,12 @@ foreach(demo IN ITEMS level1 level4C !net3 !green3)
     set(demo "!${FF_TEST_DEMOS}/${name}.rec")
   endif()
   add_test(NAME scale3_${name}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/scale3_${name}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/scale3_${name}"
             --headless --fast --demo "${demo}" scale=3 smooth=1 widescreen=1200)
   set_tests_properties(scale3_${name} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 
@@ -508,11 +512,12 @@ endforeach()
 # replay in sync to the end on every platform, the cross-platform determinism gate.
 foreach(demo IN ITEMS gray1 net3 green3 gray2)
   add_test(NAME golden_${demo}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/golden_${demo}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/golden_${demo}"
             --headless --fast --demo "!${FF_TEST_DEMOS}/${demo}.rec")
   set_tests_properties(golden_${demo} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 
@@ -526,12 +531,13 @@ foreach(render_every IN ITEMS 0 10)
       set(demo "!${FF_TEST_DEMOS}/${name}.rec")
     endif()
     add_test(NAME separation_${render_every}_${name}
-      COMMAND firefight --data "${FF_TEST_DATA}"
+      COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+        "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+        $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}"
               --pref "${FF_TEST_BIN}/separation_${render_every}_${name}"
               --headless --fast --demo "${demo}" smooth=2 mission_render_every=${render_every})
     set_tests_properties(separation_${render_every}_${name} PROPERTIES
-      PASS_REGULAR_EXPRESSION "in sync to the end"
-      FAIL_REGULAR_EXPRESSION "without object_deleted"
       TIMEOUT 300)
   endforeach()
 endforeach()

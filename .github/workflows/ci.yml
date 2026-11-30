@@ -20,7 +20,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/gpuConversionIntegration' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/cpuGpuIntegrationMerge' }}
 
 jobs:
   # Which platforms run when. macOS runner minutes cost a multiple of Linux minutes:
@@ -82,14 +82,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^renderer_desktop_smoke$' --no-tests=error --output-on-failure
 
       - name: Experimental strict GPU game parity
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/gpuConversionIntegration'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         continue-on-error: true
         run: |
           cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure
 
       - name: Preserve GPU parity diagnostics
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/gpuConversionIntegration'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         uses: actions/upload-artifact@v7
         with:
           name: gpu-game-parity

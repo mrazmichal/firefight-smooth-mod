@@ -1,7 +1,7 @@
 name: GPU browser restart diagnostics
 on:
   push:
-    branches: [gpuConversionIntegration]
+    branches: [cpuGpuIntegrationMerge]
     paths:
       - 'source/**'
       - 'web/**'

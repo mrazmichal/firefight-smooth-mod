@@ -2,7 +2,7 @@ name: GPU zoom acceptance
 on:
   workflow_dispatch:
   push:
-    branches: [gpuConversionIntegration]
+    branches: [cpuGpuIntegrationMerge]
     paths:
       - '.github/workflows/gpu-zoom.yml'
 concurrency:
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   zoom:
-    if: github.ref == 'refs/heads/gpuConversionIntegration'
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
