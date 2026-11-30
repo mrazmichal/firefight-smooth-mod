@@ -62,7 +62,12 @@ print(trace, end='')
 if 'weather_trace=1' in sys.argv and mode != 'weather_missing':
     native = 0 if mode == 'weather_legacy' else 1
     offset = '80,50' if zoom != '100' and mode != 'weather_stock' else '0,0'
-    print(f'WEATHERTRACE layer=background-scope native={native} viewport=480,300 offset={offset} item=0 phase=0 anchor=-16,-16 fine=0,0 exact16=0,0 period=0,0')
+    row = f'WEATHERTRACE layer=background-scope native={native} viewport=480,300 offset={offset} item=0 phase=0 anchor=-16,-16 fine=0,0 exact16=0,0 period=0,0'
+    if mode == 'weather_stdout':
+        print(row)
+    else:
+        prefs = pathlib.Path(sys.argv[sys.argv.index('--pref')+1])
+        (prefs / 'Firefght.log').write_text(row + '\\n')
 ''')
             game.chmod(0o755)
             result = subprocess.run(['cmake', f'-DFIREFIGHT={game}', f'-DDATA={root}',
@@ -91,7 +96,7 @@ if 'weather_trace=1' in sys.argv and mode != 'weather_missing':
         self.run_replay('valid', weather=True)
 
     def test_weather_missing_or_wrong_scope(self):
-        for mode in ('weather_missing', 'weather_legacy', 'weather_stock'):
+        for mode in ('weather_missing', 'weather_legacy', 'weather_stock', 'weather_stdout'):
             with self.subTest(mode=mode):
                 self.run_replay(mode, 'Weather trace validation failed', weather=True)
 
