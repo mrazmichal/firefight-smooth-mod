@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 18; TODO: 79; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 3; DEFERRED: 0.
-- Implementační progres: 22/101 (21.8 %).
-- Akceptovaný progres: 18/101 (17.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C03**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 19; TODO: 78; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 3; DEFERRED: 0.
+- Implementační progres: 23/101 (22.8 %).
+- Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **C04**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -33,7 +33,7 @@
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 8/11 | Indexed GPU a lifecycle |
-| C | P0 | 1/15 | Nativní GPU geometrie a plynulost |
+| C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
 | F | P1 | 0/15 | Diagnostika, výkon a desktop/web |
@@ -304,8 +304,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | C01 | DONE | Sjednotit viewport kontrakt | 1sp_viewport.h, 1sp_gpu_geometry.h | Dokumentovaný vztah art grid/world/drawable, fit/stretch, odd sizes, zero size; geometrické fixtures. | Sdílený viewport_fits pro GPU a vstup, dokumentovaný art/world/drawable kontrakt, rozšířená geometrická fixture; 46461279410 na add78eb: GCC/Clang ASan/UBSan fixtures PASS. |
-| C02 | VERIFYING | Sjednotit fractional sampling | 1sp_render.h, 1sp_gpu_geometry.h; donor c3015dd/4156d4a | Jedno pravidlo pixel-center a half-open hranic; záporné a sousední hrany bez mezer. | Sdílený pixel_center_edge pro floating scissor, ekvivalentní exact fixed_pixel_edge; doplněna oracle a seam fixture, CI pending. |
-| C03 | TODO | Ověřit projekci spritů | NativeCommandBackend, GPU geometry | Mirroring, coverage/index 0 a nested clip odpovídají referenci. | — |
+| C02 | DONE | Sjednotit fractional sampling | 1sp_render.h, 1sp_gpu_geometry.h; donor c3015dd/4156d4a | Jedno pravidlo pixel-center a half-open hranic; záporné a sousední hrany bez mezer. | Sdílený pixel_center_edge pro floating scissor, ekvivalentní exact fixed_pixel_edge; doplněna oracle a seam fixture, 46462404270 na e72c69c: GCC/Clang ASan/UBSan PASS. |
+| C03 | VERIFYING | Ověřit projekci spritů | NativeCommandBackend, GPU geometry | Mirroring, coverage/index 0 a nested clip odpovídají referenci. | Existující native_scoped_commands rozšířen o nested clip + fractional sprite + mirror + covered zero/transparent oracle; GL/GLES CI pending. |
 | C04 | TODO | Ověřit projekci primitiv a glyphů | 1sp_render.h, GPU backend | Solid, LUT, glyph, sampled copy mají správné okraje a pořadí. | — |
 | C05 | TODO | Ověřit shadow a alias copy | GPU backend, donor fractional reference | Pořadí write-dependent overlap a displacement zachováno; parity fixture. | — |
 | C06 | TODO | Ověřit nativní target a capture | 1sp_vdrv.cpp, 1sp_gl.cpp | Fyzický indexed target a screenshot mají rozměry drawable viewportu, ne art grid. | — |
@@ -324,6 +324,11 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - C01 DONE: [46461279410](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46461279410) na add78eb492f80235670ce610b01a2bec69523d24, GCC a Clang standalone ASan/UBSan fixtures success (gpu_geometry zahrnut), frame/restart parser success. Browser 46461278885 build a 12/12 restart PASS, oba context recovery FAIL; B11 stále nevyřešeno, nezávislé na coverage. Parity 46461278436 a CI 46461278372 pending.
 - Audit donor 6396392 fractionalBounds/executeFractionalShadow/executeFractionalSprite v 1sp_render.h: pixel center i+0.5, half-open, bez blendingu indexů. GPU canonical native projection už používá fixed_pixel_edge a project_translation; floating drawable_scissor měl duplicitní ceil(edge-0.5). Přesun floating varianty do sdíleného 1sp_viewport.h jako pixel_center_edge; zachována exact signed 16.16 varianta a validace finite vstupu, GL bottom-left conversion nezměněna. Žádné CPU raster portování (G), změny simulace nebo goldens.
 - Existující gpu_geometry_test rozšířen o shodu floating/fixed s nezávislým pixel-center oracle a partition sousedních scissorů v záporných a kladných hranicích, přesný half tie ±1 fixed jednotka, velikosti 1/7/603. Statická kontrola; nový build/test zatím neproveden, automatický standalone CI pending. C02 VERIFYING, C03 samostatná sprite parity kontrola.
+
+## Evidence C03 — sprite projection (2026-11-30)
+
+- C02 DONE: [46462404270](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46462404270) na e72c69cb236742ced0357a29342fcf77c04a0c87: oba GCC/Clang standalone fixtures s ASan/UBSan success, frame/restart parser success. Parity 46462404147 a CI 46462404125 pending, browser 46462404183 in_progress. B11 zůstává nevyřešeno.
+- Audit existující native_sprite_commands (fractional world origin, vertical mirror, covered index 0, transparency), logical_sprite_origin_projection (logical origin and subview), legacy walker parity (horizontal mirror v baked art, vertical flag). Rozšířen pouze native_scoped_commands o vnořený logical clip, fractional origin, oba vertical mirror stavy a nezávislý per-pixel oracle s covered zero a transparent texel. Bez produkční změny; existující GL/GLES workflow, runtime nového testu pending. Statická kontrola fyzické geometrie 2x a clippingu; nejde o runtime PASS. C03 VERIFYING.
 
 ## D. Zoom, HUD, počasí a aiming (P1)
 

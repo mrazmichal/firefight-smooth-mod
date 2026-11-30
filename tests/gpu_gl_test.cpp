@@ -981,6 +981,36 @@ static int native_scoped_commands()
     if(raw.size()!=320) return 155;
     for(int y=0;y<16;++y) for(int x=0;x<20;++x)
       if(raw[size_t(y)*20+x]!=(x>=6&&x<10&&y>=4&&y<8?42:11)) return 156;
+    // Nested logical view clips a fractional sprite, without changing
+    // sampling phase. Covered index zero differs from transparent texels.
+    const auto nested=l.subview({1,1,7,6}).subview({1,1,3,3});
+    Command sprite(Operation::sprite,nested);
+    sprite.asset=0x6fff4200; sprite.revision=1; sprite.artworkType=0x100;
+    sprite.rows=2; sprite.scale=2; sprite.area={-1,0,4,4};
+    sprite.logicalSpriteOrigin=true;
+    sprite.logicalX16=-49152; sprite.logicalY16=-16384;
+    sprite.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+    for(int flip : {0,2}) {
+      Command reset(Operation::clear,l);
+      reset.color=11;
+      ScopedRenderTarget::execute(reset,cpu);
+      sprite.mirror=flip;
+      ScopedRenderTarget::execute(sprite,cpu);
+      const auto image=ScopedRenderTarget::capture(l);
+      if(image.size()!=320) return 214;
+      // Physical origin (2.5,3.5), extent 8x8; nested clip [4,10)x[4,10).
+      for(int y=0;y<16;++y) for(int x=0;x<20;++x) {
+        unsigned expected=11;
+        const double sx=(x+0.5-2.5)/4, sy=(y+0.5-3.5)/4;
+        if(x>=4&&x<10&&y>=4&&y<10&&sx>=0&&sx<2&&sy>=0&&sy<2) {
+          const int row=flip?1-int(sy):int(sy);
+          if(row==0) expected=sx<1?0:7;
+          else if(sx>=1) expected=9;
+        }
+        if(image[size_t(y)*20+x]!=expected) return 215;
+      }
+    }
+    vd_gl_asset_invalidate(sprite.asset,1);
     auto separate=std::make_shared<SurfaceStorage>(2,2,2,Role::cpu);
     Command clear(Operation::clear,SurfaceView(separate)); clear.color=3;
     ScopedRenderTarget::execute(clear,cpu);
