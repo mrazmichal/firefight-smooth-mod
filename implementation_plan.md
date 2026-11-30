@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 77; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 4; DEFERRED: 0.
-- Implementační progres: 24/101 (23.8 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 76; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 5; DEFERRED: 0.
+- Implementační progres: 25/101 (24.8 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C05**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **C06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -307,7 +307,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | C02 | DONE | Sjednotit fractional sampling | 1sp_render.h, 1sp_gpu_geometry.h; donor c3015dd/4156d4a | Jedno pravidlo pixel-center a half-open hranic; záporné a sousední hrany bez mezer. | Sdílený pixel_center_edge pro floating scissor, ekvivalentní exact fixed_pixel_edge; doplněna oracle a seam fixture, 46462404270 na e72c69c: GCC/Clang ASan/UBSan PASS. |
 | C03 | VERIFYING | Ověřit projekci spritů | NativeCommandBackend, GPU geometry | Mirroring, coverage/index 0 a nested clip odpovídají referenci. | Existující native_scoped_commands rozšířen o nested clip + fractional sprite + mirror + covered zero/transparent oracle; GL/GLES CI pending. |
 | C04 | VERIFYING | Ověřit projekci primitiv a glyphů | 1sp_render.h, GPU backend | Solid, LUT, glyph, sampled copy mají správné okraje a pořadí. | Rozšířen existující native_glyph_commands o solid → glyph → LUT → sampled effect, nezávislý pixel oracle a kontrolu nulových transferů; GL/GLES pending. |
-| C05 | TODO | Ověřit shadow a alias copy | GPU backend, donor fractional reference | Pořadí write-dependent overlap a displacement zachováno; parity fixture. | — |
+| C05 | VERIFYING | Ověřit shadow a alias copy | GPU backend, donor fractional reference | Pořadí write-dependent overlap a displacement zachováno; parity fixture. | Rozšířen native_shadow_commands o vertikální/diagonální overlap, mirror a mixed literal/fill traversal oracle; GL/GLES pending. |
 | C06 | TODO | Ověřit nativní target a capture | 1sp_vdrv.cpp, 1sp_gl.cpp | Fyzický indexed target a screenshot mají rozměry drawable viewportu, ne art grid. | — |
 | C07 | TODO | Ověřit HiDPI, fullscreen, letterbox | Viewport a device lifecycle | Správné rozměry a aspect po resize, minimizaci a obnově. | — |
 | C08 | TODO | Ověřit nativní GPU gameplay | 1080p a druhé dostupné rozlišení | Běžná mise, žádný pravidelný whole-frame upload/readback; evidence counters. | — |
@@ -335,6 +335,12 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - HEAD 6cba9d886930c664589694a0d1436f29379d96da; standalone 46462896867 success (does not exercise GL), parity 46462897011 and CI 46462897036 pending. C03/B10 remain VERIFYING. Earlier browser 46462404183 failure, B11 remains unresolved.
 - Existing native_rectangle_commands, native_fractional_effect_commands, native_glyph_commands, native_sampled_commands already cover individual operations. Extended existing registered native_glyph_commands only: solid → fractional mirrored glyph → LUT → overlapping sampled effect. Covered zero at physical (6,3) becomes 255 after LUT and sampled output 30; independent per-pixel coverage and painter-order oracle, zero scene readback/seed/legacy upload during sampled effect. Existing glyph oracle retained, no production or golden changes.
 - Static review of sample coordinates, coverage and ordering completed; no new compiled GL/GLES execution here. C04 VERIFYING pending automatic parity. C05 independent shadow/alias-copy audit next; no duplicate dispatch.
+
+## Evidence C05 — ordered shadow overlap (2026-11-30)
+
+- HEAD d93102702933946f6e3c87264b0d92378cee3a56; standalone 46463408716 success; parity 46463409043 and CI 46463408715 in progress. No new GL acceptance evidence for B10/C03/C04. B11 unresolved.
+- Existing native_copy_commands covers snapshot/legacyRows, keyed clipping and positive/negative fractional horizontal translations. Existing native_shadow_commands covers mixed literal/fill fractional horizontal dependency. Extended the latter only with distinct per-pixel initial indices and 12 vertical/diagonal cases (dx=-1/0/1, dy=-1/+1, both vertical mirror states). Independent pixel-center oracle preserves encoded row and literal/fill traversal; checks no implicit scene readback/seed/legacy upload. No production/golden changes.
+- Static review of bounds and RLE traversal completed; new compiled GL/GLES result pending automatic parity. C05 VERIFYING; C06 independent target/capture audit next.
 
 ## D. Zoom, HUD, počasí a aiming (P1)
 

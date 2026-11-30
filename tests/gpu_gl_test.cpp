@@ -665,6 +665,39 @@ static int native_shadow_commands()
     const unsigned expected=y>=3&&y<7&&x>=2&&x<7?1:x;
     if(raw[size_t(y)*16+x]!=expected) return 139;
   }
+  // The RLE has two literal texels in row zero and one fill run in
+  // row one. Visit original texel order, then covered physical pixels
+  // in each texel/run. A mirrored sprite reverses the row positions,
+  // not the traversal of the encoded rows.
+  for(int flip : {0,2}) for(int dy : {-1,1}) for(int dx : {-1,0,1}) {
+    std::vector<uint8_t> expected(16*12);
+    for(int y=0;y<12;++y) for(int x=0;x<16;++x) {
+      Command seed(Operation::rectangle,SurfaceView(gpu));
+      seed.area={x,y,1,1}; seed.color=y*16+x;
+      backend.execute(seed);
+      expected[size_t(y)*16+x]=seed.color;
+    }
+    c.mirror=flip; c.shadowDx=dx; c.shadowDy=dy;
+    const auto transfers=vd_gl_frame_transfers();
+    backend.execute(c);
+    const auto finished=vd_gl_frame_transfers();
+    if(transfers.scene_readbacks!=finished.scene_readbacks ||
+       transfers.scene_seeds!=finished.scene_seeds ||
+       transfers.legacy_uploads!=finished.legacy_uploads) return 222;
+    for(int row=0;row<2;++row) {
+      const int destRow=flip?1-row:row;
+      const int runs=row==0?2:1;
+      for(int run=0;run<runs;++run) {
+        const double left=2.25+(row==0?run*2.5:0.0);
+        const double right=left+(row==0?2.5:5.0);
+        const double top=3.25+destRow*1.75, bottom=top+1.75;
+        for(int y=0;y<12;++y) for(int x=0;x<16;++x)
+          if(x+0.5>=left&&x+0.5<right&&y+0.5>=top&&y+0.5<bottom)
+            expected[size_t(y)*16+x]=expected[size_t(y+dy)*16+x+dx];
+      }
+    }
+    if(backend.capture()!=expected) return 223;
+  }
   backend.end();
   return 0;
 }
