@@ -46,6 +46,8 @@ P0-4 restart submission evidence: donor tip rechecked unchanged at 6396392; adap
 
 P0-4 deterministic death/restart injection: donor tip unchanged at 6396392. Adapt CPU a62716b and first-mission autostart, requiring explicit restart_trace=1 plus positive restart_test_tick; one-shot active tick counter excludes demos, network, fade, pause and menu. Lethal health loss passes through normal ship death service, separate synthetic restart option; null/alive guard before consuming one-shot. Freeze pilot for diagnostic autostart; retain normal demo/title paths. Emit restart reason before begin marker to distinguish KILL from RESTART. Previous main CI/parity 46327070744/46327070725 pending, standalone 46327071476 in progress on 483344e. New patch unbuilt; next adapt browser runner/query allowlist and assert reason/ordered markers and screenshot for desktop/JSPI/Asyncify. No claim of successful death restart.
 
+P0-4 build repair: GPU diagnostics 46327070727 and 46327197990 failed compiling game.cpp because vd_sdl_indexed_submission_serial is declared in the private device header, not the game umbrella header. Declare the existing external function at the game translation-unit boundary (matching unsigned long(void) definition). No change to submission logic or gameplay. CPU donor unchanged at 6396392. Standalone 46327071476 passed on 483344e but does not build game.cpp. New build still required; full parity pending. Browser death/restart runner remains next after build recovery.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

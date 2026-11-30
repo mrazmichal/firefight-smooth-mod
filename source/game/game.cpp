@@ -1,5 +1,8 @@
 #include "headers.h"
 
+// SDL indexed presentation evidence; the private device header is not part of 1cw.h.
+extern unsigned long vd_sdl_indexed_submission_serial(void);
+
 DATE_STAMP;
 char *builders_mbn="builders";
 char *gobjects_mbn="game objects";
