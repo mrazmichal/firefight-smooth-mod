@@ -79,6 +79,10 @@ static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
 static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
+// Per-acquired-frame presentation state, never serialized into game input.
+static int native_frame_zoom=100;
+static bool native_world_aim=false;
+void Video::native_world_input(bool aiming) noexcept { native_world_aim=aiming; }
 static RendererConfig::Backend resolve_backend()
 {
   // Copy CLI value before another Cmd_line call overwrites its shared buffer.
@@ -380,6 +384,7 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
     ff_render::NativeCommandBackend::ExpandedWorldScope scope(*native_backend,token,z.percent);
     draw(expanded,z.gatherExtraX(),z.gatherExtraY(),context);
   }
+  native_frame_zoom=z.percent;
   return true;
 }
 
@@ -557,6 +562,8 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 
 Screen *VD_sdl::get_screen (int mode)
 {
+  native_frame_zoom=100;
+  native_world_aim=false;
   check_browser_gl_loss();
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
@@ -745,6 +752,14 @@ void    VD_sdl::present (void)
     rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
+    const int input_zoom=ff_render::input_zoom_percent(
+      indexed_submitted && native_root.storage!=nullptr,native_world_aim,native_frame_zoom);
+    if(input_zoom>100) {
+      const auto aim=ff_render::stock_input_viewport({dst.x,dst.y,dst.w,dst.h,0},
+        screen_sx,screen_sy,320,screen_sy,input_zoom,out_w,out_h,win_w,win_h);
+      if(!aim.valid()) throw std::logic_error("invalid native aiming viewport");
+      rc.left=aim.x; rc.top=aim.y; rc.right=aim.x+aim.w; rc.bottom=aim.y+aim.h;
+    }
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))
     {
       mouse_rect=rc;

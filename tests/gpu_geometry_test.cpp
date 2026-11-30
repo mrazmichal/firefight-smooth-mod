@@ -472,5 +472,22 @@ int main()
       }
     }
   }
+  // Composed-frame input keeps the wire rectangle 320x200 and switches
+  // only for submitted native aiming frames, including high-DPI/wide output.
+  for(int percent=100;percent<=150;++percent) {
+    for(bool native : {false,true}) for(bool aiming : {false,true}) {
+      const int effective=ff_render::input_zoom_percent(native,aiming,percent);
+      if(effective!=(native&&aiming?percent:100)) return 165;
+      const auto z=ff_render::zoom_extent(426,200,effective);
+      const auto rect=ff_render::stock_input_viewport({20,40,1704,800,0},
+        426,200,320,200,effective,1800,900,900,450);
+      if(!rect.valid()) return 166;
+      const int l=int((20+1704.0*(z.width-320)/(2*z.width))/2);
+      const int r=int((20+1704.0*(z.width+320)/(2*z.width))/2);
+      const int top=int((40+800.0*(z.height-200)/(2*z.height))/2);
+      const int bottom=int((40+800.0*(z.height+200)/(2*z.height))/2);
+      if(rect.x!=l||rect.y!=top||rect.w!=r-l||rect.h!=bottom-top) return 167;
+    }
+  }
   return 0;
 }
