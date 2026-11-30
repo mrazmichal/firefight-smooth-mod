@@ -1011,7 +1011,8 @@ void Game::display_service(Screen& screen)
     lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
   // The zoom gate is owned by Video. Keep the stock path identical until
   // the expanded world, environment and input acceptance tests pass.
-  const bool expanded=Video::draw_expanded_world(screen,
+  // Menus, fades and paused frames keep the stock world/UI projection.
+  const bool expanded=display_nine && !paused && Video::draw_expanded_world(screen,
     [](Screen& target,int extra_x,int extra_y,void* context) {
       // Test-only guard: compare within the render pass, not just at ticks.
       if(Cmd_line::get_int("gpu_zoom_replay_test",0)==1 &&
