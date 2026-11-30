@@ -3,6 +3,13 @@ cmake_minimum_required(VERSION 3.16)
 if(NOT DEFINED FIREFIGHT OR NOT DEFINED DATA OR NOT DEFINED PREF)
   message(FATAL_ERROR "Missing replay configuration")
 endif()
+# Optional diagnostic: preserve the entire default matrix and A09 checks.
+# The level1 replay is not assumed to contain fog/cloud; require the known
+# background scope and retain all weather rows for subsequent mission selection.
+if(WEATHER_TRACE)
+  find_program(WEATHER_PYTHON NAMES python3 REQUIRED)
+  set(weather_args weather_trace=1)
+endif()
 foreach(wide IN ITEMS 0 1)
   foreach(zoom IN ITEMS 100 125 150)
     set(dir "${PREF}/wide${wide}_zoom${zoom}")
@@ -13,7 +20,7 @@ foreach(wide IN ITEMS 0 1)
     execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${dir}"
       --fast --demo level1 gl=1 gpu_native=1 gpu_indexed=0 gpu_zoom_replay_test=1
       zoom=${zoom} widescreen=${wide} fullscreen=0 scale=1 smooth=2 sos_none=1
-      replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 mission_render_every=1
+      replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 mission_render_every=1 ${weather_args}
       RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 540)
     file(WRITE "${dir}/stdout.log" "${stdout_log}")
     file(WRITE "${dir}/stderr.log" "${stderr_log}")
@@ -66,6 +73,20 @@ foreach(wide IN ITEMS 0 1)
         message(FATAL_ERROR "Different ${kind} trace: ${dir}")
       endif()
     endforeach()
+    if(WEATHER_TRACE)
+      set(expanded_arg "")
+      if(zoom GREATER 100)
+        set(expanded_arg --expanded)
+      endif()
+      execute_process(COMMAND "${WEATHER_PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_weather_trace.py"
+        "${dir}/stdout.log" --require background-scope ${expanded_arg}
+        RESULT_VARIABLE weather_result OUTPUT_VARIABLE weather_report ERROR_VARIABLE weather_error)
+      file(WRITE "${dir}/weather-report.json" "${weather_report}")
+      if(NOT "${weather_result}" STREQUAL "0")
+        message(FATAL_ERROR "Weather trace validation failed: ${dir}: ${weather_error}")
+      endif()
+      message(STATUS "Weather command evidence: ${weather_report}")
+    endif()
     message(STATUS "Zoom replay passed: wide=${wide} zoom=${zoom}")
   endforeach()
 endforeach()
