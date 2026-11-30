@@ -466,6 +466,15 @@ void Video::draw_zoom_hud(Screen& stock,int percent,void (*draw)(Screen&))
   if(!native_backend || &stock!=&last_screen || !draw ||
      !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
     throw std::logic_error("native HUD requires stock root");
+  // Keep the stock world origin for subsequent legacy overlay callers.
+  // The HUD itself must not inherit camera residuals or position.
+  struct RestoreHudOrigin {
+    Screen& screen;
+    int x,y;
+    ~RestoreHudOrigin() { screen.clear_fine(); screen.origin(x,y); }
+  } restore{stock,stock.ox,stock.oy};
+  stock.clear_fine();
+  stock.origin(0,0);
   ff_render::NativeCommandBackend::ProjectionScope scope(
     *native_backend,ff_render::NativeProjectionScope::hud,percent);
   draw(stock);

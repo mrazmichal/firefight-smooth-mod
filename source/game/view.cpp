@@ -82,8 +82,9 @@ void View::run(Screen& screen,int plane)
 void View::run_hud(Screen& screen)
 {
   DBG_CHECK(initialized);
+  // Deferred HUD is screen-relative, never inherits the world camera.
   screen.clear_fine();
-  screen.origin(-world->get_x(),-world->get_y());
+  screen.origin(0,0);
   for(int i=1;i<View::AFTERSHD;i++)
     for(int j=begin[9][i];j!=NIL;j=space[j].next)
       if(Myship *ship=dynamic_cast<Myship*>(space[j].ptr))
