@@ -62,6 +62,7 @@ unsigned midpoint_frames=0,midpoint_between=0;
 double alpha=1;
 // Opt-in frame diagnostics, separate from the rolling FPS HUD counters.
 bool frame_trace=false;
+bool camera_trace=false;
 unsigned long frame_trace_seq=0;
 unsigned frame_trace_ticks=0;
 double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
@@ -276,6 +277,7 @@ void Smooth::mission_start(void)
   midpoint_frames=midpoint_between=0;
   init();
   frame_trace=Cmd_line::get_int("frame_trace",0)!=0;
+  camera_trace=Cmd_line::get_int("camera_trace",0)==1 && !Comm::headless;
   frame_trace_seq=frame_trace_ticks=0;
   frame_trace_step=frame_trace_prev=frame_trace_interval=0;
   const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
@@ -683,13 +685,22 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   // Preserve the original integer shift for all legacy paths. The exact
   // shift is relative to the same simulation camera and object anchor.
   long long x,y,cx,cy;
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
-     visual_position(v,x,y,cx,cy)) {
+  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view());
+  if(native && visual_position(v,x,y,cx,cy)) {
     const int s=scale();
     screen.set_fine_exact(refx,refy,fx,fy,
       ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
       ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
   } else screen.set_fine(refx,refy,fx,fy);
+  // Log the actual world-object shift, never a radar or HUD projection.
+  if(camera_trace && v==ship_v) {
+    const int s=scale();
+    const long long rx=ship_fine.x-cam.x,ry=ship_fine.y-cam.y;
+    const long long px=(static_cast<long long>(ax)-sim_cam_x)*s+fx;
+    const long long py=(static_cast<long long>(ay)-sim_cam_y)*s+fy;
+    MESSAGE("CAMERATRACE tick=%d alpha=%.6f native=%d scale=%d relative16=%lld,%lld legacy=%lld,%lld",
+      KbdStat::local_frame(),alpha,int(native),s,rx,ry,px,py);
+  }
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
