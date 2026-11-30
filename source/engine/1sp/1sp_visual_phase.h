@@ -60,6 +60,17 @@ inline int wrap_visual_anchor(int anchor,int period,int scale,int rounded,double
   const double position=double(anchor)+(double(rounded)+residual)/scale;
   return anchor-int(std::floor(position/period))*period;
 }
+// Normalize a native periodic anchor using the exact fixed-point shift,
+// including shifts spanning more than one period. Game coordinates are bounded.
+inline int wrap_fixed_anchor(int anchor,int period,int scale,std::int64_t shift) {
+  if(period<=0 || scale<=0) return anchor;
+  const std::int64_t unit=std::int64_t(scale)*65536;
+  const std::int64_t span=unit*period;
+  const std::int64_t pos=std::int64_t(anchor)*unit+shift;
+  auto turns=pos/span;
+  if(pos%span<0) --turns;
+  return int(std::int64_t(anchor)-turns*period);
+}
 // Interpolate backwards from the current tick using its actual displacement.
 // A respawn supplies zero displacement; wrap only the visual anchor.
 inline double weather_anchor(int current,int displacement,double alpha,int period) {

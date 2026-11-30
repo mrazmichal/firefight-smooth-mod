@@ -104,6 +104,15 @@ int main()
       const auto actual=std::int64_t(scale)*gather*65536-shift;
       if(actual!=std::int64_t(expected*65536)) return 216;
     }
+  // Exact periodic fog anchors: signed multi-period shifts and seam ties.
+  for(int scale : {2,4,6,8}) for(int anchor : {-300,-100,-1,0,1,100,300})
+    for(int turns=-4;turns<=4;++turns) for(int fraction : {-1,0,1,32768}) {
+      const auto unit=std::int64_t(scale)*65536;
+      const auto shift=std::int64_t(turns)*100*unit+fraction;
+      const int wrapped=ff_render::wrap_fixed_anchor(anchor,100,scale,shift);
+      const auto pos=wrapped*unit+shift;
+      if(pos<0||pos>=100*unit||(wrapped-anchor)%100!=0) return 217;
+    }
   // Native viewport math, independent of the CPU framebuffer scale.
   ViewTransform native{};
   for(int height : {1080,1440,2160}) {

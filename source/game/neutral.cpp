@@ -865,10 +865,8 @@ void Fog::draw_object(Screen& screen,int plane)
       const auto dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
       // Re-evaluate the periodic anchor using the exact residual so the
       // four wrapped draws cover the same domain across a fractional seam.
-      if(static_cast<long long>(x)*s+dx>=xsize*s) x-=xsize;
-      if(static_cast<long long>(x)*s+dx<0) x+=xsize;
-      if(static_cast<long long>(y)*s+dy>=ysize*s) y-=ysize;
-      if(static_cast<long long>(y)*s+dy<0) y+=ysize;
+      x=ff_render::wrap_fixed_anchor(x,xsize,Smooth::pixels_per_unit(),dx);
+      y=ff_render::wrap_fixed_anchor(y,ysize,Smooth::pixels_per_unit(),dy);
       screen.set_fine_exact(0,0,visual_fx,visual_fy,dx,dy);
     } else screen.set_fine(0,0,visual_fx,visual_fy);
   }
