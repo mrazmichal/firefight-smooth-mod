@@ -66,12 +66,12 @@ unsigned long frame_trace_seq=0;
 unsigned frame_trace_ticks=0;
 double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
 double frame_trace_convert=0,frame_trace_present=0;
-// Ordinary builds stay gated; explicit desktop validation builds allow
-// the existing opt-in, with all per-frame eligibility checks unchanged.
-#ifdef FF_PREDICTION_VALIDATION
-constexpr bool validated_prediction=true;
-#else
+// Desktop prediction is an experimental explicit opt-in. Web remains gated
+// until browser validation; per-frame eligibility and fallback are unchanged.
+#ifdef __EMSCRIPTEN__
 constexpr bool validated_prediction=false;
+#else
+constexpr bool validated_prediction=true;
 #endif
 bool prediction_requested=false;
 int forecast_heading=-1;
@@ -281,8 +281,13 @@ void Smooth::mission_start(void)
   const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
     smooth_mode,validated_prediction,Comm::headless);
   prediction_requested=prediction==RendererConfig::Prediction::enabled;
-  if(prediction_requested)
+  if(prediction_requested) {
+#ifdef FF_PREDICTION_VALIDATION
     MESSAGE("prediction enabled: experimental desktop validation mode");
+#else
+    MESSAGE("prediction enabled: experimental desktop opt-in");
+#endif
+  }
   else if(prediction==RendererConfig::Prediction::pending_validation)
     MESSAGE("prediction requested: validation pending; using interpolation");
   else if(prediction==RendererConfig::Prediction::incompatible)

@@ -33,7 +33,7 @@ For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or
 | `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
 | `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
 | `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
-| `presentation=2` | Requests active local prediction, currently gated to builds configured with `FF_PREDICTION_VALIDATION`. Requires `smooth=2` and graphical output; ordinary builds retain interpolation. |
+| `presentation=2` | Experimental local prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Web prediction remains gated. |
 
 The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
 
