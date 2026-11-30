@@ -36,6 +36,7 @@ static struct RestartWorldExtent {
 } restart_world_extent;
 // Opt-in presentation-only lifecycle trace; reset for every full mission.
 static bool lifecycle_trace=false;
+static bool mission_transition_test=false;
 static int lifecycle_presented_state=-1;
 static int lifecycle_drawn_state=-1;
 void restart_trace_arm_present() { restart_present_pending=true; }
@@ -576,22 +577,27 @@ void Game::main_loop(void)
          !NoNet::is_network_mode() && !KbdStat::is_demo() && !paused &&
          !Menu::in_use() && !Fade::in_use() && !gamemanager->get_restart() &&
          ++mission_ticks>=unsigned(restart_test_tick)) {
-        if (Cmd_line::get_int("mission_transition_test",0)==1 &&
-            Cmd_line::get_int("restart_test_autostart",0)==1 && lifecycle_trace &&
-            !Eem::untimed && !Comm::headless && lifecycle_presented_state==0)
+        if (mission_transition_test)
         {
-          MESSAGE("MISSIONTRANSITIONTRACE end-request %d",Pilot::get_level());
-          throw TerminateMission();
+          // Wait for a real gameplay submission rather than substituting a restart.
+          if (lifecycle_presented_state==0)
+          {
+            MESSAGE("MISSIONTRANSITIONTRACE end-request %d",Pilot::get_level());
+            throw TerminateMission();
+          }
         }
-        Myship* ship=NoNet::get_ship(NoNet::get_this_id());
-        if(!restart_test_death || (ship && ship->is_alive())) {
-          restart_test_requested=true;
-          if(restart_test_death) {
-            MESSAGE("RESTARTTRACE test-death %d",KbdStat::local_frame());
-            ship->get_user()->decrease_life(ship->get_life());
-          } else {
-            MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
-            gamemanager->set_restart(GameManager::RESTART);
+        else
+        {
+          Myship* ship=NoNet::get_ship(NoNet::get_this_id());
+          if(!restart_test_death || (ship && ship->is_alive())) {
+            restart_test_requested=true;
+            if(restart_test_death) {
+              MESSAGE("RESTARTTRACE test-death %d",KbdStat::local_frame());
+              ship->get_user()->decrease_life(ship->get_life());
+            } else {
+              MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
+              gamemanager->set_restart(GameManager::RESTART);
+            }
           }
         }
       }
@@ -711,6 +717,9 @@ void Game::render_frame(int stepped)
     lifecycle_presented_state=lifecycle_drawn_state;
     const char* state=lifecycle_drawn_state==2?"menu":lifecycle_drawn_state==1?"paused":"gameplay";
     MESSAGE("LIFECYCLETRACE %s-present %d",state,Pilot::get_level());
+    if(mission_transition_test && lifecycle_drawn_state==0)
+      MESSAGE("MISSIONTRANSITIONTRACE gameplay-present %d backend=%s",
+        Pilot::get_level(),(char*)vd_sdl_presentation_submission_backend());
   }
   if(restart_present_pending && restart_gameplay_drawn &&
      vd_sdl_presentation_submission_serial()!=submission_before) {
@@ -1301,13 +1310,14 @@ void Game::go(void)
   {
     Pilot::freeze();
     Pilot::set_level(0);
+    // Only the explicit, timed local diagnostic can schedule a second mission.
+    mission_transition_test=Cmd_line::get_int("mission_transition_test",0)==1 &&
+      Cmd_line::get_int("lifecycle_trace",0)==1 && !Eem::untimed && !Comm::headless &&
+      !KbdStat::is_demo() && GameManager::level_descript.size("missions_order")>1;
     MESSAGE("RESTARTTRACE autostart");
     play();
-    // Explicit lifecycle harness only: after normal mission teardown, load a
-    // different mission in the same process, without changing campaign progress.
-    if (Cmd_line::get_int("mission_transition_test",0)==1 &&
-        Cmd_line::get_int("lifecycle_trace",0)==1 &&
-        !KbdStat::is_demo() && GameManager::level_descript.size("missions_order")>1)
+    // After normal mission teardown, load a different mission in this process.
+    if (mission_transition_test)
     {
       Pilot::set_level(1);
       play();
