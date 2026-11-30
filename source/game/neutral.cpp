@@ -953,7 +953,27 @@ void Night::draw_object(Screen& screen,int plane)
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
-
+  if(screen.visual_offset_x || screen.visual_offset_y) {
+    const int block=screen.convert(1);
+    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
+    // Partition rather than overlap LUT applications. Pixel clips preserve
+    // the exact centered join even when the world extent is odd.
+    ff_render::night_axis_clips(screen.real_sx,w,screen.real_ox,block,
+      [&](int dx,int sx,int cw) {
+        ff_render::night_axis_clips(screen.real_sy,h,screen.real_oy,block,
+          [&](int dy,int sy,int ch) {
+            Screen clip;
+            clip.init_visual_pixels(screen,dx,dy,cw,ch);
+            clip.visual_offset_x=-sx;
+            clip.visual_offset_y=-sy;
+            clip.origin(0,0);
+            for(int i=0;i<get_phases_num()-status;++i)
+              clip.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
+          });
+      });
+    screen.origin(ox,oy);
+    return;
+  }
 
   for(int i=0;i<get_phases_num()-status;i++)
   {

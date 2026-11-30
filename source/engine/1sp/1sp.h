@@ -231,6 +231,8 @@ public:
     { init (scr,x,y,sx,sy,type); }
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
   void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
+  // Native-only clipped picture-pixel view, including half-world-unit edges.
+  void init_visual_pixels(Screen& root,int x,int y,int w,int h);
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje

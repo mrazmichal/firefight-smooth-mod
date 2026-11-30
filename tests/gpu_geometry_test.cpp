@@ -447,5 +447,30 @@ int main()
       if(xs!=expected_x || ys!=expected_y) return 159;
     }
   }
+  // Night mask partition: every destination pixel is covered once,
+  // the central mask is unchanged and all reflected samples stay in bounds.
+  for(int zoom=100;zoom<=150;++zoom) for(int block : {2,4,6}) {
+    const auto z=ff_render::zoom_extent(320,200,zoom);
+    for(int stock : {320*block,200*block}) {
+      const int extent=(stock==320*block?z.width:z.height)*block;
+      const int start=(extent-stock)/2;
+      std::vector<int> samples(extent,-1);
+      bool valid=true;
+      ff_render::night_axis_clips(extent,stock,start,block,[&](int dst,int src,int len) {
+        if(dst<0||src<0||len<=0||dst+len>extent||src+len>stock) {valid=false;return;}
+        for(int p=0;p<len;++p) {
+          if(samples[dst+p]!=-1) valid=false;
+          samples[dst+p]=src+p;
+        }
+      });
+      if(!valid) return 160;
+      for(int p=0;p<extent;++p) {
+        if(samples[p]<0) return 161;
+        if(p>=start && p<start+stock && samples[p]!=p-start) return 162;
+        if(p<start && samples[p]>=5*block) return 163;
+        if(p>=start+stock && samples[p]<stock-5*block) return 164;
+      }
+    }
+  }
   return 0;
 }

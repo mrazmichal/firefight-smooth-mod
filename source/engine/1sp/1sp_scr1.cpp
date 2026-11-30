@@ -571,6 +571,20 @@ void Screen::init_visual(const ff_render::SurfaceView& view,int _sx,int _sy,int 
   surface_=view;
 }
 
+void Screen::init_visual_pixels(Screen& root,int x,int y,int w,int h)
+{
+  if(root.type!=Spr::hires || !ff_render::ScopedRenderTarget::nativeOwns(root.render_view()) ||
+     w<=0 || h<=0 || !ff_render::contains({0,0,root.real_sx,root.real_sy},{x,y,w,h}))
+    throw std::logic_error("invalid native pixel view");
+  const int block=root.convert(1);
+  xinit(this,(w+block-1)/block,(h+block-1)/block,root.real_llen,root.type,&root);
+  real_sx=w; real_sy=h;
+  const int py=Video::upside_down?root.real_sy-y-h:y;
+  surface_=root.surface_.subview({x,py,w,h});
+  // This pixel-aligned view is transient, not a reinitializable legacy child.
+  onscreen=nullptr;
+}
+
 void Screen::reinit (int _type)
 {
   int _ox=ox, _oy=oy;

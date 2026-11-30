@@ -70,6 +70,23 @@ inline int night_edge_column(int distance) {
   const int phase=(distance-1)%6;
   return 1+(phase<=3?phase:6-phase);
 }
+// Partition an expanded picture axis into non-overlapping clips. Each
+// clip samples the stock mask at source (top-down picture pixels).
+// Edge blocks preserve the legacy dither reflection, even at half-unit joins.
+template<class F> inline void night_axis_clips(int extent,int stock,int start,int block,F emit) {
+  if(block<=0||stock<5*block||start<0||extent<stock||start>extent-stock) return;
+  emit(start,0,stock);
+  for(int end=start,d=0;end>0;++d) {
+    const int len=std::min(block,end);
+    emit(end-len,night_edge_column(d)*block+block-len,len);
+    end-=len;
+  }
+  for(int pos=start+stock,d=0;pos<extent;++d) {
+    const int len=std::min(block,extent-pos);
+    emit(pos,stock-(night_edge_column(d)+1)*block,len);
+    pos+=len;
+  }
+}
 // All conditions are supplied by the game; this policy never reads live state.
 struct PredictionEligibility {
   bool requested=false, timed=false, consecutive=false, local_ship=false;
