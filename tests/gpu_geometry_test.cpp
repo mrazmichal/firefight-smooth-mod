@@ -430,5 +430,22 @@ int main()
   ff_render::background_repeats(0,0,100,[&](int){++emitted;});
   ff_render::background_repeats(0,10,0,[&](int){++emitted;});
   if(emitted) return 158;
+  // Expanded weather copies retain the stock torus and include fractional
+  // anchors crossing either seam. Check against an independent lattice.
+  for(int percent=100;percent<=150;++percent) {
+    const auto z=ff_render::zoom_extent(320,200,percent);
+    const int ex=z.gatherExtraX(),ey=z.gatherExtraY();
+    for(double x : {0.0,0.25,319.75}) for(double y : {0.0,0.5,199.75}) {
+      std::vector<double> xs,ys,expected_x,expected_y;
+      ff_render::weather_repeats(x,320,-ex-1,320+ex,[&](double p){xs.push_back(p);});
+      ff_render::weather_repeats(y,200,-ey-1,200+ey,[&](double p){ys.push_back(p);});
+      for(int k=-3;k<=3;++k) {
+        const double px=x+k*320,py=y+k*200;
+        if(px>=-ex-1 && px<320+ex) expected_x.push_back(px);
+        if(py>=-ey-1 && py<200+ey) expected_y.push_back(py);
+      }
+      if(xs!=expected_x || ys!=expected_y) return 159;
+    }
+  }
   return 0;
 }

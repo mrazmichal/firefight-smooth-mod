@@ -1,6 +1,18 @@
 #include <1sp_visual_phase.h>
 #include "headers.h"
 
+// Only the expanded visual Screen carries these offsets. Keep all
+// simulation weather periods and particle counts at their stock values.
+static void weather_margins(const Screen& screen,int& ex,int& ey)
+{
+  ex=Video::wide_extra;
+  ey=0;
+  if(screen.visual_offset_x || screen.visual_offset_y) {
+    ex+=(screen.sx-Mp::SX-2*Video::wide_extra+1)/2;
+    ey=(screen.sy-Mp::SY+1)/2;
+  }
+}
+
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
 Posit(_x,_y,chl),
@@ -860,7 +872,19 @@ void Fog::draw_object(Screen& screen,int plane)
       screen.set_fine_exact(0,0,visual_fx,visual_fy,dx,dy);
     } else screen.set_fine(0,0,visual_fx,visual_fy);
   }
-  for(int i=0;i<get_phases_num();i++)
+  int ex,ey; weather_margins(screen,ex,ey);
+  if((screen.visual_offset_x || screen.visual_offset_y) && xsize>0 && ysize>0) {
+    for(int i=0;i<get_phases_num();++i) {
+      const auto& phase=get_sprite()[i];
+      const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
+      const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
+      ff_render::weather_repeats(x,xsize,-ex-mx,Mp::SX+ex+mx,[&](double px) {
+        ff_render::weather_repeats(y,ysize,-ey-my,Mp::SY+ey+my,[&](double py) {
+          screen.shape(int(px),int(py),get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+        });
+      });
+    }
+  } else for(int i=0;i<get_phases_num();i++)
   {
     screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
     screen.shape(x-xsize,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
@@ -1146,16 +1170,17 @@ void Rain::run(void)
 template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
-  const int ex=Video::wide_extra;
+  int ex,ey; weather_margins(screen,ex,ey);
+  const bool expanded=screen.visual_offset_x || screen.visual_offset_y;
   const double alpha=Smooth::weather_fraction();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && alpha<1.0) {
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
     const int block=screen.convert(1);
     for(int i=0;i<count;++i) {
       const auto& p=particles[i];
       const double x=ff_render::weather_anchor(p.x,p.visual_dx,alpha,Mp::SX);
       const double y=ff_render::weather_anchor(p.y,p.visual_dy,alpha,Mp::SY);
       ff_render::weather_repeats(x,Mp::SX,-ex-1,Mp::SX+ex,[&](double px) {
-        ff_render::weather_repeats(y,Mp::SY,-1,Mp::SY,[&](double py) {
+        ff_render::weather_repeats(y,Mp::SY,-ey-1,Mp::SY+ey,[&](double py) {
           ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
           c.area={0,0,block,block};
           c.logicalRectangleOrigin=true;
@@ -1585,7 +1610,18 @@ void Cloud::draw_object(Screen& screen,int plane)
           static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1)));
       } else screen.set_fine(0,0,offset.fx,offset.fy);
     }
-    screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+    int ex,ey; weather_margins(screen,ex,ey);
+    if((screen.visual_offset_x || screen.visual_offset_y) &&
+       (ex>overscan || ey>overscan)) {
+      const auto& phase=get_sprite()[t->spr];
+      const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
+      const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
+      ff_render::weather_repeats(t->x,Mp::SX+2*overscan,-ex-mx,Mp::SX+ex+mx,[&](double px) {
+        ff_render::weather_repeats(t->y,Mp::SY+2*overscan,-ey-my,Mp::SY+ey+my,[&](double py) {
+          screen.put(int(px),int(py),get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+        });
+      });
+    } else screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
