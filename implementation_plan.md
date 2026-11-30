@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 21; TODO: 33; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 18; VERIFYING: 29; DEFERRED: 0.
-- Implementační progres: 68/101 (67.3 %).
+- Celkem: 101 kroků; DONE: 21; TODO: 32; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 18; VERIFYING: 30; DEFERRED: 0.
+- Implementační progres: 69/101 (68.3 %).
 - Akceptovaný progres: 21/101 (20.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **F11**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **F12**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -253,7 +253,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | F08 | VERIFYING | Změřit výkon | Frame trace, GPU counters | Stejná scéna/revize/config, CPU vs GPU, 1080p a další dostupné rozlišení; frame time a submissions. | Parametrizovaný timed level1 CPU/native, 1080p/1440p, stejný drawable, bez captures, FRAMETRACE a draw counters, A09 trace a zero GPU transfers. Software GL diagnostika `[gpu-parity]` vyžádána; výsledky a HW měření pending. |
 | F09 | DONE | Rozhodnout o optimalizačních volbách | Renderer config | Zdokumentovat měřený přínos či důvod ponechání opt-in; žádná neautorizovaná změna defaultu. | Atlas/batching zůstávají opt-in: historická replay parity nestačí k prokázání přínosu, aktuální F08 timing a HW evidence chybí. Default nezměněn; batch vyžaduje atlas. |
 | F10 | IMPLEMENTED | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | main.cpp sjednocuje explicitní renderer/zoom/presentation/widescreen/atlas/batch a trace URL/CLI přepínače s key=value. Dokumentace kombinací a runtime pending; predikční gate nezměněna. |
-| F11 | TODO | Ověřit Node/headless | Node Emscripten preset | Build a demo bez GPU závislosti; replay invariant. | — |
+| F11 | VERIFYING | Ověřit Node/headless | Node Emscripten preset | Build a demo bez GPU závislosti; replay invariant. | Explicitní CPU CLI, zákaz grafické aktivace, level1 A09 hash/4278 ticků a stávající cadence matrix. [Node CI 46482407339](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46482407339) na 2d10b2b PASS; nové Node ověření `[ci-web]` vyžádáno. |
 | F12 | TODO | Sestavit web | Web Emscripten preset | Úspěšný build a lokálně servírovaná stránka; žádný deployment. | — |
 | F13 | TODO | Ověřit JSPI | Reálný browser, existující smoke | CPU i strict GPU pokud podporováno; Ready, mise, restart, zoom/predikce v podporovaných režimech. | — |
 | F14 | TODO | Ověřit Asyncify | Reálný browser s ?asyncify | Stejná matice jako JSPI; jedna pacing cesta, bez zablokování. | — |
