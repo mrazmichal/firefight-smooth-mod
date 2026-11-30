@@ -15,7 +15,12 @@ else
   "$@" >"$log" 2>&1 &
 fi
 game=$!
+capture_pid=""
 cleanup() {
+  if [[ -n "$capture_pid" ]]; then
+    kill "$capture_pid" 2>/dev/null || true
+    wait "$capture_pid" 2>/dev/null || true
+  fi
   xdotool keyup Up Left Right 2>/dev/null || true
   kill "$game" 2>/dev/null || true
   wait "$game" 2>/dev/null || true
@@ -45,6 +50,19 @@ done
 grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log"
 xdotool windowfocus --sync "$window"
 [[ $(xdotool getwindowfocus) == "$window" ]]
+# Record the displayed X11 window during the same movement scenario. This
+# is visual evidence, not a render-cadence measurement or a CPU pixel read.
+if [[ ${PREDICTION_CAPTURE:-0} == 1 ]]; then
+  video="$(dirname "$log")/prediction.mp4"
+  ffmpeg -nostdin -hide_banner -loglevel warning -y \
+    -f x11grab -framerate 30 -draw_mouse 0 -window_id "$window" -i "$DISPLAY" \
+    -t 10 -an -c:v libx264 -preset ultrafast -threads 1 -crf 18 \
+    -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -pix_fmt yuv420p -movflags +faststart \
+    "$video" >"$video.log" 2>&1 &
+  capture_pid=$!
+  sleep 0.5
+  kill -0 "$capture_pid" 2>/dev/null || { cat "$video.log"; exit 1; }
+fi
 # Default keyboard mapping: Up thrust, Left/Right turn (tests/input/mission1.txt).
 xdotool keydown Up
 sleep 2
@@ -58,6 +76,20 @@ sleep 1
 xdotool keyup Right
 sleep 2
 [[ $(xdotool getwindowfocus) == "$window" ]]
+if [[ -n "$capture_pid" ]]; then
+  if ! wait "$capture_pid"; then
+    cat "$video.log"
+    exit 1
+  fi
+  capture_pid=""
+  frames=$(ffprobe -v error -select_streams v:0 -count_frames \
+    -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "$video")
+  if [[ ! "$frames" =~ ^[0-9]+$ ]] || ((frames < 240)); then
+    echo "Incomplete prediction recording: $video ($frames decoded frames)" >&2
+    exit 1
+  fi
+  echo "Prediction recording: $video ($frames decoded frames)"
+fi
 if ! wait "$game"; then
   cat "$log"
   exit 1

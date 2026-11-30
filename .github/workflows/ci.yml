@@ -274,7 +274,7 @@ jobs:
       - name: Build desktop prediction validation binary
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg
           cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=ON -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g
           cmake --build --preset linux-gcc-release --target firefight
       - name: Exercise timed local mission and verify forecast samples
@@ -300,7 +300,7 @@ jobs:
                 exit 1
               }
               printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini" || exit 1
-              PREDICTION_GDB=1 timeout 180s xvfb-run -a bash tests/prediction_input.sh \
+              PREDICTION_CAPTURE=1 PREDICTION_GDB=1 timeout 180s xvfb-run -a bash tests/prediction_input.sh \
                 "$log" "$expected" build/linux-gcc/source/Release/firefight \
                 --data "$PWD/data" --pref "$pref" --quit-after 90 \
                 renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
