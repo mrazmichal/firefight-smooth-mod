@@ -1014,12 +1014,24 @@ static int expanded_world_binding()
       throw 1;
     } catch(int) {}
     if(!ScopedRenderTarget::nativeOwns(l)||ScopedRenderTarget::owns(e)) return 216;
+    // The ship panel uses the stock token but the centered world scale.
+    // Throw inside the scope to prove subsequent overlay projection recovers.
+    try {
+      NativeCommandBackend::ProjectionScope hud(native,NativeProjectionScope::hud,150);
+      Command panel(Operation::rectangle,l); panel.area={0,0,1,1}; panel.color=66;
+      ScopedRenderTarget::execute(panel,cpu);
+      panel.area={9,7,1,1}; panel.color=67;
+      ScopedRenderTarget::execute(panel,cpu);
+      throw 2;
+    } catch(int) {}
     Command overlay(Operation::rectangle,l); overlay.area={4,3,1,1}; overlay.color=77;
     ScopedRenderTarget::execute(overlay,cpu);
     const auto raw=ScopedRenderTarget::capture(l);
     if(raw.size()!=720) return 217;
     for(int y=0;y<24;++y) for(int x=0;x<30;++x) {
       const int expected=x<2&&y<2?42:x>=28&&y>=22?43:
+        x>=5&&x<7&&y>=4&&y<6?66:
+        x>=23&&x<25&&y>=18&&y<20?67:
         x>=12&&x<15&&y>=9&&y<12?77:0;
       if(raw[size_t(y)*30+x]!=expected) return 218;
     }
