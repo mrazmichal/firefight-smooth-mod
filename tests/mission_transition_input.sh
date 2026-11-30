@@ -17,14 +17,14 @@ for level in 0 1; do
   found=0
   for ((i=0;i<600;i++)); do
     kill -0 "$game"
-    if grep -Eq "LIFECYCLETRACE gameplay-present $level$" "$log"; then
+    if grep -Eq "MISSIONTRANSITIONTRACE gameplay-present $level backend=gpu-gl$" "$log"; then
       found=1
       break
     fi
     sleep .1
   done
   ((found)) || { echo "Missing gameplay for mission $level" >&2; exit 1; }
-  window=$(xdotool search --onlyvisible --pid "$game" | head -n 1)
+  window=$(xdotool search --onlyvisible --pid "$game" | head -n 1) || true
   [[ -n "$window" ]]
   image="$(dirname "$log")/mission-$level.png"
   import -window "$window" "$image"
@@ -37,6 +37,10 @@ for level in 0 1; do
   fi
 done
 wait "$game"
+if cmp -s "$(dirname "$log")/mission-0.png" "$(dirname "$log")/mission-1.png"; then
+  echo "Identical screenshots from distinct missions" >&2
+  exit 1
+fi
 python3 "$(dirname "$0")/check_mission_transition.py" "$log"
 grep -Eq 'LIFECYCLETRACE mission-end 1$' "$log"
 grep -Eq 'MISSIONTRANSITIONTRACE end-request 0$' "$log"
