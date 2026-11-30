@@ -1,4 +1,5 @@
 #include "../source/engine/1ee/1ee_mouse_geometry.h"
+#include "../source/engine/1ee/1ee_scan_match.h"
 #include "1sp_viewport.h"
 #include "1sp_visual_phase.h"
 #include "1sp_gpu_effects.h"
@@ -740,5 +741,16 @@ int main()
       p.supported_motion=ff_render::prediction_input_supported(device,ignored,message);
       if(ff_render::prediction_allowed(p)!=((device==0||device==1)&&!ignored&&!message)) return 235;
     }
+  // Match primary aliases and exact parallel bindings to the tick protocol.
+  for(unsigned low=1;low<128;++low)
+    for(unsigned extended=0;extended<2;++extended)
+      for(unsigned scan=0;scan<256;++scan)
+        for(unsigned aliases=0;aliases<2;++aliases) {
+          const unsigned raw=low|(extended?0xe000:0);
+          const bool expected=scan!=0 && (scan%128)==low && (aliases || (scan/128)==extended);
+          if(ff_input::live_scan_matches(raw,scan,aliases)!=expected) return 236;
+        }
+  for(unsigned scan=0;scan<256;++scan)
+    if(ff_input::live_scan_matches(0,scan,true)||ff_input::live_scan_matches(0,scan,false)) return 237;
   return 0;
 }

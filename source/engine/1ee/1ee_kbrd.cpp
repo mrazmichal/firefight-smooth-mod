@@ -1,4 +1,5 @@
 #include "1ee_hdrs.h"
+#include "1ee_scan_match.h"
 #include <SDL.h>
 
 //----------------------------------------------------------------------------
@@ -630,10 +631,7 @@ int Kbd::live_scan(unsigned char scan,bool aliases)
   const Uint8 *keys=SDL_GetKeyboardState(NULL);
   if (!scan||!SDL_GetKeyboardFocus()||!keys) return 0;
   for (size_t i=0;i<sizeof(set1_codes)/sizeof(set1_codes[0]);++i) {
-    const unsigned short raw=set1_codes[i].set1;
-    if (!raw) continue;
-    const unsigned char code=(raw&127)|((raw&0xff00)?128:0);
-    if ((aliases?(code&127)==(scan&127):code==scan)&&keys[set1_codes[i].sdl]) return 1;
+    if (ff_input::live_scan_matches(set1_codes[i].set1,scan,aliases)&&keys[set1_codes[i].sdl]) return 1;
   }
   return 0;
 }
