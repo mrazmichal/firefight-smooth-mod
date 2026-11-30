@@ -4,6 +4,10 @@ if(NOT DEFINED FIREFIGHT OR NOT DEFINED DATA OR NOT DEFINED PREF)
   message(FATAL_ERROR "Missing replay configuration")
 endif()
 # Optional diagnostic: preserve the entire default matrix and A09 checks.
+# The focused CI workflow opts in through the inherited CTest environment.
+if(NOT DEFINED WEATHER_TRACE AND "$ENV{FF_WEATHER_TRACE}" STREQUAL "1")
+  set(WEATHER_TRACE ON)
+endif()
 # The level1 replay is not assumed to contain fog/cloud; require the known
 # background scope and retain all weather rows for subsequent mission selection.
 if(WEATHER_TRACE)
