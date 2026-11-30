@@ -4,6 +4,12 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
+# Capture rate is independent of the game's render or simulation cadence.
+capture_fps=${PREDICTION_CAPTURE_FPS:-30}
+case "$capture_fps" in
+  30|60) ;;
+  *) echo "Unsupported prediction capture rate: $capture_fps (expected 30 or 60)" >&2; exit 1 ;;
+esac
 # Enable the projection trace for the existing CPU/GPU prediction scenarios.
 case "$expected" in
   cpu-gl) camera_backend=cpu ;;
@@ -62,7 +68,7 @@ xdotool windowfocus --sync "$window"
 if [[ ${PREDICTION_CAPTURE:-0} == 1 ]]; then
   video="$(dirname "$log")/prediction.mp4"
   ffmpeg -nostdin -hide_banner -loglevel warning -y \
-    -f x11grab -framerate 30 -draw_mouse 0 -window_id "$window" -i "$DISPLAY" \
+    -f x11grab -framerate "$capture_fps" -draw_mouse 0 -window_id "$window" -i "$DISPLAY" \
     -t 10 -an -c:v libx264 -preset ultrafast -threads 1 -crf 18 \
     -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -pix_fmt yuv420p -movflags +faststart \
     "$video" >"$video.log" 2>&1 &
@@ -91,11 +97,11 @@ if [[ -n "$capture_pid" ]]; then
   capture_pid=""
   frames=$(ffprobe -v error -select_streams v:0 -count_frames \
     -show_entries stream=nb_read_frames -of default=noprint_wrappers=1:nokey=1 "$video")
-  if [[ ! "$frames" =~ ^[0-9]+$ ]] || ((frames < 240)); then
+  if [[ ! "$frames" =~ ^[0-9]+$ ]] || ((frames < 8 * capture_fps)); then
     echo "Incomplete prediction recording: $video ($frames decoded frames)" >&2
     exit 1
   fi
-  echo "Prediction recording: $video ($frames decoded frames)"
+  echo "Prediction recording: $video ($frames decoded frames; requested ${capture_fps} fps)"
 fi
 if ! wait "$game"; then
   cat "$log"
