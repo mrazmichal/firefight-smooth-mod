@@ -1,34 +1,23 @@
-name: Pages
+name: Branch Web Build
 
-# Build stable and CPU/GPU integration automatically; refresh GPU snapshot only on request.
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: [CI]
-    branches: [cpuGpuIntegrationMerge]
-    types: [completed]
   push:
-    branches: [main]
+    branches: ['**']
     paths-ignore:
-      - 'docker/**'
-      - '.github/workflows/build-image.yml'
       - 'docs/**'
       - '**/*.md'
 
 permissions:
   contents: read
-  packages: read
 
-# Serialize deployments from all branches.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: web-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    strategy:
-      matrix:
-        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot') && '[{"ref":"main","variant":"stable"},{"ref":"cpuGpuIntegrationMerge","variant":"cpuGpuIntegrationMerge"},{"ref":"gpuConversionIntegration","variant":"gpu"}]' || '[{"ref":"main","variant":"stable"},{"ref":"cpuGpuIntegrationMerge","variant":"cpuGpuIntegrationMerge"}]') }}
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'Install independent web build workflow (no initial build)'
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -40,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.ref }}
+          ref: ${{ github.sha }}
 
       - name: Prepare SDK directory
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
@@ -121,9 +110,9 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: /tmp/firefight-ccache
-          key: web-ccache-native-v1-6.0.11-${{ matrix.variant }}-${{ github.sha }}
+          key: web-ccache-native-v1-6.0.11-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            web-ccache-native-v1-6.0.11-${{ matrix.variant }}-
+            web-ccache-native-v1-6.0.11-${{ github.ref_name }}-
 
       - name: Restore generated game assets
         id: web-assets
@@ -149,12 +138,13 @@ jobs:
         run: test -f build/web-emscripten/web/Release/index.html
       - uses: actions/upload-artifact@v4
         with:
-          name: web-${{ matrix.variant }}
+          name: playable-web
           path: build/web-emscripten/web/Release
           include-hidden-files: true
           if-no-files-found: error
+          retention-days: 7
 
-  assemble:
+  snapshot:
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -162,51 +152,34 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      REFRESH_GPU: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot' }}
+      BRANCH: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: web-stable
-          path: site
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-cpuGpuIntegrationMerge
-          path: site/cpuGpuIntegrationMerge
-      - uses: actions/download-artifact@v4
-        if: env.REFRESH_GPU == 'true'
-        with:
-          name: web-gpu
-          path: site/gpu
-      - name: Save requested GPU snapshot
-        if: env.REFRESH_GPU == 'true'
+          name: playable-web
+          path: web
+      - name: Save branch snapshot
+        shell: bash
         run: |
-          tar -czf "$RUNNER_TEMP/gpu-web.tar.gz" -C site/gpu .
-          if ! gh release view gpu-web-snapshot >/dev/null 2>&1; then
-            gh release create gpu-web-snapshot --target main --title 'GPU web snapshot' --notes 'Latest manually requested GPU Pages build.' --prerelease --latest=false
+          set -euo pipefail
+          # Never publish an obsolete commit, including manually rerun old builds.
+          current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Obsolete build; skipping snapshot"
+            exit 0
           fi
-          gh release upload gpu-web-snapshot "$RUNNER_TEMP/gpu-web.tar.gz" --clobber
-      - name: Restore last requested GPU snapshot
-        if: env.REFRESH_GPU != 'true'
-        run: |
-          gh release download gpu-web-snapshot --pattern gpu-web.tar.gz --dir "$RUNNER_TEMP"
-          mkdir -p site/gpu
-          tar -xzf "$RUNNER_TEMP/gpu-web.tar.gz" -C site/gpu
-      - run: test -f site/index.html && test -f site/gpu/index.html && test -f site/cpuGpuIntegrationMerge/index.html
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-  deploy:
-    # Only main may publish the assembled site under the Pages environment rules.
-    if: github.ref == 'refs/heads/main'
-    needs: assemble
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+          key=$(printf '%s' "$BRANCH" | sha256sum | cut -d' ' -f1)
+          tag="web-branch-$key"
+          asset="web-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$asset" -C web .
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Web preview: $BRANCH" --notes "$BRANCH" --prerelease --latest=false
+          fi
+          gh release upload "$tag" "$RUNNER_TEMP/$asset" --clobber
+          # Keep the latest two snapshots so a concurrent Pages assembly can
+          # still download the previous one.
+          gh release view "$tag" --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
+            while IFS= read -r old; do
+              [[ "$old" == web-*.tar.gz ]] || continue
+              gh release delete-asset "$tag" "$old" --yes || true
+            done
