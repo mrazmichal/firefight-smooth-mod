@@ -68,7 +68,7 @@ def restart_completed(logs, death):
             index += 1
             if index == len(markers):
                 return True
-        elif name in ("begin", "reason", "test-death", "test-request"):
+        elif name in markers or name in ("test-death", "test-request"):
             index = 0
     return False
 
@@ -106,6 +106,13 @@ def mission_restart(url, engine, asyncify, death, output, timeout):
             if any("using the SDL renderer" in x or "video: SDL renderer" in x for x in logs):
                 raise RuntimeError("renderer fallback")
             page.locator("#canvas").screenshot(path=str(output / "gameplay.png"))
+            from PIL import Image
+            with Image.open(output / "gameplay.png") as image:
+                rgb = image.convert("RGB")
+                # A visible gameplay frame cannot be entirely black or uniform.
+                # This is a coarse smoke criterion, not a pixel-parity oracle.
+                if all(lo == hi for lo, hi in rgb.getextrema()):
+                    raise RuntimeError("uniform gameplay screenshot")
             if errors or failed or not page.locator("#screen").is_hidden():
                 raise RuntimeError("browser stopped after restart")
         finally:

@@ -1,0 +1,177 @@
+name: GPU browser restart diagnostics
+on:
+  push:
+    branches: [gpuConversionIntegration]
+    paths:
+      - 'source/**'
+      - 'web/**'
+      - 'tests/renderer_smoke*.py'
+      - '.github/workflows/gpu-browser-restart.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      EMSDK: /opt/emsdk
+      CCACHE_DIR: /tmp/firefight-ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_EXTRAFILES: /opt/emsdk/upstream/bin/clang:/opt/emsdk/upstream/emscripten/emcc.py
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare SDK directory
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
+
+      - name: Restore Emscripten SDK
+        id: sdk
+        uses: actions/cache@v6
+        with:
+          path: /opt/emsdk
+          key: emsdk-native-v1-ubuntu24-x64-6.0.11
+
+      - name: Restore Ubuntu build tools
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: /opt/ff-build-tools
+          key: ff-tools-ubuntu24-x64-v1
+
+      - name: Prepare build tools on cache miss
+        if: steps.tools.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/ff-build-tools
+          packages=(ccache vorbis-tools libao-common libao4 libflac12t64 libhiredis1.1.0 libspeex1 libvorbisenc2)
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          apt-get download "${packages[@]}" ||
+            { sudo apt-get update -o Acquire::Retries=3 && apt-get download "${packages[@]}"; }
+          for deb in ./*.deb; do
+            dpkg-deb -x "$deb" /opt/ff-build-tools
+          done
+          cd /
+          rm -rf "$tmp"
+
+      - name: Activate and verify cached tools
+        shell: bash
+        run: |
+          root=/opt/ff-build-tools
+          libs="$root/usr/lib/x86_64-linux-gnu"
+          if ! env LD_LIBRARY_PATH="$libs" "$root/usr/bin/ccache" --version ||
+             ! env LD_LIBRARY_PATH="$libs" "$root/usr/bin/oggenc" --version; then
+            echo "::warning::Cached tools unavailable; falling back to APT"
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends ccache vorbis-tools
+          else
+            # Limit the private library search path to these two tools.
+            mkdir -p "$RUNNER_TEMP/ff-tool-bin"
+            for tool in ccache oggenc; do
+              printf '#!/bin/sh\nexport LD_LIBRARY_PATH="%s"\nexec "%s" "$@"\n' "$libs" "$root/usr/bin/$tool" > "$RUNNER_TEMP/ff-tool-bin/$tool"
+              chmod +x "$RUNNER_TEMP/ff-tool-bin/$tool"
+            done
+            echo "$RUNNER_TEMP/ff-tool-bin" >> "$GITHUB_PATH"
+          fi
+          cmake --version
+          ninja --version
+
+      - name: Install SDK on cache miss
+        if: steps.sdk.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          "$EMSDK/emsdk" install 6.0.11
+          "$EMSDK/emsdk" activate 6.0.11
+          source "$EMSDK/emsdk_env.sh"
+          printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/probe.c"
+          emcc "$RUNNER_TEMP/probe.c" --use-port=sdl2 --use-port=sdl2_mixer:formats=ogg -fwasm-exceptions -o "$RUNNER_TEMP/probe.js"
+          rm -rf "$EMSDK/downloads" "$EMSDK/.git"
+
+      - name: Activate cached SDK
+        shell: bash
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
+          echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
+          dirname "$EMSDK_NODE" >> "$GITHUB_PATH"
+          emcc --version
+          oggenc --version
+      - uses: actions/cache@v6
+        with:
+          path: /tmp/firefight-ccache
+          key: web-ccache-native-v1-6.0.11-gpu-restart-${{ github.sha }}
+          restore-keys: |
+            web-ccache-native-v1-6.0.11-gpu-restart-
+
+      - name: Restore generated game assets
+        id: web-assets
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/web-emscripten/web/Release/music
+            build/web-emscripten/web/Release/firefight.data
+            build/web-emscripten/web/Release/firefight-data.js
+          key: web-assets-v1-6.0.11-${{ hashFiles('data/**', 'music/track*.flac', 'source/CMakeLists.txt', 'docker/web-build.Dockerfile') }}
+
+      - name: Build for the browser (Release)
+        env:
+          REUSE_WEB_ASSETS: ${{ steps.web-assets.outputs.cache-hit == 'true' && 'ON' || 'OFF' }}
+        shell: bash
+        run: |
+          ccache --zero-stats
+          cmake --preset web-emscripten -DFF_REUSE_WEB_ASSETS="$REUSE_WEB_ASSETS" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build --preset web-emscripten-release
+          ccache --show-stats
+
+      - name: Verify game entry point
+        run: test -f build/web-emscripten/web/Release/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-gpu-restart
+          path: build/web-emscripten/web/Release
+          include-hidden-files: true
+          if-no-files-found: error
+
+  restart:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [jspi, asyncify]
+        scenario: [restart, death]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-gpu-restart
+          path: site
+      - run: |
+          python -m pip install playwright pillow
+          python -m playwright install --with-deps chromium
+      - name: Exercise in-place restart
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          mkdir -p diagnostics
+          python -m http.server 8000 --bind 127.0.0.1 -d site >diagnostics/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          args=()
+          if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$SCENARIO" --restart-output diagnostics "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-${{ matrix.scenario }}-${{ matrix.runtime }}
+          path: diagnostics/
+          if-no-files-found: warn

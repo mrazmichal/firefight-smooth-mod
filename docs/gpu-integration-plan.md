@@ -50,6 +50,8 @@ P0-4 build repair: GPU diagnostics 46327070727 and 46327197990 failed compiling 
 
 P0-4 browser death/restart runner: donor rechecked unchanged 6396392. On 19a5a15 diagnostic run 46327439544, instrumented and release builds plus title shutdown step succeeded, native level1 in progress. Explicit URL key/value forwarding for renderer and restart diagnostic switches; existing native key=value arguments unchanged. Adapt CPU 30926ff browser scenario to require native GPU activation, ordered autostart/injection/reason/begin/restored/gameplay-present markers, no reported SDL fallback, and save canvas screenshot and console/error evidence. JSPI unavailable returns 77. New runner not executed; screenshot is evidence for inspection, not a pixel correctness assertion. Next wire JSPI/Asyncify CI matrix and parser fixtures, check full parity.
 
+P0-4 CI browser matrix: donor unchanged 6396392; standalone 46327869288 passed on a920db1; full CI/parity pending. Reuse existing Pages SDK/build steps without deployment, build current branch once and run independent restart/death x JSPI/Asyncify jobs; unsupported JSPI fails the matrix rather than claiming a pass. Preserve console and screenshot artifacts. Add independent trace parser tests and reject out-of-order lifecycle markers, uniform screenshot smoke check (not a pixel oracle). Workflow and fixtures not yet executed; desktop restart and full parity remain open.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
