@@ -62,8 +62,11 @@ void World::set_current_displayed(int id)
   displayed_now=id;
 }
 
-void World::display(Screen& screen,int nine_plane)
+void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
 {
+  // Caller must provide a matching expanded render surface/projection.
+  if(extra_x<0 || extra_y<0 || extra_x>32767-Video::wide_extra || extra_y>32767)
+    FAILURE("invalid world render margin");
   char planes_str[1024];
   int beg_plane=1;
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) beg_plane=3;
@@ -72,7 +75,8 @@ void World::display(Screen& screen,int nine_plane)
   for (plane=beg_plane;plane<9;plane++)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
-    int e=Video::wide_extra;  // mods: widescreen, 0 when off
+    const int e=Video::wide_extra+extra_x;
+    const int t=extra_y;
     int fx=0,fy=0;
     if (Smooth::active())
     {
@@ -80,22 +84,23 @@ void World::display(Screen& screen,int nine_plane)
       // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
       int lmin[2];
       Smooth::prepared_plane(plane,lmin,fx,fy);
-      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
+      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin,t);
     }
     else
     {
       // Read-only gather; activation uses stock camera bounds in the tick.
-      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
+      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e,0,t);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
-    screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
+    // Remove gather-only margins; preserve stock-relative drawing coordinates.
+    screen.origin(a-e,b-t);
     if (Smooth::active()) {
       long long fx16,fy16;
       if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
          Smooth::prepared_plane_exact(plane,fx16,fy16))
-        screen.set_fine_exact(a-e,b,fx,fy,fx16,fy16);
-      else screen.set_fine(a-e,b,fx,fy);
+        screen.set_fine_exact(a-e,b-t,fx,fy,fx16,fy16);
+      else screen.set_fine(a-e,b-t,fx,fy);
     }
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
