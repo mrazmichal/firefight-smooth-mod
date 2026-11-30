@@ -394,5 +394,26 @@ int main()
     ViewTransform keep{1,2,3,4,5,6};
     if(centered_world_transform(invalid,150,0,0,keep)||keep.origin_x!=5) return 154;
   }
+  // Dynamic sprite culling uses the expanded picture, not the stock
+  // simulation rectangle. Exercise all four margins and fractional edges.
+  {
+    constexpr int64_t u=65536;
+    for(int percent=100;percent<=150;++percent) {
+      const auto z=ff_render::zoom_extent(320,200,percent);
+      const int w=z.width*2,h=z.height*2;
+      const int64_t mx=int64_t(w-640)*u/2,my=int64_t(h-400)*u/2;
+      const int64_t xs[]={-mx-4*u,-mx-4*u+1,-mx,0,640*u,640*u+mx-1,640*u+mx};
+      const int64_t ys[]={-my-6*u,-my-6*u+1,-my,0,400*u,400*u+my-1,400*u+my};
+      for(auto x:xs) for(auto y:ys) {
+        const bool expected=x+4*u>-mx && y+6*u>-my &&
+          x<640*u+mx && y<400*u+my;
+        if(sprite_intersects_picture(x+mx,y+my,4,6,w,h)!=expected) return 155;
+      }
+    }
+    if(sprite_intersects_picture(INT64_MIN,0,4,6,960,600)||
+       sprite_intersects_picture(INT64_MAX,0,4,6,960,600)||
+       sprite_intersects_picture(0,0,0,6,960,600)||
+       !sprite_intersects_picture(-4*u+1,-6*u+1,4,6,960,600)) return 156;
+  }
   return 0;
 }

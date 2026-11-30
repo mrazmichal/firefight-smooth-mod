@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_render.h"
+#include "1sp_gpu_geometry.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -91,8 +92,8 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     x16=int64_t(rle.x)*unit+scr.fine_x16-int64_t(scr.fine_x)*unit;
     const int64_t correction=scr.fine_y16-int64_t(scr.fine_y)*unit;
     y16=int64_t(rle.y)*unit+(Video::upside_down?-correction:correction);
-    if(x16>=int64_t(scr.real_sx)*unit||y16>=int64_t(scr.real_sy)*unit||
-       x16+int64_t(rle.sx)*unit<=0||y16+int64_t(rle.sy)*unit<=0) return;
+    if(!ff_gpu::sprite_intersects_picture(x16,y16,rle.sx,rle.sy,
+                                          scr.real_sx,scr.real_sy)) return;
   }
   rle.eos=0;
 

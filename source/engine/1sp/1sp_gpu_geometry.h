@@ -8,6 +8,17 @@
 
 namespace ff_gpu {
 struct Point { double x, y; };
+// Presentation-only sprite intersection against the actual Screen extent.
+// Half-open edges, signed fixed-point positions; do not consult simulation
+// camera bounds or object activation. Avoid overflow at extreme origins.
+inline bool sprite_intersects_picture(std::int64_t x16,std::int64_t y16,
+                                      int w,int h,int picture_w,int picture_h)
+{
+  if(w<=0||h<=0||picture_w<=0||picture_h<=0) return false;
+  constexpr std::int64_t unit=65536;
+  return x16<int64_t(picture_w)*unit && y16<int64_t(picture_h)*unit &&
+         x16>-int64_t(w)*unit && y16>-int64_t(h)*unit;
+}
 struct CopyBounds { int x,y,w,h; };
 // Return a conservative source rectangle in GL bottom-left coordinates.
 // Keep texels at their original coordinates in the scratch texture.
