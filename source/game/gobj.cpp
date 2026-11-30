@@ -1844,6 +1844,16 @@ void Radar::compute(void)
 
 // Presentation scratch is rebuilt before every frame, including smooth=0.
 static unsigned char radar_visual_points[32];
+void Radar::restart_visual(void)
+{
+  // The queue and selected target borrow mission objects. In-place restart
+  // destroys those objects before the next simulation tick can clean them.
+  // Unlike clean(), this must not advance radar animation time.
+  dott->flush();
+  current=NULL;
+  for (int i=0;i<32;i++) radar_visual_points[i]=0;
+}
+
 void Radar::prepare_visual(void)
 {
   for (int i=0;i<32;i++) radar_visual_points[i]=0;
