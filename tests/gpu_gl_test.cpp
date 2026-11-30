@@ -899,14 +899,22 @@ static int native_resize_commands()
   const auto before=vd_gl_frame_transfers();
   GpuBackend gpu;
   SurfaceView retired;
+  std::uint64_t retired_generation=0;
   for(int cycle=0;cycle<3;++cycle) {
     const int w=20+cycle*10,h=16+cycle*8;
     SurfaceView physical(std::make_shared<SurfaceStorage>(w,h,w,Role::visual));
     gpu.begin(physical,11);
+    const auto generation=vd_gl_scene_generation();
     if(retired.storage) {
       try { retired.validate(); return 184; } catch(const std::logic_error&) {}
       if(retired.storage->authority()!=Authority::invalid) return 185;
+      if(generation==retired_generation) return 211;
     }
+    // A device resize must wait for the next acquisition, not replace an
+    // active scene or destroy its completed commands.
+    if(vd_gl_scene_resize(w+1,h+1) || vd_gl_scene_resize(0,h) ||
+       vd_gl_scene_generation()!=generation || !vd_gl_scene_active()) return 212;
+    physical.validate();
     ff_gpu::RenderViewport viewport{};
     if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,10,8,viewport)) return 186;
     {
@@ -926,6 +934,10 @@ static int native_resize_commands()
     }
     gpu.end();
     retired=physical;
+    retired_generation=generation;
+    // Keeping the existing drawable size must not retire another generation.
+    if(!vd_gl_scene_resize(w,h) || vd_gl_scene_generation()!=generation ||
+       vd_gl_scene_active()) return 213;
     nested.validate();
     if(ScopedRenderTarget::active()||logical->authority()!=Authority::gpu) return 190;
   }

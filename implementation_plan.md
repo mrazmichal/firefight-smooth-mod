@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 15; TODO: 83; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 2; DEFERRED: 0.
-- Implementační progres: 18/101 (17.8 %).
+- Celkem: 101 kroků; DONE: 15; TODO: 82; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 3; DEFERRED: 0.
+- Implementační progres: 19/101 (18.8 %).
 - Akceptovaný progres: 15/101 (14.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B10**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **B11**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -187,7 +187,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B07 | VERIFYING | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | Existující browser smoke rozšířen o CPU GL/SDL, 8 nezávislých scénářů smrti/restartu v JSPI/Asyncify; 46451508323 0/12 kvůli chybné živé SYSINFO aserci; oprava backend markeru, nový CI pending, viz Evidence B07. |
 | B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS po B06 na feac977 (46451270840); B07 změnil pouze smoke/workflow, další běh pending; viz Evidence B08/B09. |
 | B09 | IMPLEMENTED | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | Opt-in lifecycle_trace loguje mission-begin/end a změny skutečně odeslaných gameplay/paused/menu snímků; runtime pending; viz Evidence B09. |
-| B10 | TODO | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | — |
+| B10 | VERIFYING | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | Rozšířen existující native_resize_commands GL/GLES fixture o explicitní generation a aktivní resize/same-size guard; historická fixture PASS, nový CI pending; viz Evidence B10. |
 | B11 | TODO | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | — |
 
 ## Evidence B01 — vlastnictví ploch (2026-11-30)
@@ -279,6 +279,13 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Přidány cílené unit testy live log bez SYSINFO, chybějící/nesprávný/smíšený backend, GPU activation a fallback. B06/B07 zůstávají VERIFYING, B08 historický PASS na feac977 beze změny, B09 IMPLEMENTED; nový runtime pending. 46451508462 fixtures PASS na d551a197, 46451508437 parity a 46451508297 CI cancelled (ne PASS). B09 push restart 46452113282 in_progress, parity/CI pending při jednorázové kontrole. Aktuální implementační ID B10, oprava relevantní dřívější diagnostiky má přednost.
 
 - Cílené lokální ověření opravy na `beb8d31480fa0a119bde4bb28815483b63a7a260`: `python3 -m unittest discover -s /tmp/ff-b07-check -p 'renderer_smoke_test.py' -v` 8/8 PASS. Lokální kopie testovacího souboru má přesně shodný Git blob 7adee7d68d7b1821e10a482c26d4298e4b2ce1f0; zkopírované funkce restart_completed a restart_renderer_verified ověřeny proti commitu délkou 2000 znaků a FNV-1a e2c5be8d. Jde o izolované parser unit testy, nikoli celý checkout nebo game build (git ls-remote zde selhal kvůli nedostupnému DNS). Automatické push CI po opravě čeká; bez ručního dispatch. B10 lze provést nezávisle, pokud nový CI neodhalí relevantní regresi.
+
+## Evidence B10 — resize a generace (2026-11-30)
+
+- Audit HEAD `ed0522660444eb230df4df77ba7abd541f2b2442`: 1sp_vdrv.cpp refresh_native_target (325–358) vyměňuje fyzický root pouze při acquisition, zachovává logický token, end() invaliduje staré fyzické views, bez seed/readback; present odloží změnu rozměrů do další acquisition. 1sp_gl.cpp vd_gl_scene_resize odmítá aktivní/invalidní scénu, při stejných rozměrech nemění generaci, při změně volá scene_free (inkrement generation a odstranění scene-local scratch/LUT/glyph resources). GpuBackend::validatePass/end kontrolují generaci a invalidují storage. Kontextové asset caches zůstávají platné při resize stejného GL kontextu.
+- Existující tests/gpu_gl_test.cpp native_resize_commands ověřuje tři velikosti, pixelově přesný redraw, zachování nested logical view, odmítnutí retired physical view, nulové seed/upload a jen explicitní testovací readback. Rozšířeno o přímé porovnání GL generation po změně rozměrů, odmítnutí resize aktivního passu i nulových rozměrů bez změny generation a ověření same-size resize bez nové generation po end. Žádné produkční změny; existující gpu_gl/gpu_gl_es registrace a CI trigger zachovány. Statická kontrola asercí proti vd_gl_scene_resize a GpuBackend::end; nový GL/GLES runtime zde neproveden.
+- Historický [GPU parity 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) f968dcb45e891f076074e45ce4a2f61c9c6bc231, job 141916121150: Synthetic desktop GL/GLES 11/11 PASS (gpu_gl, gpu_gl_es, gpu_cache, render_surface zahrnuty); native drawable resolution matrix FAIL, dosud nevyřešený rozdíl požadovaného drawable (C07/C08). Historický PASS nepokrývá nově přidané aserce ani skutečnou interaktivní změnu velikosti okna. B10 VERIFYING; nový automatický parity CI a interaktivní resize smoke stále otevřené.
+- Jednorázová CI kontrola: [46452718513](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718513) na beb8d31480fa0a119bde4bb28815483b63a7a260 standalone fixtures success (nová B07 oprava); 46452718590 restart in_progress, 46452718592 parity a 46452719324 CI pending. 46452113282 na předchozí 60a9288 build PASS a 12/12 restart FAIL před opravou SYSINFO, nelze použít jako výsledek opravené verze. B06/B07 VERIFYING, B09 IMPLEMENTED; žádný nový relevantní potvrzený production failure. B11 audit context recovery nezávislý na test-only B10 změně, bez duplicitního dispatch.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
