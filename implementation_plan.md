@@ -4,7 +4,7 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 38; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 8; VERIFYING: 30; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 38; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 7; VERIFYING: 31; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
 - Akceptovaný progres: 38/101 (37.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 runtime producer pending. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09 čeká na úplnou lifecycle akceptaci; B10 GL/GLES a X11 A→B→A PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
@@ -226,7 +226,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| E01 | IMPLEMENTED | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan z donoru 6396392 čte SDL snapshot a focus, bez pump/consume či Eem zápisů. Primární scan aliasy zachovány, parallel_scan přesný dle Vkey::complete; C++ scan fixture [46483294487](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46483294487) na 85a6cb1 PASS; SDL runtime pending. Acceptance active: E01; source/CMakeLists.txt, tests/keyboard_live_test.cpp; 8242679; owner=Acceptance Forward. |
+| E01 | VERIFYING | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan čte SDL snapshot a focus; scan alias fixture PASS CI 46483294487 (85a6cb1). Přidán SDL dummy CTest: 64 opakování unfocused peek, zachování pořadí/payload SDL událostí a Eem queue count (neinicializovaná Eem); desktop CI vyžádán. Focused held key a skutečný tick assignment pending. |
 | E02 | IMPLEMENTED | Přenést mouse a virtual peek | 1ee_mous.cpp, 1ee_virt.cpp | Čtení bez spotřeby eventů a se zachováním D11 transformace. | Mouse::live_xy sdílí D11 logical_pointer; model 34952 případů clamp/scale PASS. Vkey::live_is čte SDL snapshot, bez event consume; statická kontrola, build/runtime pending. |
 | E03 | DONE | Přenést detached motion | my.cpp/.h; donor f1b3a9c/3d60117 | VisualMotion/Myship::predict_visual pracuje pouze s value state; žádné audio, weapons, RNG, side effects. | Detached VisualMotion (Posit/Move value copy), audit 11 Move/Turn metod; Game::checked_prediction porovnává state hash/active/RNG/frame/sync/state tick a checksum i při odmítnutí forecastu. Běžný CPU/strict GPU runtime prediction_state_check=1, PREDICTSTATE, forecast a A09 PASS [CI 46509012861](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509012861/job/142166961803) 1e5637a; produkční zdroje do 4499f68 nezměněny. |
 | E04 | VERIFYING | Přenést forecast policy | smooth.cpp/.h; donor 91d54c5/3b684ee | Bound max jeden tick; interpolace fallback; eligibility local single-player. | Existující policy napojena na Smooth, gate zavřená; fallback a native residual zachovány. Standalone [46480358353](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46480358353) na a907a5f PASS (1024 kombinací a časové hranice); gameplay pending. |

@@ -277,6 +277,16 @@ ff_modern_options(gpu_optimization_test)
 add_test(NAME gpu_optimization COMMAND gpu_optimization_test)
 
 
+# Read-only keyboard snapshot: no display server or game assets required.
+if(NOT EMSCRIPTEN)
+  add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp
+    engine/1sp/1sp_gpu_test_stamp.cpp)
+  target_link_libraries(keyboard_live_test PRIVATE cwengine)
+  ff_legacy_options(keyboard_live_test)
+  add_test(NAME keyboard_live COMMAND keyboard_live_test)
+  set_tests_properties(keyboard_live PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+endif()
+
 # Real GL context required. Opt-in so existing headless CI remains unchanged.
 option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" OFF)
 if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
