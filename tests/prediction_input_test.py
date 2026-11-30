@@ -36,7 +36,8 @@ class DriverValidationTest(unittest.TestCase):
             projection = projection.replace("legacy=-1,3", "legacy=0,3")
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "game.log"
-            log.write_text(projection + presentation + reset)
+            restart = f"RESTARTTRACE gameplay-present 1 backend={backend}\n"
+            log.write_text(projection + restart + presentation + reset)
             # bash -c sets $0 to the real driver path, so dirname resolves
             # the real validators without copying or mocking their code.
             result = subprocess.run(
