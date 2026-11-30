@@ -747,10 +747,8 @@ public:
          std::floor(w)!=w||std::floor(h)!=h)
         throw std::logic_error("invalid stock world extent");
       const auto z=zoom_extent(int(w),int(h),zoom);
-      if(!z.valid()||b.logical_.rect.w%z.base_w||b.logical_.rect.h%z.base_h||
-         b.logical_.rect.w/z.base_w!=b.logical_.rect.h/z.base_h||
-         int64_t(next.rect.w)!=int64_t(z.width)*(b.logical_.rect.w/z.base_w)||
-         int64_t(next.rect.h)!=int64_t(z.height)*(b.logical_.rect.h/z.base_h))
+      const auto picture=zoom_picture(z,b.logical_.rect.w,b.logical_.rect.h);
+      if(!picture.valid()||next.rect.w!=picture.width||next.rect.h!=picture.height)
         throw std::logic_error("invalid expanded world dimensions");
       return next;
     }

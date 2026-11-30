@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 67; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 13; DEFERRED: 0.
-- Implementační progres: 34/101 (33.7 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 66; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 14; DEFERRED: 0.
+- Implementační progres: 35/101 (34.7 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **D01**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **D02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -207,7 +207,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| D01 | TODO | Sjednotit zoom extent | 1sp_viewport.h, 1sp_vdrv.cpp | 100 % stock, 150 % 320x200 → 480x300 před widescreen; fyzický target stejný. | — |
+| D01 | VERIFYING | Sjednotit zoom extent | 1sp_viewport.h, 1sp_vdrv.cpp | 100 % stock, 150 % 320x200 → 480x300 před widescreen; fyzický target stejný. | Sdílený zoom_picture pro alokaci tokenu i validaci scope, zachován fyzický target a gate. Numerický model 612 kombinací šířky, k, zoomu PASS; C++ fixture a GPU runtime pending. |
 | D02 | TODO | Dokončit read-only expanded gather | world.cpp/.h, 1sp_lev.cpp | Rozšířený výběr objektů nemění activation/builders/RNG; pop-in zdokumentován. | — |
 | D03 | TODO | Dokončit world pass | game.cpp, 1sp_vdrv.cpp | Správný clip a projection scope; návrat na stock UI scope. | — |
 | D04 | TODO | Rozšířit terén a pozadí | 1sp_lev.cpp, neutral.cpp | Zoom margins bez prázdných pruhů; správný fog/cloud wrapping. | — |

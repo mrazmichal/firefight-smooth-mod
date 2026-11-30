@@ -429,16 +429,17 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
     return false;
   const auto z=ff_render::zoom_extent(stock.sx,stock.sy,int(Cmd_line::get_int("zoom",100)));
   if(!z.valid()||z.percent==100) return false;
-  const int w=Screen::convert(z.width,stock.type),h=Screen::convert(z.height,stock.type);
-  if(w<=0||h<=0||w>32767||h>32767) throw std::logic_error("expanded world picture too large");
+  const auto picture=ff_render::zoom_picture(z,stock.real_sx,stock.real_sy);
+  if(!picture.valid()) throw std::logic_error("invalid expanded world picture");
+  const int w=picture.width,h=picture.height;
   auto storage=std::make_shared<ff_render::SurfaceStorage>(w,h,w,ff_render::Role::visual);
   storage->gpuWritten();
   const ff_render::SurfaceView token(storage);
   Screen expanded;
   expanded.init_visual(token,z.width,z.height,stock.type);
   expanded.base_ox=stock.base_ox;
-  expanded.visual_offset_x=(w-stock.real_sx)/2;
-  expanded.visual_offset_y=(h-stock.real_sy)/2;
+  expanded.visual_offset_x=picture.margin_x;
+  expanded.visual_offset_y=picture.margin_y;
   expanded.debug_origins=stock.debug_origins;
   expanded.origin(stock.ox,stock.oy);
   {

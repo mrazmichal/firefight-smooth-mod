@@ -467,6 +467,20 @@ int main()
      ff_render::stock_input_viewport({1,0,603,303,0},
       320,200,320,200,150,603,303,800,400).valid()) return 137;
   }
+  // The token allocator and scope validator share this art-grid extent.
+  for(int bw : {320,321,426}) for(int k : {1,2,3,4})
+    for(int percent=100;percent<=150;++percent) {
+      const auto z=ff_render::zoom_extent(bw,200,percent);
+      const auto p=ff_render::zoom_picture(z,bw*2*k,400*k);
+      if(!p.valid()||p.width!=((bw*percent+50)/100)*2*k||
+         p.height!=((200*percent+50)/100)*2*k||
+         p.margin_x*2!=p.width-bw*2*k||p.margin_y*2!=p.height-400*k)
+        return 218;
+    }
+  if(ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),641,400).valid()||
+     ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),640,800).valid()||
+     ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),320*100,200*100).valid())
+    return 219;
   // Centered zoom preserves the stock camera and physical target, including
   // odd expanded extents and widescreen. Independent rational edge oracle.
   for(int bw : {320,321,400}) for(int percent=100;percent<=150;++percent) {

@@ -61,6 +61,21 @@ inline ZoomExtent zoom_extent(int width,int height,int percent) {
   if(w>32767||h>32767) return {};
   return {w,h,width,height,percent};
 }
+// Logical picture dimensions and centered margins for the expanded world
+// token. These are art-grid pixels, not physical drawable pixels.
+struct ZoomPicture {
+  int width=0,height=0,margin_x=0,margin_y=0;
+  bool valid() const { return width>0 && height>0; }
+};
+inline ZoomPicture zoom_picture(const ZoomExtent& z,int stock_w,int stock_h) {
+  if(!z.valid()||z.base_w<=0||z.base_h<=0||stock_w<=0||stock_h<=0||
+     stock_w%z.base_w||stock_h%z.base_h||
+     stock_w/z.base_w!=stock_h/z.base_h) return {};
+  const int scale=stock_w/z.base_w;
+  const int64_t w=int64_t(z.width)*scale,h=int64_t(z.height)*scale;
+  if(w<stock_w||h<stock_h||w>32767||h>32767) return {};
+  return {int(w),int(h),int(w-stock_w)/2,int(h-stock_h)/2};
+}
 // World coordinates relative to the unzoomed camera origin. HUD callers
 // continue to use project_edge with the unzoomed extent instead.
 inline int64_t project_zoom_edge(int64_t edge16,int base_extent,int expanded_extent,int native_extent) {
