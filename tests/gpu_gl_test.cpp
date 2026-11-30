@@ -766,6 +766,34 @@ static int scoped_zoom_projection()
   return 0;
 }
 
+// An expanded logical root is a GPU command coordinate space, not a
+// larger physical framebuffer. The full root maps once, including margins.
+static int expanded_world_root_projection()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(960,600,960,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(960,600,960,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(960,600,0,0,960,600,320,200,viewport)) return 206;
+  Command c(Operation::rectangle,l);
+  c.area={0,0,960,600};
+  Command out(Operation::rectangle,p);
+  if(!project_native_legacy_command(c,p,viewport,960,600,out,NativeProjectionScope::world,150,true)||
+     out.area.x||out.area.y||out.area.w!=960||out.area.h!=600) return 207;
+  c.op=Operation::sprite; c.area={0,0,4,6};
+  if(!project_native_legacy_command(c,p,viewport,960,600,out,NativeProjectionScope::world,150,true)||
+     out.x16||out.y16||out.nativeW!=4||out.nativeH!=6||
+     out.clip.x||out.clip.y||out.clip.w!=960||out.clip.h!=600) return 208;
+  c.area={956,594,4,6};
+  if(!project_native_legacy_command(c,p,viewport,960,600,out,NativeProjectionScope::world,150,true)||
+     out.x16!=956LL*65536||out.y16!=594LL*65536) return 209;
+  if(project_native_legacy_command(c,p,viewport,960,600,out,NativeProjectionScope::hud,150,true)||
+     project_native_legacy_command(c,p,viewport,960,600,out,NativeProjectionScope::world,125,true))
+    return 210;
+  return 0;
+}
+
 static int logical_shadow_projection()
 {
   using namespace ff_render;
@@ -1676,6 +1704,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=scoped_zoom_projection(); if(result) std::cerr<<"scoped_zoom_projection failed: "<<result<<"\n"; }
+    if (!result) { result=expanded_world_root_projection(); if(result) std::cerr<<"expanded_world_root_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(true); if(result) std::cerr<<"mixed_commands atlas failed: "<<result<<"\n"; }

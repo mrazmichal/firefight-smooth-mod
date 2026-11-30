@@ -126,7 +126,8 @@ enum class NativeProjectionScope { overlay, world, hud };
 inline bool project_native_legacy_command(const Command& logical,
     const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
     int picture_w,int picture_h,Command& out,
-    NativeProjectionScope scope=NativeProjectionScope::overlay,int zoom=100)
+    NativeProjectionScope scope=NativeProjectionScope::overlay,int zoom=100,
+    bool expandedWorldRoot=false)
 {
   if(picture_w<=0||picture_h<=0||!logical.destination.storage||
      !physical.storage||logical.coordinates!=Coordinates::parity||
@@ -142,14 +143,22 @@ inline bool project_native_legacy_command(const Command& logical,
   // Keep stock overlay projection separate. HUD anchors are integrated in
   // Z5; until then HUD uses the centered stock rectangle at world scale.
   int extent_w=picture_w,extent_h=picture_h;
-  if(scope!=NativeProjectionScope::overlay && zoom!=100) {
+  // An explicitly expanded world root already includes both zoom margins.
+  // Its commands and clips are root-local; applying the centered offset a
+  // second time would shrink the scene and lose the newly gathered edges.
+  if(expandedWorldRoot && scope!=NativeProjectionScope::world) return false;
+  if(expandedWorldRoot || (scope!=NativeProjectionScope::overlay && zoom!=100)) {
     if(viewport.world_w<1||viewport.world_h<1||viewport.world_w>32767||
        viewport.world_h>32767||std::floor(viewport.world_w)!=viewport.world_w||
        std::floor(viewport.world_h)!=viewport.world_h) return false;
     const auto z=zoom_extent(int(viewport.world_w),int(viewport.world_h),zoom);
-    if(!z.valid()||picture_w%z.base_w||picture_h%z.base_h) return false;
-    const int64_t ew=int64_t(z.width)*(picture_w/z.base_w);
-    const int64_t eh=int64_t(z.height)*(picture_h/z.base_h);
+    if(!z.valid()) return false;
+    const int logical_w=expandedWorldRoot?z.width:z.base_w;
+    const int logical_h=expandedWorldRoot?z.height:z.base_h;
+    if(picture_w%logical_w||picture_h%logical_h) return false;
+    if(expandedWorldRoot && picture_w/logical_w!=picture_h/logical_h) return false;
+    const int64_t ew=int64_t(z.width)*(picture_w/logical_w);
+    const int64_t eh=int64_t(z.height)*(picture_h/logical_h);
     if(ew>32767||eh>32767) return false;
     extent_w=int(ew); extent_h=int(eh);
   }
