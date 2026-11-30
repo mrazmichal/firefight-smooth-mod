@@ -126,14 +126,14 @@ def restart_renderer_verified(logs, renderer, gl):
         return False
     return bool(submissions) and all(backend == expected for backend in submissions)
 
-def desktop_restart(exe, death, output, timeout):
+def desktop_restart(exe, death, output, timeout, renderer="gpu", gl=1):
     """Run the real game with a fresh pilot and a bounded timed mission."""
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     log_path = output / "restart.log"
     with tempfile.TemporaryDirectory() as pref:
         args = [str(exe.resolve()), "--data", str(ROOT / "data"), "--pref", pref,
-                "--quit-after", "90", "renderer=gpu", "gl=1", "smooth=2",
+                "--quit-after", "90", f"renderer={renderer}", f"gl={gl}", "smooth=2",
                 "fullscreen=0", "sos_none=1", "restart_trace=1",
                 "restart_test_autostart=1", "restart_test_tick=120",
                 "restart_test_death=" + str(int(death))]
@@ -145,8 +145,8 @@ def desktop_restart(exe, death, output, timeout):
             raise RuntimeError("desktop restart exited with code " + str(result.returncode))
         if not restart_completed(logs, death):
             raise RuntimeError("ordered desktop restart transaction not observed")
-        if not restart_renderer_verified(logs, "gpu", 1):
-            raise RuntimeError("desktop GPU gameplay submission not proven")
+        if not restart_renderer_verified(logs, renderer, gl):
+            raise RuntimeError(f"desktop {renderer} gl={gl} gameplay submission not proven")
     return 0
 
 def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1,
@@ -274,8 +274,8 @@ def main():
     p.add_argument("--timeout", type=int, default=300)
     a = p.parse_args()
     if (a.renderer != "gpu" or a.gl != 1) and (
-            a.mode != "browser" or not (a.automatic_restart or a.automatic_death)):
-        p.error("--renderer/--gl overrides require browser restart diagnostics")
+            not (a.automatic_restart or a.automatic_death)):
+        p.error("--renderer/--gl overrides require restart diagnostics")
     if a.context_recovery and (a.mode != "browser" or a.renderer != "gpu" or
                                not a.gl or not a.automatic_restart):
         p.error("--context-recovery requires browser GPU --automatic-restart")
@@ -287,7 +287,8 @@ def main():
         if not a.exe:
             p.error("--exe required")
         if a.automatic_restart or a.automatic_death:
-            return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout)
+            return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout,
+                                   a.renderer, a.gl)
         desktop(a.exe)
         return 0
     if not a.url:

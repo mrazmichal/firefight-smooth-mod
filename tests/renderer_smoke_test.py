@@ -1,4 +1,8 @@
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import renderer_smoke
 from types import SimpleNamespace
 from renderer_smoke import record_http_failure, restart_completed, restart_renderer_verified, runtime_verified
 
@@ -91,6 +95,34 @@ class RestartRendererTest(unittest.TestCase):
             self.trace("cpu-gl") + ["using the SDL renderer"], "cpu", 1))
         self.assertFalse(restart_renderer_verified(
             self.trace("cpu-gl") + ["strict indexed GPU scene active"], "cpu", 1))
+
+class DesktopRestartTest(unittest.TestCase):
+    def test_requested_backend_and_rejection(self):
+        for renderer, gl, backend in (("gpu", 1, "gpu-gl"),
+                                      ("cpu", 1, "cpu-gl"),
+                                      ("cpu", 0, "cpu-sdl")):
+            for correct in (True, False):
+                with self.subTest(renderer=renderer, gl=gl, correct=correct):
+                    def run(args, stdout, **kwargs):
+                        self.assertIn("renderer=" + renderer, args)
+                        self.assertIn("gl=" + str(gl), args)
+                        logs = RestartTraceTest().trace()[:-1]
+                        if renderer == "gpu":
+                            logs += ["experimental native indexed GPU scene active",
+                                     "strict indexed GPU scene active"]
+                        logs += ["RESTARTTRACE gameplay-present 30 backend=" +
+                                 (backend if correct else "unexpected")]
+                        stdout.write("\n".join(logs))
+                        return SimpleNamespace(returncode=0)
+                    with tempfile.TemporaryDirectory() as output:
+                        with patch("renderer_smoke.subprocess.run", side_effect=run):
+                            args = (Path("firefight"), False, Path(output), 300, renderer, gl)
+                            if correct:
+                                self.assertEqual(renderer_smoke.desktop_restart(*args), 0)
+                            else:
+                                with self.assertRaises(RuntimeError):
+                                    renderer_smoke.desktop_restart(*args)
+
 
 if __name__ == "__main__":
     unittest.main()
