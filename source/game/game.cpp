@@ -922,7 +922,21 @@ void Game::display_service(Screen& screen)
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
-  world->display(screen,display_nine);
+  // The zoom gate is owned by Video. Keep the stock path identical until
+  // the expanded world, environment and input acceptance tests pass.
+  const bool expanded=Video::draw_expanded_world(screen,
+    [](Screen& target,int extra_x,int extra_y,void* context) {
+      world->display(target,*static_cast<int*>(context),extra_x,extra_y);
+    },&display_nine);
+  if(!expanded)
+    world->display(screen,display_nine);
+  else {
+    // Restore the same logical camera origin that World::display leaves on
+    // the legacy Screen. HUD is composed after the expanded world scope.
+    screen.clear_fine();
+    screen.origin(-world->get_x(),-world->get_y());
+    if(display_nine) View::run_hud(screen);
+  }
   if (display_nine)
   {
     Debuginfo::draw(screen);
