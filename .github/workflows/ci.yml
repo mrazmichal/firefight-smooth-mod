@@ -111,6 +111,20 @@ jobs:
         if: matrix.preset == 'node-emscripten'
         run: cmake --workflow --preset web-emscripten
 
+      - name: Verify playable web build
+        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        run: test -f build/web-emscripten/web/Release/index.html
+        shell: bash
+
+      - name: Upload playable web build
+        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-cpuGpuIntegrationMerge
+          path: build/web-emscripten/web/Release/
+          include-hidden-files: true
+          if-no-files-found: error
+
       - name: Upload vcpkg logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
