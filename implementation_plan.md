@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 35; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 11; VERIFYING: 30; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 36; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 10; VERIFYING: 30; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 35/101 (34.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; B10 GL/GLES resize fixture PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
+- Akceptovaný progres: 36/101 (35.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 runtime producer pending. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; B10 GL/GLES resize fixture PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -43,7 +43,7 @@
 | C | P0 | 6/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 3/12 | Aktivní predikce |
-| F | P1 | 7/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 8/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
 
@@ -244,7 +244,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | F01 | IMPLEMENTED | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | Donor FRAMETRACE adaptován do Smooth; opt-in `frame_trace=1`, mise resetuje sekvenci, alpha před end_frame a timing před resetem HUD. Parser odmítá neúplný marker bez payloadu; přidán regresní test. Lokálně `python -m unittest -v frame_trace_test` 4/4 PASS na 28513b0 (oba Git blob SHA ověřeny); statická shoda 9 polí producer/parser. Skutečný runtime producer pending. |
-| F02 | IMPLEMENTED | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | Zachován FF_SYNC/STATETRACE a cadence test; `simulation_trace=1` používá stejný producent i lokálně, state po skutečném update. Lokální sync=0 dle make_csum, RNG a hash čteny bez změn simulace. Statický audit; build a runtime pending. |
+| F02 | DONE | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | Společný FF_SYNC/STATETRACE producent, lokální CPU/strict GPU simulation_trace=1 a simulation_state_trace=1, oba markery a PREDICTSTATE PASS; běžný build a simulation_cadence_level1 PASS (8.93 s), [CI 46509012861](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509012861/job/142166961803) na 1e5637a; A09 4278 ticků/oba hashe potvrzeny také native CPU/GPU smooth 0/1/2 [CI 46509560732](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509560732/job/142168877581) b5aede6. Produkční zdroje nezměněny. |
 | F03 | DONE | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | [Browser CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490 17/17 PASS: Ready/reload, CPU GL/SDL a strict GPU restart/death/context, kontrola obrazu a HTTP/request errors. [Standalone 46493232467](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232467) 4/4 PASS včetně parseru. |
 | F04 | DONE | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Doplněny společné donor geometry fixtures; registrace zachována, Native CPU až G. [Standalone 46487291027](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487291027) na 79e64bb: GCC/Clang ASan/UBSan a Python PASS. |
 | F05 | DONE | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | [Browser CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490 17/17 PASS: sdílený build obou bundle, replay/reload, CPU GL/SDL a GPU restart/death/context. [Standalone 46493232467](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232467) PASS. GPU jobs zachovány, Pages nezměněny. |
