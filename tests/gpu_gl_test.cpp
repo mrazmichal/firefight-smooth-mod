@@ -478,7 +478,10 @@ static int native_parallax_layers()
       tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
       tile.logicalSpriteOrigin=true;
       tile.logicalX16=origin(x,camera);
-      tile.logicalY16=origin(y,0);
+      // Exercise independent signed phases on both axes. At 2.5x an
+      // unshifted odd y anchor hits an outer GL raster edge exactly at
+      // a pixel center; that tie is not the parallax contract.
+      tile.logicalY16=origin(y,-camera);
       Command native(Operation::sprite,p);
       if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 251;
       backend.execute(native);
@@ -489,7 +492,7 @@ static int native_parallax_layers()
       unsigned expected=11;
       for(int layer=0;layer<4;++layer) {
         const double wx=(x+0.5)/2.5+camera/65536.0*speeds[layer];
-        const double wy=(y+0.5)/2.5;
+        const double wy=(y+0.5)/2.5-camera/65536.0*speeds[layer];
         if(wx>=4&&wx<6&&wy>=1+3*layer&&wy<3+3*layer) expected=50+layer;
       }
       if(raw[size_t(y)*40+x]!=expected) {
