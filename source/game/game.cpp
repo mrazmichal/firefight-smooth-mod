@@ -576,6 +576,13 @@ void Game::main_loop(void)
          !NoNet::is_network_mode() && !KbdStat::is_demo() && !paused &&
          !Menu::in_use() && !Fade::in_use() && !gamemanager->get_restart() &&
          ++mission_ticks>=unsigned(restart_test_tick)) {
+        if (Cmd_line::get_int("mission_transition_test",0)==1 &&
+            Cmd_line::get_int("restart_test_autostart",0)==1 && lifecycle_trace &&
+            !Eem::untimed && !Comm::headless && lifecycle_presented_state==0)
+        {
+          MESSAGE("MISSIONTRANSITIONTRACE end-request %d",Pilot::get_level());
+          throw TerminateMission();
+        }
         Myship* ship=NoNet::get_ship(NoNet::get_this_id());
         if(!restart_test_death || (ship && ship->is_alive())) {
           restart_test_requested=true;
