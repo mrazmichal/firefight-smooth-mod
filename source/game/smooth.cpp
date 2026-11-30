@@ -411,11 +411,18 @@ void Smooth::begin_frame(int after_step)
   // Every frame starts without a forecast; ineligible or discontinuous
   // frames retain only the normal confirmed/interpolated positions.
   end_frame();
-  // Only the most recent eligible visual sample of a tick is measured.
-  forecast_sample=ForecastSample{};
-  if (smooth_mode==OFF)
+  // Keep the most recent eligible sample until the next simulation tick.
+  // A later render with no time left for a forecast must not erase it.
+  if (smooth_mode==OFF) {
+    forecast_sample=ForecastSample{};
     return;
+  }
   int frame=KbdStat::local_frame();
+  if (forecast_sample.frame>=0 &&
+      (forecast_sample.frame!=frame ||
+       Game::get_paused() || Menu::in_use() || !SDL_GetKeyboardFocus() ||
+       Fade::in_use() || gamemanager->get_restart()))
+    forecast_sample=ForecastSample{};
   cur_step=frame&1;
   prev_step=cur_step^1;
   if (steps[cur_step].frame!=frame)
@@ -444,6 +451,10 @@ void Smooth::begin_frame(int after_step)
     if (alpha>1) alpha=1;
   }
   int id=world->get_current_displayed();
+  if (forecast_sample.frame>=0 &&
+      (id<0 || id>=IDS || id!=forecast_sample.id ||
+       NoNet::get_ship(id)!=forecast_sample.ship || Fade::in_use(id)))
+    forecast_sample=ForecastSample{};
   sim_cam_x=world->get_x();
   sim_cam_y=world->get_y();
   Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
@@ -512,6 +523,8 @@ void Smooth::begin_frame(int after_step)
               camera.x-n.camera[id].x,camera.y-n.camera[id].y};
             bool jump=false;
             for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
+            if(jump)
+              forecast_sample=ForecastSample{};
             if(!jump) {
               const double f=ff_render::prediction_fraction(policy.elapsed,policy.tick_duration);
               const auto x=ff_render::prediction_axis(n.ship[id].x,n.camera[id].x,target.x,camera.x,f);
