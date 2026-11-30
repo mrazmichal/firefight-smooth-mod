@@ -100,7 +100,7 @@ foreach(wide IN ITEMS 0 1)
         set(expanded_arg --expanded)
       endif()
       execute_process(COMMAND "${WEATHER_PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_weather_trace.py"
-        "${dir}/stdout.log" --require background-scope ${expanded_arg}
+        "${dir}/Firefght.log" --require background-scope ${expanded_arg}
         RESULT_VARIABLE weather_result OUTPUT_VARIABLE weather_report ERROR_VARIABLE weather_error)
       file(WRITE "${dir}/weather-report.json" "${weather_report}")
       if(NOT "${weather_result}" STREQUAL "0")
