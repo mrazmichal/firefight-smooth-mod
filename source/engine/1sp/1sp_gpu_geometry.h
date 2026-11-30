@@ -156,11 +156,10 @@ inline bool drawable_scissor(int target_w,int target_h,double left,double top,
   if(target_w<=0||target_h<=0||!std::isfinite(left)||!std::isfinite(top)||
      !std::isfinite(right)||!std::isfinite(bottom)||right<left||bottom<top)
     return false;
-  const auto edge=[](double x,int limit) {
-    return int(std::max(0.0,std::min(double(limit),std::ceil(x-0.5))));
-  };
-  const int l=edge(left,target_w),r=edge(right,target_w);
-  const int t=edge(top,target_h),b=edge(bottom,target_h);
+  const int l=ff_render::pixel_center_edge(left,target_w);
+  const int r=ff_render::pixel_center_edge(right,target_w);
+  const int t=ff_render::pixel_center_edge(top,target_h);
+  const int b=ff_render::pixel_center_edge(bottom,target_h);
   // Return GL bottom-left coordinates, without modifying the sprite quad.
   out={l,target_h-b,r-l,b-t};
   return true;

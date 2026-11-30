@@ -146,7 +146,16 @@ inline int64_t half_hud_x(int64_t x,int width) {
 inline int64_t half_hud_y(int64_t y,int height,bool bottom) {
   return y/2+(bottom?int64_t(height)*32768:0);
 }
-// Half-open coverage at physical pixel centers, with clamping before conversion.
+// Half-open coverage [left,right) at pixel centers i+0.5. Both endpoints
+// use ceil(edge-0.5); adjacent quads share the same boundary, including
+// negative positions and exact half ties. Clamp before integer conversion.
+// Floating callers must reject non-finite geometry before invoking this.
+inline int pixel_center_edge(double edge,int limit) {
+  if(limit<=0 || edge<=0.5) return 0;
+  if(edge>=double(limit)+0.5) return limit;
+  return int(std::ceil(edge-0.5));
+}
+// Exact signed 16.16 variant of the same coverage rule.
 // Division/remainder avoids subtracting from INT64_MIN.
 inline int fixed_pixel_edge(int64_t edge,int limit) {
   if(limit<=0 || edge<=32768) return 0;

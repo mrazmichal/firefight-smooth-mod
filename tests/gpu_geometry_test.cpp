@@ -346,11 +346,28 @@ int main()
       int expected=0;
       for(int x=0;x<limit;++x)
         if(int64_t(x)*65536+32768<e) ++expected;
-      if(ff_render::fixed_pixel_edge(e,limit)!=expected) return 141;
+      if(ff_render::fixed_pixel_edge(e,limit)!=expected ||
+         ff_render::pixel_center_edge(double(e)/65536.0,limit)!=expected)
+        return 141;
     }
   if(ff_render::fixed_pixel_edge(INT64_MIN,603)!=0 ||
      ff_render::fixed_pixel_edge(INT64_MAX,603)!=603 ||
      ff_render::fixed_pixel_edge(65536,0)!=0) return 142;
+  // Adjacent fractional rectangles must partition the target at every
+  // signed boundary, including exact half-pixel ties and one fixed unit
+  // on either side. Both the fixed command and floating scissor agree.
+  for(int limit : {1,7,603}) for(int i=-2;i<=limit+2;++i)
+    for(int delta : {-1,0,1}) {
+      const int64_t edge=int64_t(i)*65536+32768+delta;
+      const double x=double(edge)/65536.0;
+      const int expected=std::max(0,std::min(limit,i+(delta>0)));
+      const double left=std::min(-3.0,x), right=std::max(double(limit)+3,x);
+      CopyBounds a{},b{};
+      if(!drawable_scissor(limit,1,left,0,x,1,a)||
+         !drawable_scissor(limit,1,x,0,right,1,b)||
+         a.x!=0||a.w!=expected||b.x!=expected||a.w+b.w!=limit||
+         ff_render::fixed_pixel_edge(edge,limit)!=expected) return 208;
+    }
   // Independent rational pixel-center oracle for signed translations.
   for(int pw=1;pw<=23;++pw) for(int nw=1;nw<=31;++nw)
     for(int delta=-pw;delta<=pw;++delta) {
