@@ -126,17 +126,34 @@ def restart_renderer_verified(logs, renderer, gl):
         return False
     return bool(submissions) and all(backend == expected for backend in submissions)
 
-def desktop_restart(exe, death, output, timeout, renderer="gpu", gl=1):
+def zero_gpu_transfers(logs):
+    """Require at least one complete counter report and no full-frame transfers."""
+    reports = [line.split("GPU frame transfers: ", 1)[1].strip()
+               for line in logs if "GPU frame transfers: " in line]
+    return bool(reports) and all(
+        re.fullmatch(r"legacy=0 seed=0 readback=0 uploaded=0 readpixels=0", report)
+        for report in reports)
+
+
+def desktop_restart(exe, death, output, timeout, renderer="gpu", gl=1, drawable=None):
     """Run the real game with a fresh pilot and a bounded timed mission."""
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     log_path = output / "restart.log"
+    if drawable and (renderer != "gpu" or not gl or any(v <= 0 for v in drawable)):
+        raise ValueError("explicit drawable requires strict GPU and positive dimensions")
     with tempfile.TemporaryDirectory() as pref:
+        if drawable:
+            (Path(pref) / "settings.ini").write_text("[Mods]\nfullscreen=dword:0\n", encoding="utf-8")
         args = [str(exe.resolve()), "--data", str(ROOT / "data"), "--pref", pref,
                 "--quit-after", "90", f"renderer={renderer}", f"gl={gl}", "smooth=2",
                 "fullscreen=0", "sos_none=1", "restart_trace=1",
                 "restart_test_autostart=1", "restart_test_tick=120",
                 "restart_test_death=" + str(int(death))]
+        if drawable:
+            width, height = drawable
+            args += [f"gpu_test_window_w={width}", f"gpu_test_window_h={height}",
+                     "fill=1", "gpu_transfer_stats=1", "frame_trace=1"]
         with log_path.open("w", encoding="utf-8") as log:
             result = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=timeout)
@@ -147,6 +164,10 @@ def desktop_restart(exe, death, output, timeout, renderer="gpu", gl=1):
             raise RuntimeError("ordered desktop restart transaction not observed")
         if not restart_renderer_verified(logs, renderer, gl):
             raise RuntimeError(f"desktop {renderer} gl={gl} gameplay submission not proven")
+        if drawable:
+            if not zero_gpu_transfers(logs):
+                raise RuntimeError("missing or nonzero full-frame transfer counters")
+            print(f"Strict GPU {width}x{height}: restart and zero whole-frame transfers verified")
     return 0
 
 def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1,
@@ -272,7 +293,13 @@ def main():
     scenario.add_argument("--restart", action="store_true", help="browser replay: verify Play again returns to Ready")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
+    p.add_argument("--drawable", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"),
+                   help="desktop strict GPU restart: validate drawable and zero transfers")
     a = p.parse_args()
+    if a.drawable and (a.mode != "desktop" or a.renderer != "gpu" or not a.gl
+                       or not (a.automatic_restart or a.automatic_death)
+                       or any(v <= 0 for v in a.drawable)):
+        p.error("--drawable requires desktop strict GPU restart and positive dimensions")
     if (a.renderer != "gpu" or a.gl != 1) and (
             not (a.automatic_restart or a.automatic_death)):
         p.error("--renderer/--gl overrides require restart diagnostics")
@@ -288,7 +315,7 @@ def main():
             p.error("--exe required")
         if a.automatic_restart or a.automatic_death:
             return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout,
-                                   a.renderer, a.gl)
+                                   a.renderer, a.gl, a.drawable)
         desktop(a.exe)
         return 0
     if not a.url:

@@ -96,6 +96,18 @@ class RestartRendererTest(unittest.TestCase):
         self.assertFalse(restart_renderer_verified(
             self.trace("cpu-gl") + ["strict indexed GPU scene active"], "cpu", 1))
 
+class TransferReportTest(unittest.TestCase):
+    def test_require_complete_zero_reports(self):
+        zero = "GPU frame transfers: legacy=0 seed=0 readback=0 uploaded=0 readpixels=0"
+        self.assertTrue(renderer_smoke.zero_gpu_transfers([zero, "unrelated", zero]))
+        self.assertFalse(renderer_smoke.zero_gpu_transfers([]))
+        self.assertFalse(renderer_smoke.zero_gpu_transfers([zero, zero[:-1]]))
+        for key in ("legacy", "seed", "readback", "uploaded", "readpixels"):
+            with self.subTest(key=key):
+                self.assertFalse(renderer_smoke.zero_gpu_transfers(
+                    [zero, zero.replace(key + "=0", key + "=1")]))
+
+
 class DesktopRestartTest(unittest.TestCase):
     def test_requested_backend_and_rejection(self):
         for renderer, gl, backend in (("gpu", 1, "gpu-gl"),
@@ -122,6 +134,35 @@ class DesktopRestartTest(unittest.TestCase):
                             else:
                                 with self.assertRaises(RuntimeError):
                                     renderer_smoke.desktop_restart(*args)
+
+
+class NativeDrawableTest(unittest.TestCase):
+    def test_drawable_and_transfer_contract(self):
+        for width, height in ((1920, 1080), (2560, 1440)):
+            for transfer in (0, 1):
+                with self.subTest(width=width, height=height, transfer=transfer):
+                    def run(args, stdout, **kwargs):
+                        for flag in (f"gpu_test_window_w={width}", f"gpu_test_window_h={height}",
+                                     "gpu_transfer_stats=1", "frame_trace=1", "fill=1"):
+                            self.assertIn(flag, args)
+                        pref = Path(args[args.index("--pref") + 1])
+                        self.assertEqual((pref / "settings.ini").read_text(),
+                                         "[Mods]\nfullscreen=dword:0\n")
+                        logs = RestartTraceTest().trace()[:-1] + [
+                            "experimental native indexed GPU scene active",
+                            "strict indexed GPU scene active",
+                            "RESTARTTRACE gameplay-present 30 backend=gpu-gl",
+                            f"GPU frame transfers: legacy=0 seed=0 readback={transfer} uploaded=0 readpixels=0"]
+                        stdout.write("\n".join(logs))
+                        return SimpleNamespace(returncode=0)
+                    with tempfile.TemporaryDirectory() as output:
+                        with patch("renderer_smoke.subprocess.run", side_effect=run):
+                            args = (Path("firefight"), False, Path(output), 300, "gpu", 1, (width, height))
+                            if transfer:
+                                with self.assertRaises(RuntimeError):
+                                    renderer_smoke.desktop_restart(*args)
+                            else:
+                                self.assertEqual(renderer_smoke.desktop_restart(*args), 0)
 
 
 if __name__ == "__main__":

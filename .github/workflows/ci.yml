@@ -133,6 +133,18 @@ jobs:
               --renderer "$renderer" --gl "$gl" --restart-output "build/linux-gcc/desktop-restart-$renderer-$gl" || exit 1
           done
 
+      - name: Native gameplay drawable and transfer checks
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        shell: bash
+        run: |
+          for size in 1920:1080 2560:1440; do
+            width="${size%:*}"
+            height="${size#*:}"
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 3000x1800x24" python3 tests/renderer_smoke.py desktop \
+              --exe build/linux-gcc/source/Release/firefight --automatic-restart \
+              --drawable "$width" "$height" --restart-output "build/linux-gcc/native-gameplay-$size" || exit 1
+          done
+
       - name: Experimental strict GPU game parity
         if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         continue-on-error: true
