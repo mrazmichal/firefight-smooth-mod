@@ -1,5 +1,11 @@
-# Targeted fog command evidence with unchanged golden replay.
+# Targeted weather command evidence; fog defaults to unchanged golden replay.
 cmake_minimum_required(VERSION 3.16)
+if(NOT DEFINED WEATHER_LAYER)
+  set(WEATHER_LAYER fog)
+endif()
+if(NOT WEATHER_LAYER STREQUAL "fog" AND NOT WEATHER_LAYER STREQUAL "cloud")
+  message(FATAL_ERROR "Unsupported WEATHER_LAYER: ${WEATHER_LAYER}")
+endif()
 foreach(key IN ITEMS FIREFIGHT DATA PREF DEMO_FILE)
   if(NOT DEFINED ${key} OR "${${key}}" STREQUAL "")
     message(FATAL_ERROR "Missing ${key}")
@@ -98,11 +104,11 @@ foreach(backend IN ITEMS cpu native)
   endforeach()
   # MESSAGE weather rows are written to the game log, not stdout.
   execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_weather_trace.py"
-    "${dir}/Firefght.log" --require fog ${scope}
+    "${dir}/Firefght.log" --require ${WEATHER_LAYER} ${scope}
     RESULT_VARIABLE weather_result OUTPUT_FILE "${dir}/weather-report.json" ERROR_VARIABLE weather_error)
   if(NOT "${weather_result}" STREQUAL "0")
-    message(FATAL_ERROR "${backend}: fog evidence missing or invalid: ${weather_error}")
+    message(FATAL_ERROR "${backend}: ${WEATHER_LAYER} evidence missing or invalid: ${weather_error}")
   endif()
-  message(STATUS "${backend}: fog command evidence passed, ${sync_count} simulation ticks")
+  message(STATUS "${backend}: ${WEATHER_LAYER} command evidence passed, ${sync_count} simulation ticks")
 endforeach()
-message(STATUS "Gray1 CPU/native simulation parity and fog command scope passed")
+message(STATUS "Gray1 CPU/native simulation parity and ${WEATHER_LAYER} command scope passed")
