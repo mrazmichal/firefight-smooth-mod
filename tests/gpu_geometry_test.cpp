@@ -742,6 +742,24 @@ int main()
         return 226;
       }
     }
+  // One representable step outside either endpoint must disable prediction.
+  // The interpolation helper itself clamps to the confirmed/forecast endpoints.
+  policy.tick_duration=0.033;
+  const double before_zero=std::nextafter(0.0,-inf);
+  const double after_tick=std::nextafter(policy.tick_duration,inf);
+  for(double elapsed : {before_zero,0.0,std::nextafter(0.0,inf),
+                        std::nextafter(policy.tick_duration,0.0),
+                        policy.tick_duration,after_tick}) {
+    policy.elapsed=elapsed;
+    const bool expected=elapsed>=0 && elapsed<=policy.tick_duration;
+    if(ff_render::prediction_allowed(policy)!=expected) return 227;
+    const auto fraction=ff_render::prediction_fraction(elapsed,policy.tick_duration);
+    const auto exact=elapsed<=0 ? 0.0 : elapsed>=policy.tick_duration ? 1.0 : elapsed/policy.tick_duration;
+    if(fraction!=exact) return 228;
+  }
+  for(double elapsed : {nan,inf,-inf})
+    if(ff_render::prediction_fraction(elapsed,0.033)!=0 ||
+       ff_render::prediction_fraction(0.01,elapsed)!=0) return 230;
   policy.tick_duration=0;
   if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
   if(ff_render::prediction_fraction(0.25,1)!=0.25 ||
