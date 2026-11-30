@@ -101,7 +101,14 @@ if [[ -n "$capture_pid" ]]; then
     echo "Incomplete prediction recording: $video ($frames decoded frames)" >&2
     exit 1
   fi
-  echo "Prediction recording: $video ($frames decoded frames; requested ${capture_fps} fps)"
+  rate=$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate \
+    -of default=noprint_wrappers=1:nokey=1 "$video")
+  if [[ ! "$rate" =~ ^([0-9]+)/([1-9][0-9]*)$ ]] || \
+      (( BASH_REMATCH[1] != capture_fps * BASH_REMATCH[2] )); then
+    echo "Unexpected prediction recording rate: $video ($rate; expected ${capture_fps} fps)" >&2
+    exit 1
+  fi
+  echo "Prediction recording: $video ($frames decoded frames; verified $rate fps)"
 fi
 if ! wait "$game"; then
   cat "$log"
