@@ -136,6 +136,7 @@ struct PredictionEligibility {
   bool requested=false, timed=false, consecutive=false, local_ship=false;
   bool focused=false, demo=false, network=false, paused=false, menu=false;
   bool supported_motion=false;
+  bool transitioning=false;
   double elapsed=0, tick_duration=0;
 };
 // Only the two input modes with non-consuming live snapshots are supported.
@@ -144,7 +145,7 @@ inline bool prediction_input_supported(int device,bool ignored,bool net_message)
 }
 inline bool prediction_allowed(const PredictionEligibility& p) {
   return p.requested && p.timed && p.consecutive && p.local_ship && p.focused &&
-    !p.demo && !p.network && !p.paused && !p.menu && p.supported_motion &&
+    !p.demo && !p.network && !p.paused && !p.menu && !p.transitioning && p.supported_motion &&
     std::isfinite(p.elapsed) && std::isfinite(p.tick_duration) &&
     p.tick_duration>0 && p.elapsed>=0 && p.elapsed<=p.tick_duration;
 }

@@ -683,11 +683,11 @@ int main()
      ff_input::logical_pointer(-1,0,1000,200)!=0||
      ff_input::logical_pointer(2,0,0,200)!=0) return 171;
   // Forecast eligibility is fail-closed, and the endpoint cannot exceed one tick.
-  for(unsigned mask=0;mask<1024;++mask) {
+  for(unsigned mask=0;mask<2048;++mask) {
     ff_render::PredictionEligibility p;
     p.requested=mask&1; p.timed=mask&2; p.consecutive=mask&4;
     p.local_ship=mask&8; p.focused=mask&16; p.supported_motion=mask&32;
-    p.demo=mask&64; p.network=mask&128; p.paused=mask&256; p.menu=mask&512;
+    p.demo=mask&64; p.network=mask&128; p.paused=mask&256; p.menu=mask&512; p.transitioning=mask&1024;
     p.tick_duration=0.033; p.elapsed=0.0165;
     if(ff_render::prediction_allowed(p)!=(mask==63)) return 226;
   }

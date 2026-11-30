@@ -323,7 +323,8 @@ void Smooth::tick_done(void)
     const int id=sample.id;
     if(frame==sample.frame+1 && id>=0 && id<IDS && s.ship_set[id] &&
        s.camera_set[id] && NoNet::get_ship(id)==sample.ship &&
-       !Game::get_paused() && !Menu::in_use() && SDL_GetKeyboardFocus()!=NULL) {
+       !Game::get_paused() && !Menu::in_use() && SDL_GetKeyboardFocus()!=NULL &&
+       !Fade::in_use() && !Fade::in_use(id) && !gamemanager->get_restart()) {
       const Step &previous=steps[(frame&1)^1];
       if(previous.frame==sample.frame && previous.ship_set[id] && previous.camera_set[id]) {
         const long long delta[]={s.ship[id].x-previous.ship[id].x,s.ship[id].y-previous.ship[id].y,
@@ -467,6 +468,7 @@ void Smooth::begin_frame(int after_step)
         policy.network=NoNet::is_network_mode();
         policy.paused=Game::get_paused()!=0;
         policy.menu=Menu::in_use()!=0;
+        policy.transitioning=Fade::in_use()!=0 || Fade::in_use(id)!=0 || gamemanager->get_restart()!=0;
         policy.supported_motion=ff_render::prediction_input_supported(
           SysSet::get(SysSet::INPUT_DEVICE),KbdStat::prediction_input_ignored(),NetMsg::in_use()!=0);
         // predict_visual additionally checks ship mode, life and shake.
