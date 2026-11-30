@@ -38,6 +38,8 @@ P0-4 weather first slice (shared environmental coverage from P0-3): current dono
 
 P0-4 weather interpolation: donor unchanged at 6396392. Port Rain/Snow visual displacement bookkeeping and reset on respawn without changing RNG calls or motion. Expose existing Smooth blend alpha only while consecutive interpolation active. Native GPU uses explicit fractional rectangle origin metadata, projected/clipped by canonical adapter, including torus seam copies; no new transfers. Legacy and non-interpolated path remains unchanged. Add anchor fixture. Previous standalone 46326006970 passed on 34a2f81; full CI/parity pending (46326006923/46326006918), older d94719e full runs still in progress. New production compile and visual checks pending; vertical zoom margins not active. Next verify actual native rectangle seam capture and restart lifecycle.
 
+P0-4 native weather acceptance fixture: CPU donor rechecked unchanged at 6396392. Previous standalone sanitizer run 46326151330 succeeded on 624cd76; full CI/parity 46326151340/46326151361 pending. Add actual GL/GLES fractional solid command capture fixture with stock torus, widescreen strips, odd drawable dimensions, both vertical orientations and five interpolation phases. Independent rational pixel-center coverage oracle; no game assets, no CPU fallback. Fixture not run yet. Next inspect full build/parity and port restart lifecycle fixes.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

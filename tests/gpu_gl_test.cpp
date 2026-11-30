@@ -286,6 +286,61 @@ static int native_fractional_effect_commands()
   return 0;
 }
 
+// Exercise the production fractional solid-command adapter with periodic
+// weather particles, odd drawable dimensions and an independent center oracle.
+static int native_weather_commands()
+{
+  using namespace ff_render;
+  constexpr int pw=12,ph=8,w=31,h=19;
+  auto logical=std::make_shared<SurfaceStorage>(pw,ph,pw,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,pw,ph,viewport)) return 210;
+  GpuBackend backend;
+  backend.begin(p,11);
+  for(bool flipped : {false,true}) for(double alpha : {0.0,0.25,0.5,0.75,1.0}) {
+    Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
+    const double x=weather_anchor(1,3,alpha,8);
+    const double y=weather_anchor(0,2,alpha,8);
+    // Stock width 8, two-unit strips either side; one-unit particles.
+    weather_repeats(x,8,-3,10,[&](double px) {
+      weather_repeats(y,8,-1,8,[&](double py) {
+        Command dot(Operation::rectangle,l);
+        dot.area={0,0,1,1}; dot.color=73;
+        dot.logicalRectangleOrigin=true;
+        dot.logicalX16=residual_fixed(px+2);
+        dot.logicalY16=residual_fixed(flipped?7-py:py);
+        Command projected(Operation::rectangle,p);
+        if(!project_native_legacy_command(dot,p,viewport,pw,ph,projected))
+          throw std::logic_error("weather fixture projection rejected");
+        backend.execute(projected);
+      });
+    });
+    const auto raw=backend.capture();
+    if(raw.size()!=size_t(w)*h) return 211;
+    for(int iy=0;iy<h;++iy) for(int ix=0;ix<w;++ix) {
+      // Integer rational center comparison in quarter-picture units.
+      // These phases are exact quarters; no renderer geometry helpers here.
+      const int cx=(2*ix+1)*pw*2;
+      const int cy=(2*iy+1)*ph*2;
+      bool covered=false;
+      for(int dx=-2;dx<=2;++dx) for(int dy=-2;dy<=2;++dy) {
+        const int left=int(4*(1-(1-alpha)*3+2))+32*dx;
+        const int top=int(4*(flipped?7+(1-alpha)*2:-(1-alpha)*2))+32*dy;
+        if(cx>=left*w&&cx<(left+4)*w&&cy>=top*h&&cy<(top+4)*h)
+          covered=true;
+      }
+      if(raw[size_t(iy)*w+ix]!=(covered?73:11)) {
+        std::cerr<<"weather coverage mismatch "<<ix<<","<<iy<<" alpha="<<alpha<<" flipped="<<flipped<<"\n";
+        return 212;
+      }
+    }
+  }
+  backend.end();
+  return 0;
+}
+
 static int native_terrain_seams()
 {
   using namespace ff_render;
@@ -1581,6 +1636,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
+    if (!result) { result=native_weather_commands(); if(result) std::cerr<<"native_weather_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
     if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_glyph_commands(); if(result) std::cerr<<"native_glyph_commands failed: "<<result<<"\n"; }
