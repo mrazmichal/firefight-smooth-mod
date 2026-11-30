@@ -113,6 +113,13 @@ static int           window_wanted;  // create_window was called (not headless);
 static char          window_title[256];
 static bool gameplay_redraw=false;
 static bool context_redraw_pending=false;
+static VdGlFrameTransfers context_transfer_baseline;
+static bool same_frame_transfers(const VdGlFrameTransfers& a,const VdGlFrameTransfers& b)
+{
+  return a.legacy_uploads==b.legacy_uploads && a.scene_seeds==b.scene_seeds &&
+         a.scene_readbacks==b.scene_readbacks && a.uploaded_pixels==b.uploaded_pixels &&
+         a.readback_pixels==b.readback_pixels;
+}
 // A browser can lose WebGL while C++ is suspended in frame/event pacing.
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
 // Partial-screen paths still fail closed; only a full gameplay redraw may recover.
@@ -413,11 +420,10 @@ void vd_sdl_begin_gameplay_redraw()
        vd_gl_scene_generation()==old_generation)
       throw std::logic_error("cannot rebuild native GPU scene after WebGL loss");
     const auto after=vd_gl_frame_transfers();
-    if(after.legacy_uploads!=transfers.legacy_uploads ||
-       after.scene_seeds!=transfers.scene_seeds ||
-       after.scene_readbacks!=transfers.scene_readbacks)
+    if(!same_frame_transfers(after,transfers))
       throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");
     browser_gl_acknowledge_restored();
+    context_transfer_baseline=transfers;
     context_redraw_pending=true;
     MESSAGE("CONTEXTTRACE restored");
   }
@@ -894,7 +900,12 @@ void    VD_sdl::present (void)
       (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
     if(indexed_submitted && gameplay_redraw && context_redraw_pending) {
+      // Resource rebuilding alone does not establish that the first recovered
+      // frame avoided a stale framebuffer upload or a readback.
+      if(!same_frame_transfers(vd_gl_frame_transfers(),context_transfer_baseline))
+        throw std::logic_error("unexpected framebuffer transfer before recovered gameplay presentation");
       context_redraw_pending=false;
+      MESSAGE("CONTEXTTRACE transfers-unchanged legacy=0 seed=0 readback=0 uploaded=0 readpixels=0");
       MESSAGE("CONTEXTTRACE gameplay-present");
     }
   }

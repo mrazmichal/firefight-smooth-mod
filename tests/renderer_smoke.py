@@ -126,6 +126,15 @@ def restart_renderer_verified(logs, renderer, gl):
         return False
     return bool(submissions) and all(backend == expected for backend in submissions)
 
+def context_recovery_completed(logs):
+    """Require one ordered recovery and zero transfer deltas through presentation."""
+    trace = [line.split("CONTEXTTRACE ", 1)[1] for line in logs
+             if "CONTEXTTRACE " in line]
+    return trace == ["lost", "restored",
+                     "transfers-unchanged legacy=0 seed=0 readback=0 uploaded=0 readpixels=0",
+                     "gameplay-present"]
+
+
 def zero_gpu_transfers(logs):
     """Require at least one complete counter report and no full-frame transfers."""
     reports = [line.split("GPU frame transfers: ", 1)[1].strip()
@@ -255,13 +264,11 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                 while time.monotonic() < deadline:
                     if errors or failed:
                         raise RuntimeError("browser failure after context loss: " + str(errors + failed))
-                    trace = [line.split("CONTEXTTRACE ", 1)[1] for line in logs
-                             if "CONTEXTTRACE " in line]
-                    if trace == ["lost", "restored", "gameplay-present"]:
+                    if context_recovery_completed(logs):
                         break
                     page.wait_for_timeout(100)
                 else:
-                    raise RuntimeError("ordered context recovery and redraw not observed")
+                    raise RuntimeError("ordered context recovery, zero transfer deltas and redraw not observed")
                 page.locator("#canvas").screenshot(path=str(output / "recovered.png"))
                 with Image.open(output / "recovered.png") as image:
                     if all(lo == hi for lo, hi in image.convert("RGB").getextrema()):

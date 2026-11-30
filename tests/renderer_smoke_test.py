@@ -96,6 +96,23 @@ class RestartRendererTest(unittest.TestCase):
         self.assertFalse(restart_renderer_verified(
             self.trace("cpu-gl") + ["strict indexed GPU scene active"], "cpu", 1))
 
+class ContextRecoveryTest(unittest.TestCase):
+    def test_requires_ordered_recovery_and_zero_transfer_deltas(self):
+        trace = ["CONTEXTTRACE lost", "CONTEXTTRACE restored",
+                 "CONTEXTTRACE transfers-unchanged legacy=0 seed=0 readback=0 uploaded=0 readpixels=0",
+                 "CONTEXTTRACE gameplay-present"]
+        verify = renderer_smoke.context_recovery_completed
+        self.assertTrue(verify(["unrelated"] + trace + ["other"]))
+        for index in range(len(trace)):
+            with self.subTest(missing=index):
+                self.assertFalse(verify(trace[:index] + trace[index+1:]))
+        for key in ("legacy", "seed", "readback", "uploaded", "readpixels"):
+            with self.subTest(nonzero=key):
+                self.assertFalse(verify(trace[:2] + [trace[2].replace(key + "=0", key + "=1")] + trace[3:]))
+        self.assertFalse(verify(trace[:2] + trace[3:] + trace[2:3]))
+        self.assertFalse(verify(trace + trace))
+
+
 class TransferReportTest(unittest.TestCase):
     def test_require_complete_zero_reports(self):
         zero = "GPU frame transfers: legacy=0 seed=0 readback=0 uploaded=0 readpixels=0"
