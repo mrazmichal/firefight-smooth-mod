@@ -450,6 +450,60 @@ static int native_relative_motion()
   return 0;
 }
 
+// Independent parallax phases on the same physical indexed target.
+static int native_parallax_layers()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 250;
+  GpuBackend backend;
+  backend.begin(p,11);
+  const double speeds[]={0.25,0.5,1.0,1.5};
+  for(int camera : {-49152,-16384,16384,49152}) {
+    Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
+    for(int layer=0;layer<4;++layer) {
+      const int x=4,y=1+3*layer;
+      const auto index=static_cast<uint8_t>(50+layer);
+      const auto origin=[&](int anchor,int phase) {
+        const int gather=plane_camera_pixels(phase,1,speeds[layer]);
+        const auto residual=terrain_origin_fixed(phase,1,speeds[layer],gather);
+        return exact_picture_origin(anchor-gather,0,residual);
+      };
+      Command tile(Operation::sprite,l);
+      tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
+      tile.asset=0x6ffff500+layer; tile.revision=1; tile.artworkType=0x100;
+      tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
+      tile.logicalSpriteOrigin=true;
+      tile.logicalX16=origin(x,camera);
+      tile.logicalY16=origin(y,0);
+      Command native(Operation::sprite,p);
+      if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 251;
+      backend.execute(native);
+    }
+    const auto raw=backend.capture();
+    if(raw.size()!=1200) return 252;
+    for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+      unsigned expected=11;
+      for(int layer=0;layer<4;++layer) {
+        const double wx=(x+0.5)/2.5+camera/65536.0*speeds[layer];
+        const double wy=(y+0.5)/2.5;
+        if(wx>=4&&wx<6&&wy>=1+3*layer&&wy<3+3*layer) expected=50+layer;
+      }
+      if(raw[size_t(y)*40+x]!=expected) {
+        std::fprintf(stderr,"parallax camera=%d pixel=(%d,%d) expected=%u actual=%u\n",
+                     camera,x,y,expected,unsigned(raw[size_t(y)*40+x]));
+        return 253;
+      }
+    }
+  }
+  backend.end();
+  vd_gl_asset_invalidate(0x6ffff500,4);
+  return 0;
+}
+
 static int native_rectangle_commands()
 {
   using namespace ff_render;
@@ -1979,6 +2033,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
+    if (!result) { result=native_parallax_layers(); if(result) std::cerr<<"native_parallax_layers failed: "<<result<<"\n"; }
     if (!result) { result=native_weather_commands(); if(result) std::cerr<<"native_weather_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
     if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
