@@ -51,6 +51,18 @@ class NativeCaptureTest(unittest.TestCase):
     def test_valid(self):
         self.check()
 
+    def test_sdl_argb8888_bitfields(self):
+        # SDL's ARGB8888 SaveBMP output uses a 108-byte V4 DIB and BI_BITFIELDS.
+        w, h = 16, 10
+        size = w*h*4
+        header = struct.pack("<2sIHHI", b"BM", 122+size, 0, 0, 122)
+        header += struct.pack("<IiiHHIIiiII", 108, w, h, 1, 32, 3, size, 0, 0, 0, 0)
+        header += struct.pack("<IIII", 0xff0000, 0xff00, 0xff, 0xff000000)
+        header += bytes(52)
+        self.assertEqual(len(header), 122)
+        (self.pref / "native/frame_60.bmp").write_bytes(header+bytes(size))
+        self.check()
+
     def test_stretched(self):
         self.capture(60, 20, 10)
         self.report(pixels=360)
