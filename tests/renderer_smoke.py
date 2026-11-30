@@ -97,7 +97,7 @@ def desktop_restart(exe, death, output, timeout):
             raise RuntimeError("desktop renderer fallback")
     return 0
 
-def mission_restart(url, engine, asyncify, death, output, timeout):
+def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
     logs, errors, failed = [], [], []
@@ -108,7 +108,7 @@ def mission_restart(url, engine, asyncify, death, output, timeout):
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("requestfailed", lambda r: failed.append(r.url))
-            page.goto(url.rstrip("/") + "/?renderer=gpu&gl=1&smooth=2"
+            page.goto(url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
                       "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
                       + ("&restart_test_death=1" if death else "")
                       + ("&asyncify" if asyncify else ""))
@@ -126,10 +126,16 @@ def mission_restart(url, engine, asyncify, death, output, timeout):
                 page.wait_for_timeout(100)
             else:
                 raise RuntimeError("ordered restart transaction not observed")
-            if not any("experimental native indexed GPU scene active" in x for x in logs):
-                raise RuntimeError("native GPU renderer not activated")
-            if any("using the SDL renderer" in x or "video: SDL renderer" in x for x in logs):
-                raise RuntimeError("renderer fallback")
+            gpu_active = any("experimental native indexed GPU scene active" in x for x in logs)
+            sdl_active = any("video: SDL renderer" in x for x in logs)
+            gl_fallback = any("using the SDL renderer" in x for x in logs)
+            gl_active = any("video: OpenGL " in x for x in logs) and not gl_fallback
+            if gpu_active != (renderer == "gpu"):
+                raise RuntimeError("unexpected indexed GPU renderer selection")
+            if gl and (not gl_active or sdl_active or gl_fallback):
+                raise RuntimeError("requested GL presentation not proven")
+            if not gl and (not sdl_active or gl_active):
+                raise RuntimeError("requested SDL presentation not proven")
             page.locator("#canvas").screenshot(path=str(output / "gameplay.png"))
             from PIL import Image
             with Image.open(output / "gameplay.png") as image:
@@ -143,7 +149,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout):
         finally:
             (output / "restart.json").write_text(json.dumps({
                 "console": logs, "page_errors": errors, "failed_requests": failed,
-                "engine": engine, "asyncify": asyncify, "death": death
+                "engine": engine, "asyncify": asyncify, "death": death,
+                "renderer": renderer, "gl": gl
             }, indent=2), encoding="utf-8")
             instance.close()
     return 0
@@ -155,12 +162,19 @@ def main():
     p.add_argument("--url")
     p.add_argument("--engine", choices=["chromium", "firefox", "webkit"], default="chromium")
     p.add_argument("--asyncify", action="store_true")
+    p.add_argument("--renderer", choices=["gpu", "cpu"], default="gpu")
+    p.add_argument("--gl", type=int, choices=[0, 1], default=1)
     scenario = p.add_mutually_exclusive_group()
     scenario.add_argument("--automatic-restart", action="store_true")
     scenario.add_argument("--automatic-death", action="store_true")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
     a = p.parse_args()
+    if (a.renderer != "gpu" or a.gl != 1) and (
+            a.mode != "browser" or not (a.automatic_restart or a.automatic_death)):
+        p.error("--renderer/--gl overrides require browser restart diagnostics")
+    if a.renderer == "gpu" and not a.gl:
+        p.error("GPU renderer requires GL")
     if a.mode == "desktop":
         if not a.exe:
             p.error("--exe required")
@@ -172,7 +186,7 @@ def main():
         p.error("--url required")
     if a.automatic_restart or a.automatic_death:
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
-                               a.restart_output, a.timeout)
+                               a.restart_output, a.timeout, a.renderer, a.gl)
     return browser(a.url, a.engine, a.asyncify)
 
 if __name__ == "__main__":

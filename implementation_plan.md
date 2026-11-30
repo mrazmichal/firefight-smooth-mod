@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 14; TODO: 86; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 15/101 (14.9 %).
+- Celkem: 101 kroků; DONE: 14; TODO: 85; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 1; DEFERRED: 0.
+- Implementační progres: 16/101 (15.8 %).
 - Akceptovaný progres: 14/101 (13.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **B07**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
@@ -184,7 +184,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B04 | DONE | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | Donor invalidace již přítomna; statická kontrola aktivních seznamů a 4/4 browser restart jobs PASS na identickém kódu; viz Evidence B04. |
 | B05 | DONE | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | Statický audit resetu obou snapshotů, live camera a rebindu + 4/4 browser restart scénářů PASS na shodném kódu; viz Evidence B05. |
 | B06 | IMPLEMENTED | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | GPU trace 4/4 PASS na předchozím shodném GPU kódu; rozšířen submission serial na CPU GL/SDL, nový build/runtime pending; viz Evidence B06. |
-| B07 | TODO | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | — |
+| B07 | VERIFYING | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | Existující browser smoke rozšířen o CPU GL/SDL, 8 nezávislých scénářů smrti/restartu v JSPI/Asyncify; automatické push CI pending, viz Evidence B07. |
 | B08 | TODO | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | — |
 | B09 | TODO | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | — |
 | B10 | TODO | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | — |
@@ -250,6 +250,12 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Zjištěná mezera: CPU GL/SDL serial nikdy neinkrementovaly, tedy CPU restart nemohl vydat gameplay-present. V tomto B06 commitu sjednocen název a čítač presentation_submission_serial; CPU GL ověřuje skutečné zavolání draw přes existující present_draws a kladný viewport, SDL úspěšné copy/clear/target operace a kladný viewport po SDL_RenderPresent. Pořadí vykreslovacích volání a GPU ownership/input zoom zůstávají nezměněny. Serial měří submission, nikoli fyzický scan-out.
 - Předchozí [browser restart 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na f968dcb45e891f076074e45ce4a2f61c9c6bc231: 4/4 PASS, parser vyžaduje správný reason a posloupnost begin/restored/gameplay-present, native GPU aktivní, žádný fallback a neuniformní canvas. Compare s výchozím HEAD: jen implementation_plan.md. Tento důkaz platí pro předchozí GPU kód, nikoli nové CPU větve. Ostatní CI výsledky beze změny proti B05.
 - Statická kontrola změněných větví provedena; lokální build/runtime zde neprovedeny. B06 IMPLEMENTED, čeká automatické push CI a CPU restart smoke v B07 (CPU scénáře stávající smoke zatím nepodporuje). B07 lze bezpečně připravit bez čekání, protože implementační závislost již existuje; žádný ruční duplicitní dispatch. Akceptovaný progres zůstává 14/101.
+
+## Evidence B07 — CPU restart smoke (2026-11-30)
+
+- Výchozí HEAD `feac97714326a4a1bbd6906bdbd2f9a43b14a5a9`. Jednorázová CI kontrola B06: browser restart [46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840), parity 46451270745, fixtures 46451270806 a CI 46451270846 in_progress; žádný nový PASS ani potvrzená regrese.
+- Existující restart_completed zachován beze změny. Browser smoke přijímá explicitní renderer/gl, ověřuje skutečnou aktivaci požadovaného backendu, správnou posloupnost a reason, neuniformní screenshot a absenci page/request errors. Existující GPU scénáře a jejich aserce zachovány. Workflow rozšířen o CPU GL/SDL × JSPI/Asyncify × death/restart (8 samostatných cyklů v čistých browser instancích; nikoli opakované restarty v jedné instanci). Žádná změna produkčního kódu ani goldens.
+- Ověření runtime předáno existujícímu automatickému push workflow; bez lokálního game buildu/SDK nelze zde doložit runtime. B07 VERIFYING, B06 stále IMPLEMENTED; aktuální ID zůstává B07 do vyhodnocení podle požadavku uživatele. Nepřecházet na B08 v tomto cyklu.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 

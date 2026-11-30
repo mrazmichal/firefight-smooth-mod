@@ -144,6 +144,11 @@ jobs:
       matrix:
         runtime: [jspi, asyncify]
         scenario: [restart, death]
+        renderer: [gpu, cpu]
+        gl: [1, 0]
+        exclude:
+          - renderer: gpu
+            gl: 0
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
@@ -157,6 +162,8 @@ jobs:
         env:
           RUNTIME: ${{ matrix.runtime }}
           SCENARIO: ${{ matrix.scenario }}
+          RENDERER: ${{ matrix.renderer }}
+          GL: ${{ matrix.gl }}
         run: |
           mkdir -p diagnostics
           python -m http.server 8000 --bind 127.0.0.1 -d site >diagnostics/server.log 2>&1 &
@@ -168,10 +175,10 @@ jobs:
           done
           args=()
           if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
-          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$SCENARIO" --restart-output diagnostics "${args[@]}"
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$SCENARIO" --renderer "$RENDERER" --gl "$GL" --restart-output diagnostics "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gpu-${{ matrix.scenario }}-${{ matrix.runtime }}
+          name: ${{ matrix.renderer }}-gl${{ matrix.gl }}-${{ matrix.scenario }}-${{ matrix.runtime }}
           path: diagnostics/
           if-no-files-found: warn
