@@ -344,9 +344,8 @@ static int native_weather_commands()
 static int native_terrain_seams()
 {
   using namespace ff_render;
-  auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
   auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
-  const SurfaceView l(logical),p(physical);
+  const SurfaceView p(physical);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 171;
   GpuBackend backend;
@@ -355,41 +354,49 @@ static int native_terrain_seams()
   // crack, an overlapping edge or an incorrect seam cannot hide behind
   // a later opaque tile. The oracle maps each physical pixel center
   // back into the logical tile grid, independently of command projection.
-  for(int shift : {-49152,-16384,16384,49152}) for(bool reverse : {false,true}) {
-    Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
-    for(int i=0;i<80;++i) {
-      const int j=reverse?79-i:i;
-      const int x=-2+2*(j%10),y=-2+2*(j/10);
-      const auto index=static_cast<uint8_t>(32+j);
-      Command tile(Operation::sprite,l);
-      tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
-      tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
-      tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
-      tile.logicalSpriteOrigin=true;
-      // Alternate terrain and object origin construction along every seam.
-      // Both residuals are already picture pixels, including artwork scale.
-      const bool object=(j%10+j/10)%2!=0;
-      const auto origin=[&](int anchor,int phase) {
-        const auto residual=object
-          ? object_origin_fixed(int64_t(anchor)*65536,phase,1,anchor,0)
-          : terrain_origin_fixed(phase,1,1.0,0);
-        const int rounded=int(std::floor(double(residual)/65536));
-        return exact_picture_origin(anchor+rounded,rounded,residual);
-      };
-      tile.logicalX16=origin(x,-shift);
-      tile.logicalY16=origin(y,shift);
-      Command native(Operation::sprite,p);
-      if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 172;
-      backend.execute(native);
-    }
-    const auto raw=backend.capture();
-    if(raw.size()!=1200) return 173;
-    for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
-      const double delta=shift/65536.0;
-      const int tx=int(std::floor(((x+0.5)/2.5-delta)/2))+1;
-      const int ty=int(std::floor(((y+0.5)/2.5+delta)/2))+1;
-      if(tx<0||tx>=10||ty<0||ty>=8) return 175;
-      if(raw[size_t(y)*40+x]!=32+ty*10+tx) return 174;
+  for(int k : {1,2,3,4}) {
+    auto logical=std::make_shared<SurfaceStorage>(16*k,12*k,16*k,Role::cpu);
+    const SurfaceView l(logical);
+    for(int shift : {-49152,-16384,16384,49152}) for(bool reverse : {false,true}) {
+      Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
+      for(int i=0;i<80;++i) {
+        const int j=reverse?79-i:i;
+        const int x=-2+2*(j%10),y=-2+2*(j/10);
+        const auto index=static_cast<uint8_t>(32+j);
+        Command tile(Operation::sprite,l);
+        tile.area={k*x,k*y,2*k,2*k}; tile.scale=k; tile.rows=2;
+        tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
+        tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
+        tile.logicalSpriteOrigin=true;
+        // Alternate terrain and object origin construction along every seam.
+        // Both residuals are already picture pixels, including artwork scale.
+        const bool object=(j%10+j/10)%2!=0;
+        const auto origin=[&](int anchor,int phase) {
+          const auto residual=object
+            ? object_origin_fixed(int64_t(anchor)*65536,phase,k,anchor,0)
+            : terrain_origin_fixed(phase,k,1.0,0);
+          const int rounded=int(std::floor(double(residual)/65536));
+          return exact_picture_origin(k*anchor+rounded,rounded,residual);
+        };
+        tile.logicalX16=origin(x,-shift);
+        tile.logicalY16=origin(y,shift);
+        Command native(Operation::sprite,p);
+        if(!project_native_legacy_command(tile,p,viewport,16*k,12*k,native)) return 172;
+        backend.execute(native);
+      }
+      const auto raw=backend.capture();
+      if(raw.size()!=1200) return 173;
+      for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+        const double delta=shift/65536.0;
+        const int tx=int(std::floor(((x+0.5)/2.5-delta)/2))+1;
+        const int ty=int(std::floor(((y+0.5)/2.5+delta)/2))+1;
+        if(tx<0||tx>=10||ty<0||ty>=8) return 175;
+        if(raw[size_t(y)*40+x]!=32+ty*10+tx) {
+          std::fprintf(stderr,"terrain seam k=%d shift=%d reverse=%d pixel=(%d,%d) expected=%d actual=%u\n",
+                       k,shift,int(reverse),x,y,32+ty*10+tx,unsigned(raw[size_t(y)*40+x]));
+          return 174;
+        }
+      }
     }
   }
   backend.end();
