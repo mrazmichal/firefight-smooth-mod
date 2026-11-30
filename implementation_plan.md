@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 25; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 37; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 26; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 36; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 25/101 (24.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Akceptovaný progres: 26/101 (25.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E10–E11 / akceptace A–F** (G01 až po GPU-first gate). E10–E11: CPU/GPU gameplay validace PASS, běžný opt-in a vizuální akceptace pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -41,7 +41,7 @@
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 8/11 | Indexed GPU a lifecycle |
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
-| D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
+| D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 1/12 | Aktivní predikce |
 | F | P1 | 5/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
@@ -217,7 +217,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | D08 | IMPLEMENTED | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | Deferred HUD vstupuje se screen origin 0,0 bez fine residual; RAII vrací stock origin i při výjimce. DispInfo drží původní anchor a pořadí; statická kontrola, vizuální runtime pending. |
 | D09 | IMPLEMENTED | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | HUD scope používá native_frame_zoom z úspěšného world passu, nikoli konfiguraci. Fixture kontroluje i poměr 100/zoom; model 51 hodnot PASS, GL a vizuální runtime pending. |
 | D10 | IMPLEMENTED | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Radar/aim zůstávají ve world passu; existující GL scope fixture ověřuje fractional marker po HUD/overlay. Model 720 pixelů PASS; GL a vizuální gameplay pending. |
-| D11 | VERIFYING | Invertovat world transform pro myš | 1ee_mous.cpp, 1ee_mouse_geometry.h | Round-trip test rohů/středu při zoom, HiDPI, letterbox a resize; clamp. | Mouse::goto_xy používá inverzní window_pointer s ceil a clamp; wire rozsah zachován. Model 240516 round-trip případů PASS; standalone [46478159222](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46478159222) na 2a03b0a PASS; gameplay pending. |
+| D11 | DONE | Invertovat world transform pro myš | 1ee_mous.cpp, 1ee_mouse_geometry.h | Round-trip test rohů/středu při zoom, HiDPI, letterbox a resize; clamp. | Mouse::goto_xy používá inverzní window_pointer (ceil, clamp); round-trip 240 516 případů zoom/HiDPI/letterbox/resize, remap a clamp GCC/Clang ASan/UBSan PASS, [CI 46506094034](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46506094034) na aa6a3ca. Geometrické kritérium splněno; gameplay aiming pending v D14. |
 | D12 | IMPLEMENTED | Resetovat input transform | game.cpp, 1sp_vdrv.cpp | Pause/menu/restart používá správný UI/world transform bez stale zoom. | Zoom input pouze během gameplay redraw; RAII konec resetuje aim i zoom, acquisition reset zachován. Statická kontrola; standalone [46478929614](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46478929614) na a7a9284 PASS; pause/menu/restart runtime pending. |
 | D13 | VERIFYING | Zpřístupnit opt-in zoom | Renderer config, game.cpp | Běžná mise podporuje 100/125/150 %, bez replay-only override; default neměněn. | Experimentální renderer=gpu zoom=125/150 bez replay gate, výchozí 100; native scope a UI gate zachovány. [GPU zoom CI 46479190756](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46479190756) na 6924b2d: stock 100/125/150 PASS, wide100 timeout; běžná mise a vizuální akceptace pending. |
 | D14 | VERIFYING | Akceptovat zoom v gameplay | Desktop strict GPU, widescreen, déšť/sníh | Matice 100/125/150 % × stock/wide, HUD a aim ověřeny; replay A09 shodný. | [CI 46479190756](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46479190756) na 6924b2d: stock 3/3 PASS, wide100 timeout 360s, 4103/4278 sync/state řádků přesně shodných ([artifact](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46479190756/artifacts/15409012553)). Limit 540s/case, 3300s total; rerun vyžádán, vizuální akceptace a A09 baseline pending. |
