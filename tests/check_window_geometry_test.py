@@ -1,7 +1,7 @@
 """Independent regression cases for stock-aspect lifecycle geometry."""
 import unittest
 from fractions import Fraction
-from check_window_geometry import check, check_input
+from check_window_geometry import check, check_input, check_paired
 
 
 def trace(ow, oh, ww, wh, z=100):
@@ -56,6 +56,30 @@ class GeometryTest(unittest.TestCase):
                     b.replace("1600x1000","1600x900")):
             with self.assertRaises(ValueError):
                 check(a+"\n"+bad)
+
+
+
+    def test_paired_resize(self):
+        a = trace(800, 640, 800, 640)
+        b = trace(1600, 1280, 800, 640)
+        r = ("RESIZETRACE drawable=800x640 target=800x500 generation=1 "
+             "legacy=0 seed=0 readback=0 uploaded=0 readpixels=0")
+        s = r.replace("800x640", "1600x1280").replace("800x500", "1600x1000").replace("generation=1", "generation=2")
+        good = "\n".join((a, r, a, b, s, b))
+        self.assertEqual(check_paired(good), 2)
+        self.assertEqual(check_input(good, True), (4, 2))
+        self.assertEqual(len(check(good)), 2)
+        for bad, diagnostic in (
+            (a + "\n" + s, "geometry mismatch"),
+            (b + "\n" + s.replace("1600x1000", "1600x999"), "geometry mismatch"),
+            (r + "\n" + a, "without preceding input"),
+            (a + "\n" + r + "\n" + r, "without preceding input"),
+            (a + "\n" + b + "\n" + r, "geometry mismatch"),
+            (a, "no paired resize"),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    check_paired(bad)
 
 
 if __name__ == "__main__":
