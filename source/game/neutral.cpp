@@ -1215,12 +1215,15 @@ static void draw_weather_wide(Screen& screen,int color,const Particle* particles
     return;
   }
   for(int i=0;i<count;++i) {
-    if(!ex) {
+    if(!ex && !ey) {
       screen.plot(color,particles[i].x,particles[i].y);
       continue;
     }
-    ff_render::weather_repeats(particles[i].x,Mp::SX,-ex,Mp::SX+ex,
-      [&](double x) { screen.plot(color,int(x),particles[i].y); });
+    ff_render::weather_repeats(particles[i].x,Mp::SX,-ex,Mp::SX+ex,[&](double x) {
+      if(!ey) screen.plot(color,int(x),particles[i].y);
+      else ff_render::weather_repeats(particles[i].y,Mp::SY,-ey,Mp::SY+ey,
+        [&](double y) { screen.plot(color,int(x),int(y)); });
+    });
   }
 }
 

@@ -579,6 +579,27 @@ int main()
       if(xs!=expected_x || ys!=expected_y) return 159;
     }
   }
+  // Snow uses the same periodic emitter as rain. Interpolate the actual
+  // signed displacement across seams, but never interpolate a respawn.
+  for(int period : {200,320}) for(int current : {0,1,period-2,period-1})
+    for(int delta : {-7,-1,0,1,7}) for(int eighth=0;eighth<=8;++eighth) {
+      const double alpha=eighth/8.0;
+      const double anchor=ff_render::weather_anchor(current,delta,alpha,period);
+      int expected8=(8*current-(8-eighth)*delta)%(8*period);
+      if(expected8<0) expected8+=8*period;
+      if(anchor!=expected8/8.0) return 221;
+      for(int margin : {0,1,80}) {
+        std::vector<int64_t> actual,expected;
+        const int64_t unit=4LL*65536;
+        ff_render::weather_dot_repeats(anchor,period,margin,4,
+          [&](int64_t v){actual.push_back(v);});
+        for(int k=-3;k<=3;++k) {
+          const int64_t v=expected8*(unit/8)+k*period*unit;
+          if(v<(period+margin)*unit && v+unit>-margin*unit) expected.push_back(v);
+        }
+        if(actual!=expected) return 222;
+      }
+    }
   // Night mask partition: every destination pixel is covered once,
   // the central mask is unchanged and all reflected samples stay in bounds.
   for(int zoom=100;zoom<=150;++zoom) for(int block : {2,4,6}) {
