@@ -30,5 +30,15 @@ class FrameTraceTests(unittest.TestCase):
         self.assertEqual(len(parse(row+"\n"+row)), 2)
         self.assertEqual(stats(range(1, 101))["p99"], 99)
 
+    def test_truncated_marker_after_valid_frames(self):
+        valid = ("FRAMETRACE 1 2 1 1 0 2 3 4 5\n"
+                 "FRAMETRACE 2 2 0 0.5 10 0 3 4 5")
+        self.assertEqual(summarize(parse(valid)[0])["fps"], 100)
+        for suffix in ("FRAMETRACE", "prefix FRAMETRACE",
+                       "FRAMETRACE ", "FRAMETRACE 3 2"):
+            with self.subTest(suffix=suffix):
+                with self.assertRaisesRegex(ValueError, "invalid FRAMETRACE row"):
+                    parse(valid + "\n" + suffix)
+
 if __name__ == "__main__":
     unittest.main()

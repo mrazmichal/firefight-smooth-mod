@@ -11,10 +11,10 @@ FIELDS = ("interval_ms", "step_ms", "draw_ms", "convert_ms", "present_ms")
 def parse(text):
     missions = []
     for line in text.splitlines():
-        match = re.search(r"\bFRAMETRACE\s+(.*)", line)
+        match = re.search(r"\bFRAMETRACE(?:\s+(.*))?$", line)
         if not match:
             continue
-        parts = match.group(1).split()
+        parts = (match.group(1) or "").split()
         if len(parts) != 9:
             raise ValueError("invalid FRAMETRACE row")
         seq, tick, ticks = map(int, parts[:3])
