@@ -17,6 +17,17 @@ on:
       - 'LICENSE'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Integration CI platform scope (other branches retain their existing policy)
+        type: choice
+        default: linux
+        options:
+          - linux
+          - windows
+          - macos
+          - web
+          - full
 
 concurrency:
   group: ${{ (github.ref == 'refs/heads/cpuGpuIntegrationMerge' || github.head_ref == 'cpuGpuIntegrationMerge') && format('ci-{0}-{1}', github.ref, github.run_id) || format('ci-{0}', github.ref) }}
@@ -28,11 +39,14 @@ jobs:
   #   pull request             -> macOS only (the push run already covers Windows + Linux
   #                               for the same commit, and its checks show on the PR)
   #   push to main,
-  #   integration [full-ci],
-  #   manual run               -> everything
+  #   integration [ci]       -> Linux GCC only
+  #   integration [ci-windows], [ci-macos], [ci-web] -> selected platforms
+  #   integration [full-ci]  -> everything (final H)
+  #   manual integration run -> selected scope, default Linux GCC
+  #   other manual runs      -> everything
   # Day-to-day macOS testing happens on a local Mac.
   matrix:
-    if: github.ref != 'refs/heads/cpuGpuIntegrationMerge' || github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[full-ci]')
+    if: github.ref != 'refs/heads/cpuGpuIntegrationMerge' || github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[full-ci]') || contains(github.event.head_commit.message, '[ci-windows]') || contains(github.event.head_commit.message, '[ci-macos]') || contains(github.event.head_commit.message, '[ci-web]')
     runs-on: ubuntu-24.04   # pinned like the Linux builds (ubuntu-latest moves to Ubuntu 26)
     outputs:
       include: ${{ steps.set.outputs.include }}
@@ -40,13 +54,35 @@ jobs:
       - id: set
         shell: bash
         env:
-          FULL_INTEGRATION_CI: ${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' && contains(github.event.head_commit.message, '[full-ci]') }}
+          INTEGRATION: ${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' || github.head_ref == 'cpuGpuIntegrationMerge' }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          MANUAL_SCOPE: ${{ inputs.scope }}
         run: |
           winlinux='[{"preset":"windows-msvc","os":"windows-latest"},{"preset":"linux-gcc","os":"ubuntu-24.04"},{"preset":"linux-clang","os":"ubuntu-24.04"},{"preset":"node-emscripten","os":"ubuntu-24.04"}]'
           macos='[{"preset":"macos-clang","os":"macos-latest"}]'
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          if [[ "$INTEGRATION" == "true" ]]; then
+            all=$(jq -c --argjson a "$winlinux" --argjson b "$macos" -n '$a + $b')
+            scope=""
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              scope="${MANUAL_SCOPE:-linux}"
+            elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              scope="linux"
+            fi
+            if [[ "$scope" == "full" || "$HEAD_MESSAGE" == *'[full-ci]'* ]]; then
+              m="$all"
+            else
+              presets=()
+              if [[ "$scope" == "linux" || "$HEAD_MESSAGE" == *'[ci]'* ]]; then presets+=(linux-gcc); fi
+              if [[ "$scope" == "windows" || "$HEAD_MESSAGE" == *'[ci-windows]'* ]]; then presets+=(windows-msvc); fi
+              if [[ "$scope" == "macos" || "$HEAD_MESSAGE" == *'[ci-macos]'* ]]; then presets+=(macos-clang); fi
+              if [[ "$scope" == "web" || "$HEAD_MESSAGE" == *'[ci-web]'* ]]; then presets+=(node-emscripten); fi
+              if [[ ${#presets[@]} -eq 0 ]]; then presets+=(linux-gcc); fi
+              wanted=$(printf '%s\n' "${presets[@]}" | jq -R . | jq -s .)
+              m=$(jq -c --argjson wanted "$wanted" '[.[] | select(.preset as $p | $wanted | index($p))]' <<< "$all")
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             m="$macos"
-          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" && "$FULL_INTEGRATION_CI" != "true" ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
             m="$winlinux"
           else
             m=$(jq -c --argjson a "$winlinux" --argjson b "$macos" -n '$a + $b')
