@@ -832,6 +832,13 @@ void Smooth::fps_frame(double draw_seconds)
   tm_draw+=draw_seconds;
   tm_n++;
   double now=now_seconds();
+  // Inspect frame-owned prediction before end_frame clears it. Diagnostic
+  // endpoint samples intentionally have a different lifetime.
+  if(prediction_requested && Cmd_line::get_int("prediction_reset_trace",0)==1) {
+    MESSAGE("PREDRESETTRACE tick=%d paused=%d menu=%d focused=%d forecast=%d",
+      KbdStat::local_frame(),int(Game::get_paused()!=0),int(Menu::in_use()!=0),
+      int(SDL_GetKeyboardFocus()!=NULL),int(forecast_heading>=0));
+  }
   if(frame_trace) {
     // render_frame calls this after copy2vga and before end_frame resets alpha.
     MESSAGE("FRAMETRACE %lu %d %u %.6f %.3f %.3f %.3f %.3f %.3f",
