@@ -1080,7 +1080,11 @@ static int native_scoped_commands()
           if(row==0) expected=sx<1?0:7;
           else if(sx>=1) expected=9;
         }
-        if(image[size_t(y)*20+x]!=expected) return 215;
+        if(image[size_t(y)*20+x]!=expected) {
+          std::cerr<<"fractional sprite mismatch flip="<<flip<<" x="<<x<<" y="<<y
+                   <<" expected="<<expected<<" actual="<<unsigned(image[size_t(y)*20+x])<<"\n";
+          return 215;
+        }
       }
     }
     vd_gl_asset_invalidate(sprite.asset,1);
