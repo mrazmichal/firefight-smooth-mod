@@ -271,11 +271,11 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           preset: linux-gcc
-      - name: Build desktop prediction validation binary
+      - name: Build ordinary desktop prediction binary
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg
-          cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=ON -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g
+          cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=OFF -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g
           cmake --build --preset linux-gcc-release --target firefight
       - name: Exercise timed local mission and verify forecast samples
         env:
@@ -307,7 +307,7 @@ jobs:
                 prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
                 restart_test_autostart=1 restart_test_tick=120 || fail 'input driver or game exit failed'
-              grep -Fq 'prediction enabled: experimental desktop validation mode' "$log" || fail 'prediction startup marker missing'
+              grep -Fq 'prediction enabled: experimental desktop opt-in' "$log" || fail 'prediction startup marker missing'
               grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log" || fail 'post-restart gameplay backend missing'
               # A startup message alone does not demonstrate an eligible forecast.
               grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log" || fail 'forecast samples missing'
@@ -323,7 +323,7 @@ jobs:
             ) || result=1
           done
           exit "$result"
-      - name: Verify A09 reference replay on prediction validation build
+      - name: Verify A09 reference replay on ordinary desktop build
         if: success()
         run: |
           ctest --preset linux-gcc-release -R '^simulation_cadence_level1$' --no-tests=error --output-on-failure
