@@ -80,6 +80,38 @@ int main() {
     require(recorder.calls==2);
   }
   require(!ScopedRenderTarget::active());
+  // A bound synchronized root may acquire CPU authority during an explicit
+  // handoff. Legacy Screen borrows must still reject it until unbound.
+  auto handoff=std::make_shared<SurfaceStorage>(4,4,4,Role::synchronized);
+  handoff->gpuWritten();
+  SurfaceView hv(handoff);
+  auto child=hv.subview({1,1,2,2});
+  {
+    ScopedRenderTarget binding(hv,recorder);
+    rejects([&]{ScopedRenderTarget::legacyRead(child);});
+    rejects([&]{ScopedRenderTarget::legacyWrite(child);});
+    handoff->readback(std::vector<uint8_t>(16,9));
+    rejects([&]{ScopedRenderTarget::legacyRead(hv);});
+    rejects([&]{ScopedRenderTarget::legacyWrite(child);});
+    ScopedRenderTarget::legacyWrite(a)[0]=17;
+    require(ScopedRenderTarget::legacyRead(a)[0]==17);
+    require(handoff->authority()==Authority::both);
+  }
+  require(ScopedRenderTarget::legacyRead(child)[0]==9);
+  ScopedRenderTarget::legacyWrite(child)[0]=11;
+  require(handoff->authority()==Authority::cpu);
+  // A physical native target is also protected, not just its logical token.
+  auto physical=std::make_shared<SurfaceStorage>(4,4,4,Role::synchronized);
+  physical->gpuWritten();
+  SurfaceView pv(physical);
+  {
+    ScopedRenderTarget binding(SurfaceView(visual),pv,recorder);
+    physical->readback(std::vector<uint8_t>(16,3));
+    rejects([&]{ScopedRenderTarget::legacyRead(pv);});
+    rejects([&]{ScopedRenderTarget::legacyWrite(pv.subview({0,0,1,1}));});
+    require(physical->authority()==Authority::both);
+  }
+  require(ScopedRenderTarget::legacyRead(pv)[0]==3);
   rejects([&]{ScopedRenderTarget::execute(Command(Operation::clear,SurfaceView(visual)),cpu);});
   visual->invalidateGpu(); require(visual->authority()==Authority::invalid);
 }

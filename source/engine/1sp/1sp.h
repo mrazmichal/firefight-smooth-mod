@@ -203,8 +203,8 @@ public:
 
   //----- zmienne
   // Immediate CPU borrows; GPU-owned storage rejects access.
-  const unsigned char *cpu_read() const { return surface_.cpuRead(); }
-  unsigned char *cpu_write() { return surface_.cpuWrite(); }
+  const unsigned char *cpu_read() const { return ff_render::ScopedRenderTarget::legacyRead(surface_); }
+  unsigned char *cpu_write() { return ff_render::ScopedRenderTarget::legacyWrite(surface_); }
   const ff_render::SurfaceView &render_view() const { return surface_; }
   void invalidate_storage() { if(surface_.storage) surface_.storage->invalidateExternal(); }
   int type,ink,crsx,crsy;

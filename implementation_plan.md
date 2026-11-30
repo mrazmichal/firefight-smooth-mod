@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 10; TODO: 91; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 10/101 (9.9 %).
+- Celkem: 101 kroků; DONE: 10; TODO: 90; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 11/101 (10.9 %).
 - Akceptovaný progres: 10/101 (9.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **B03**. B02 čeká na build/CI. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -179,7 +179,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | B01 | DONE | Auditovat vlastnictví ploch | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | Seznam raw přístupů rozdělen na visual a collision/work; žádný nezdůvodněný visual raw access. | Statický inventář Screen/renderer a relevantních volajících, raw legacy API guard pro B02; viz Evidence B01. |
-| B02 | TODO | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | — |
+| B02 | IMPLEMENTED | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | Adaptován donor legacyRead/Write guard pro bound logical/physical GPU roots; rozšířen render_surface fixture; build/CI čeká, viz Evidence B02. |
 | B03 | TODO | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | — |
 | B04 | TODO | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | — |
 | B05 | TODO | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | — |
@@ -214,6 +214,13 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Ověření volajících: po dávkách prohledány herní .cpp na cpu_read/cpu_write, cpuRead/cpuWrite, shadow_copy, shcopy, plot_sampled, check/checknc; zjištěné herní pixel checks jsou Cmanager collision. V hlavních drawing souborech view/world/my/gobj/game/alien/neutral/menu/build/data/item/myweap ověřeny shadow shape calls přes LUT (Spr::with_tool), ne raw shadow pointer. Explicitní legacy Spr::with_copy API zůstává; v prověřených herních volajících nenalezen. Neprohlašovat úplný audit všech engine modulů mimo 1sp ani všech headers; B02 ověří zbývající call sites při cílené úpravě.
 - B01 inventář dokončen pro vyjmenované Screen/renderer soubory; žádný nezdůvodněný raw zápis do aktivního GPU root není v auditované cestě povolen. Latentní legacy API vyžaduje fail-fast kontrakt, nikoli implicitní readback. Produkční kód nezměněn; B02 řeší guard/zbývající raw API, B03 runtime parity.
 - CI kontrola jednou: 46431012100 na 83ca31b in_progress; 46428894745 fixtures, 46428894752 CI, 46428894731 zoom, 46428894778 browser restart success na 0a84c36; 46428894763 native drawable matrix failure zůstává C07/C08. Žádné nové buildy/dispatch.
+
+## Evidence B02 — legacy raw access guard (2026-11-30)
+
+- Výchozí HEAD `4d03e38e2483a98f99d6858ecda7ede1a0de4934`. Adaptace donor `6396392` legacyRead/legacyWrite z native CPU na stávající GPU ScopedRenderTarget. Screen::cpu_read/write používají jediný guard: odmítá alias aktivního logical root i physical root před CPU borrow, i při Authority::both po explicitním handoff. Nezávislé CPU plochy stále používají SurfaceView::cpuRead/Write a jejich validaci generace. Žádné implicitní readback, změna rasterizace, kolizního pořadí ani defaultu. Legacy pointer shadow a pixel check jsou chráněny přes společný vstup; typed shadow a sampledEffect zůstávají canonical.
+- Rozšířen existující tests/render_surface_test.cpp: bound synchronized root/subview odmítnut před i po readback, independent CPU write/read zachován, autorita both nezměněna při odmítnutí, po unbind CPU borrow funguje; physical root a jeho subview rovněž odmítnuty během binding. Test nepoužívá skutečný GL.
+- Statická kontrola přesných anchorů a minimálního diff; nový build/test zatím nespuštěn (bez lokálního checkoutu/SDK). Automatická push CI pokryje fixture a integraci; žádný duplicitní dispatch. Stav IMPLEMENTED, nikoli DONE, do doložení výsledků. B03 může prověřit existující parity scénáře a nové výsledky bez změny goldens; neakceptovat regresi B02.
+- CI jednorázově před změnou: 46431012100 in_progress; native drawable failure 46428894763 zůstává C07/C08.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 

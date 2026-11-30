@@ -340,6 +340,21 @@ public:
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }
+  // Legacy Screen borrows must not bypass an active visual target, even
+  // if a synchronized surface has acquired CPU bytes during a handoff.
+  // Independent CPU work/collision surfaces retain their original path.
+  static const uint8_t* legacyRead(const SurfaceView& view) {
+    if(owns(view) || (current_ && current_->physical_.storage &&
+                     view.aliases(current_->physical_)))
+      throw std::logic_error("raw read of bound GPU picture");
+    return view.cpuRead();
+  }
+  static uint8_t* legacyWrite(const SurfaceView& view) {
+    if(owns(view) || (current_ && current_->physical_.storage &&
+                     view.aliases(current_->physical_)))
+      throw std::logic_error("raw write of bound GPU picture");
+    return view.cpuWrite();
+  }
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {
     view.validate();
