@@ -317,7 +317,7 @@ jobs:
       - name: Build ordinary desktop prediction binary
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg x11-utils
           cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=OFF -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g
           cmake --build --preset linux-gcc-release --target firefight
       - name: Exercise timed local mission and verify forecast samples
