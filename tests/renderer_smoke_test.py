@@ -1,5 +1,13 @@
 import unittest
-from renderer_smoke import restart_completed, restart_renderer_verified
+from types import SimpleNamespace
+from renderer_smoke import record_http_failure, restart_completed, restart_renderer_verified
+
+class BrowserResponseTest(unittest.TestCase):
+    def test_http_errors(self):
+        failed = []
+        for status in (200, 206, 304, 399, 400, 404, 500):
+            record_http_failure(SimpleNamespace(status=status, url="/asset"), failed)
+        self.assertEqual(failed, ["400 /asset", "404 /asset", "500 /asset"])
 
 class RestartTraceTest(unittest.TestCase):
     def trace(self, death=False):

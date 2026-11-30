@@ -21,28 +21,44 @@ def desktop(exe):
         if "using the SDL renderer" in log or "video: SDL renderer" in log:
             raise RuntimeError("desktop GL presentation fallback")
 
-def browser(url, engine, asyncify):
+def record_http_failure(response, failed):
+    """HTTP errors are responses, not Playwright requestfailed events."""
+    if response.status >= 400:
+        failed.append(f"{response.status} {response.url}")
+
+
+def browser(url, engine, asyncify, restart=False):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         instance = getattr(p, engine).launch(headless=True)
         try:
             page = instance.new_page()
-            logs, errors = [], []
+            logs, errors, failed = [], [], []
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda response: record_http_failure(response, failed))
+            page.on("requestfailed", lambda r: failed.append(r.url))
             page.goto(url.rstrip("/") + "/?demo=level1&fast&gl=1" + ("&asyncify" if asyncify else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
+            page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
+            if errors or failed:
+                raise RuntimeError("browser failed before Ready: " + str(errors + failed))
             page.locator("#play").click(timeout=120000)
             page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
             page.wait_for_function("document.querySelector('#status').textContent === 'The game has ended.'", timeout=240000)
-            if errors or not any("in sync to the end" in line for line in logs):
-                raise RuntimeError("browser replay failed: " + str(errors))
+            if errors or failed or not any("in sync to the end" in line for line in logs):
+                raise RuntimeError("browser replay failed: " + str(errors + failed))
             if not any("video: OpenGL " in line for line in logs) or any("using the SDL renderer" in line for line in logs):
                 raise RuntimeError("browser GL presentation not proven")
+            if restart:
+                page.get_by_role("button", name="Play again").click(timeout=120000)
+                page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
+                if errors or failed:
+                    raise RuntimeError("browser reload failed: " + str(errors + failed))
         finally:
-            print(json.dumps({"console": logs, "page_errors": errors}, indent=2))
+            print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": failed}, indent=2))
             instance.close()
     return 0
 
@@ -126,6 +142,7 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
             page = instance.new_page(viewport={"width": 960, "height": 600})
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda response: record_http_failure(response, failed))
             page.on("requestfailed", lambda r: failed.append(r.url))
             page.goto(url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
                       "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
@@ -134,6 +151,9 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
                 return 77
+            page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
+            if errors or failed:
+                raise RuntimeError("browser failed before Ready: " + str(errors + failed))
             page.locator("#play").click(timeout=120000)
             page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
             deadline = time.monotonic() + timeout
@@ -216,6 +236,7 @@ def main():
     scenario = p.add_mutually_exclusive_group()
     scenario.add_argument("--automatic-restart", action="store_true")
     scenario.add_argument("--automatic-death", action="store_true")
+    scenario.add_argument("--restart", action="store_true", help="browser replay: verify Play again returns to Ready")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
     a = p.parse_args()
@@ -227,6 +248,8 @@ def main():
         p.error("--context-recovery requires browser GPU --automatic-restart")
     if a.renderer == "gpu" and not a.gl:
         p.error("GPU renderer requires GL")
+    if a.restart and a.mode != "browser":
+        p.error("--restart requires browser replay")
     if a.mode == "desktop":
         if not a.exe:
             p.error("--exe required")
@@ -240,7 +263,7 @@ def main():
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
                                a.restart_output, a.timeout, a.renderer, a.gl,
                                a.context_recovery)
-    return browser(a.url, a.engine, a.asyncify)
+    return browser(a.url, a.engine, a.asyncify, a.restart)
 
 if __name__ == "__main__":
     raise SystemExit(main())
