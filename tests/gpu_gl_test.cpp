@@ -956,6 +956,52 @@ static int native_scoped_commands()
   return 0;
 }
 
+static int expanded_world_binding()
+{
+  using namespace ff_render;
+  auto stock=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
+  auto expanded=std::make_shared<SurfaceStorage>(15,12,15,Role::visual);
+  auto physical=std::make_shared<SurfaceStorage>(30,24,30,Role::visual);
+  stock->gpuWritten(); expanded->gpuWritten();
+  const SurfaceView l(stock),e(expanded),p(physical);
+  GpuBackend gpu; gpu.begin(p,0);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(30,24,0,0,30,24,10,8,viewport)) return 211;
+  NativeCommandBackend native(l,p,gpu,viewport);
+  {
+    ScopedRenderTarget binding(l,p,native);
+    CpuBackend cpu;
+    try {
+      NativeCommandBackend::ExpandedWorldScope scope(native,e,125);
+      return 212;
+    } catch(const std::logic_error&) {}
+    if(!ScopedRenderTarget::nativeOwns(l)||ScopedRenderTarget::owns(e)) return 213;
+    try {
+      NativeCommandBackend::ExpandedWorldScope scope(native,e,150);
+      if(!ScopedRenderTarget::nativeOwns(e)||ScopedRenderTarget::owns(l)) return 214;
+      Command c(Operation::rectangle,e); c.area={0,0,1,1}; c.color=42;
+      ScopedRenderTarget::execute(c,cpu);
+      c.area={14,11,1,1}; c.color=43;
+      ScopedRenderTarget::execute(c,cpu);
+      try { ScopedRenderTarget::capture(e); return 215; }
+      catch(const std::logic_error&) {}
+      throw 1;
+    } catch(int) {}
+    if(!ScopedRenderTarget::nativeOwns(l)||ScopedRenderTarget::owns(e)) return 216;
+    Command overlay(Operation::rectangle,l); overlay.area={4,3,1,1}; overlay.color=77;
+    ScopedRenderTarget::execute(overlay,cpu);
+    const auto raw=ScopedRenderTarget::capture(l);
+    if(raw.size()!=720) return 217;
+    for(int y=0;y<24;++y) for(int x=0;x<30;++x) {
+      const int expected=x<2&&y<2?42:x>=28&&y>=22?43:
+        x>=12&&x<15&&y>=9&&y<12?77:0;
+      if(raw[size_t(y)*30+x]!=expected) return 218;
+    }
+  }
+  gpu.end(); stock->invalidateGpu(); expanded->invalidateGpu();
+  return 0;
+}
+
 static int atlas_batch_commands()
 {
   using namespace ff_render;
@@ -1704,6 +1750,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=scoped_zoom_projection(); if(result) std::cerr<<"scoped_zoom_projection failed: "<<result<<"\n"; }
+    if (!result) { result=expanded_world_binding(); if(result) std::cerr<<"expanded_world_binding failed: "<<result<<"\n"; }
     if (!result) { result=expanded_world_root_projection(); if(result) std::cerr<<"expanded_world_root_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }

@@ -692,6 +692,7 @@ class NativeCommandBackend final : public Backend {
   ff_gpu::RenderViewport viewport_;
   NativeProjectionScope scope_=NativeProjectionScope::overlay;
   int zoom_=100;
+  bool expanded_=false;
   void validate(const SurfaceView& view) const {
     logical_.validate(); physical_.validate(); view.validate();
     if(!view.aliases(logical_)||logical_.storage->authority()!=Authority::gpu||
@@ -721,12 +722,55 @@ public:
   public:
     ProjectionScope(NativeCommandBackend& backend,NativeProjectionScope scope,int zoom)
       :backend_(backend),saved_(backend.scope_),saved_zoom_(backend.zoom_) {
+      if(backend_.expanded_) throw std::logic_error("nested projection inside expanded world");
       backend_.scope_=scope;
       backend_.zoom_=std::max(100,std::min(150,zoom));
     }
     ~ProjectionScope() { backend_.scope_=saved_; backend_.zoom_=saved_zoom_; }
     ProjectionScope(const ProjectionScope&)=delete;
     ProjectionScope& operator=(const ProjectionScope&)=delete;
+  };
+  // The expanded token is bound only for world drawing. Stock HUD/overlay
+  // commands resume after destruction, including exception unwinding.
+  class ExpandedWorldScope {
+    NativeCommandBackend& backend_;
+    SurfaceView saved_;
+    NativeProjectionScope saved_scope_;
+    int saved_zoom_;
+    ScopedRenderTarget::NativeRootScope binding_;
+    static SurfaceView checked(NativeCommandBackend& b,SurfaceView next,int zoom) {
+      if(b.expanded_) throw std::logic_error("nested expanded world");
+      b.validate(b.logical_);
+      next.validate();
+      const auto w=b.viewport_.world_w,h=b.viewport_.world_h;
+      if(!std::isfinite(w)||!std::isfinite(h)||w<1||h<1||w>32767||h>32767||
+         std::floor(w)!=w||std::floor(h)!=h)
+        throw std::logic_error("invalid stock world extent");
+      const auto z=zoom_extent(int(w),int(h),zoom);
+      if(!z.valid()||b.logical_.rect.w%z.base_w||b.logical_.rect.h%z.base_h||
+         b.logical_.rect.w/z.base_w!=b.logical_.rect.h/z.base_h||
+         int64_t(next.rect.w)!=int64_t(z.width)*(b.logical_.rect.w/z.base_w)||
+         int64_t(next.rect.h)!=int64_t(z.height)*(b.logical_.rect.h/z.base_h))
+        throw std::logic_error("invalid expanded world dimensions");
+      return next;
+    }
+  public:
+    ExpandedWorldScope(NativeCommandBackend& b,SurfaceView next,int zoom)
+      :backend_(b),saved_(b.logical_),saved_scope_(b.scope_),saved_zoom_(b.zoom_),
+       binding_(b,b.logical_,checked(b,next,zoom)) {
+      backend_.logical_=std::move(next);
+      backend_.scope_=NativeProjectionScope::world;
+      backend_.zoom_=std::max(100,std::min(150,zoom));
+      backend_.expanded_=true;
+    }
+    ~ExpandedWorldScope() {
+      backend_.logical_=std::move(saved_);
+      backend_.scope_=saved_scope_;
+      backend_.zoom_=saved_zoom_;
+      backend_.expanded_=false;
+    }
+    ExpandedWorldScope(const ExpandedWorldScope&)=delete;
+    ExpandedWorldScope& operator=(const ExpandedWorldScope&)=delete;
   };
   void execute(const Command& c) override {
     validate(c.destination);
@@ -755,7 +799,7 @@ public:
       return msg.str();
     };
     if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
-                                     logical_.rect.h,projected,scope_,zoom_))
+                                     logical_.rect.h,projected,scope_,zoom_,expanded_))
       throw std::logic_error(describe("projection rejected"));
     try {
       gpu_.execute(projected);
@@ -765,6 +809,7 @@ public:
   }
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);
+    if(expanded_) throw std::logic_error("cannot present expanded world scope");
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||
        view.rect.h!=logical_.rect.h||dst.w!=physical_.rect.w||dst.h!=physical_.rect.h)
       throw std::logic_error("native presentation requires full root without scaling");
@@ -772,6 +817,7 @@ public:
   }
   std::vector<uint8_t> captureView(const SurfaceView& view) override {
     validate(view);
+    if(expanded_) throw std::logic_error("cannot capture expanded world scope");
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||view.rect.h!=logical_.rect.h)
       throw std::logic_error("native capture requires full root");
     return gpu_.captureView(physical_);
