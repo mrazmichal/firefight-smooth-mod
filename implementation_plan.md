@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 43; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 25; DEFERRED: 0.
-- Implementační progres: 58/101 (57.4 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 42; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 15; VERIFYING: 25; DEFERRED: 0.
+- Implementační progres: 59/101 (58.4 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E10**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **F02**. E10–E12 čekají na validační build/gameplay predikce; F01 je nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -243,7 +243,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| F01 | TODO | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | — |
+| F01 | IMPLEMENTED | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | Donor FRAMETRACE adaptován do Smooth; opt-in `frame_trace=1`, mise resetuje sekvenci, alpha před end_frame a timing před resetem HUD. Statická kontrola formátu proti shodnému parseru; build a runtime pending. |
 | F02 | TODO | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | — |
 | F03 | TODO | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | — |
 | F04 | TODO | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | — |

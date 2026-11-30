@@ -60,6 +60,12 @@ unsigned midpoint_frames=0,midpoint_between=0;
 
 // The frame being drawn
 double alpha=1;
+// Opt-in frame diagnostics, separate from the rolling FPS HUD counters.
+bool frame_trace=false;
+unsigned long frame_trace_seq=0;
+unsigned frame_trace_ticks=0;
+double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
+double frame_trace_convert=0,frame_trace_present=0;
 // Ordinary builds stay gated; explicit desktop validation builds allow
 // the existing opt-in, with all per-frame eligibility checks unchanged.
 #ifdef FF_PREDICTION_VALIDATION
@@ -249,6 +255,7 @@ void Smooth::mission_end(void)
   restart_visual();
   prediction_requested=false;
   prediction_stats=false;
+  frame_trace=false;
   in_main_loop=0;
 }
 
@@ -268,6 +275,9 @@ void Smooth::mission_start(void)
 {
   midpoint_frames=midpoint_between=0;
   init();
+  frame_trace=Cmd_line::get_int("frame_trace",0)!=0;
+  frame_trace_seq=frame_trace_ticks=0;
+  frame_trace_step=frame_trace_prev=frame_trace_interval=0;
   const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
     smooth_mode,validated_prediction,Comm::headless);
   prediction_requested=prediction==RendererConfig::Prediction::enabled;
@@ -392,6 +402,12 @@ void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
   last_frame=now_seconds();
+  if(frame_trace) {
+    frame_trace_interval=frame_trace_seq?last_frame-frame_trace_prev:0;
+    frame_trace_prev=last_frame;
+    frame_trace_convert=Video::t_convert;
+    frame_trace_present=Video::t_present;
+  }
   // Every frame starts without a forecast; ineligible or discontinuous
   // frames retain only the normal confirmed/interpolated positions.
   end_frame();
@@ -776,6 +792,7 @@ void Smooth::fps_step(double seconds)
 {
   tm_step+=seconds;
   tm_steps++;
+  if(frame_trace) {frame_trace_step+=seconds; ++frame_trace_ticks;}
 }
 
 void Smooth::fps_frame(double draw_seconds)
@@ -783,6 +800,15 @@ void Smooth::fps_frame(double draw_seconds)
   tm_draw+=draw_seconds;
   tm_n++;
   double now=now_seconds();
+  if(frame_trace) {
+    // render_frame calls this after copy2vga and before end_frame resets alpha.
+    MESSAGE("FRAMETRACE %lu %d %u %.6f %.3f %.3f %.3f %.3f %.3f",
+      ++frame_trace_seq,KbdStat::local_frame(),frame_trace_ticks,alpha,
+      frame_trace_interval*1000,frame_trace_step*1000,draw_seconds*1000,
+      (Video::t_convert-frame_trace_convert)*1000,
+      (Video::t_present-frame_trace_present)*1000);
+    frame_trace_ticks=0; frame_trace_step=0;
+  }
   if (tm_t0==0) tm_t0=now;
   if (now-tm_t0>=1.0)
   {
