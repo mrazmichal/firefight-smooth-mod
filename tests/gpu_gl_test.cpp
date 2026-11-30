@@ -1195,6 +1195,21 @@ static int expanded_world_binding()
     } catch(int) {}
     Command overlay(Operation::rectangle,l); overlay.area={4,3,1,1}; overlay.color=77;
     ScopedRenderTarget::execute(overlay,cpu);
+    // Repeat the sequence with normal scope exit, as in an ordinary frame.
+    {
+      NativeCommandBackend::ExpandedWorldScope scope(native,e,150);
+      if(!ScopedRenderTarget::nativeOwns(e)||ScopedRenderTarget::owns(l)) return 220;
+      Command world(Operation::rectangle,e); world.area={2,1,1,1}; world.color=92;
+      ScopedRenderTarget::execute(world,cpu);
+    }
+    if(!ScopedRenderTarget::nativeOwns(l)||ScopedRenderTarget::owns(e)) return 221;
+    {
+      NativeCommandBackend::ProjectionScope hud(native,NativeProjectionScope::hud,150);
+      Command panel(Operation::rectangle,l); panel.area={2,0,1,1}; panel.color=93;
+      ScopedRenderTarget::execute(panel,cpu);
+    }
+    overlay.area={0,7,1,1}; overlay.color=94;
+    ScopedRenderTarget::execute(overlay,cpu);
     const auto raw=ScopedRenderTarget::capture(l);
     if(raw.size()!=720) return 217;
     for(int y=0;y<24;++y) for(int x=0;x<30;++x) {
@@ -1204,7 +1219,10 @@ static int expanded_world_binding()
         x>=21&&x<23&&y>=11&&y<13?91:
         x>=5&&x<7&&y>=4&&y<6?66:
         x>=23&&x<25&&y>=18&&y<20?67:
-        x>=12&&x<15&&y>=9&&y<12?77:0;
+        x>=12&&x<15&&y>=9&&y<12?77:
+        x>=4&&x<6&&y>=2&&y<4?92:
+        x>=9&&x<11&&y>=4&&y<6?93:
+        x<3&&y>=21?94:0;
       if(raw[size_t(y)*30+x]!=expected) {
         std::cerr<<"expanded world marker/HUD mismatch x="<<x<<" y="<<y
                  <<" expected="<<expected<<" actual="<<unsigned(raw[size_t(y)*30+x])<<"\n";
