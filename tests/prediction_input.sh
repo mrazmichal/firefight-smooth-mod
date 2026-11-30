@@ -16,7 +16,7 @@ case "$expected" in
   gpu-gl) camera_backend=gpu ;;
   *) echo "Unsupported prediction backend: $expected" >&2; exit 1 ;;
 esac
-set -- "$@" camera_trace=1
+set -- "$@" camera_trace=1 prediction_reset_trace=1
 # GDB is the parent of the inferior, so no attach permission or core-dump
 # configuration is needed. A private Xvfb display permits window discovery
 # by visibility instead of debugger PID. Preserve the normal launch path.
@@ -110,6 +110,38 @@ if [[ -n "$capture_pid" ]]; then
   fi
   echo "Prediction recording: $video ($frames decoded frames; verified $rate fps)"
 fi
+# Exercise actual eligibility changes after the movement recording. Every
+# transition must produce a fresh diagnostic sample, not a startup marker.
+wait_reset_state() {
+  local pattern=$1 before=$2
+  for ((i=0;i<100;i++)); do
+    kill -0 "$game" || return 1
+    if tail -n "+$((before+1))" "$log" | grep -E "$pattern" >/dev/null; then
+      return 0
+    fi
+    sleep .1
+  done
+  echo "Missing new prediction reset state: $pattern" >&2
+  return 1
+}
+for transition in 'Pause:1:0' 'Pause:0:0' 'Escape:0:1' 'Escape:0:0'; do
+  IFS=: read -r key paused menu <<< "$transition"
+  before=$(wc -l <"$log")
+  xdotool key --clearmodifiers "$key"
+  pattern="PREDRESETTRACE tick=[0-9]+ paused=$paused menu=$menu focused=1 forecast=[01]"
+  wait_reset_state "$pattern" "$before"
+done
+# This Xvfb server is private to the scenario. Focusing its root window
+# generates a real FocusOut without creating a second game or injecting SDL events.
+root=$(xwininfo -root | awk '/Window id:/ { print $4; exit }')
+[[ "$root" =~ ^0x[0-9a-fA-F]+$ ]]
+before=$(wc -l <"$log")
+xdotool windowfocus --sync "$root"
+wait_reset_state 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=0 forecast=[01]' "$before"
+before=$(wc -l <"$log")
+xdotool windowfocus --sync "$window"
+[[ $(xdotool getwindowfocus) == "$window" ]]
+wait_reset_state 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=1 forecast=[01]' "$before"
 if ! wait "$game"; then
   cat "$log"
   exit 1
@@ -118,3 +150,6 @@ trap - EXIT
 python3 "$(dirname "$0")/check_camera_trace.py" "$log" "$camera_backend" \
   >"$(dirname "$log")/camera-summary.txt"
 cat "$(dirname "$log")/camera-summary.txt"
+python3 "$(dirname "$0")/check_prediction_reset_trace.py" "$log" \
+  >"$(dirname "$log")/prediction-reset-summary.txt"
+cat "$(dirname "$log")/prediction-reset-summary.txt"
