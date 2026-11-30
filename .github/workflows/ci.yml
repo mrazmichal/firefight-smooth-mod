@@ -164,25 +164,25 @@ jobs:
           result=0
           for renderer in cpu gpu; do
             (
-              set -euo pipefail
+              set -uo pipefail
               pref="$PWD/prediction-diagnostics/$renderer"
-              mkdir -p "$pref"
+              mkdir -p "$pref" || exit 1
               log="$pref/run.log"
               expected="$renderer-gl"
               timeout 150s xvfb-run -a build/linux-gcc/source/Release/firefight \
                 --data "$PWD/data" --pref "$pref" --quit-after 45 \
                 renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
-                restart_test_autostart=1 restart_test_tick=120 2>&1 | tee "$log"
-              grep -Fq 'prediction enabled: experimental desktop validation mode' "$log"
-              grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log"
+                restart_test_autostart=1 restart_test_tick=120 2>&1 | tee "$log" || exit 1
+              grep -Fq 'prediction enabled: experimental desktop validation mode' "$log" || exit 1
+              grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log" || exit 1
               # A startup message alone does not demonstrate an eligible forecast.
-              grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log"
+              grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log" || exit 1
               if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
                 exit 1
               fi
               if [[ "$renderer" == gpu ]]; then
-                grep -Fq 'strict indexed GPU scene active' "$log"
+                grep -Fq 'strict indexed GPU scene active' "$log" || exit 1
               fi
             ) || result=1
           done
