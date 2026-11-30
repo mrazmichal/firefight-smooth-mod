@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 54; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 9; VERIFYING: 19; DEFERRED: 0.
-- Implementační progres: 47/101 (46.5 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 52; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 10; VERIFYING: 20; DEFERRED: 0.
+- Implementační progres: 49/101 (48.5 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **D14**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **E02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -218,15 +218,15 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | D09 | IMPLEMENTED | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | HUD scope používá native_frame_zoom z úspěšného world passu, nikoli konfiguraci. Fixture kontroluje i poměr 100/zoom; model 51 hodnot PASS, GL a vizuální runtime pending. |
 | D10 | IMPLEMENTED | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Radar/aim zůstávají ve world passu; existující GL scope fixture ověřuje fractional marker po HUD/overlay. Model 720 pixelů PASS; GL a vizuální gameplay pending. |
 | D11 | VERIFYING | Invertovat world transform pro myš | 1ee_mous.cpp, 1ee_mouse_geometry.h | Round-trip test rohů/středu při zoom, HiDPI, letterbox a resize; clamp. | Mouse::goto_xy používá inverzní window_pointer s ceil a clamp; wire rozsah zachován. Model 240516 round-trip případů PASS; standalone [46478159222](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46478159222) na 2a03b0a PASS; gameplay pending. |
-| D12 | IMPLEMENTED | Resetovat input transform | game.cpp, 1sp_vdrv.cpp | Pause/menu/restart používá správný UI/world transform bez stale zoom. | Zoom input pouze během gameplay redraw; RAII konec resetuje aim i zoom, acquisition reset zachován. Statická kontrola; standalone [46478929614](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46478929614) na a7a9284 běží, pause/menu/restart runtime pending. |
-| D13 | VERIFYING | Zpřístupnit opt-in zoom | Renderer config, game.cpp | Běžná mise podporuje 100/125/150 %, bez replay-only override; default neměněn. | Experimentální renderer=gpu zoom=125/150 bez replay gate, výchozí 100; native scope a UI gate zachovány. Statická kontrola; GPU zoom CI vyžádáno, běžná mise a vizuální akceptace pending. |
-| D14 | TODO | Akceptovat zoom v gameplay | Desktop strict GPU, widescreen, déšť/sníh | Matice 100/125/150 % × stock/wide, HUD a aim ověřeny; replay A09 shodný. | — |
+| D12 | IMPLEMENTED | Resetovat input transform | game.cpp, 1sp_vdrv.cpp | Pause/menu/restart používá správný UI/world transform bez stale zoom. | Zoom input pouze během gameplay redraw; RAII konec resetuje aim i zoom, acquisition reset zachován. Statická kontrola; standalone [46478929614](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46478929614) na a7a9284 PASS; pause/menu/restart runtime pending. |
+| D13 | VERIFYING | Zpřístupnit opt-in zoom | Renderer config, game.cpp | Běžná mise podporuje 100/125/150 %, bez replay-only override; default neměněn. | Experimentální renderer=gpu zoom=125/150 bez replay gate, výchozí 100; native scope a UI gate zachovány. Statická kontrola; [GPU zoom CI 46479190756](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46479190756) na 6924b2d běží; běžná mise a vizuální akceptace pending. |
+| D14 | VERIFYING | Akceptovat zoom v gameplay | Desktop strict GPU, widescreen, déšť/sníh | Matice 100/125/150 % × stock/wide, HUD a aim ověřeny; replay A09 shodný. | [GPU zoom CI 46479190756](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46479190756) na 6924b2d běží; vizuální gameplay, HUD/aim a A09 baseline pending. |
 
 ## E. Aktivní predikce (P1)
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| E01 | TODO | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | — |
+| E01 | IMPLEMENTED | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan z donoru 6396392 čte SDL snapshot a focus, bez pump/consume či Eem zápisů. Statická kontrola; build a runtime pending. D14 nezávisle VERIFYING. |
 | E02 | TODO | Přenést mouse a virtual peek | 1ee_mous.cpp, 1ee_virt.cpp | Čtení bez spotřeby eventů a se zachováním D11 transformace. | — |
 | E03 | TODO | Přenést detached motion | my.cpp/.h; donor f1b3a9c/3d60117 | VisualMotion/Myship::predict_visual pracuje pouze s value state; žádné audio, weapons, RNG, side effects. | — |
 | E04 | TODO | Přenést forecast policy | smooth.cpp/.h; donor 91d54c5/3b684ee | Bound max jeden tick; interpolace fallback; eligibility local single-player. | — |

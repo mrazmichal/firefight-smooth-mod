@@ -198,6 +198,8 @@ public:
   static char *get_key_name(int code);
   static char *get_scan_name(unsigned char scan);
   static unsigned char get_scan(int code);
+  // Presentation-only snapshot; does not pump or consume input events.
+  static int live_scan(unsigned char scan);
   static char *get_struck_name(void);
   static unsigned char get_struck(void);
 };
