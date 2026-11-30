@@ -42,7 +42,7 @@ static bool replay_sync_trace=false;
 static unsigned replay_sync_tick=0;
 static bool simulation_state_trace_enabled=false;
 static unsigned long simulation_state_tick=0;
-static void trace_authoritative_state()
+static uint32_t authoritative_state_hash(unsigned& active)
 {
   uint32_t hash=2166136261u;
   auto add=[&](uint32_t v) {
@@ -65,7 +65,7 @@ static void trace_authoritative_state()
   }
   Level& level=world->get_level();
   add(level.size);
-  unsigned active=0;
+  active=0;
   for(int i=1;i<level.size;++i) {
     const Lobject& o=level[i];
     add(o.active);
@@ -73,6 +73,13 @@ static void trace_authoritative_state()
     ++active;
     add(o.status); add(o.x); add(o.y); add(o.type); add(o.phase); add(o.sprite);
   }
+  return hash;
+}
+
+static void trace_authoritative_state()
+{
+  unsigned active=0;
+  const uint32_t hash=authoritative_state_hash(active);
   fprintf(stdout,"STATETRACE %lu %u %u\n",++simulation_state_tick,(unsigned)hash,active);
   fflush(stdout);
 }
@@ -562,7 +569,19 @@ void Game::main_loop(void)
           Cmd_line::get_int("replay_interpolation_probe",0) &&
           Cmd_line::get_int("replay_visual_clock",0) &&
           Cmd_line::get_int("fast",0) && Cmd_line::get_int("sos_none",0))
+      {
+        // The probe must not consume input or mutate authoritative state.
+        const auto frame=KbdStat::local_frame();
+        const auto rng=Rand::curr_indx();
+        const auto tick=replay_sync_tick;
+        unsigned active_before=0,active_after=0;
+        const auto state=authoritative_state_hash(active_before);
         render_frame(0);
+        const auto after=authoritative_state_hash(active_after);
+        if(KbdStat::local_frame()!=frame || Rand::curr_indx()!=rng ||
+           replay_sync_tick!=tick || after!=state || active_after!=active_before)
+          FAILURE("Replay midpoint render changed authoritative state");
+      }
     }
   } while (1);
 }
