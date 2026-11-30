@@ -207,6 +207,7 @@ int main(int argc, char *argv[])
               arg=="--gpu_indexed" || arg=="--gpu_atlas" || arg=="--gpu_batch" ||
               arg=="--zoom" || arg=="--presentation" || arg=="--prediction_stats" ||
               arg=="--widescreen" || arg=="--frame_trace" || arg=="--gpu_perf_stats" ||
+              arg=="--gpu_transfer_stats" ||
               arg=="--restart_trace" || arg=="--restart_test_tick" ||
               arg=="--restart_test_death" || arg=="--restart_test_autostart") &&
              i+1<argc)
