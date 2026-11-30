@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 69; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 12; DEFERRED: 0.
-- Implementační progres: 32/101 (31.7 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 68; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 12; DEFERRED: 0.
+- Implementační progres: 33/101 (32.7 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **C14**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **C15**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -199,8 +199,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | C10 | VERIFYING | Sjednotit vizuální pozici kamery | smooth.cpp/.h, donor a59b989/e976b26 | Jedna unrounded kamera; společný pohyb kamery a objektu bez relativního jitteru. | Jediná fixed16 kamera i pro parallax, sdílený object_origin_fixed v Smooth; geometrický test společné translace přes záporné i kladné kotvy, k=1..4. Standalone [46469884179](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46469884179) na 51916bf PASS; vizuální akceptace pending. |
 | C11 | VERIFYING | Sjednotit residual spritů a terénu | 1sp_scr1.cpp, 1sp_lev.cpp, GPU geometry | Fractional camera-relative anchor, žádné dvojí Screen::k; test posunu a švů. | Sdílený exact_picture_origin použit ve sprite emitteru, geometrický test shody s unit-parallax terénem, flip, k=1..4 a sousední hrany; standalone [46470530474](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46470530474) na 6c14845 PASS, gameplay pending. |
 | C12 | VERIFYING | Sjednotit fázi parallax vrstev | 1sp_visual_phase.h, smooth.cpp | Každá vrstva má vlastní residual, test odlišných rychlostí. | Sdílený plane_camera_pixels pro raster a exact_plane_camera pro residual; 14 420 kombinací multiplikátorů, znamének a k ověřeno numerickým JS modelem; C++ standalone [46470864067](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46470864067) na 1b7ecdd PASS; gameplay pending. |
-| C13 | VERIFYING | Sjednotit pozadí, fog a clouds | neutral.cpp, 1sp_lev.cpp | Správný clamp, wrapping a jednotlivé rychlosti bez skoků. | Native fog používá přesnou fixed16 normalizaci i přes více period; 1008 kombinací ověřeno celočíselným JS modelem. Background clamp a individuální cloud velocity již existují; C++ fixture a gameplay pending. |
-| C14 | TODO | Změřit nezávislé FPS | Existující trace/counters, dostupný high-refresh režim | Počet render frames a ticks za stejný interval zaznamenán; render cadence není omezena na 30 Hz. | — |
+| C13 | VERIFYING | Sjednotit pozadí, fog a clouds | neutral.cpp, 1sp_lev.cpp | Správný clamp, wrapping a jednotlivé rychlosti bez skoků. | Native fog používá přesnou fixed16 normalizaci i přes více period; 1008 kombinací ověřeno celočíselným JS modelem. Background clamp a individuální cloud velocity již existují; Standalone [46471117708](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46471117708) na d76ca87 PASS; gameplay pending. |
+| C14 | IMPLEMENTED | Změřit nezávislé FPS | Existující trace/counters, dostupný high-refresh režim | Počet render frames a ticks za stejný interval zaznamenán; render cadence není omezena na 30 Hz. | Opt-in cadence_trace=1 v časované singleplayer misi loguje CADENCETRACE (ms, frames, ticks, between, backend) po 5 s; pause/menu/fade reset. High-refresh měření skutečné mise pending; statická kontrola. |
 | C15 | TODO | Ověřit replay po motion změnách | Referenční replay A09 | Tick/sync/RNG shodné s baseline; vizuální kontrola kamer, spritů a terénu. | — |
 
 ## D. Zoom, HUD, počasí a aiming (P1)

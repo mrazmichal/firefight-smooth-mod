@@ -512,6 +512,18 @@ void Game::main_loop(void)
   const bool restart_test_trace=Cmd_line::get_int("restart_trace",0)==1;
   bool restart_test_requested=false;
   unsigned mission_ticks=0;
+  // Measure real timed gameplay only; never count synthetic replay frames.
+  const bool cadence_trace=Cmd_line::get_int("cadence_trace",0)==1 &&
+    !Eem::untimed && !Comm::headless && !KbdStat::is_demo() &&
+    !NoNet::is_network_mode() && render_every==1;
+  double cadence_start=0;
+  unsigned long cadence_frames=0;
+  unsigned cadence_ticks=0, cadence_between=0;
+  bool cadence_active=false;
+  auto cadence_eligible=[&]() {
+    return !paused && !Menu::in_use() && !Fade::in_use() &&
+      !gamemanager->get_restart();
+  };
   do
   {
     int stepped=0;
@@ -546,7 +558,13 @@ void Game::main_loop(void)
           }
         }
       }
+      if(cadence_trace && cadence_active && !cadence_eligible())
+        cadence_active=false;
       simulation_step();
+      if(cadence_trace && cadence_active) {
+        if(cadence_eligible()) ++cadence_ticks;
+        else cadence_active=false;
+      }
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
@@ -561,7 +579,30 @@ void Game::main_loop(void)
     }
     if(draw)
     {
+      const auto cadence_before=cadence_trace?vd_sdl_presentation_submission_serial():0UL;
       render_frame(stepped);
+      if(cadence_trace) {
+        const double now=Smooth::now();
+        const auto serial=vd_sdl_presentation_submission_serial();
+        if(!cadence_eligible()) cadence_active=false;
+        else if(!cadence_active) {
+          cadence_start=now;
+          cadence_frames=serial;
+          cadence_ticks=cadence_between=0;
+          cadence_active=true;
+        } else {
+          if(!stepped && serial!=cadence_before) ++cadence_between;
+          if(now-cadence_start>=5.0) {
+            MESSAGE("CADENCETRACE ms=%lu frames=%lu ticks=%u between=%u backend=%s",
+              (unsigned long)((now-cadence_start)*1000.0),
+              serial-cadence_frames,cadence_ticks,cadence_between,
+              (char*)vd_sdl_presentation_submission_backend());
+            cadence_start=now;
+            cadence_frames=serial;
+            cadence_ticks=cadence_between=0;
+          }
+        }
+      }
       // Explicit replay-only visual probe. Exercise the no-step render path
       // once per rendered tick without polling input or advancing simulation.
       if (stepped && render_every==1 && Eem::untimed && !Comm::headless &&
