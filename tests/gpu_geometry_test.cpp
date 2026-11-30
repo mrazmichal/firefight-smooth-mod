@@ -7,6 +7,7 @@
 #include "1sp_gpu_terrain_math.h"
 #include <cmath>
 #include <iostream>
+#include <limits>
 int main()
 {
   using namespace ff_gpu;
@@ -728,6 +729,19 @@ int main()
     if(f<0||f>1||x<-65536||x>65536) return 228;
     if(elapsed==0.0165 && x!=0) return 229;
   }
+  // Invalid timing must never turn an otherwise eligible frame into a forecast.
+  const double nan=std::numeric_limits<double>::quiet_NaN();
+  const double inf=std::numeric_limits<double>::infinity();
+  for(double duration : {nan,inf,-inf,-0.033,0.0,0.033})
+    for(double elapsed : {nan,inf,-inf,-0.001,0.0,0.0165,0.033,0.034}) {
+      policy.tick_duration=duration;
+      policy.elapsed=elapsed;
+      const bool expected=duration==0.033 && (elapsed==0.0 || elapsed==0.0165 || elapsed==0.033);
+      if(ff_render::prediction_allowed(policy)!=expected) {
+        std::cerr << "prediction eligibility duration=" << duration << " elapsed=" << elapsed << '\n';
+        return 226;
+      }
+    }
   policy.tick_duration=0;
   if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
   if(ff_render::prediction_fraction(0.25,1)!=0.25 ||
