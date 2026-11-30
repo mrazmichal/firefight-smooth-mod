@@ -1044,7 +1044,7 @@ void Game::display_service(Screen& screen)
     // the legacy Screen. HUD is composed after the expanded world scope.
     screen.clear_fine();
     screen.origin(-world->get_x(),-world->get_y());
-    if(display_nine) Video::draw_zoom_hud(screen,int(Cmd_line::get_int("zoom",100)),View::run_hud);
+    if(display_nine) Video::draw_zoom_hud(screen,View::run_hud);
   }
   Video::native_world_input(expanded && display_nine && !paused);
   if (display_nine)

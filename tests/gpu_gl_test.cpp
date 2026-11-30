@@ -858,7 +858,9 @@ static int zoom_hud_wide_projection()
     const int expected_w=int(std::floor(640.0*1281/(2*z.width)+0.5));
     if(std::abs(out.area.w-expected_w)>1 ||
        std::abs(2*out.area.x+out.area.w-1281)>1 ||
-       std::abs(2*out.area.y+out.area.h-600)>1) return 221;
+       std::abs(2*out.area.y+out.area.h-600)>1 ||
+       std::abs(out.area.h-60000.0/percent)>3 ||
+       std::abs(out.area.w-96000.0/percent)>3) return 221;
     if(!project_native_legacy_command(hud,p,viewport,854,400,out,NativeProjectionScope::overlay,percent)||
        out.area.h!=600||out.area.y!=0||std::abs(out.area.w-960)>1) return 222;
   }

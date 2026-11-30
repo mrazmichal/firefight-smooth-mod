@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 59; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 6; VERIFYING: 17; DEFERRED: 0.
-- Implementační progres: 42/101 (41.6 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 58; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 7; VERIFYING: 17; DEFERRED: 0.
+- Implementační progres: 43/101 (42.6 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **D09**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **D10**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -215,7 +215,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | D06 | VERIFYING | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | Snow sdílí native fixed-point emitter s Rain; celočíselný fallback pokrývá obě osy. Respawn reset zachován, model 1080 interpolovaných konfigurací PASS; standalone [46475647693](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46475647693) na 5df8eb6 PASS; vizuální runtime pending. |
 | D07 | VERIFYING | Ověřit lightning/night | neutral.cpp, game.cpp | Efekty pokrývají celý world viewport bez změn simulace. | Lightning LUT přímo na celý expanded root; night sdílí legacy reflection helper. Model 1224 osových konfigurací PASS, standalone [46475985577](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46475985577) na ada7b82 PASS; zoom runtime pending. |
 | D08 | IMPLEMENTED | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | Deferred HUD vstupuje se screen origin 0,0 bez fine residual; RAII vrací stock origin i při výjimce. DispInfo drží původní anchor a pořadí; statická kontrola, vizuální runtime pending. |
-| D09 | TODO | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | — |
+| D09 | IMPLEMENTED | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | HUD scope používá native_frame_zoom z úspěšného world passu, nikoli konfiguraci. Fixture kontroluje i poměr 100/zoom; model 51 hodnot PASS, GL a vizuální runtime pending. |
 | D10 | TODO | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | — |
 | D11 | TODO | Invertovat world transform pro myš | 1ee_mous.cpp, 1ee_mouse_geometry.h | Round-trip test rohů/středu při zoom, HiDPI, letterbox a resize; clamp. | — |
 | D12 | TODO | Resetovat input transform | game.cpp, 1sp_vdrv.cpp | Pause/menu/restart používá správný UI/world transform bez stale zoom. | — |

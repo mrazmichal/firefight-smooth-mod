@@ -360,7 +360,7 @@ public:
   static Screen *get_screen (void);
   // Gated presentation-only world pass; callback receives gather margins.
   static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
-  static void draw_zoom_hud(Screen& stock,int percent,void (*draw)(Screen&));
+  static void draw_zoom_hud(Screen& stock,void (*draw)(Screen&));
   static void native_world_input(bool aiming) noexcept;
   static void release_screen (void);
   static void set_mode (int mode_flag);

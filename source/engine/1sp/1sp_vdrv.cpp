@@ -461,7 +461,7 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
 
 // Called only after a successful expanded world pass. Keep the original
 // stock Screen and HUD coordinates; project once, not via a resized surface.
-void Video::draw_zoom_hud(Screen& stock,int percent,void (*draw)(Screen&))
+void Video::draw_zoom_hud(Screen& stock,void (*draw)(Screen&))
 {
   if(!native_backend || &stock!=&last_screen || !draw ||
      !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
@@ -476,7 +476,7 @@ void Video::draw_zoom_hud(Screen& stock,int percent,void (*draw)(Screen&))
   stock.clear_fine();
   stock.origin(0,0);
   ff_render::NativeCommandBackend::ProjectionScope scope(
-    *native_backend,ff_render::NativeProjectionScope::hud,percent);
+    *native_backend,ff_render::NativeProjectionScope::hud,native_frame_zoom);
   draw(stock);
 }
 
