@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 3; TODO: 98; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 3/101 (3.0 %).
-- Akceptovaný progres: 3/101 (3.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **A04**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 4; TODO: 97; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 4/101 (4.0 %).
+- Akceptovaný progres: 4/101 (4.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **A05**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -31,7 +31,7 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 3/9 | Reprodukovatelný společný základ |
+| A | P0 | 4/9 | Reprodukovatelný společný základ |
 | B | P0 | 0/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
@@ -47,7 +47,7 @@
 | A01 | DONE | Ověřit identické soubory donoru | 1sp_flic.cpp, 1sp_flic_decode.h, 1sp_gpu_rle.h, 1sp_lreb.cpp, tests/frame_trace.py | Shodné Git blob SHA na 6396392 a 0a84c36; nepřenášet znovu. | GitHub fetch_file: shoda blob SHA obou auditovaných revizí, audit 2026-11-30; runtime netestován. |
 | A02 | DONE | Zaznamenat prostředí a výchozí revizi | CLAUDE.md, CMakePresets.json, AGENTS.md | Zapsaná revize, OS, SDK, dostupné GPU/browser a přesné build příkazy. | Baseline a prostředí: viz A02 níže; ověřeno 2026-11-30, pouze dokumentace. |
 | A03 | DONE | Inventarizovat všechny donor-only změny | Git diff 6396392 vs cílový HEAD, merge_plan.md | Každý změněný soubor má kategorii převzít / již přítomno / adaptovat / odložit / odmítnout; nevyřešené rozdíly přiřazené ID. | 51/51 cest klasifikováno, shoda compare a Git trees; viz Evidence A03. |
-| A04 | TODO | Prověřit portability a dekodéry | 1sp_lev.cpp, 1sp_lreb.cpp, 1sp_gpu_rle.h, FLC testy | Chybějící bezpečnostní opravy integrovány; existující FLC/RLE fixtures projdou. | — |
+| A04 | DONE | Prověřit portability a dekodéry | 1sp_lev.cpp, 1sp_lreb.cpp, 1sp_gpu_rle.h, FLC testy | Chybějící bezpečnostní opravy integrovány; existující FLC/RLE fixtures projdou. | Donor opravy již přítomny; FLC/RLE PASS na identických zdrojích, viz Evidence A04. |
 | A05 | TODO | Sjednotit build registraci | source/CMakeLists.txt, ci.yml | CPU i GPU targety zachovány, žádné ztracené existující testy. | — |
 | A06 | TODO | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | — |
 | A07 | TODO | Ověřit legacy CPU start | Renderer config, běžná mise | Title a mise skutečně vykresleny; CPU zůstává default. | — |
@@ -263,6 +263,13 @@ Výchozí HEAD `b2ba0d9bbef0b3d0effd74d2c52dd7aba0e78040`, donor `6396392a4a5d0b
 | `tests/renderer_smoke_test.py` | adaptovat | F03 | Sloučit parser fixtures. |
 
 Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2; součet 51, nezařazené 0. CI kontrola jednou: běhy 46432957959 (web, c61a3fe) a 46428894745 (fixtures, 0a84c36) success; 46431012100 (CI, 83ca31b) pending; 46428894731 (zoom) a 46428894752 (CI), oba 0a84c36, in_progress. Odkazy a plné SHA v A02; stav nezměněn. Žádný nový build ani runtime test, pouze statický inventář; A04 může bezpečně začít porovnáním dekodérů a bounds.
+
+## Evidence A04 — portability a dekodéry (2026-11-30)
+
+- Audit HEAD `f551febad96e7d4cd203cabbdbc6e6daae5e056f` proti donor `6396392a4a5d0bf94e277a3ca3b03ee8bca44113`: 1sp_flic.cpp, 1sp_flic_decode.h, 1sp_lreb.cpp, 1sp_gpu_rle.h, tests/flic_decode_test.cpp a tests/gpu_rle_test.cpp mají identické blob SHA. Žádné duplicitní portování.
+- 1sp_lev.cpp: obě revize mají buffer 65536, kontrolu před zápisem indexu i terminátoru, cílová navíc kontroluje kapacitu před vytvořením ukazatele na buffer a omezuje wide/tall na nezáporné hodnoty do 32767 a read-only gather. 1sp_vide.cpp: shodná kontrola kladných rozměrů a unsigned long long součinu proti cc_size před dekódováním palette FLC. Donor bezpečnostní opravy jsou přítomny; žádná změna produkčního kódu.
+- Ověření: [GPU standalone fixtures 46428894745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894745) na `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`, oba jobs g++ (141883021966) a clang++ (141883022438) success. Workflow příkaz pro gpu_rle a flic_decode: `"$CXX" -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -I source/engine/1sp tests/${fixture}_test.cpp -o /tmp/${fixture}_test` a spuštění binárky (ASAN_OPTIONS=detect_leaks=1, UBSAN_OPTIONS=print_stacktrace=1). Ověřena shoda blobů obou testů, obou headers a workflow mezi testovanou SHA a HEAD; také shoda 1sp_flic.cpp, 1sp_lreb.cpp, 1sp_lev.cpp, 1sp_vide.cpp a source/CMakeLists.txt.
+- Dodatečné existující ověření: [GPU parity 46428894763, job 141883021970](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894763/job/141883021970), stejná SHA: krok Synthetic, desktop GL and GLES tests 11/11 PASS včetně gpu_rle a flic_decode (log ověřen). Celý běh FAILURE: native drawable matrix 1080/1440/2160, výjimka std::logic_error "native test window requires positive dimensions and windowed mode". Nevyjasněný problém konfigurace testu vs produkčního kontraktu, nikoli prokázaná regrese dekodéru. Evidovat pro C07/C08, před závislou akceptací vyšetřit tests/check_gpu_native.cmake a startup/window config. Ostatní parity kroky v tomto jobu success. [Browser restart 46428894778](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894778) success na 0a84c36; [CI 46431012100](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46431012100) queued na 83ca31b; [Web 46432957959](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46432957959) success na c61a3fe. Nové buildy ani dispatch nebyly spuštěny. A05 je nezávislý audit registrace a může začít.
 
 ## B. Indexed GPU a lifecycle (P0)
 
