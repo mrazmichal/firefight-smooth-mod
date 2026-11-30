@@ -61,7 +61,6 @@ unsigned midpoint_frames=0,midpoint_between=0;
 double alpha=1;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
-double cam_x=0,cam_y=0; // the drawing camera, units
 Spot cam={0,0};         // the same, 16.16
 int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
 Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
@@ -400,8 +399,6 @@ void Smooth::begin_frame(int after_step)
     }
   }
   cam=c;
-  cam_x=(double)c.x/ONE;
-  cam_y=(double)c.y/ONE;
   for (int i=0;i<TABLE_SIZE;i++) visual[i].v=NULL;
   View::for_each(prepare_object);
   Level &level=world->get_level();
@@ -529,10 +526,10 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   long long x,y,cx,cy;
   if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
      visual_position(v,x,y,cx,cy)) {
-    const long long s=scale();
+    const int s=scale();
     screen.set_fine_exact(refx,refy,fx,fy,
-      s*(x-cx-(static_cast<long long>(ax)-sim_cam_x)*ONE),
-      s*(y-cy-(static_cast<long long>(ay)-sim_cam_y)*ONE));
+      ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
+      ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
   } else screen.set_fine(refx,refy,fx,fy);
 }
 
@@ -596,7 +593,7 @@ double Smooth::parallax_delta(double mul,int w,int vertical)
 {
   if (!frame_active)
     return 0;
-  double c=vertical?cam_y:cam_x;
+  const double c=double(vertical?cam.y:cam.x)/ONE;
   return mul*c-w;
 }
 

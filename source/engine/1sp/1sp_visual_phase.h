@@ -13,6 +13,13 @@ struct Phase {
 inline Phase from_raster(double exact,int raster) {
   return {raster,double(raster)-exact};
 }
+// Exact picture-pixel shift relative to a legacy integer gather anchor.
+// Inputs are bounded game coordinates, in world 16.16 except the anchors.
+inline std::int64_t object_origin_fixed(std::int64_t position,std::int64_t camera,
+                                        int scale,int anchor,int gather_camera) {
+  return std::int64_t(scale)*(position-camera-
+    (std::int64_t(anchor)-gather_camera)*65536);
+}
 inline double exact_plane_camera(std::int64_t camera,int scale,double multiplier) {
   return double(scale)*multiplier*(double(camera)/65536.0);
 }

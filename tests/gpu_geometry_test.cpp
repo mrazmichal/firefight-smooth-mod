@@ -61,6 +61,16 @@ int main()
       }
   const auto small=effectCopyBounds(3456,2160,100.25,200.75,10.5,8.5,0,0);
   if(small.w!=13||small.h!=12) return 70;
+  // A camera and object translating together must retain their exact
+  // relative picture position, even when either gather anchor crosses zero.
+  for(int k : {1,2,3,4}) for(int delta=-131072;delta<=131072;delta+=1024) {
+    const std::int64_t camera=delta-32768, object=camera+90112;
+    const int gather=int(std::floor(double(camera)/65536));
+    const int anchor=int(std::floor(double(object)/65536));
+    const auto residual=ff_render::object_origin_fixed(object,camera,2*k,anchor,gather);
+    if(std::int64_t(2*k)*(anchor-gather)*65536+residual!=std::int64_t(2*k)*90112)
+      return 210;
+  }
   // Native viewport math, independent of the CPU framebuffer scale.
   ViewTransform native{};
   for(int height : {1080,1440,2160}) {
