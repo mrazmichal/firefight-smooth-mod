@@ -107,6 +107,16 @@ jobs:
       - name: Configure, build and test (Debug + Release)
         run: cmake --workflow --preset ${{ matrix.preset }}
 
+      - name: Isolate Node widescreen replay timeout
+        if: failure() && matrix.preset == 'node-emscripten'
+        shell: bash
+        run: |
+          for config in debug release; do
+            echo "::group::Node wide_level3 ($config)"
+            ctest --preset "node-emscripten-$config" -R '^wide_level3$' --no-tests=error --verbose --output-on-failure || echo "::warning::Isolated wide_level3 failed ($config)"
+            echo "::endgroup::"
+          done
+
       - name: Strict indexed GPU test (Mesa software GL)
         if: matrix.preset == 'linux-gcc'
         run: |
