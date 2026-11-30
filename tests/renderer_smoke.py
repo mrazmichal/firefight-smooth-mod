@@ -27,6 +27,16 @@ def record_http_failure(response, failed):
         failed.append(f"{response.status} {response.url}")
 
 
+def runtime_verified(urls, asyncify):
+    """Require the requested JS loader and WASM, never its alternative."""
+    from urllib.parse import urlsplit
+    names = {urlsplit(url).path.rsplit("/", 1)[-1] for url in urls}
+    expected = "firefight-asyncify" if asyncify else "firefight"
+    other = "firefight" if asyncify else "firefight-asyncify"
+    return ({expected + ".js", expected + ".wasm"} <= names and
+            not ({other + ".js", other + ".wasm"} & names))
+
+
 def browser(url, engine, asyncify, restart=False):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -36,7 +46,12 @@ def browser(url, engine, asyncify, restart=False):
             logs, errors, failed = [], [], []
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.on("response", lambda response: record_http_failure(response, failed))
+            loaded = []
+            def record_response(response):
+                record_http_failure(response, failed)
+                if 200 <= response.status < 400:
+                    loaded.append(response.url)
+            page.on("response", record_response)
             page.on("requestfailed", lambda r: failed.append(r.url))
             page.goto(url.rstrip("/") + "/?demo=level1&fast&gl=1" + ("&asyncify" if asyncify else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
@@ -45,6 +60,8 @@ def browser(url, engine, asyncify, restart=False):
             page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
             if errors or failed:
                 raise RuntimeError("browser failed before Ready: " + str(errors + failed))
+            if not runtime_verified(loaded, asyncify):
+                raise RuntimeError("requested WASM runtime not proven: " + str(loaded))
             page.locator("#play").click(timeout=120000)
             page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
             page.wait_for_function("document.querySelector('#status').textContent === 'The game has ended.'", timeout=240000)
@@ -53,10 +70,11 @@ def browser(url, engine, asyncify, restart=False):
             if not any("video: OpenGL " in line for line in logs) or any("using the SDL renderer" in line for line in logs):
                 raise RuntimeError("browser GL presentation not proven")
             if restart:
+                loaded.clear()
                 page.get_by_role("button", name="Play again").click(timeout=120000)
                 page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
-                if errors or failed:
-                    raise RuntimeError("browser reload failed: " + str(errors + failed))
+                if errors or failed or not runtime_verified(loaded, asyncify):
+                    raise RuntimeError("browser reload failed: " + str(errors + failed + loaded))
         finally:
             print(json.dumps({"console": logs, "page_errors": errors, "failed_requests": failed}, indent=2))
             instance.close()
@@ -143,7 +161,12 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
             page.on("console", lambda m: logs.append(m.text))
             page.on("pageerror", lambda e: errors.append(getattr(e, "stack", None) or str(e)))
             page.on("crash", lambda _: errors.append("browser target crashed"))
-            page.on("response", lambda response: record_http_failure(response, failed))
+            loaded = []
+            def record_response(response):
+                record_http_failure(response, failed)
+                if 200 <= response.status < 400:
+                    loaded.append(response.url)
+            page.on("response", record_response)
             page.on("requestfailed", lambda r: failed.append(r.url))
             page.goto(url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
                       "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
@@ -155,6 +178,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
             page.wait_for_function("document.querySelector('#status').textContent === 'Ready'", timeout=120000)
             if errors or failed:
                 raise RuntimeError("browser failed before Ready: " + str(errors + failed))
+            if not runtime_verified(loaded, asyncify):
+                raise RuntimeError("requested WASM runtime not proven: " + str(loaded))
             page.locator("#play").click(timeout=120000)
             page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
             deadline = time.monotonic() + timeout

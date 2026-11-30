@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from renderer_smoke import record_http_failure, restart_completed, restart_renderer_verified
+from renderer_smoke import record_http_failure, restart_completed, restart_renderer_verified, runtime_verified
 
 class BrowserResponseTest(unittest.TestCase):
     def test_http_errors(self):
@@ -8,6 +8,22 @@ class BrowserResponseTest(unittest.TestCase):
         for status in (200, 206, 304, 399, 400, 404, 500):
             record_http_failure(SimpleNamespace(status=status, url="/asset"), failed)
         self.assertEqual(failed, ["400 /asset", "404 /asset", "500 /asset"])
+
+class RuntimeSelectionTest(unittest.TestCase):
+    def test_requested_bundle(self):
+        for asyncify in (False, True):
+            with self.subTest(asyncify=asyncify):
+                name = "firefight-asyncify" if asyncify else "firefight"
+                other = "firefight" if asyncify else "firefight-asyncify"
+                urls = ["http://localhost/" + name + ext + "?v=1"
+                        for ext in (".js", ".wasm")]
+                self.assertTrue(runtime_verified(urls, asyncify))
+                self.assertFalse(runtime_verified(urls[:1], asyncify))
+                self.assertFalse(runtime_verified(urls[1:], asyncify))
+                self.assertFalse(runtime_verified(urls, not asyncify))
+                self.assertFalse(runtime_verified(urls + ["http://localhost/" + other + ".js"], asyncify))
+                self.assertFalse(runtime_verified(urls + ["http://localhost/" + other + ".wasm"], asyncify))
+
 
 class RestartTraceTest(unittest.TestCase):
     def trace(self, death=False):
