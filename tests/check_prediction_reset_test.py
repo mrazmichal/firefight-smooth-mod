@@ -93,5 +93,59 @@ int main() {
             subprocess.run([str(exe)], check=True)
 
 
+    def test_ship_phase_dispatch(self):
+        smooth = (ROOT / "source/game/smooth.cpp").read_text()
+        myship = (ROOT / "source/game/my.cpp").read_text()
+        bodies = "\n".join((
+            function(smooth, "int Smooth::ship_phase("),
+            function(myship, "int Myship::visual_phase("),
+        ))
+        harness = r"""
+#include "1sp_visual_phase.h"
+#include <cassert>
+struct Visible {};
+struct Mp { static constexpr int TURNQUALITY=256; };
+struct Smooth { static int ship_phase(Visible*,int,int,int); };
+struct Myship : Visible {
+    int get_phase() { return 99; }
+    int get_downrange() { return 3; }
+    int get_dirs() { return 16; }
+    int visual_phase();
+};
+int frame_active=0,forecast_heading=-1;
+Visible* ship_v=nullptr;
+""" + bodies + r"""
+int main() {
+    Myship local, remote;
+    ship_v=&local;
+    for(int active : {0,1})
+        for(int heading=-1;heading<256;++heading)
+            for(int dirs : {-1,0,8,16,32,64}) {
+                frame_active=active;
+                forecast_heading=heading;
+                int expected=99;
+                if(active && heading>=0 && dirs>0)
+                    expected=3+((heading+128/dirs)%256)*dirs/256;
+                assert(Smooth::ship_phase(&local,99,3,dirs)==expected);
+                assert(Smooth::ship_phase(&remote,99,3,dirs)==99);
+            }
+    frame_active=1; forecast_heading=255;
+    assert(local.visual_phase()==3);
+    assert(remote.visual_phase()==99);
+    ship_v=nullptr;
+    assert(local.visual_phase()==99);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp = Path(tmp) / "phase.cpp"
+            exe = Path(tmp) / "phase"
+            cpp.write_text(harness)
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                            "-Wall", "-Wextra", "-Werror",
+                            "-I", str(ROOT / "source/engine/1sp"),
+                            str(cpp), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
+
 if __name__ == "__main__":
     unittest.main()
