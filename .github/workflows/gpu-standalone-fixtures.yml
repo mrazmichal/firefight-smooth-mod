@@ -55,3 +55,9 @@ jobs:
           node --version
           cmake --version
           python3 -m unittest discover -s tests -p 'check_game_exit_test.py'
+
+  zoom-replay-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'check_gpu_zoom_test.py'

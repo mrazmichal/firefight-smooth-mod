@@ -24,7 +24,7 @@ foreach(wide IN ITEMS 0 1)
       message(FATAL_ERROR "Replay failed: wide=${wide} zoom=${zoom}, result=${result}; see ${dir}")
     endif()
     if(zoom GREATER 100)
-      if(NOT log MATCHES "GPU zoom replay active percent=${zoom} extent=" OR
+      if(NOT log MATCHES "GPU zoom replay active percent=${zoom} extent=[1-9][0-9]*x[1-9][0-9]*([\r\n]|$)" OR
          NOT log MATCHES "ZOOMTRACE expanded state guard passed")
         message(FATAL_ERROR "Expanded world was not exercised: ${dir}")
       endif()
