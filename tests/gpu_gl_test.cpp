@@ -855,6 +855,23 @@ static int zoom_hud_wide_projection()
     Command out(Operation::rectangle,p);
     if(!project_native_legacy_command(hud,p,viewport,854,400,out,NativeProjectionScope::hud,percent))
       return 220;
+    // Independent rational pixel-center oracle. The rounded expanded world
+    // extent is defined in world units, then doubled into art pixels.
+    const auto edge=[](int x,int base,int extent,int target) {
+      const long long n=static_cast<long long>(2*x+extent-base)*target-extent;
+      const long long d=2LL*extent;
+      return int(std::max(0LL,std::min(static_cast<long long>(target),(n+d-1)/d)));
+    };
+    const int ew=2*((427*percent+50)/100), eh=2*((200*percent+50)/100);
+    const int left=edge(107,854,ew,1281), right=edge(747,854,ew,1281);
+    const int top=edge(0,400,eh,600), bottom=edge(400,400,eh,600);
+    if(out.area.x!=left || out.area.y!=top ||
+       out.area.w!=right-left || out.area.h!=bottom-top) {
+      std::cerr<<"HUD edges zoom="<<percent<<" expected="<<left<<","<<top<<","
+               <<right-left<<","<<bottom-top<<" actual="<<out.area.x<<","
+               <<out.area.y<<","<<out.area.w<<","<<out.area.h<<"\n";
+      return 221;
+    }
     const int expected_w=int(std::floor(640.0*1281/(2*z.width)+0.5));
     if(std::abs(out.area.w-expected_w)>1 ||
        std::abs(2*out.area.x+out.area.w-1281)>1 ||
@@ -862,7 +879,7 @@ static int zoom_hud_wide_projection()
        std::abs(out.area.h-60000.0/percent)>3 ||
        std::abs(out.area.w-96000.0/percent)>3) return 221;
     if(!project_native_legacy_command(hud,p,viewport,854,400,out,NativeProjectionScope::overlay,percent)||
-       out.area.h!=600||out.area.y!=0||std::abs(out.area.w-960)>1) return 222;
+       out.area.x!=160||out.area.y!=0||out.area.w!=960||out.area.h!=600) return 222;
   }
   return 0;
 }
