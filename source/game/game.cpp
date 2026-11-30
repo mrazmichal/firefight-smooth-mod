@@ -39,8 +39,11 @@ void restart_trace_arm_present() { restart_present_pending=true; }
 static bool deterministic_replay_visuals=false;
 static unsigned replay_visual_ticks=0;
 static bool replay_sync_trace=false;
+// General opt-in uses the same checksum publication as the replay diagnostic.
+static bool simulation_trace_enabled=false;
 static unsigned replay_sync_tick=0;
 static bool simulation_state_trace_enabled=false;
+static bool simulation_state_trace_updated=false;
 static unsigned long simulation_state_tick=0;
 static uint32_t authoritative_state_hash(unsigned& active)
 {
@@ -629,6 +632,7 @@ void Game::main_loop(void)
 
 void Game::simulation_step(void)
 {
+  simulation_state_trace_updated=false;
   run_service();
   // Keep the legacy checksum before activation and the post-service pause/menu gate.
   // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
@@ -639,7 +643,9 @@ void Game::simulation_step(void)
     world->activate_display_layers();
     work_mode=OTHER;
   }
-  if(simulation_state_trace_enabled && KbdStat::is_demo())
+  // Preserve the established demo trace cadence. In live play, sample only
+  // actual updates (not paused/menu service calls), after display activation.
+  if(simulation_state_trace_enabled && (KbdStat::is_demo() || simulation_state_trace_updated))
     trace_authoritative_state();
   Smooth::tick_done();
 }
@@ -931,9 +937,12 @@ void Game::run_service(void)
     GameManager::check_restart();
     Rand::lock();
     make_csum();
-    if (replay_sync_trace&&KbdStat::is_demo())
+    simulation_state_trace_updated=simulation_state_trace_enabled;
+    if (simulation_trace_enabled || (replay_sync_trace&&KbdStat::is_demo()))
     {
       // Observe the existing checksum boundary, without advancing RNG.
+      // Local single-player sync is deliberately zero; use STATETRACE for
+      // its selected state hash (which also includes RNG).
       fprintf(stdout,"FF_SYNC tick=%u rng=%u checksum=%d\n",
               ++replay_sync_tick,(unsigned)Rand::curr_indx(),sync);
       fflush(stdout);
@@ -1361,6 +1370,8 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   cp.log_file="Firefght.log";
   Cwe::init(&cp);
   replay_sync_trace=Cmd_line::get_int("replay_sync_trace",0)!=0;
+  simulation_trace_enabled=Cmd_line::get_int("simulation_trace",0)!=0;
+  simulation_state_trace_updated=false;
   replay_sync_tick=0;
   simulation_state_tick=0;
   simulation_state_trace_enabled=Cmd_line::get_int("simulation_state_trace",0)!=0;

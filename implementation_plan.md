@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 42; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 15; VERIFYING: 25; DEFERRED: 0.
-- Implementační progres: 59/101 (58.4 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 41; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 16; VERIFYING: 25; DEFERRED: 0.
+- Implementační progres: 60/101 (59.4 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **F02**. E10–E12 čekají na validační build/gameplay predikce; F01 je nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **F03**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -235,7 +235,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | E07 | IMPLEMENTED | Resetovat forecast | Smooth, focus, restart, pause/menu | Žádný stale forecast po diskontinuitě nebo ztrátě eligibility. | Reset frame-owned heading/ship/camera před frame, při end/restart/mission end; scope guard při výjimce. Statický audit focus/pause/menu/jump fallback PASS; build a runtime pending. |
 | E08 | VERIFYING | Vyloučit nepodporované režimy | Smooth policy, demo/network | Demo/network/pause/menu a nepodporované vstupy používají fallback. | Explicitní whitelist keyboard/mouse, ignore_my a NetMsg fallback; demo/network/pause/menu gate zachována. Statický audit a JS model 28 kombinací PASS; C++ fixture [46481764866](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481764866) na 5cce701 PASS; gameplay pending. |
 | E09 | IMPLEMENTED | Přidat statistiku forecast error | smooth.cpp | Volitelná mean/max odchylka endpointu bez změny hry. | Donor PREDICTTRACE a mean/max L1; poslední eligible sample, následující tick/identita/jump guard, restart invalidace. Statická kontrola a model aritmetiky; build a runtime pending, gate zavřená. |
-| E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Validation build ON, `presentation=2 smooth=2`; default OFF. [Fixtures 46483294487](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46483294487) PASS na 85a6cb1. Cílené CI `[prediction-validation]` vyžádáno; shell syntax + 7 mock scénářů PASS, runtime/běžný opt-in pending. [gpu_gl 215](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46482407339/job/142073013112) na 2d10b2b nevyjasněno. |
+| E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Validation build ON, `presentation=2 smooth=2`; default OFF. [CI 46485451669](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46485451669/job/142083667477) na e65f9e9 build PASS, gameplay FAIL: bez PREDICTTRACE, CPU bez gameplay-present. Příčina nevyjasněna; běžný opt-in pending. [gpu_gl 215](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46482407339/job/142073013112) nevyjasněno. |
 | E11 | TODO | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | — |
 | E12 | TODO | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | — |
 
@@ -244,7 +244,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | F01 | IMPLEMENTED | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | Donor FRAMETRACE adaptován do Smooth; opt-in `frame_trace=1`, mise resetuje sekvenci, alpha před end_frame a timing před resetem HUD. Statická kontrola formátu proti shodnému parseru; build a runtime pending. |
-| F02 | TODO | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | — |
+| F02 | IMPLEMENTED | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | Zachován FF_SYNC/STATETRACE a cadence test; `simulation_trace=1` používá stejný producent i lokálně, state po skutečném update. Lokální sync=0 dle make_csum, RNG a hash čteny bez změn simulace. Statický audit; build a runtime pending. |
 | F03 | TODO | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | — |
 | F04 | TODO | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | — |
 | F05 | TODO | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | — |
