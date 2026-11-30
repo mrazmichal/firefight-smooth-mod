@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 9; TODO: 92; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 9/101 (8.9 %).
-- Akceptovaný progres: 9/101 (8.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B01**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 10; TODO: 91; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 10/101 (9.9 %).
+- Akceptovaný progres: 10/101 (9.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **B02**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -32,7 +32,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 0/11 | Indexed GPU a lifecycle |
+| B | P0 | 1/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
@@ -178,7 +178,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| B01 | TODO | Auditovat vlastnictví ploch | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | Seznam raw přístupů rozdělen na visual a collision/work; žádný nezdůvodněný visual raw access. | — |
+| B01 | DONE | Auditovat vlastnictví ploch | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | Seznam raw přístupů rozdělen na visual a collision/work; žádný nezdůvodněný visual raw access. | Statický inventář Screen/renderer a relevantních volajících, raw legacy API guard pro B02; viz Evidence B01. |
 | B02 | TODO | Opravit zjištěné přístupy | Screen, GPU backend | Vizuální operace jdou přes canonical backend; pracovní plochy stále CPU. | — |
 | B03 | TODO | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | — |
 | B04 | TODO | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | — |
@@ -189,6 +189,31 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B09 | TODO | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | — |
 | B10 | TODO | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | — |
 | B11 | TODO | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | — |
+
+## Evidence B01 — vlastnictví ploch (2026-11-30)
+
+Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen/SurfaceStorage/ScopedRenderTarget, GPU backend, video driver a relevantní herní volající; žádné nové runtime testy.
+
+| Místo | Kategorie | Zdůvodnění / další akce |
+|---|---|---|
+| 1sp_render.h:58–117, 363–381 | authority | CPU borrows jen CPU/both, validace generace; dispatch podle aliasu root, odmítnutí unbound GPU target/source. |
+| 1sp_render.h:195–275, 1sp_render.cpp:33–41 | CPU legacy/work | CpuBackend a legacy sprite executor zapisují pouze CPU-authoritative storage. |
+| 1sp_scr1.cpp:123–192 | visual / collision | Sprity a typed shadow přes command; UPcoll čte CPU. Legacy UPshcopy bez typed source zůstává raw CPU walker; pro bound GPU by vyvolal výjimku. B02: explicitně odmítnout nepodporované raw visual operace před borrow, zachovat CPU shadow a kolize. |
+| 1sp_scr1.cpp:247–345 | visual / collision | plot/plotnc mají GPU command branch, CPU raw pouze mimo binding; plot_sampled GPU sampledEffect. check/checknc jsou CPU-only pixel queries, nikoli GPU readback; B02 ověřit explicitní kontrakt a guard. |
+| 1sp_scr1.cpp:348–472 | visual | rectangle, LUT, copy a clear přes canonical commands; žádný raw přístup k vizuálnímu root. |
+| 1sp_scr2.cpp:75–125; game/gobj.cpp:1139–1140, 1318–1441 | collision/work | Cmanager world je samostatný Spr::collis buffer; sprite scan a pixel check jsou autoritativní CPU; show_cworld kopíruje přes command. Neměnit pořadí scan/sort. |
+| 1sp_scr2.cpp:166–235 | visual | GPU glyph coverage je malý dočasný CPU asset, nikoli framebuffer; legacy font zapisuje CPU pouze mimo binding. |
+| 1sp_scr2.cpp:309–330 | explicit capture | ScopedRenderTarget::capture a BMP staging, žádné implicitní čtení GPU root. |
+| 1sp_gpu_backend.h:461–495, 601, 661 | transition / asset | Seed/endReadback pouze explicit synchronized role; external copy čte CPU source a uploaduje požadovaný region; same-root copy zůstává GPU. |
+| 1sp_render.cpp:45–93 | diagnostic | tryGpuSprite pouze CPU role a mimo aktivní binding, explicitní opt-in transakce; ne persistent strict render. |
+| 1sp_vdrv.cpp:425–451, 580–610, 635–710, 794–835, 894–900 | presentation | Strict visual root bez screen_buf, side strips/clear přes command, GPU present/capture; CPU screen_buf upload a SDL conversion jen legacy větev. |
+| game/world.cpp:554–555, 891–892, 1309–1311 | independent visual asset | Statistics backscreen je CPU scratch, kopírován do visual přes cacheable command, nikoli alias GPU root. |
+| game/alienwea.cpp:271,339; game/myweap.cpp:755 | sampled visual | Existující plot_sampled místo raw check/plot; GPU sampledEffect. |
+| 1sp_vide.cpp:165; 1sp_flic.cpp:117–180 | decode scratch | Palette FLC dekóduje do nezávislého scratch bufferu; ne do GPU root. |
+
+- Ověření volajících: po dávkách prohledány herní .cpp na cpu_read/cpu_write, cpuRead/cpuWrite, shadow_copy, shcopy, plot_sampled, check/checknc; zjištěné herní pixel checks jsou Cmanager collision. V hlavních drawing souborech view/world/my/gobj/game/alien/neutral/menu/build/data/item/myweap ověřeny shadow shape calls přes LUT (Spr::with_tool), ne raw shadow pointer. Explicitní legacy Spr::with_copy API zůstává; v prověřených herních volajících nenalezen. Neprohlašovat úplný audit všech engine modulů mimo 1sp ani všech headers; B02 ověří zbývající call sites při cílené úpravě.
+- B01 inventář dokončen pro vyjmenované Screen/renderer soubory; žádný nezdůvodněný raw zápis do aktivního GPU root není v auditované cestě povolen. Latentní legacy API vyžaduje fail-fast kontrakt, nikoli implicitní readback. Produkční kód nezměněn; B02 řeší guard/zbývající raw API, B03 runtime parity.
+- CI kontrola jednou: 46431012100 na 83ca31b in_progress; 46428894745 fixtures, 46428894752 CI, 46428894731 zoom, 46428894778 browser restart success na 0a84c36; 46428894763 native drawable matrix failure zůstává C07/C08. Žádné nové buildy/dispatch.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
