@@ -38,6 +38,8 @@ jobs:
               -P tests/check_gpu_native.cmake
           done
       - name: Synthetic, desktop GL and GLES tests
+        # Correctness is independent of performance diagnostics; retain failures in both steps.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|flic_decode|gpu_optimization|renderer_config|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
       - name: Strict net3 parity (current blocker)
