@@ -1,4 +1,5 @@
 """Exercise the capture-only path without launching a game or changing artifacts."""
+import os
 import pathlib
 import struct
 import subprocess
@@ -118,6 +119,49 @@ class NativeCaptureTest(unittest.TestCase):
     def test_readback_pixels(self):
         self.report(pixels=321)
         self.check("Unexpected native capture transfers")
+
+
+@unittest.skipUnless(os.name == "posix", "mock executable requires POSIX")
+class NativeCaptureProbeTest(unittest.TestCase):
+    def launch(self, *flags, dimensions=True):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            game = root / "fake-replay"
+            game.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 7\n")
+            game.chmod(0o755)
+            pref = root / "prefs"
+            size = ["-DDRAWABLE_W=2560", "-DDRAWABLE_H=1440"] if dimensions else []
+            result = subprocess.run(
+                ["cmake", f"-DFIREFIGHT={game}", f"-DDATA={root}",
+                 f"-DPREF={pref}", *size, *flags, "-P", str(SCRIPT)],
+                capture_output=True, text=True, timeout=15)
+            log = pref / "cpu/stdout.log"
+            return result, log.read_text().splitlines() if log.exists() else []
+
+    def test_probe_and_full_rate_launch(self):
+        for flags, render, shots in (([], "1", "60"), (["-DCAPTURE_PROBE=ON"], "8", "30")):
+            with self.subTest(render=render):
+                result, args = self.launch(*flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("cpu replay failed (7)", result.stderr)
+                self.assertIn("mission_render_every=" + render, args)
+                self.assertEqual(args[args.index("--shot-every") + 1], shots)
+                for flag in ("replay_sync_trace=1", "simulation_state_trace=1", "gpu_transfer_stats=1", "shot_indices=1"):
+                    self.assertIn(flag, args)
+
+    def test_probe_rejects_conflicting_modes(self):
+        for flag in ("-DPERFORMANCE_ONLY=ON", "-DSMOOTH_MODE=2", "-DCONFIGURATION_ONLY=ON", "-DCAPTURE_ONLY=ON"):
+            with self.subTest(flag=flag):
+                result, args = self.launch("-DCAPTURE_PROBE=ON", flag)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Capture probe", result.stderr)
+                self.assertEqual(args, [])
+
+    def test_probe_requires_drawable(self):
+        result, args = self.launch("-DCAPTURE_PROBE=ON", dimensions=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Capture probe", result.stderr)
+        self.assertEqual(args, [])
 
 
 if __name__ == "__main__":
