@@ -150,6 +150,9 @@ function(validate_native_captures)
   message(STATUS "Native capture validation passed: ${count} captures, ${total_pixels} pixels")
 endfunction()
 
+if(CAPTURE_PROBE AND CAPTURE_ONLY)
+  message(FATAL_ERROR "Capture probe must launch a replay, not validate existing artifacts")
+endif()
 if(CAPTURE_ONLY)
   if(NOT DEFINED PREF OR NOT DEFINED DRAWABLE_W OR NOT DEFINED DRAWABLE_H)
     message(FATAL_ERROR "Capture-only validation requires PREF and drawable dimensions")
@@ -177,6 +180,19 @@ if(NOT DEFINED SMOOTH_MODE)
 endif()
 if(NOT SMOOTH_MODE MATCHES "^[012]$")
   message(FATAL_ERROR "Invalid native replay smooth mode")
+endif()
+set(render_every 1)
+set(shot_every 60)
+# Independent C06 capture diagnostic: fewer render submissions, but the
+# same complete replay, A09 hashes, capture geometry and transfer checks.
+# Never replace the full-rate parity/cadence scenarios with this probe.
+if(CAPTURE_PROBE)
+  if(PERFORMANCE_ONLY OR CONFIGURATION_ONLY OR NOT SMOOTH_MODE EQUAL 0 OR
+     NOT DRAWABLE_W MATCHES "^[1-9][0-9]*$" OR NOT DRAWABLE_H MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "Capture probe requires explicit drawable dimensions, smooth=0 and a non-timing replay")
+  endif()
+  set(render_every 8)
+  set(shot_every 30)
 endif()
 set(interpolation_probe 0)
 if(SMOOTH_MODE EQUAL 2)
@@ -237,15 +253,15 @@ foreach(backend IN ITEMS cpu native)
   file(WRITE "${PREF}/${backend}/settings.ini" "[Mods]\nfullscreen=dword:0\n")
   message(STATUS "Native replay: backend=${backend}, gpu_native=${native_enabled}, smooth=${SMOOTH_MODE}, window=${window_args}")
   file(WRITE "${PREF}/${backend}/configuration.txt"
-    "backend=${backend}\ngpu_native=${native_enabled}\nsmooth=${SMOOTH_MODE}\nscale=${ART_SCALE}\nshot_downscale=${downscale}\nwindow=${window_args}\n")
-  set(replay_args --fast --shot-every 60 shot_indices=1 shot_downscale=${downscale} replay_visual_clock=1)
+    "backend=${backend}\ngpu_native=${native_enabled}\nsmooth=${SMOOTH_MODE}\nscale=${ART_SCALE}\nshot_downscale=${downscale}\nrender_every=${render_every}\nshot_every=${shot_every}\nwindow=${window_args}\n")
+  set(replay_args --fast --shot-every ${shot_every} shot_indices=1 shot_downscale=${downscale} replay_visual_clock=1)
   if(PERFORMANCE_ONLY)
     set(replay_args frame_trace=1 gpu_perf_stats=1 gpu_atlas=0 gpu_batch=0)
   endif()
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
     --demo level1 gl=1 gpu_native=${native_enabled} gpu_indexed=0
     gpu_transfer_stats=1 fullscreen=0 scale=${ART_SCALE} smooth=${SMOOTH_MODE} widescreen=0
-    sos_none=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 simulation_state_trace=1 mission_render_every=1 ${window_args} ${replay_args}
+    sos_none=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 simulation_state_trace=1 mission_render_every=${render_every} ${window_args} ${replay_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
   set(log "${stdout_log}\n${stderr_log}")
   file(WRITE "${PREF}/${backend}/stdout.log" "${stdout_log}")
