@@ -32,13 +32,29 @@ wait_new() {
   echo "Missing new submission: $pattern" >&2
   return 1
 }
+capture() {
+  local name=$1 image
+  image="$(dirname "$log")/$name.png"
+  # Read the actual X11 window, never the game's indexed CPU surface.
+  import -window "$window" "$image"
+  local colors
+  colors=$(identify -format '%k' "$image")
+  if [[ ! "$colors" =~ ^[0-9]+$ ]] || ((colors < 2)); then
+    echo "Uniform or unreadable lifecycle screenshot: $image ($colors colors)" >&2
+    return 1
+  fi
+}
 wait_new "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" 0
+capture 00-gameplay
+index=0
 for transition in Pause:paused Pause:gameplay Escape:menu Escape:gameplay; do
   key=${transition%:*}
   state=${transition#*:}
   before=$(wc -l <"$log")
   xdotool key --clearmodifiers "$key"
   wait_new "LIFECYCLETRACE $state-present [0-9]+" "$before"
+  index=$((index+1))
+  capture "0$index-$state"
 done
 wait "$game"
 trap - EXIT

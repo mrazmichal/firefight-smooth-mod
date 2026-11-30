@@ -147,7 +147,7 @@ jobs:
         if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         shell: bash
         run: |
-          sudo apt-get install -y xdotool
+          sudo apt-get install -y xdotool imagemagick
           for config in gpu:1 cpu:1 cpu:0; do
             renderer="${config%:*}"
             gl="${config#*:}"
@@ -162,6 +162,16 @@ jobs:
               smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
               restart_test_autostart=1 restart_test_tick=120 || exit 1
           done
+
+      - name: Preserve desktop lifecycle evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-lifecycle
+          path: |
+            build/linux-gcc/lifecycle-*/*.png
+            build/linux-gcc/lifecycle-*/run.log
+          if-no-files-found: warn
 
       - name: Native gameplay drawable and transfer checks
         if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
