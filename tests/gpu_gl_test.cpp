@@ -1151,6 +1151,16 @@ static int expanded_world_binding()
       marker.logicalX16=3*65536+32768;
       marker.logicalY16=5*65536+32768;
       ScopedRenderTarget::execute(marker,cpu);
+      // The actual mouse spot uses a sprite rather than a rectangle. Keep
+      // its fractional origin and indexed texel in the expanded world pass.
+      Command spot(Operation::sprite,e);
+      spot.asset=0x6fff4300; spot.revision=1; spot.artworkType=0x100;
+      spot.scale=1; spot.rows=1; spot.area={10,5,1,1};
+      spot.definition={7,0,1,0,0,0,1,0,91,255,255};
+      spot.logicalSpriteOrigin=true;
+      spot.logicalX16=10*65536+32768;
+      spot.logicalY16=5*65536+32768;
+      ScopedRenderTarget::execute(spot,cpu);
       try { ScopedRenderTarget::capture(e); return 215; }
       catch(const std::logic_error&) {}
       throw 1;
@@ -1174,13 +1184,19 @@ static int expanded_world_binding()
       const int expected=x<2&&y<2?42:x>=28&&y>=22?43:
         x>=24&&y<4?44:
         x>=7&&x<9&&y>=11&&y<13?88:
+        x>=21&&x<23&&y>=11&&y<13?91:
         x>=5&&x<7&&y>=4&&y<6?66:
         x>=23&&x<25&&y>=18&&y<20?67:
         x>=12&&x<15&&y>=9&&y<12?77:0;
-      if(raw[size_t(y)*30+x]!=expected) return 218;
+      if(raw[size_t(y)*30+x]!=expected) {
+        std::cerr<<"expanded world marker/HUD mismatch x="<<x<<" y="<<y
+                 <<" expected="<<expected<<" actual="<<unsigned(raw[size_t(y)*30+x])<<"\n";
+        return 218;
+      }
     }
   }
-  gpu.end(); stock->invalidateGpu(); expanded->invalidateGpu();
+  gpu.end(); vd_gl_asset_invalidate(0x6fff4300,1);
+  stock->invalidateGpu(); expanded->invalidateGpu();
   return 0;
 }
 
