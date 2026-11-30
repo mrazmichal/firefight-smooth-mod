@@ -27,5 +27,7 @@ void browser_message(const char *text);
 // keeps it across visits (shortly afterwards, once for several writes).
 void browser_pref_written();
 
-// Sticky WebGL context loss since page startup; false on native/Node builds.
+// Sticky until the renderer rebuilds; false on native/Node builds.
 bool browser_gl_context_lost();
+bool browser_gl_context_restored();
+void browser_gl_acknowledge_restored();

@@ -111,9 +111,11 @@ static bool strict_indexed (void)
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
+static bool gameplay_redraw=false;
+static bool context_redraw_pending=false;
 // A browser can lose WebGL while C++ is suspended in frame/event pacing.
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
-// Full scene reconstruction is a separate lifecycle step.
+// Partial-screen paths still fail closed; only a full gameplay redraw may recover.
 static void check_browser_gl_loss()
 {
   if(!gl_on || !browser_gl_context_lost()) return;
@@ -357,6 +359,54 @@ static bool refresh_native_target(int picture_w,int picture_h)
   return true;
 }
 
+// Only Game::render_frame calls this, before acquiring the screen. Do not
+// recover in arbitrary UI/partial-screen drawing or resume a lost command stream.
+void vd_sdl_begin_gameplay_redraw()
+{
+  if(gl_on && browser_gl_context_lost() && native_indexed()) {
+    const auto started=SDL_GetTicks();
+    MESSAGE("CONTEXTTRACE lost");
+    while(!browser_gl_context_restored() || vd_gl_context_lost()) {
+      if(SDL_GetTicks()-started>=10000u)
+        throw std::logic_error("WebGL context restoration timed out");
+      browser_next_frame();
+    }
+    const int picture_w=indexed_root.rect.w,picture_h=indexed_root.rect.h;
+    const auto old_generation=vd_gl_scene_generation();
+    const auto transfers=vd_gl_frame_transfers();
+    // Abandon old GL names first: ending the old backend must not touch the
+    // restored context. The new scene is blank until the full redraw below.
+    indexed_binding.reset();
+    native_backend.reset();
+    if(!vd_gl_restore_presentation())
+      throw std::logic_error("cannot restore WebGL presentation resources");
+    indexed_backend.reset();
+    indexed_root.storage->invalidateGpu();
+    native_root=ff_render::SurfaceView();
+    indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+      picture_w,picture_h,picture_w,ff_render::Role::visual));
+    indexed_backend=std::make_unique<ff_render::GpuBackend>(
+      Cmd_line::get_int("gpu_atlas",0)!=0,Cmd_line::get_int("gpu_batch",0)!=0);
+    if(!refresh_native_target(picture_w,picture_h) ||
+       vd_gl_scene_generation()==old_generation)
+      throw std::logic_error("cannot rebuild native GPU scene after WebGL loss");
+    const auto after=vd_gl_frame_transfers();
+    if(after.legacy_uploads!=transfers.legacy_uploads ||
+       after.scene_seeds!=transfers.scene_seeds ||
+       after.scene_readbacks!=transfers.scene_readbacks)
+      throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");
+    browser_gl_acknowledge_restored();
+    context_redraw_pending=true;
+    MESSAGE("CONTEXTTRACE restored");
+  }
+  gameplay_redraw=true;
+}
+
+void vd_sdl_end_gameplay_redraw() noexcept
+{
+  gameplay_redraw=false;
+}
+
 // World coordinates remain relative to the stock camera. The expanded
 // Screen adds exact half-margins in hires pixels (including odd world extents).
 // A temporary GPU token has no backing CPU pixels or extra GL scene.
@@ -464,6 +514,7 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  context_redraw_pending=false;
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
   const bool lost=gl_on && browser_gl_context_lost();
@@ -796,10 +847,18 @@ void    VD_sdl::present (void)
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
   if(indexed_submitted || cpu_submitted) {
+    // A loss during the browser wait invalidates this submission. Leave the
+    // sticky flag for the next full gameplay redraw; never certify this frame.
+    if(indexed_submitted && gameplay_redraw && native_indexed() &&
+       browser_gl_context_lost()) return;
     check_browser_gl_loss();
     presentation_submission_backend=indexed_submitted?
       (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
+    if(indexed_submitted && gameplay_redraw && context_redraw_pending) {
+      context_redraw_pending=false;
+      MESSAGE("CONTEXTTRACE gameplay-present");
+    }
   }
 }
 
@@ -908,6 +967,7 @@ void    VD_sdl::show_screen (HDC hdc)
 void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
+  check_browser_gl_loss();
   if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
     ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
     ff_render::executeScreenCommand(clear);

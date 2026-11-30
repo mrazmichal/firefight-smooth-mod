@@ -3,6 +3,8 @@
 // SDL presentation submission evidence; the private device header is not part of 1cw.h.
 extern unsigned long vd_sdl_presentation_submission_serial(void);
 extern const char* vd_sdl_presentation_submission_backend(void);
+extern void vd_sdl_begin_gameplay_redraw();
+extern void vd_sdl_end_gameplay_redraw() noexcept;
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -586,6 +588,9 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
+  // A full world draw is a safe recovery boundary; an arbitrary UI draw is not.
+  vd_sdl_begin_gameplay_redraw();
+  struct EndRedraw { ~EndRedraw() { vd_sdl_end_gameplay_redraw(); } } end_redraw;
   Smooth::begin_frame(stepped);
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();

@@ -149,6 +149,9 @@ jobs:
         exclude:
           - renderer: gpu
             gl: 0
+        include:
+          - {runtime: jspi, scenario: context, renderer: gpu, gl: 1}
+          - {runtime: asyncify, scenario: context, renderer: gpu, gl: 1}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
@@ -175,7 +178,12 @@ jobs:
           done
           args=()
           if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
-          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$SCENARIO" --renderer "$RENDERER" --gl "$GL" --restart-output diagnostics "${args[@]}"
+          scenario="$SCENARIO"
+          if [[ "$scenario" == context ]]; then
+            scenario=restart
+            args+=(--context-recovery)
+          fi
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --automatic-"$scenario" --renderer "$RENDERER" --gl "$GL" --restart-output diagnostics "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

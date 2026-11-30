@@ -45,9 +45,28 @@ EM_JS(int, gl_context_lost, (), {
   return Module.ffGlContextLost ? 1 : 0;
 });
 
+EM_JS(int, gl_context_restored, (), {
+  return Module.ffGlContextRestored ? 1 : 0;
+});
+
+EM_JS(void, gl_acknowledge_restored, (), {
+  Module.ffGlContextLost = false;
+  Module.ffGlContextRestored = false;
+});
+
 bool browser_gl_context_lost()
 {
   return gl_context_lost() != 0;
+}
+
+bool browser_gl_context_restored()
+{
+  return gl_context_restored() != 0;
+}
+
+void browser_gl_acknowledge_restored()
+{
+  gl_acknowledge_restored();
 }
 
 static double last_wait = 0;  // when the game last let the browser run (ms)
@@ -102,6 +121,15 @@ void browser_exit(int code)
 bool browser_gl_context_lost()
 {
   return false;
+}
+
+bool browser_gl_context_restored()
+{
+  return false;
+}
+
+void browser_gl_acknowledge_restored()
+{
 }
 
 void browser_next_frame()

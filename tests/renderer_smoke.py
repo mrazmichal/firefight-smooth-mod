@@ -115,7 +115,8 @@ def desktop_restart(exe, death, output, timeout):
             raise RuntimeError("desktop GPU gameplay submission not proven")
     return 0
 
-def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1):
+def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu", gl=1,
+                    context_recovery=False):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
     logs, errors, failed = [], [], []
@@ -156,11 +157,48 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                     raise RuntimeError("uniform gameplay screenshot")
             if errors or failed or not page.locator("#screen").is_hidden():
                 raise RuntimeError("browser stopped after restart")
+            if context_recovery:
+                # The context belongs to the running strict GPU game. Trigger
+                # a real loss and wait for the browser's restoration event.
+                page.evaluate("""async () => {
+                    const canvas = document.querySelector('#canvas');
+                    const gl = canvas.getContext('webgl2');
+                    const ext = gl && gl.getExtension('WEBGL_lose_context');
+                    if (!ext) throw new Error('WEBGL_lose_context unavailable');
+                    await new Promise((resolve, reject) => {
+                        const timeout = setTimeout(() => reject(new Error('context restore timeout')), 15000);
+                        canvas.addEventListener('webglcontextrestored', () => {
+                            clearTimeout(timeout); resolve();
+                        }, {once: true});
+                        canvas.addEventListener('webglcontextlost', event => {
+                            event.preventDefault();
+                            setTimeout(() => ext.restoreContext(), 150);
+                        }, {once: true});
+                        ext.loseContext();
+                    });
+                }""")
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    if errors or failed:
+                        raise RuntimeError("browser failure after context loss: " + str(errors + failed))
+                    trace = [line.split("CONTEXTTRACE ", 1)[1] for line in logs
+                             if "CONTEXTTRACE " in line]
+                    if trace == ["lost", "restored", "gameplay-present"]:
+                        break
+                    page.wait_for_timeout(100)
+                else:
+                    raise RuntimeError("ordered context recovery and redraw not observed")
+                page.locator("#canvas").screenshot(path=str(output / "recovered.png"))
+                with Image.open(output / "recovered.png") as image:
+                    if all(lo == hi for lo, hi in image.convert("RGB").getextrema()):
+                        raise RuntimeError("uniform recovered gameplay screenshot")
+                if errors or failed or not page.locator("#screen").is_hidden():
+                    raise RuntimeError("browser stopped after context recovery")
         finally:
             (output / "restart.json").write_text(json.dumps({
                 "console": logs, "page_errors": errors, "failed_requests": failed,
                 "engine": engine, "asyncify": asyncify, "death": death,
-                "renderer": renderer, "gl": gl
+                "renderer": renderer, "gl": gl, "context_recovery": context_recovery
             }, indent=2), encoding="utf-8")
             instance.close()
     return 0
@@ -174,6 +212,7 @@ def main():
     p.add_argument("--asyncify", action="store_true")
     p.add_argument("--renderer", choices=["gpu", "cpu"], default="gpu")
     p.add_argument("--gl", type=int, choices=[0, 1], default=1)
+    p.add_argument("--context-recovery", action="store_true")
     scenario = p.add_mutually_exclusive_group()
     scenario.add_argument("--automatic-restart", action="store_true")
     scenario.add_argument("--automatic-death", action="store_true")
@@ -183,6 +222,9 @@ def main():
     if (a.renderer != "gpu" or a.gl != 1) and (
             a.mode != "browser" or not (a.automatic_restart or a.automatic_death)):
         p.error("--renderer/--gl overrides require browser restart diagnostics")
+    if a.context_recovery and (a.mode != "browser" or a.renderer != "gpu" or
+                               not a.gl or not a.automatic_restart):
+        p.error("--context-recovery requires browser GPU --automatic-restart")
     if a.renderer == "gpu" and not a.gl:
         p.error("GPU renderer requires GL")
     if a.mode == "desktop":
@@ -196,7 +238,8 @@ def main():
         p.error("--url required")
     if a.automatic_restart or a.automatic_death:
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
-                               a.restart_output, a.timeout, a.renderer, a.gl)
+                               a.restart_output, a.timeout, a.renderer, a.gl,
+                               a.context_recovery)
     return browser(a.url, a.engine, a.asyncify)
 
 if __name__ == "__main__":

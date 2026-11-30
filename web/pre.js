@@ -76,11 +76,17 @@ addEventListener('visibilitychange', () => {
 
 // Record context loss even if the browser restores it before C++ resumes.
 // The engine consumes the sticky flag at a render boundary; no GL work in
-// this event handler. Restoration is not yet supported for persistent scenes.
+// these event handlers. A restored event does not clear the sticky loss:
+// the renderer must abandon old names and rebuild before acknowledging it.
 Module.ffGlContextLost = false;
+Module.ffGlContextRestored = false;
 if (Module.canvas) {
   Module.canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     Module.ffGlContextLost = true;
+    Module.ffGlContextRestored = false;
+  });
+  Module.canvas.addEventListener('webglcontextrestored', () => {
+    if (Module.ffGlContextLost) Module.ffGlContextRestored = true;
   });
 }

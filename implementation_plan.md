@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 15; TODO: 82; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 3; DEFERRED: 0.
-- Implementační progres: 19/101 (18.8 %).
-- Akceptovaný progres: 15/101 (14.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B11**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 17; TODO: 81; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 2; DEFERRED: 0.
+- Implementační progres: 20/101 (19.8 %).
+- Akceptovaný progres: 17/101 (16.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **C01**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -32,7 +32,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 6/11 | Indexed GPU a lifecycle |
+| B | P0 | 8/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
@@ -183,12 +183,12 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B03 | DONE | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | GL/GLES fixtures 11/11, indexed parity 13/13 + net3 + optimization PASS na f968dcb; viz Evidence B03. |
 | B04 | DONE | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | Donor invalidace již přítomna; statická kontrola aktivních seznamů a 4/4 browser restart jobs PASS na identickém kódu; viz Evidence B04. |
 | B05 | DONE | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | Statický audit resetu obou snapshotů, live camera a rebindu + 4/4 browser restart scénářů PASS na shodném kódu; viz Evidence B05. |
-| B06 | VERIFYING | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | GPU trace 4/4 PASS na předchozím shodném GPU kódu; rozšířen submission serial na CPU GL/SDL, web Release build PASS, CPU/GPU runtime pending; viz Evidence B06. |
-| B07 | VERIFYING | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | Existující browser smoke rozšířen o CPU GL/SDL, 8 nezávislých scénářů smrti/restartu v JSPI/Asyncify; 46451508323 0/12 kvůli chybné živé SYSINFO aserci; oprava backend markeru, nový CI pending, viz Evidence B07. |
+| B06 | DONE | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | 46452718590 na beb8d31: 12/12 browser runtime PASS (8 CPU, 4 GPU); správný backend, trace a neuniformní obraz; viz Evidence B11. |
+| B07 | DONE | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | 46452718590 na beb8d31: 12/12 browser runtime PASS (8 CPU, 4 GPU); správný backend, trace a neuniformní obraz; viz Evidence B11. |
 | B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS po B06 na feac977 (46451270840); B07 změnil pouze smoke/workflow, další běh pending; viz Evidence B08/B09. |
 | B09 | IMPLEMENTED | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | Opt-in lifecycle_trace loguje mission-begin/end a změny skutečně odeslaných gameplay/paused/menu snímků; runtime pending; viz Evidence B09. |
 | B10 | VERIFYING | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | Rozšířen existující native_resize_commands GL/GLES fixture o explicitní generation a aktivní resize/same-size guard; historická fixture PASS, nový CI pending; viz Evidence B10. |
-| B11 | TODO | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | — |
+| B11 | VERIFYING | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | Obnova native GPU na hranici plného gameplay redraw, sticky loss/restored handshake, bez CPU framebuffer transferů; dva browser context scénáře pending, ostatní UI fail closed; viz Evidence B11. |
 
 ## Evidence B01 — vlastnictví ploch (2026-11-30)
 
@@ -286,6 +286,12 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Existující tests/gpu_gl_test.cpp native_resize_commands ověřuje tři velikosti, pixelově přesný redraw, zachování nested logical view, odmítnutí retired physical view, nulové seed/upload a jen explicitní testovací readback. Rozšířeno o přímé porovnání GL generation po změně rozměrů, odmítnutí resize aktivního passu i nulových rozměrů bez změny generation a ověření same-size resize bez nové generation po end. Žádné produkční změny; existující gpu_gl/gpu_gl_es registrace a CI trigger zachovány. Statická kontrola asercí proti vd_gl_scene_resize a GpuBackend::end; nový GL/GLES runtime zde neproveden.
 - Historický [GPU parity 46438293646](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438293646) f968dcb45e891f076074e45ce4a2f61c9c6bc231, job 141916121150: Synthetic desktop GL/GLES 11/11 PASS (gpu_gl, gpu_gl_es, gpu_cache, render_surface zahrnuty); native drawable resolution matrix FAIL, dosud nevyřešený rozdíl požadovaného drawable (C07/C08). Historický PASS nepokrývá nově přidané aserce ani skutečnou interaktivní změnu velikosti okna. B10 VERIFYING; nový automatický parity CI a interaktivní resize smoke stále otevřené.
 - Jednorázová CI kontrola: [46452718513](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718513) na beb8d31480fa0a119bde4bb28815483b63a7a260 standalone fixtures success (nová B07 oprava); 46452718590 restart in_progress, 46452718592 parity a 46452719324 CI pending. 46452113282 na předchozí 60a9288 build PASS a 12/12 restart FAIL před opravou SYSINFO, nelze použít jako výsledek opravené verze. B06/B07 VERIFYING, B09 IMPLEMENTED; žádný nový relevantní potvrzený production failure. B11 audit context recovery nezávislý na test-only B10 změně, bez duplicitního dispatch.
+
+## Evidence B11 — obnova WebGL kontextu (2026-11-30)
+
+- Výchozí HEAD `f19790ce0ae75e02a4f3b94f6d1414196d791149`. Reconcile [46452718590](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718590) na beb8d31480fa0a119bde4bb28815483b63a7a260: build 141967275976 success, všech 12 browser scénářů success (8 CPU GL/SDL × JSPI/Asyncify × death/restart, 4 strict GPU), explicitní správný submission backend a neuniformní screenshot. Jde o nezávislé cykly v samostatných instancích; B06/B07 DONE podle checklistu, B08 potvrzen. Standalone 46452718513 success, parity/CI 46452718592/46452719324 cancelled, B10 nový parity 46453246962 pending. B09/B10 akceptace stále otevřená.
+- Audit: předchozí check_browser_gl_loss vždy ukončil hru, ačkoli vd_gl_restore_presentation již umí zahodit stará GL jména bez delete a obnovit palette/program/VAO. Donor CPU recovery nepřenesen. Přidán sticky lost/restored handshake (pre.js/browser.cpp) a explicitní native GPU recovery před Game::render_frame (plný world redraw); čekání na restored je omezeno na 10 s a používá stávající browser_next_frame. Uvolnění bindingu, abandon GL/cache jmen před ukončením starého backendu, invalidace starých root views, fresh logical/physical scene a generation check, žádný framebuffer seed/upload/readback. Zachovány CPU default, simulace, registry, strict GPU a existující pacing. Ztracený frame během browser wait se nepočítá jako submission; CONTEXTTRACE gameplay-present až po následné skutečné submission. Ostatní partial UI/CPU/parity cesty zůstávají fail-closed, včetně ztráty mimo bezpečnou hranici; B11 není kompletní akceptace všech obrazovek.
+- Existující browser smoke rozšířen o opt-in --context-recovery: po ověřeném GPU restartu vyvolá skutečnou ztrátu pomocí WEBGL_lose_context, čeká na restored event a ordered CONTEXTTRACE lost/restored/gameplay-present, kontroluje neuniformní recovered.png a chyby browseru. Dva extra GPU-only scénáře JSPI/Asyncify v existujícím workflow, původních 12 scénářů zachováno. Statická kontrola source/fixture provedena, nový build a browser runtime zatím nedoloženy. B11 VERIFYING; C01 viewport kontrakt je samostatný bezpečný krok během CI, žádný duplicitní dispatch.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
