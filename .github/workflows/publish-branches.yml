@@ -1,0 +1,92 @@
+name: Publish branch web previews
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Branch Web Build]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# Pending runs may be coalesced: every run rebuilds the site from all
+# persisted snapshots, never from only the triggering branch.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Assemble latest snapshots without compiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, tarfile, tempfile
+          site = pathlib.Path('site')
+          def gh(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+          def unpack(tag, asset, target):
+              with tempfile.TemporaryDirectory() as tmp:
+                  gh('release', 'download', tag, '--pattern', asset, '--dir', tmp)
+                  target.mkdir(parents=True, exist_ok=True)
+                  with tarfile.open(pathlib.Path(tmp) / asset) as tar:
+                      members = tar.getmembers()
+                      if any(not (m.isfile() or m.isdir()) for m in members):
+                          raise ValueError('Unexpected archive entry')
+                      tar.extractall(target, members=members, filter='data')
+                  if not (target / 'index.html').is_file():
+                      raise ValueError('Missing index.html')
+          releases = json.loads(gh('release', 'list', '--limit', '1000', '--json', 'tagName'))
+          snapshots = {}
+          for release in releases:
+              tag = release['tagName']
+              if not tag.startswith('web-branch-'):
+                  continue
+              meta = json.loads(gh('release', 'view', tag, '--json', 'body,assets'))
+              branch = meta['body'].strip()
+              if tag != 'web-branch-' + hashlib.sha256(branch.encode()).hexdigest():
+                  raise ValueError('Snapshot branch mismatch')
+              if not all(re.fullmatch(r'[A-Za-z0-9._-]+', p) and p not in ('.','..') for p in branch.split('/')):
+                  raise ValueError('Unsupported branch name: ' + branch)
+              assets = [a for a in meta['assets'] if re.fullmatch(r'web-\d+-\d+\.tar\.gz', a['name'])]
+              if assets:
+                  snapshots[branch] = (tag, max(assets, key=lambda a: a['createdAt'])['name'])
+          if 'main' not in snapshots:
+              raise RuntimeError('Waiting for first main snapshot; existing Pages site remains unchanged')
+          unpack(*snapshots.pop('main'), site)
+          for branch, (tag, asset) in sorted(snapshots.items()):
+              unpack(tag, asset, site / 'branches' / branch)
+          def redirect(alias, destination):
+              target = site / alias
+              target.mkdir(parents=True, exist_ok=True)
+              (target / 'index.html').write_text('<!doctype html><meta http-equiv="refresh" content="0;url=../' + destination + '/"><a href="../' + destination + '/">Play</a>')
+          if 'cpuGpuIntegrationMerge' in snapshots:
+              redirect('cpuGpuIntegrationMerge', 'branches/cpuGpuIntegrationMerge')
+          if 'gpuConversionIntegration' in snapshots:
+              redirect('gpu', 'branches/gpuConversionIntegration')
+          else:
+              unpack('gpu-web-snapshot', 'gpu-web.tar.gz', site / 'gpu')
+          PY
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
