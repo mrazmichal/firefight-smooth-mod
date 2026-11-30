@@ -143,6 +143,26 @@ jobs:
               --renderer "$renderer" --gl "$gl" --restart-output "build/linux-gcc/desktop-restart-$renderer-$gl" || exit 1
           done
 
+      - name: Desktop pause and menu lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool
+          for config in gpu:1 cpu:1 cpu:0; do
+            renderer="${config%:*}"
+            gl="${config#*:}"
+            backend="$renderer-gl"
+            if [[ "$gl" == 0 ]]; then backend=cpu-sdl; fi
+            pref="$PWD/build/linux-gcc/lifecycle-$renderer-$gl"
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
+              "$pref/run.log" "$backend" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 90 renderer="$renderer" gl="$gl" \
+              smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
+              restart_test_autostart=1 restart_test_tick=120 || exit 1
+          done
+
       - name: Native gameplay drawable and transfer checks
         if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
         shell: bash
