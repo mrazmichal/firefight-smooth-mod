@@ -207,6 +207,17 @@ int main() {
             assert(s.dx==(native?exact:0) && s.dy==(native?-exact:0));
         }
     }
+    // Expanded background tiles must cover the entire requested extent exactly
+    // once, including odd viewport sizes and offsets spanning multiple periods.
+    for(int period:{1,7,32,319,640}) for(int extent:{1,200,321,480,641})
+        for(int offset:{-1281,-640,-1,0,1,319,640,1281}) {
+            std::vector<int> coverage(extent);
+            ff_render::background_repeats(offset,period,extent,[&](int source) {
+                for(int pixel=0;pixel<extent;++pixel)
+                    if(pixel+source>=0 && pixel+source<period) ++coverage[pixel];
+            });
+            for(int count:coverage) assert(count==1);
+        }
     SysSet::detail=false;
     Fog f; Cloud c; Screen s;
     f.draw_object(s,0); c.draw_object(s,0);
