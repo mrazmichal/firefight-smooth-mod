@@ -8,15 +8,28 @@ Fire Fight – Smooth Mod is a modified version of the modern [Fire Fight port](
 
 The main goal is to make the game feel smoother on modern hardware and displays, with a focus on smoother scrolling, rendering, frame pacing and responsiveness, while preserving the original gameplay, visual identity and simulation timing.
 
-## Development status
+## Play in your browser
+
+[Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/)
+
+Smooth scrolling is enabled by default. Choose **Play full screen** to play in full screen.
+
+## What's already in Smooth Mod
 
 <img src="docs/slimak.gif" alt="Slimak" title="Slimak" width="105" align="right">
 
-**Work in progress.** Improvements are being developed and tested, including experimental rendering and timing changes.
+- **60 FPS rendering.** Rendering is separate from simulation. On a 60 Hz display, Smooth Mod can draw 60 frames per second, up from the original 30, while keeping the original 33 ms simulation step. Extra frames smooth the movement of the camera, sprites and background layers.
+- **Widescreen and automatic scaling.** Widescreen support, based on Ma77i7yahu's work, shows more of the scene at the sides. The game chooses an internal rendering resolution that fits the window or screen and scales the picture to fit.
+- **Faster drawing and steadier frame timing.** The mod speeds up drawing at higher internal resolutions and uses the GPU for palette conversion and screen scaling when available. The engine also skips an idle wait when there are already events it can process.
+- **Replay checks.** The test suite replays original demos and recorded reference runs with frames skipped or drawing turned off to check that gameplay stays in sync.
+- **FPS and timing display.** Press the grave key (usually to the left of `1`) to see the frame rate, simulation steps per second and timing for drawing and displaying frames.
 
-## Features & improvements
+## What's next
 
-*Coming soon — a detailed overview of the changes, technical improvements and configuration options will be added as development progresses.*
+- **Native-resolution GPU rendering.** We're moving scene drawing onto the GPU so the game can draw directly at the window or screen's pixel resolution. That gives the camera, sprites, terrain and background layers finer steps to move through while keeping the original pixel art crisp.
+- **More responsive ship and camera movement.** We're experimenting with using live input to predict how the player's ship and camera will move before the next simulation step. We'll compare how quickly movement appears on screen and how closely the prediction matches the next update.
+- **A wider view of the mission.** We're working on an optional zoom-out that shows more of the surrounding scene while keeping the rules for what the game simulates the same.
+- **Graphics and performance testing.** Before bringing the new renderer to the main build, we'll check palettes, shadows and weather against the original renderer, measure frame timing at higher resolutions and refresh rates, and check that demos and multiplayer stay in sync.
 
 ## Credits
 
