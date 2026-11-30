@@ -4,6 +4,14 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
+# This is an ordinary gameplay fixture. Own the zoom argument here so that
+# default really means no override, and never permit replay-only activation.
+for arg in "$@"; do
+  case "$arg" in
+    zoom=*|gpu_zoom_replay_test=*|--demo|--demo=*)
+      echo "Unexpected zoom/replay argument: $arg" >&2; exit 2 ;;
+  esac
+done
 requested=${LIFECYCLE_ZOOM:-}
 if [[ -z "$requested" ]]; then
   requested=100
