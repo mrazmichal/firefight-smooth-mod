@@ -1,0 +1,97 @@
+"""Exercise the actual CMake driver and weather validator with a mock replay."""
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+MOCK = """#!/usr/bin/env python3
+import os
+import sys
+a = sys.argv[1:]
+assert 'weather_trace=1' in a and 'mission_render_every=1' in a
+assert a[a.index('--demo')+1].startswith('!')
+native = int('gpu_native=1' in a)
+mode = os.environ.get('WEATHER_FIXTURE_MODE', '')
+print('video: OpenGL fixture')
+print('in sync to the end')
+if native and mode != 'backend':
+    print('experimental native indexed GPU scene active')
+if native:
+    print('GPU frame transfers: legacy=0 seed=0 readback=0 uploaded=%d readpixels=0' % (mode == 'transfer'))
+for tick in (1, 2, 3):
+    actual = tick + int(native and mode == 'gap' and tick == 3)
+    print('FF_SYNC tick=%d rng=123 checksum=%d' % (actual, tick + int(native and mode == 'sync')))
+    print('STATETRACE %d 123 %d' % (tick, tick + int(native and mode == 'state')))
+if not (native and mode == 'missing'):
+    print('WEATHERTRACE layer=fog native=%d viewport=640,400 offset=0,0 item=0 phase=1 anchor=0,0 fine=0,0 exact16=0,0 period=320,200' % (0 if mode == 'scope' else native))
+"""
+
+
+class WeatherReplayTest(unittest.TestCase):
+    def run_driver(self, mode='', header=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / 'mock-game'
+            game.write_text(MOCK)
+            game.chmod(0o755)
+            demo = root / 'gray1.rec'
+            if header is None:
+                header = struct.pack('<6IH i256si', 0, 0, 1, 290, 3, 1,
+                                     264, 1, b'gray1', 0)
+            demo.write_bytes(header)
+            prefs = root / 'prefs'
+            result = subprocess.run(
+                ['cmake', f'-DFIREFIGHT={game}', f'-DDATA={root}',
+                 f'-DPREF={prefs}', f'-DDEMO_FILE={demo}',
+                 '-P', str(HERE / 'check_gpu_weather.cmake')],
+                env=dict(os.environ, WEATHER_FIXTURE_MODE=mode),
+                capture_output=True, text=True, timeout=30)
+            reports = {}
+            for backend in ('cpu', 'native'):
+                report = prefs / backend / 'weather-report.json'
+                if report.exists() and report.stat().st_size:
+                    reports[backend] = json.loads(report.read_text())
+            return result, reports
+
+    def test_success(self):
+        result, reports = self.run_driver()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(set(reports), {'cpu', 'native'})
+        for backend, report in reports.items():
+            self.assertEqual(report['native'], backend == 'native')
+            self.assertEqual(report['matching_layers'], {'fog': 1})
+
+    def test_reject_invalid_evidence(self):
+        for mode, reason in (
+            ('backend', 'Native backend not activated'),
+            ('transfer', 'Unexpected GPU frame transfer'),
+            ('gap', 'discontinuous sync trace'),
+            ('sync', 'CPU/native sync trace differs'),
+            ('state', 'CPU/native state trace differs'),
+            ('missing', 'fog evidence missing or invalid'),
+            ('scope', 'fog evidence missing or invalid'),
+        ):
+            with self.subTest(mode=mode):
+                result, _ = self.run_driver(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+
+    def test_reject_truncated_header(self):
+        result, _ = self.run_driver(header=b'\0' * 289)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Truncated demo header', result.stderr)
+
+    def test_reject_wrong_mission(self):
+        header = struct.pack('<6IH i256si', 0, 0, 1, 290, 3, 1,
+                             264, 1, b'gray2', 0)
+        result, _ = self.run_driver(header=header)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Expected version 1 gray1 demo header', result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()
