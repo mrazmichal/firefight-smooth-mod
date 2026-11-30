@@ -346,7 +346,7 @@ jobs:
               PREDICTION_CAPTURE=1 PREDICTION_CAPTURE_FPS=60 PREDICTION_GDB=1 timeout 180s xvfb-run -a bash tests/prediction_input.sh \
                 "$log" "$expected" build/linux-gcc/source/Release/firefight \
                 --data "$PWD/data" --pref "$pref" --quit-after 90 \
-                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 cadence_trace=1 \
+                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 cadence_trace=1 frame_trace=1 \
                 prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
                 restart_test_autostart=1 restart_test_tick=120 || fail 'input driver or game exit failed'
@@ -359,6 +359,7 @@ jobs:
               grep -Eq 'STATETRACE [0-9]+ [0-9]+ [0-9]+' "$log" || fail 'state trace missing'
               python3 tests/check_cadence.py "$log" "$expected" > "$pref/cadence-summary.txt" || fail 'cadence evidence invalid or insufficient'
               cat "$pref/cadence-summary.txt" || fail 'cadence summary missing'
+              python3 tests/frame_trace.py "$log" > "$pref/frame-trace-summary.json" || fail 'invalid frame timing trace'
               if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
                 fail 'unexpected SDL renderer'
               fi
