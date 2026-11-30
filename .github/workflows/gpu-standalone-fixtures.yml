@@ -68,6 +68,7 @@ jobs:
           node --version
           cmake --version
           python3 -m unittest discover -s tests -p 'check_game_exit_test.py'
+          python3 -m unittest discover -s tests -p 'check_gpu_simulation_cadence_test.py'
 
   zoom-replay-validation:
     runs-on: ubuntu-24.04
