@@ -43,7 +43,7 @@ function(validate_native_captures)
       message(FATAL_ERROR "Missing native BMP: ${path}")
     endif()
     # Do not accept a dimensions-only fake or a truncated pixel payload.
-    # SDL writes an uncompressed BMP; derive the minimum payload from its
+    # SDL writes BI_RGB or 32-bit BI_BITFIELDS BMP; derive the minimum payload from its
     # actual pixel offset and bit depth (including row padding).
     file(SIZE "${path}" bmp_size)
     if(bmp_size LESS 54)
@@ -81,7 +81,8 @@ function(validate_native_captures)
     endforeach()
     math(EXPR min_offset "14+${bmp_dib}")
     if(bmp_dib LESS 40 OR bmp_offset LESS min_offset OR bmp_planes NOT EQUAL 1 OR
-       NOT bmp_bpp MATCHES "^(8|24|32)$" OR NOT bmp_compression EQUAL 0)
+       NOT bmp_bpp MATCHES "^(8|24|32)$" OR
+       (NOT bmp_compression EQUAL 0 AND NOT (bmp_compression EQUAL 3 AND bmp_bpp EQUAL 32 AND bmp_offset GREATER_EQUAL 66)))
       message(FATAL_ERROR "Invalid BMP layout: ${path}")
     endif()
     # SDL BMP stores little-endian signed width and height at offsets 18/22.
