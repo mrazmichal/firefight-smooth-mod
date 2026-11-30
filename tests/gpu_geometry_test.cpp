@@ -719,5 +719,17 @@ int main()
               if(ff_render::object_origin_fixed(v.ship,v.camera,scale,3,-2)!=scale*(expected-5*65536)) return 232;
             }
           }
+  // Shortest heading arc, including wrap, half-turn ties and legacy phase rounding.
+  for(int from=0;from<256;++from) for(int to=0;to<256;++to) {
+    int delta=to-from;
+    if(delta>128) delta-=256;
+    if(delta<-128) delta+=256;
+    for(int sample=0;sample<=8;++sample) {
+      const auto a=ff_render::prediction_heading(from,to,256,sample/8.0);
+      if(a!=(from+delta*sample/8+256)%256) return 233;
+      for(int dirs : {8,16,32,64})
+        if(ff_render::prediction_sprite_phase(a,3,dirs,256)!=3+((a+128/dirs)%256)*dirs/256) return 234;
+    }
+  }
   return 0;
 }

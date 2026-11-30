@@ -157,6 +157,19 @@ inline std::int64_t prediction_position(std::int64_t origin,std::int64_t endpoin
 }
 // Interpolate the ship and its camera-relative offset, then derive the camera.
 // Common motion is quantized once, so it cannot change the relative position.
+// Match Turn::sub_angle at the half-turn tie and the legacy sprite direction rounding.
+inline int prediction_heading(int from,int to,int period,double fraction) {
+  if(period<=0 || !std::isfinite(fraction) || fraction<=0) return from;
+  if(fraction>=1) return to;
+  int delta=to-from;
+  if(delta>period/2) delta-=period;
+  if(delta<-period/2) delta+=period;
+  return (from+static_cast<int>(delta*fraction)+period)%period;
+}
+inline int prediction_sprite_phase(int heading,int first,int dirs,int period) {
+  const int a=(heading+period/dirs/2)%period;
+  return first+int((std::int64_t(a)*((std::int64_t(dirs)<<16)/period))>>16);
+}
 struct PredictionAxis { std::int64_t ship,camera; };
 inline PredictionAxis prediction_axis(std::int64_t ship,std::int64_t camera,
                                       std::int64_t target_ship,std::int64_t target_camera,double fraction) {

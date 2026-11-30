@@ -62,6 +62,7 @@ double alpha=1;
 // Keep the feature closed until the complete prediction slice is validated.
 constexpr bool validated_prediction=false;
 bool prediction_requested=false;
+int forecast_heading=-1;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 Spot cam={0,0};         // the same, 16.16
@@ -235,6 +236,7 @@ void Smooth::restart_visual(void)
   for(auto& entry:visual) entry.v=nullptr;
   filling=nullptr;
   ship_v=nullptr;
+  forecast_heading=-1;
   blend=0;
   alpha=1;
   tick_time=0;
@@ -333,6 +335,7 @@ void Smooth::begin_frame(int after_step)
   frame_active=0;
   blend=0;
   alpha=1;
+  forecast_heading=-1;
   if (smooth_mode==OFF)
     return;
   int frame=KbdStat::local_frame();
@@ -432,6 +435,7 @@ void Smooth::begin_frame(int after_step)
               const auto y=ff_render::prediction_axis(n.ship[id].y,n.camera[id].y,target.y,camera.y,f);
               ship_fine={x.ship,y.ship};
               c={x.camera,y.camera};
+              forecast_heading=ff_render::prediction_heading(ship->get_angle(),heading,Mp::TURNQUALITY,f);
             }
           }
         }
@@ -452,6 +456,12 @@ void Smooth::begin_frame(int after_step)
     p.fx16=ff_render::terrain_origin_fixed(cam.x,s,plane.mulx,p.origin[0]);
     p.fy16=ff_render::terrain_origin_fixed(cam.y,s,plane.muly,p.origin[1]);
   }
+}
+
+int Smooth::ship_phase(Visible *ship,int original,int first,int dirs)
+{
+  if(!frame_active || ship!=ship_v || forecast_heading<0 || dirs<=0) return original;
+  return ff_render::prediction_sprite_phase(forecast_heading,first,dirs,Mp::TURNQUALITY);
 }
 
 double Smooth::weather_fraction(void)
