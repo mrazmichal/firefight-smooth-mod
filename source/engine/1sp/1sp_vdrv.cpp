@@ -116,9 +116,20 @@ static bool context_redraw_pending=false;
 // A browser can lose WebGL while C++ is suspended in frame/event pacing.
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
 // Partial-screen paths still fail closed; only a full gameplay redraw may recover.
-static void check_browser_gl_loss()
+// The WebGL loss event is asynchronous. The actual context can already
+// be lost before the sticky JS notification has been delivered.
+static bool gl_loss_pending()
 {
-  if(!gl_on || !browser_gl_context_lost()) return;
+#ifdef __EMSCRIPTEN__
+  return gl_on && (browser_gl_context_lost() || vd_gl_context_lost());
+#else
+  return false;
+#endif
+}
+static void check_browser_gl_loss(const char* boundary)
+{
+  if(!gl_loss_pending()) return;
+  MESSAGE("WebGL loss outside recovery boundary: %s", (char*)boundary);
   vd_gl_quit_lost();
   indexed_binding.reset();
   native_backend.reset();
@@ -370,7 +381,7 @@ static bool refresh_native_target(int picture_w,int picture_h)
 // recover in arbitrary UI/partial-screen drawing or resume a lost command stream.
 void vd_sdl_begin_gameplay_redraw()
 {
-  if(gl_on && browser_gl_context_lost() && native_indexed()) {
+  if(gl_loss_pending() && native_indexed()) {
     const auto started=SDL_GetTicks();
     MESSAGE("CONTEXTTRACE lost");
     while(!browser_gl_context_restored() || vd_gl_context_lost()) {
@@ -538,7 +549,7 @@ void    VD_sdl::quit(int changemode)
   context_redraw_pending=false;
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
-  const bool lost=gl_on && browser_gl_context_lost();
+  const bool lost=gl_loss_pending();
   if(lost) vd_gl_quit_lost();
   indexed_binding.reset();
   native_backend.reset();
@@ -650,7 +661,7 @@ Screen *VD_sdl::get_screen (int mode)
 {
   native_frame_zoom=100;
   native_world_aim=false;
-  check_browser_gl_loss();
+  check_browser_gl_loss("get_screen");
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
   if(strict_indexed()) {
@@ -712,7 +723,7 @@ unsigned long vd_sdl_presentation_submission_serial(void)
 
 void    VD_sdl::present (void)
 {
-  check_browser_gl_loss();
+  check_browser_gl_loss("present-before");
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -877,8 +888,8 @@ void    VD_sdl::present (void)
     // A loss during the browser wait invalidates this submission. Leave the
     // sticky flag for the next full gameplay redraw; never certify this frame.
     if(indexed_submitted && gameplay_redraw && native_indexed() &&
-       browser_gl_context_lost()) return;
-    check_browser_gl_loss();
+       gl_loss_pending()) return;
+    check_browser_gl_loss("present-after");
     presentation_submission_backend=indexed_submitted?
       (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
@@ -892,7 +903,7 @@ void    VD_sdl::present (void)
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
 void    VD_sdl::dump_frame (void)
 {
-  check_browser_gl_loss();
+  check_browser_gl_loss("dump_frame");
   static Uint32 next_shot=0;
   static int shots=0;
   if(!screen_buf&&!indexed_binding)
@@ -994,7 +1005,7 @@ void    VD_sdl::show_screen (HDC hdc)
 void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
-  check_browser_gl_loss();
+  check_browser_gl_loss("clear_screen");
   if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
     ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
     ff_render::executeScreenCommand(clear);

@@ -189,13 +189,20 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
                     await new Promise((resolve, reject) => {
                         const timeout = setTimeout(() => reject(new Error('context restore timeout')), 15000);
                         canvas.addEventListener('webglcontextrestored', () => {
+                            console.log('WebGL diagnostic: restored event');
                             clearTimeout(timeout); resolve();
                         }, {once: true});
                         canvas.addEventListener('webglcontextlost', event => {
                             event.preventDefault();
-                            setTimeout(() => ext.restoreContext(), 150);
+                            console.log('WebGL diagnostic: lost event');
+                            setTimeout(() => {
+                                console.log('WebGL diagnostic: requesting restore');
+                                ext.restoreContext();
+                            }, 150);
                         }, {once: true});
-                        ext.loseContext();
+                        console.log('WebGL diagnostic: requesting loss');
+                    ext.loseContext();
+                    console.log('WebGL diagnostic: isContextLost=' + gl.isContextLost());
                     });
                 }""")
                 deadline = time.monotonic() + timeout
