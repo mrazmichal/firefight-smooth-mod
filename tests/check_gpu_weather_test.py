@@ -37,7 +37,8 @@ for tick in (1, 2, 3):
     actual = tick + int(native and mode == 'gap' and tick == 3)
     print('FF_SYNC tick=%d rng=123 checksum=%d' % (actual, tick + int(native and mode == 'sync')))
     print('STATETRACE %d 123 %d' % (tick, tick + int(native and mode == 'state')))
-row = 'WEATHERTRACE layer=fog native=%d viewport=640,400 offset=0,0 item=0 phase=1 anchor=0,0 fine=0,0 exact16=0,0 period=320,200' % (0 if mode == 'scope' else native)
+layer = 'cloud' if mode == 'cloud' else 'fog'
+row = 'WEATHERTRACE layer=%s native=%d viewport=640,400 offset=0,0 item=0 phase=1 anchor=0,0 fine=0,0 exact16=0,0 period=320,200' % (layer, 0 if mode == 'scope' else native)
 if mode == 'stdout-only':
     print(row)
 elif mode != 'missing-log':
@@ -47,7 +48,7 @@ elif mode != 'missing-log':
 
 
 class WeatherReplayTest(unittest.TestCase):
-    def run_driver(self, mode='', header=None):
+    def run_driver(self, mode='', header=None, layer=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             game = root / 'mock-game'
@@ -62,6 +63,7 @@ class WeatherReplayTest(unittest.TestCase):
             result = subprocess.run(
                 ['cmake', f'-DFIREFIGHT={game}', f'-DDATA={root}',
                  f'-DPREF={prefs}', f'-DDEMO_FILE={demo}',
+                 *([f'-DWEATHER_LAYER={layer}'] if layer is not None else []),
                  '-P', str(HERE / 'check_gpu_weather.cmake')],
                 env=dict(os.environ, WEATHER_FIXTURE_MODE=mode),
                 capture_output=True, text=True, timeout=30)
@@ -79,6 +81,24 @@ class WeatherReplayTest(unittest.TestCase):
         for backend, report in reports.items():
             self.assertEqual(report['native'], backend == 'native')
             self.assertEqual(report['matching_layers'], {'fog': 1})
+
+    def test_cloud_scope(self):
+        result, reports = self.run_driver('cloud', layer='cloud')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(set(reports), {'cpu', 'native'})
+        for backend, report in reports.items():
+            self.assertEqual(report['native'], backend == 'native')
+            self.assertEqual(report['matching_layers'], {'cloud': 1})
+
+    def test_reject_wrong_weather_layer(self):
+        for mode, layer in (('', 'cloud'), ('cloud', 'fog')):
+            with self.subTest(mode=mode, layer=layer):
+                result, _ = self.run_driver(mode, layer=layer)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f'{layer} evidence missing or invalid', result.stderr)
+        result, _ = self.run_driver(layer='background-scope')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsupported WEATHER_LAYER', result.stderr)
 
     def test_multiple_transfer_reports(self):
         result, _ = self.run_driver('transfer-multiple')
