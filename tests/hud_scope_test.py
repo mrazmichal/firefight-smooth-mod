@@ -28,7 +28,10 @@ struct Screen {
     int render_view() { return 1; }
 };
 namespace ff_render {
-struct ScopedRenderTarget { static bool nativeOwns(int) { return true; } };
+struct ScopedRenderTarget {
+    inline static bool owns=true;
+    static bool nativeOwns(int) { return owns; }
+};
 enum class NativeProjectionScope { hud };
 struct NativeCommandBackend {
     int projection=0;
@@ -41,13 +44,14 @@ struct NativeCommandBackend {
 }
 ff_render::NativeCommandBackend backend;
 std::vector<int> calls;
+int expected_zoom=150;
 struct World { int get_current_displayed() { return 2; } } world_value;
 World* world=&world_value;
 struct Panel {
     int id;
     void draw_object(Screen& s,int plane) {
         assert(plane==9 && s.ox==0 && s.oy==0 && s.fine==0);
-        assert(backend.projection==150);
+        assert(backend.projection==expected_zoom);
         calls.push_back(id);
     }
 };
@@ -88,20 +92,47 @@ int main() {
     View::space[2]={&selected,-1}; View::space[3]={&selected_again,-1};
     View::begin[9][1]=0; View::begin[9][2]=3;
     auto& screen=Video::last_screen;
-    for(int x:{-100,0,123}) for(int y:{-77,0,91}) {
+    for(int zoom=100;zoom<=150;++zoom) {
+      Video::native_frame_zoom=expected_zoom=zoom;
+      for(int x:{-100,0,123}) for(int y:{-77,0,91}) {
         screen.origin(x,y); screen.fine=17; calls.clear();
         Video::draw_zoom_hud(screen,View::run_hud);
         assert((calls==std::vector<int>{2,3}));
         assert(screen.ox==x && screen.oy==y && !screen.fine && !backend.projection);
         try {
             Video::draw_zoom_hud(screen,[](Screen& s) {
-                assert(!s.ox && !s.oy && !s.fine && backend.projection==150);
+                assert(!s.ox && !s.oy && !s.fine && backend.projection==expected_zoom);
                 s.origin(42,43); s.fine=9; throw std::runtime_error("test");
             });
             assert(false);
         } catch(const std::runtime_error&) {}
         assert(screen.ox==x && screen.oy==y && !screen.fine && !backend.projection);
+      }
     }
+    // Reject invalid ownership before touching screen state or invoking a callback.
+    auto callback=[](Screen&) { assert(false && "invalid HUD callback executed"); };
+    auto rejects=[&](Screen& target,void (*draw)(Screen&)) {
+        target.origin(12,-34); target.fine=7; calls.clear();
+        bool rejected=false;
+        try { Video::draw_zoom_hud(target,draw); }
+        catch(const std::logic_error&) { rejected=true; }
+        assert(rejected && "invalid HUD scope accepted");
+        assert(target.ox==12 && target.oy==-34 && target.fine==7);
+        assert(!backend.projection && calls.empty());
+    };
+    Video::native_backend=nullptr;
+    rejects(screen,callback);
+    Video::native_backend=&backend;
+    Screen foreign;
+    rejects(foreign,callback);
+    rejects(screen,nullptr);
+    ff_render::ScopedRenderTarget::owns=false;
+    rejects(screen,callback);
+    ff_render::ScopedRenderTarget::owns=true;
+    // A valid pass after every rejection still works.
+    Video::draw_zoom_hud(screen,View::run_hud);
+    assert((calls==std::vector<int>{2,3}));
+    assert(screen.ox==12 && screen.oy==-34 && !screen.fine && !backend.projection);
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
