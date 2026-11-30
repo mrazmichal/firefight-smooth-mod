@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 36; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 9; VERIFYING: 31; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 37; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 8; VERIFYING: 31; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 36/101 (35.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Akceptovaný progres: 37/101 (36.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 runtime producer pending. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; B10 GL/GLES resize fixture PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -42,7 +42,7 @@
 | B | P0 | 9/11 | Indexed GPU a lifecycle |
 | C | P0 | 6/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
-| E | P1 | 3/12 | Aktivní predikce |
+| E | P1 | 4/12 | Aktivní predikce |
 | F | P1 | 8/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
@@ -228,7 +228,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 |---|---|---|---|---|---|
 | E01 | IMPLEMENTED | Přenést neinvazivní vstupní rozhraní | 1ee.h, 1ee_kbrd.cpp | Peek kláves nemění frontu ani tick assignment. | Kbd::live_scan z donoru 6396392 čte SDL snapshot a focus, bez pump/consume či Eem zápisů. Primární scan aliasy zachovány, parallel_scan přesný dle Vkey::complete; C++ scan fixture [46483294487](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46483294487) na 85a6cb1 PASS; SDL runtime pending. |
 | E02 | IMPLEMENTED | Přenést mouse a virtual peek | 1ee_mous.cpp, 1ee_virt.cpp | Čtení bez spotřeby eventů a se zachováním D11 transformace. | Mouse::live_xy sdílí D11 logical_pointer; model 34952 případů clamp/scale PASS. Vkey::live_is čte SDL snapshot, bez event consume; statická kontrola, build/runtime pending. |
-| E03 | IMPLEMENTED | Přenést detached motion | my.cpp/.h; donor f1b3a9c/3d60117 | VisualMotion/Myship::predict_visual pracuje pouze s value state; žádné audio, weapons, RNG, side effects. | Převzat detached Posit/Move z 6396392; audit 11 Move/Turn metod bez zápisu do hry, původní simulace beze změny. Predikce nezapojena; build a runtime pending. |
+| E03 | DONE | Přenést detached motion | my.cpp/.h; donor f1b3a9c/3d60117 | VisualMotion/Myship::predict_visual pracuje pouze s value state; žádné audio, weapons, RNG, side effects. | Detached VisualMotion (Posit/Move value copy), audit 11 Move/Turn metod; Game::checked_prediction porovnává state hash/active/RNG/frame/sync/state tick a checksum i při odmítnutí forecastu. Běžný CPU/strict GPU runtime prediction_state_check=1, PREDICTSTATE, forecast a A09 PASS [CI 46509012861](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509012861/job/142166961803) 1e5637a; produkční zdroje do 4499f68 nezměněny. |
 | E04 | VERIFYING | Přenést forecast policy | smooth.cpp/.h; donor 91d54c5/3b684ee | Bound max jeden tick; interpolace fallback; eligibility local single-player. | Existující policy napojena na Smooth, gate zavřená; fallback a native residual zachovány. Standalone [46480358353](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46480358353) na a907a5f PASS (1024 kombinací a časové hranice); gameplay pending. |
 | E05 | VERIFYING | Sladit kameru a loď | smooth.cpp, my.cpp | Forecast pozice používá společnou kameru bez relativního rozjezdu. | Společná kvantizace ship/camera offsetu; izolovaný C++17 UBSan harness 3825 forecast a 15300 projekčních případů PASS. GPU geometry standalone [46480802691](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46480802691) na dd6d434 PASS; gameplay pending. |
 | E06 | VERIFYING | Přenést heading a visual phase | my.cpp/.h, smooth.cpp; donor 8ce12c9/2edd068 | Shortest heading interpolation, všechny relevantní ship sprity a stíny ve stejné fázi. | Gated forecast heading, shortest arc a legacy phase rounding; 21 render call sites, kolize/trail history beze změny. Standalone [46481186184](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481186184) na 77c4aa8 PASS; gameplay pending. |
