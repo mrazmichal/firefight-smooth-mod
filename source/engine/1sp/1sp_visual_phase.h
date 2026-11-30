@@ -155,6 +155,15 @@ inline std::int64_t prediction_position(std::int64_t origin,std::int64_t endpoin
   // Fixed-point world coordinates are bounded by the game's signed integer positions.
   return origin+static_cast<std::int64_t>((double(endpoint)-double(origin))*fraction);
 }
+// Interpolate the ship and its camera-relative offset, then derive the camera.
+// Common motion is quantized once, so it cannot change the relative position.
+struct PredictionAxis { std::int64_t ship,camera; };
+inline PredictionAxis prediction_axis(std::int64_t ship,std::int64_t camera,
+                                      std::int64_t target_ship,std::int64_t target_camera,double fraction) {
+  const auto pos=prediction_position(ship,target_ship,fraction);
+  const auto offset=prediction_position(ship-camera,target_ship-target_camera,fraction);
+  return {pos,pos-offset};
+}
 struct CopyRect { int sx,sy,dx,dy,w,h; };
 inline CopyRect clip_copy(CopyRect r,int width,int height) {
   using I=std::int64_t;

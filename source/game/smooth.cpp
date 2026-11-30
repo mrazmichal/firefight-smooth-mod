@@ -428,10 +428,10 @@ void Smooth::begin_frame(int after_step)
             for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
             if(!jump) {
               const double f=ff_render::prediction_fraction(policy.elapsed,policy.tick_duration);
-              ship_fine.x=ff_render::prediction_position(n.ship[id].x,target.x,f);
-              ship_fine.y=ff_render::prediction_position(n.ship[id].y,target.y,f);
-              c.x=ff_render::prediction_position(n.camera[id].x,camera.x,f);
-              c.y=ff_render::prediction_position(n.camera[id].y,camera.y,f);
+              const auto x=ff_render::prediction_axis(n.ship[id].x,n.camera[id].x,target.x,camera.x,f);
+              const auto y=ff_render::prediction_axis(n.ship[id].y,n.camera[id].y,target.y,camera.y,f);
+              ship_fine={x.ship,y.ship};
+              c={x.camera,y.camera};
             }
           }
         }

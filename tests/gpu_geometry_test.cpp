@@ -705,5 +705,19 @@ int main()
   }
   policy.tick_duration=0;
   if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
+  // Common motion and changing look-ahead share the same fixed-point phase.
+  for(std::int64_t ship : {-1000001LL,0LL,1000001LL})
+    for(std::int64_t offset : {-655361LL,0LL,655361LL})
+      for(std::int64_t step : {-131073LL,-1LL,0LL,1LL,131073LL})
+        for(std::int64_t drift : {-65537LL,-1LL,0LL,1LL,65537LL})
+          for(int sample=0;sample<=16;++sample) {
+            const double f=sample/16.0;
+            const auto v=ff_render::prediction_axis(ship,ship-offset,ship+step,ship+step-offset-drift,f);
+            const auto expected=offset+static_cast<std::int64_t>(drift*f);
+            if(v.ship-v.camera!=expected || v.ship!=ship+static_cast<std::int64_t>(step*f)) return 231;
+            for(int scale : {1,2,4,8}) {
+              if(ff_render::object_origin_fixed(v.ship,v.camera,scale,3,-2)!=scale*(expected-5*65536)) return 232;
+            }
+          }
   return 0;
 }
