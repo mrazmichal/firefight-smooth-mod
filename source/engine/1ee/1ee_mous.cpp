@@ -158,15 +158,9 @@ void Mouse::goto_xy(int x, int y)
   if (clip_rect)
   {
     if (screen_sx)
-    {
-      x=((clip_rect->right-clip_rect->left)*x)/screen_sx;
-      x = x+clip_rect->left;
-    }
+      x=ff_input::window_pointer(x,clip_rect->left,clip_rect->right,screen_sx);
     if (screen_sy)
-    {
-      y=((clip_rect->bottom-clip_rect->top)*y)/screen_sy;
-      y = y+clip_rect->top;
-    }
+      y=ff_input::window_pointer(y,clip_rect->top,clip_rect->bottom,screen_sy);
   }
   // Port: was SetCursorPos, with the window's client area when there was no clip rectangle.
   pointer_x = x;

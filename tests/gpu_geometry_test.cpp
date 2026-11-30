@@ -650,6 +650,26 @@ int main()
       if(rect.x!=l||rect.y!=top||rect.w!=r-l||rect.h!=bottom-top) return 167;
     }
   }
+  // Programmatic pointer warps must invert the composed viewport mapping,
+  // including fractional HiDPI edges, letterbox and resized windows.
+  for(int percent=100;percent<=150;++percent) for(int dpi : {1,2,3})
+    for(int width : {800,901,1280}) {
+      const auto rect=ff_render::stock_input_viewport(
+        {13*dpi,17*dpi,(width-26)*dpi,480*dpi,0},
+        426,200,320,200,percent,width*dpi,520*dpi,width,520);
+      if(!rect.valid()) return 223;
+      for(int axis=0;axis<2;++axis) {
+        const int lo=axis?rect.y:rect.x,hi=lo+(axis?rect.h:rect.w);
+        const int extent=axis?200:320;
+        for(int cell=-1;cell<=extent;++cell) {
+          const int point=ff_input::window_pointer(cell,lo,hi,extent);
+          if(point<lo||point>=hi) return 224;
+          const int expected=std::max(0,std::min(cell,extent-1));
+          const int actual=ff_input::logical_pointer(point,lo,hi,extent);
+          if(actual!=expected) return 225;
+        }
+      }
+    }
   for(int value=-100;value<=1100;++value) {
     const int p=ff_input::remap_pointer(value,0,1000,167,833);
     if(p<167||p>=833) return 168;
