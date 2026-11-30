@@ -80,7 +80,7 @@ function(validate_native_captures)
       set(bmp_${field} ${value})
     endforeach()
     math(EXPR min_offset "14+${bmp_dib}")
-    if(bmp_dib LESS 40 OR bmp_offset LESS min_offset OR bmp_planes NOT EQUAL 1 OR
+    if(bmp_dib LESS 40 OR bmp_offset LESS min_offset OR NOT bmp_planes EQUAL 1 OR
        NOT bmp_bpp MATCHES "^(8|24|32)$" OR
        (NOT bmp_compression EQUAL 0 AND NOT (bmp_compression EQUAL 3 AND bmp_bpp EQUAL 32 AND bmp_offset GREATER_EQUAL 66)))
       message(FATAL_ERROR "Invalid BMP layout: ${path}")
