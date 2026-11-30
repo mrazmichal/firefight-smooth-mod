@@ -2,16 +2,78 @@ name: Branch Web Build
 
 on:
   workflow_dispatch:
+  push:
+    branches: [cpuGpuIntegrationMerge]
+    paths:
+      - 'source/**'
+      - 'web/**'
+      - 'data/**'
+      - 'music/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'vcpkg.json'
+      - 'docker/web-build.Dockerfile'
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-build-${{ github.ref }}
+  # On the integration branch, throttle before acquiring the build cancellation group.
+  group: web-build-${{ github.ref }}-${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.run_id || 'latest' }}
   cancel-in-progress: true
 
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: web-build-gate-${{ github.ref }}
+      queue: max
+      cancel-in-progress: false
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - name: Check web build interval
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$BRANCH" != cpuGpuIntegrationMerge || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cutoff=$(date -u -d '20 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          # A successful reservation counts even when the subsequent build fails or is cancelled.
+          # Inspect recent updated runs, including manual builds and runs still in progress.
+          ids=$(gh api --paginate "repos/$GH_REPO/actions/workflows/pages.yml/runs?branch=$BRANCH&per_page=100" \
+            --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID and .updated_at >= \"$cutoff\") | .id")
+          for id in $ids; do
+            admitted=$(gh api --paginate "repos/$GH_REPO/actions/runs/$id/jobs?filter=all&per_page=100" \
+              --jq ".jobs[] | .steps[]? | select(.name == \"Reserve web build\" and .conclusion == \"success\" and .completed_at >= \"$cutoff\") | .completed_at")
+            if [[ -n "$admitted" ]]; then
+              echo 'Web build interval not elapsed; leaving any running build alone.'
+              echo 'allowed=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+      - name: Reserve web build
+        if: steps.check.outputs.allowed == 'true'
+        run: echo 'Web build admitted'
+
   build:
+    needs: gate
+    if: needs.gate.outputs.allowed == 'true'
+    concurrency:
+      group: web-compile-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -130,6 +192,9 @@ jobs:
 
       - name: Verify game entry point
         run: test -f build/web-emscripten/web/Release/index.html
+      - name: Record web build revision
+        run: |
+          jq -n --arg sha "$GITHUB_SHA" --arg built_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg run_id "$GITHUB_RUN_ID" '{sha:$sha,built_at:$built_at,run_id:$run_id}' > build/web-emscripten/web/Release/build-info.json
       - uses: actions/upload-artifact@v4
         with:
           name: playable-web
@@ -141,8 +206,13 @@ jobs:
   snapshot:
     needs: build
     runs-on: ubuntu-24.04
+    concurrency:
+      group: web-snapshot-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -156,17 +226,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Never publish an obsolete commit, including manually rerun old builds.
-          current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
-          if [[ "$current" != "$GITHUB_SHA" ]]; then
-            echo "Obsolete build; skipping snapshot"
-            exit 0
+          # Other branches retain their existing HEAD-only publication rule.
+          if [[ "$BRANCH" != cpuGpuIntegrationMerge ]]; then
+            current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+            if [[ "$current" != "$GITHUB_SHA" ]]; then
+              echo "Obsolete build; skipping snapshot"
+              exit 0
+            fi
           fi
           key=$(printf '%s' "$BRANCH" | sha256sum | cut -d' ' -f1)
           tag="web-branch-$key"
           asset="web-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
           tar -czf "$RUNNER_TEMP/$asset" -C web .
-          if ! gh release view "$tag" >/dev/null 2>&1; then
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$BRANCH" == cpuGpuIntegrationMerge ]]; then
+              latest=$(gh release view "$tag" --json assets --jq '[.assets[] | select(.name | test("^web-[0-9]+-[0-9]+[.]tar[.]gz$"))] | sort_by(.createdAt) | last | .name // empty')
+              if [[ -n "$latest" ]]; then
+                previous_id=${latest#web-}
+                previous_id=${previous_id%%-*}
+                previous_sha=$(gh api "repos/$GH_REPO/actions/runs/$previous_id" --jq .head_sha)
+                relation=$(gh api "repos/$GH_REPO/compare/$previous_sha...$GITHUB_SHA" --jq .status)
+                if [[ "$relation" != ahead && "$relation" != identical ]]; then
+                  echo "A newer or divergent snapshot is already published; skipping older build."
+                  exit 0
+                fi
+              fi
+            fi
+          else
             gh release create "$tag" --target "$GITHUB_SHA" --title "Web preview: $BRANCH" --notes "$BRANCH" --prerelease --latest=false
           fi
           gh release upload "$tag" "$RUNNER_TEMP/$asset" --clobber

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches-ignore: [cpuGpuIntegrationMerge]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/cpuGpuIntegrationMerge' }}
 
 jobs:

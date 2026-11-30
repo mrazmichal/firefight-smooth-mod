@@ -1,12 +1,5 @@
 name: GPU browser restart diagnostics
 on:
-  push:
-    branches: [cpuGpuIntegrationMerge]
-    paths:
-      - 'source/**'
-      - 'web/**'
-      - 'tests/renderer_smoke*.py'
-      - '.github/workflows/gpu-browser-restart.yml'
   workflow_dispatch:
 permissions:
   contents: read

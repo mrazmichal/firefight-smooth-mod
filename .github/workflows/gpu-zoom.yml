@@ -1,12 +1,8 @@
 name: GPU zoom acceptance
 on:
   workflow_dispatch:
-  push:
-    branches: [cpuGpuIntegrationMerge]
-    paths:
-      - '.github/workflows/gpu-zoom.yml'
 concurrency:
-  group: gpu-zoom-${{ github.ref }}
+  group: gpu-zoom-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   zoom:

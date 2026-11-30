@@ -1,19 +1,8 @@
 name: GPU parity
 on:
   workflow_dispatch:
-  push:
-    branches: [cpuGpuIntegrationMerge]
-    paths:
-      - '.github/workflows/gpu-parity.yml'
-      - 'source/**'
-      - 'tests/**'
-      - 'CMakeLists.txt'
-      - 'CMakePresets.json'
-      - 'vcpkg.json'
-      - '.github/actions/setup/**'
-      - 'cmake/**'
 concurrency:
-  group: gpu-parity-${{ github.ref }}
+  group: gpu-parity-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   parity:
