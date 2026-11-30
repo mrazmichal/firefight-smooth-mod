@@ -4,6 +4,9 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
+zoom=100
+if [[ "$expected" == gpu-gl ]]; then zoom=150; fi
+set -- "$@" "zoom=$zoom" widescreen=0
 "$@" >"$log" 2>&1 &
 game=$!
 cleanup() {
@@ -32,6 +35,37 @@ wait_new() {
   echo "Missing new submission: $pattern" >&2
   return 1
 }
+# Verify the last submitted input rectangle before the state marker.
+# Stock aspect only: use independent integer rational edge arithmetic.
+check_input_view() {
+  local event=$1 before=$2 zoom=$3
+  awk -v before="$before" -v event="$event" -v zoom="$zoom" '
+    /INPUTVIEWTRACE zoom=/ {
+      line=$0
+      sub(/^.*INPUTVIEWTRACE zoom=/,"",line)
+      n=split(line,a,/[ ,=]+/)
+      valid=(n==17 && a[2]=="rect" && a[7]=="dst" &&
+             a[12]=="drawable" && a[15]=="window")
+      for(i=1;i<=17;i++)
+        if(i!=2 && i!=7 && i!=12 && i!=15 && a[i]!~/^[0-9]+$/) valid=0
+      frame=NR
+    }
+    NR>before && $0 ~ event {
+      found=1
+      if (!valid || frame<=before || a[1]!=zoom || a[13]<=0 || a[14]<=0 ||
+          a[16]<=0 || a[17]<=0 || a[10]<=0 || a[11]<=0) exit 1
+      den=2*zoom
+      l=int((a[8]*den+a[10]*(zoom-100))*a[16]/(a[13]*den))
+      r=int((a[8]*den+a[10]*(zoom+100))*a[16]/(a[13]*den))
+      t=int((a[9]*den+a[11]*(zoom-100))*a[17]/(a[14]*den))
+      b=int((a[9]*den+a[11]*(zoom+100))*a[17]/(a[14]*den))
+      if (a[3]!=l || a[4]!=t || a[5]!=r || a[6]!=b ||
+          a[5]<=a[3] || a[6]<=a[4]) exit 1
+      exit 0
+    }
+    END { if (!found) exit 1 }
+  ' "$log" || { echo "Wrong or missing input viewport: $event zoom=$zoom" >&2; return 1; }
+}
 capture() {
   local name=$1 image
   image="$(dirname "$log")/$name.png"
@@ -45,6 +79,7 @@ capture() {
   fi
 }
 wait_new "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" 0
+check_input_view "RESTARTTRACE gameplay-present [0-9]+ backend=$expected" 0 "$zoom"
 capture 00-gameplay
 index=0
 for transition in Pause:paused Pause:gameplay Escape:menu Escape:gameplay; do
@@ -53,6 +88,9 @@ for transition in Pause:paused Pause:gameplay Escape:menu Escape:gameplay; do
   before=$(wc -l <"$log")
   xdotool key --clearmodifiers "$key"
   wait_new "LIFECYCLETRACE $state-present [0-9]+" "$before"
+  expected_zoom=100
+  if [[ "$state" == gameplay ]]; then expected_zoom=$zoom; fi
+  check_input_view "LIFECYCLETRACE $state-present [0-9]+" "$before" "$expected_zoom"
   index=$((index+1))
   capture "0$index-$state"
 done

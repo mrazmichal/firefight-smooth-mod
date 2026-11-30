@@ -871,6 +871,7 @@ void    VD_sdl::present (void)
   // displays. Its clip rectangle is the picture (the original's was the full screen display).
   int win_w,win_h;
   SDL_GetWindowSize(sdl_window,&win_w,&win_h);
+  int traced_input_zoom=0;
   if((out_w>0)&&(out_h>0))
   {
     RECT rc;
@@ -894,6 +895,7 @@ void    VD_sdl::present (void)
       mouse_rect=rc;
       Comm::reinit_mouse(&rc,320,screen_sy);  // mods: was screen_sx
     }
+    if(rc.right>rc.left && rc.bottom>rc.top) traced_input_zoom=input_zoom;
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
@@ -906,6 +908,11 @@ void    VD_sdl::present (void)
     presentation_submission_backend=indexed_submitted?
       (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
     ++presentation_submission_serial;
+    if(Cmd_line::get_int("lifecycle_trace",0)==1) {
+      MESSAGE("INPUTVIEWTRACE zoom=%d rect=%d,%d,%d,%d dst=%d,%d,%d,%d drawable=%d,%d window=%d,%d",
+        traced_input_zoom,int(mouse_rect.left),int(mouse_rect.top),int(mouse_rect.right),int(mouse_rect.bottom),
+        dst.x,dst.y,dst.w,dst.h,out_w,out_h,win_w,win_h);
+    }
     if(indexed_submitted && gameplay_redraw && native_root.storage &&
        Cmd_line::get_int("resize_trace",0)) {
       static int prev_w=0,prev_h=0;
