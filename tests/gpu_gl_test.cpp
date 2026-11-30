@@ -507,6 +507,58 @@ static int native_parallax_layers()
   return 0;
 }
 
+// Distinct opaque neighbors expose cracks and overlapping coverage at exact
+// pixel centers. This is separate from the independent parallax-speed test.
+static int native_parallax_boundary_coverage()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 254;
+  GpuBackend backend;
+  backend.begin(p,11);
+  // Odd logical origins at 5/2 projection land exactly on pixel centers.
+  // Signed camera offsets move both axes through such boundaries.
+  for(int camera : {-2,0,2}) for(bool reverse : {false,true}) {
+    Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
+    for(int i=0;i<4;++i) {
+      const int j=reverse?3-i:i;
+      const int x=5+2*(j%2),y=3+2*(j/2);
+      const auto index=static_cast<uint8_t>(60+j);
+      Command tile(Operation::sprite,l);
+      tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
+      tile.asset=0x6ffff540+j; tile.revision=1; tile.artworkType=0x100;
+      tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
+      tile.logicalSpriteOrigin=true;
+      tile.logicalX16=int64_t(x-camera)*65536;
+      tile.logicalY16=int64_t(y+camera)*65536;
+      Command native(Operation::sprite,p);
+      if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 255;
+      backend.execute(native);
+    }
+    const auto raw=backend.capture();
+    if(raw.size()!=1200) return 256;
+    // Inverse rational mapping: 2*x+1 is twice the physical center;
+    // its logical coordinate is (2*x+1)/5. No production rounding helper.
+    for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+      const int wx=2*x+1+5*camera,wy=2*y+1-5*camera;
+      unsigned expected=11;
+      if(wx>=25&&wx<45&&wy>=15&&wy<35)
+        expected=60+(wx-25)/10+2*((wy-15)/10);
+      if(raw[size_t(y)*40+x]!=expected) {
+        std::fprintf(stderr,"parallax boundary camera=%d reverse=%d pixel=(%d,%d) expected=%u actual=%u\n",
+                     camera,int(reverse),x,y,expected,unsigned(raw[size_t(y)*40+x]));
+        return 257;
+      }
+    }
+  }
+  backend.end();
+  vd_gl_asset_invalidate(0x6ffff540,4);
+  return 0;
+}
+
 static int native_rectangle_commands()
 {
   using namespace ff_render;
@@ -2037,6 +2089,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
     if (!result) { result=native_parallax_layers(); if(result) std::cerr<<"native_parallax_layers failed: "<<result<<"\n"; }
+    if (!result) { result=native_parallax_boundary_coverage(); if(result) std::cerr<<"native_parallax_boundary_coverage failed: "<<result<<"\n"; }
     if (!result) { result=native_weather_commands(); if(result) std::cerr<<"native_weather_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
     if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
