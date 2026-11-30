@@ -63,6 +63,18 @@ double alpha=1;
 constexpr bool validated_prediction=false;
 bool prediction_requested=false;
 int forecast_heading=-1;
+bool prediction_stats=false;
+// Diagnostic sample survives frame end, but never a mission/restart boundary.
+struct ForecastSample {
+  int frame=-1,id=-1;
+  Myship *ship=nullptr;
+  Spot endpoint{},camera{};
+  int heading=0;
+  double fraction=0;
+};
+ForecastSample forecast_sample;
+unsigned forecast_count=0;
+double forecast_sum=0,forecast_max=0;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 Spot cam={0,0};         // the same, 16.16
@@ -218,6 +230,9 @@ void Smooth::init(void)
 
 void Smooth::mission_end(void)
 {
+  if(prediction_stats && forecast_count)
+    MESSAGE("prediction endpoint L1 ship error: mean %.3f max %.3f (%u samples)",
+            forecast_sum/forecast_count,forecast_max,forecast_count);
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
@@ -227,6 +242,7 @@ void Smooth::mission_end(void)
   frames_after_step=frames_between=0;
   restart_visual();
   prediction_requested=false;
+  prediction_stats=false;
   in_main_loop=0;
 }
 
@@ -237,6 +253,7 @@ void Smooth::restart_visual(void)
   for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
   for(auto& entry:visual) entry.v=nullptr;
   filling=nullptr;
+  forecast_sample=ForecastSample{};
   end_frame();
   tick_time=0;
 }
@@ -246,6 +263,8 @@ void Smooth::mission_start(void)
   midpoint_frames=midpoint_between=0;
   init();
   prediction_requested=validated_prediction && Cmd_line::get_int("presentation",0)==2;
+  prediction_stats=prediction_requested && Cmd_line::get_int("prediction_stats",0)!=0;
+  forecast_count=0; forecast_sum=forecast_max=0;
   restart_visual();
   in_main_loop=0;
 }
@@ -291,6 +310,34 @@ void Smooth::tick_done(void)
     s.camera[ID]=c;
     s.camera_set[ID]=1;
   }
+  if(prediction_stats && forecast_sample.frame>=0 && frame!=forecast_sample.frame) {
+    const auto sample=forecast_sample;
+    forecast_sample=ForecastSample{};
+    const int id=sample.id;
+    if(frame==sample.frame+1 && id>=0 && id<IDS && s.ship_set[id] &&
+       s.camera_set[id] && NoNet::get_ship(id)==sample.ship &&
+       !Game::get_paused() && !Menu::in_use() && SDL_GetKeyboardFocus()!=NULL) {
+      const Step &previous=steps[(frame&1)^1];
+      if(previous.frame==sample.frame && previous.ship_set[id] && previous.camera_set[id]) {
+        const long long delta[]={s.ship[id].x-previous.ship[id].x,s.ship[id].y-previous.ship[id].y,
+          s.camera[id].x-previous.camera[id].x,s.camera[id].y-previous.camera[id].y};
+        bool jump=false;
+        for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
+        if(!jump) {
+          const double dx=(double(s.ship[id].x)-double(sample.endpoint.x))/ONE;
+          const double dy=(double(s.ship[id].y)-double(sample.endpoint.y))/ONE;
+          const double cx=(double(s.camera[id].x)-double(sample.camera.x))/ONE;
+          const double cy=(double(s.camera[id].y)-double(sample.camera.y))/ONE;
+          const double error=std::abs(dx)+std::abs(dy);
+          const int angle_error=Turn::sub_angle(sample.heading,sample.ship->get_angle());
+          ++forecast_count; forecast_sum+=error;
+          forecast_max=std::max(forecast_max,error);
+          MESSAGE("PREDICTTRACE %d %d %.6f %.6f %.6f %.6f %.6f %d",
+                  sample.frame,frame,sample.fraction,dx,dy,cx,cy,angle_error);
+        }
+      }
+    }
+  }
   filling=&s;
   View::for_each(note_object);
   filling=NULL;
@@ -333,6 +380,8 @@ void Smooth::begin_frame(int after_step)
   // Every frame starts without a forecast; ineligible or discontinuous
   // frames retain only the normal confirmed/interpolated positions.
   end_frame();
+  // Only the most recent eligible visual sample of a tick is measured.
+  forecast_sample=ForecastSample{};
   if (smooth_mode==OFF)
     return;
   int frame=KbdStat::local_frame();
@@ -435,6 +484,8 @@ void Smooth::begin_frame(int after_step)
               ship_fine={x.ship,y.ship};
               c={x.camera,y.camera};
               forecast_heading=ff_render::prediction_heading(ship->get_angle(),heading,Mp::TURNQUALITY,f);
+              if(prediction_stats)
+                forecast_sample=ForecastSample{frame,id,ship,target,camera,heading,f};
             }
           }
         }
