@@ -16,7 +16,7 @@ case "$expected" in
   gpu-gl) camera_backend=gpu ;;
   *) echo "Unsupported prediction backend: $expected" >&2; exit 1 ;;
 esac
-set -- "$@" camera_trace=1 prediction_reset_trace=1
+set -- "$@" camera_trace=1 prediction_reset_trace=1 camera_present_trace=1
 # GDB is the parent of the inferior, so no attach permission or core-dump
 # configuration is needed. A private Xvfb display permits window discovery
 # by visibility instead of debugger PID. Preserve the normal launch path.
@@ -150,6 +150,9 @@ trap - EXIT
 python3 "$(dirname "$0")/check_camera_trace.py" "$log" "$camera_backend" \
   >"$(dirname "$log")/camera-summary.txt"
 cat "$(dirname "$log")/camera-summary.txt"
+python3 "$(dirname "$0")/check_camera_present_trace.py" "$log" "$expected" \
+  >"$(dirname "$log")/camera-present-summary.txt"
+cat "$(dirname "$log")/camera-present-summary.txt"
 python3 "$(dirname "$0")/check_prediction_reset_trace.py" "$log" \
   >"$(dirname "$log")/prediction-reset-summary.txt"
 cat "$(dirname "$log")/prediction-reset-summary.txt"
