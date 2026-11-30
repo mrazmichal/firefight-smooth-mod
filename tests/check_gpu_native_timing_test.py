@@ -23,6 +23,8 @@ class NativeTimingTest(unittest.TestCase):
             "root = pathlib.Path(__file__).parent\n"
             "backend = 'native' if 'gpu_native=1' in sys.argv else 'cpu'\n"
             "print((root / (backend + '.log')).read_text(), end='')\n"
+            "err = root / (backend + '.err')\n"
+            "if err.exists(): print(err.read_text(), end='', file=sys.stderr)\n"
             "sys.exit(int((root / (backend + '.exit')).read_text()))\n"
         )
         self.game.chmod(0o755)
@@ -73,6 +75,20 @@ class NativeTimingTest(unittest.TestCase):
         result = self.run_harness()
         self.assert_failed_backends(result, "no FRAMETRACE rows", "missing draw counters")
         report = json.loads((self.pref / "native/timing.json").read_text())
+        self.assertEqual(report["missions"][0]["frames"], 2)
+
+    def test_stderr_trace_and_split_trace(self):
+        for backend in ("cpu", "native"):
+            self.replay(backend, counters=False)
+        path = self.root / "cpu.log"
+        rows = path.read_text().splitlines(keepends=True)
+        frames = [row for row in rows if row.startswith("FRAMETRACE ")]
+        path.write_text("".join(row for row in rows if not row.startswith("FRAMETRACE ")))
+        (self.root / "cpu.err").write_text("".join(frames))
+        (self.root / "native.err").write_text("".join(frames))
+        result = self.run_harness()
+        self.assert_failed_backends(result, "missing draw counters", "FRAMETRACE spans both output streams")
+        report = json.loads((self.pref / "cpu/timing.json").read_text())
         self.assertEqual(report["missions"][0]["frames"], 2)
 
     def test_a09_and_transfer_requirements_remain_strict(self):

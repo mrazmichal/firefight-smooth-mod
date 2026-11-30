@@ -284,7 +284,17 @@ foreach(backend IN ITEMS cpu native)
     continue()
   endif()
   if(PERFORMANCE_ONLY)
-    execute_process(COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/frame_trace.py" "${PREF}/${backend}/stdout.log" --warmup 60
+    # Separate streams have no shared ordering. Accept a complete trace on
+    # either stream, but never concatenate or silently discard split traces.
+    set(frame_trace_log "${PREF}/${backend}/stdout.log")
+    if(stderr_log MATCHES "(^|[ \t\r\n])FRAMETRACE([ \t\r\n]|$)")
+      if(stdout_log MATCHES "(^|[ \t\r\n])FRAMETRACE([ \t\r\n]|$)")
+        replay_backend_failed("${backend}" "${backend}: FRAMETRACE spans both output streams")
+        continue()
+      endif()
+      set(frame_trace_log "${PREF}/${backend}/stderr.log")
+    endif()
+    execute_process(COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/frame_trace.py" "${frame_trace_log}" --warmup 60
       RESULT_VARIABLE timing_result OUTPUT_FILE "${PREF}/${backend}/timing.json" ERROR_VARIABLE timing_error)
     if(NOT "${timing_result}" STREQUAL "0")
       replay_backend_failed("${backend}" "${backend}: frame trace analysis failed: ${timing_error}")
