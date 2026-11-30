@@ -1,36 +1,23 @@
-name: Pages
+name: Branch Web Build
 
-# Build stable, experimental and CPU integration games in one Pages deployment.
 on:
   workflow_dispatch:
   push:
-    branches: [main, experimental/mission-render-separation, cpuIntegration]
+    branches: ['**']
     paths-ignore:
-      - 'docker/**'
-      - '.github/workflows/build-image.yml'
       - 'docs/**'
       - '**/*.md'
 
 permissions:
   contents: read
-  packages: read
 
-# Serialize deployments from both branches.
 concurrency:
-  group: pages
+  group: web-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    strategy:
-      matrix:
-        include:
-          - ref: main
-            variant: stable
-          - ref: experimental/mission-render-separation
-            variant: experimental
-          - ref: cpuIntegration
-            variant: cpu
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message != 'Install independent web build workflow (no initial build)'
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -42,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.ref }}
+          ref: ${{ github.sha }}
 
       - name: Prepare SDK directory
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
@@ -123,9 +110,9 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: /tmp/firefight-ccache
-          key: web-ccache-native-v1-6.0.11-${{ matrix.variant }}-${{ github.sha }}
+          key: web-ccache-native-v1-6.0.11-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            web-ccache-native-v1-6.0.11-${{ matrix.variant }}-
+            web-ccache-native-v1-6.0.11-${{ github.ref_name }}-
 
       - name: Restore generated game assets
         id: web-assets
@@ -149,48 +136,50 @@ jobs:
 
       - name: Verify game entry point
         run: test -f build/web-emscripten/web/Release/index.html
-      - name: Verify CPU browser bundle
-        if: matrix.variant == 'cpu'
-        run: |
-          cd build/web-emscripten/web/Release
-          for f in index.html firefight.js firefight.wasm firefight-asyncify.js firefight-asyncify.wasm firefight-data.js firefight.data; do test -s "$f"; done
       - uses: actions/upload-artifact@v4
         with:
-          name: web-${{ matrix.variant }}
+          name: playable-web
           path: build/web-emscripten/web/Release
           include-hidden-files: true
           if-no-files-found: error
+          retention-days: 7
 
-  assemble:
+  snapshot:
     needs: build
     runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-stable
-          path: site
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-experimental
-          path: site/experimental
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-cpu
-          path: site/cpu
-      - run: test -f site/index.html && test -f site/experimental/index.html && test -f site/cpu/index.html
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-  deploy:
-    needs: assemble
-    runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: playable-web
+          path: web
+      - name: Save branch snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never publish an obsolete commit, including manually rerun old builds.
+          current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Obsolete build; skipping snapshot"
+            exit 0
+          fi
+          key=$(printf '%s' "$BRANCH" | sha256sum | cut -d' ' -f1)
+          tag="web-branch-$key"
+          asset="web-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+          tar -czf "$RUNNER_TEMP/$asset" -C web .
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Web preview: $BRANCH" --notes "$BRANCH" --prerelease --latest=false
+          fi
+          gh release upload "$tag" "$RUNNER_TEMP/$asset" --clobber
+          # Keep the latest two snapshots so a concurrent Pages assembly can
+          # still download the previous one.
+          gh release view "$tag" --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
+            while IFS= read -r old; do
+              [[ "$old" == web-*.tar.gz ]] || continue
+              gh release delete-asset "$tag" "$old" --yes || true
+            done
