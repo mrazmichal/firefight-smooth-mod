@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides detailed repository guidance. For current work start with [AGENTS.md](AGENTS.md), then [the single active GPU integration plan](docs/gpu-integration-plan.md). See [documentation index](docs/README.md) for other references. Historical proposals do not override the active plan.
+This file provides detailed technical repository guidance for all agents, including ChatGPT and Codex. Start with [AGENTS.md](AGENTS.md), [implementation_plan.md](implementation_plan.md) (single live checklist), [merge_plan.md](merge_plan.md), and [CPU + GPU architecture plan](docs/cpu-gpu-integration-merge-plan.md). See [documentation index](docs/README.md). Historical port status and legacy renderer descriptions below are reference context, not proof of current branch behavior. Current source and checklist evidence take precedence. Follow AGENTS.md for branch scope, implementation order, and non-blocking, risk-based verification.
 
 ## What this is
 
@@ -20,7 +20,7 @@ Everything was selected by rule from the original archive. `README.md` is about 
   - Without the archive, don't guess its contents. A task that needs it (a new comparison, disassembly, running the original game) belongs on the Windows PC. See "Working without the archive" in `docs/original-archive.md`.
   - `tools/archive/ffarchive.py` and `crt_vectors.py` produce and check those files.
 - **On the Mac:** `docs/macos.md` covers checking a branch, what a failing test means there, and what must wait for the Windows PC.
-- **Port plan:** SDL2 + CMake, in phases with exit criteria, in `docs/porting-plan.md`. Follow its phase order and its determinism rules.
+- **Port plan:** SDL2 + CMake, in phases with exit criteria, in `docs/porting-plan.md`. Preserve its determinism rules; current integration task order comes from implementation_plan.md.
 - **Status: phases 1–6 done; the game is playable on keyboard, mouse and game controller, with sound and the CD soundtrack.** The original sources build on every platform. Runtime (phase 2), video (phase 3), input (phase 4) and sound (phase 6, SDL2_mixer) are on SDL2. A full mission played by hand on each device is still to be confirmed; the sound was checked by ear on Windows. **All 8 original demos replay in sync to the end on Windows, Linux and macOS**, and so do four golden demos recorded with the port (phase 5). Network play (phase 7) runs over ENet on a LAN, by address or LAN discovery (`--host`, `--join <address>|lan`), and through a relay server (`tools/relay`, `--relay`, session codes), which browsers reach over WebSocket (phase 9 step 4): a browser and a desktop played in sync through a local relay, either one hosting. No public relay runs yet; the input delay for internet latency is still to do. **Now: the browser build (phase 9, WebAssembly), before the rest of phases 7 and 8.** The Node build (`node-emscripten`) replays every original and golden demo in sync and matches the title frames and the sprite build, so the simulation is bit-exact in WebAssembly. The browser build (`web-emscripten`, step 2, on GitHub Pages) plays the title, the attract demos and a mission in Chrome and Safari 27, on the keyboard and with mouse steering, with sound and music, and keeps the settings and pilots in IndexedDB; game controllers and Firefox are still to check. Browsers without JSPI get an Asyncify build (step 3).
 
 ## Build
@@ -79,13 +79,8 @@ Everything was selected by rule from the original archive. `README.md` is about 
   - pull requests: macOS only;
   - `main`, nightly and manual runs: everything.
 
-  Workflow, so `main` has been built on all three OSes:
-  1. Work on a branch and push it; CI builds Windows and Linux.
-  2. Run `cmake --workflow --preset macos-clang` on the local Mac.
-  3. When both are green, fast-forward `main` to the branch and push (`git merge --ff-only`). That push runs the full matrix again.
-
-  No pull request is needed; open one only when the user asks for a review. Documentation-only changes may go straight to `main`.
-- **GitHub Pages:** `.github/workflows/pages.yml` publishes the Release browser build at `https://tosiabunio.github.io/firefight-port/` once CI has passed for a push to `main` (or on a manual run from `main`). Only `main` may deploy (the `github-pages` environment).
+  Current integration workflow: work only on cpuGpuIntegrationMerge. Group coherent implementation changes; use focused existing checks when useful and automatic CI without waiting/polling. Reconcile available results during the next cycle. Batch verification at feature boundaries, full matrix at final consolidation. Do not duplicate CI dispatches. Investigate suspect tests against game invariants; do not hide failures or change goldens to make tests pass. No merge to main, PR, release or deployment action without explicit instruction.
+- **Branch Web Build:** on the current integration branch, `.github/workflows/pages.yml` builds the branch's web artifact and saves a branch snapshot; obsolete revisions are skipped for snapshot publication. The actual workflow is authoritative. Documentation-only changes are ignored by current CI and web-build push filters. Do not manually trigger builds merely for documentation or change publication policy. Browser build success is not real browser gameplay acceptance.
 - **Archive-only material:** the launcher, the LED level editor, makefiles, shareware data, lores sprites (`data/` has only the 22 lores masters, for their bounds) and the design docs exist only in the original archive, outside this repo.
 
 ## Layout
