@@ -4,6 +4,13 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
+# Enable the projection trace for the existing CPU/GPU prediction scenarios.
+case "$expected" in
+  cpu-gl) camera_backend=cpu ;;
+  gpu-gl) camera_backend=gpu ;;
+  *) echo "Unsupported prediction backend: $expected" >&2; exit 1 ;;
+esac
+set -- "$@" camera_trace=1
 # GDB is the parent of the inferior, so no attach permission or core-dump
 # configuration is needed. A private Xvfb display permits window discovery
 # by visibility instead of debugger PID. Preserve the normal launch path.
@@ -95,3 +102,6 @@ if ! wait "$game"; then
   exit 1
 fi
 trap - EXIT
+python3 "$(dirname "$0")/check_camera_trace.py" "$log" "$camera_backend" \
+  >"$(dirname "$log")/camera-summary.txt"
+cat "$(dirname "$log")/camera-summary.txt"
