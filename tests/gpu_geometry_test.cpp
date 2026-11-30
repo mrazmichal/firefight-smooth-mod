@@ -602,8 +602,9 @@ int main()
     }
   // Night mask partition: every destination pixel is covered once,
   // the central mask is unchanged and all reflected samples stay in bounds.
-  for(int zoom=100;zoom<=150;++zoom) for(int block : {2,4,6}) {
-    const auto z=ff_render::zoom_extent(320,200,zoom);
+  for(int wide : {0,53,80}) for(int zoom=100;zoom<=150;++zoom)
+    for(int block : {2,4,6,8}) {
+    const auto z=ff_render::zoom_extent(320+2*wide,200,zoom);
     for(int stock : {320*block,200*block}) {
       const int extent=(stock==320*block?z.width:z.height)*block;
       const int start=(extent-stock)/2;
@@ -620,8 +621,15 @@ int main()
       for(int p=0;p<extent;++p) {
         if(samples[p]<0) return 161;
         if(p>=start && p<start+stock && samples[p]!=p-start) return 162;
-        if(p<start && samples[p]>=5*block) return 163;
-        if(p>=start+stock && samples[p]<stock-5*block) return 164;
+        // Independent legacy reflection oracle, including partial blocks.
+        const int distance=p<start?start-1-p:p-start-stock;
+        if(distance>=0 && (p<start || p>=start+stock)) {
+          const int d=distance/block;
+          const int j=d==0?0:1+std::min((d-1)%6,6-(d-1)%6);
+          const int source=p<start?(j+1)*block-1-distance%block:
+            stock-(j+1)*block+distance%block;
+          if(samples[p]!=source) return 163;
+        }
       }
     }
   }

@@ -987,9 +987,7 @@ void Night::draw_object(Screen& screen,int plane)
   {
     for (int k=0;k<e;k++)
     {
-      int d=k;  // strip column's distance from the join
-      int t=(d-1)%6;
-      int j=(d==0)?0:1+((t<=3)?t:6-t);
+      const int j=ff_render::night_edge_column(k);
       Screen left(screen,e-1-k,0,1,Mp::SY);
       Screen right(screen,e+Mp::SX+k,0,1,Mp::SY);
       for(int i=0;i<get_phases_num()-status;i++)
@@ -1246,13 +1244,16 @@ void Rain::draw_object(Screen& screen,int plane)
   int ex,ey; weather_margins(screen,ex,ey);
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
-    if (ltime>75)
-    {
-      screen.rectangle(*tool[0],-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
-    }
-    else
-    {
-      screen.rectangle(*tool[1],-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
+    Tool& flash=*tool[ltime>75?0:1];
+    if(screen.visual_offset_x || screen.visual_offset_y) {
+      // The exact expanded root, not rounded gather margins, is the flash
+      // domain. Apply the LUT once to every pixel, including odd half units.
+      ff_render::Command c(ff_render::Operation::effect,screen.render_view());
+      c.area={0,0,screen.real_sx,screen.real_sy};
+      c.lut.assign(flash.conv,flash.conv+256);
+      ff_render::executeScreenCommand(c);
+    } else {
+      screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
     }
   }
   else
