@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 5; TODO: 96; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 5/101 (5.0 %).
-- Akceptovaný progres: 5/101 (5.0 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **A06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 6; TODO: 95; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 6/101 (5.9 %).
+- Akceptovaný progres: 6/101 (5.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **A07**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -31,7 +31,7 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 5/9 | Reprodukovatelný společný základ |
+| A | P0 | 6/9 | Reprodukovatelný společný základ |
 | B | P0 | 0/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
@@ -49,7 +49,7 @@
 | A03 | DONE | Inventarizovat všechny donor-only změny | Git diff 6396392 vs cílový HEAD, merge_plan.md | Každý změněný soubor má kategorii převzít / již přítomno / adaptovat / odložit / odmítnout; nevyřešené rozdíly přiřazené ID. | 51/51 cest klasifikováno, shoda compare a Git trees; viz Evidence A03. |
 | A04 | DONE | Prověřit portability a dekodéry | 1sp_lev.cpp, 1sp_lreb.cpp, 1sp_gpu_rle.h, FLC testy | Chybějící bezpečnostní opravy integrovány; existující FLC/RLE fixtures projdou. | Donor opravy již přítomny; FLC/RLE PASS na identických zdrojích, viz Evidence A04. |
 | A05 | DONE | Sjednotit build registraci | source/CMakeLists.txt, ci.yml | CPU i GPU targety zachovány, žádné ztracené existující testy. | Všechny donor targety a ekvivalentní testy zachovány; CI build/test PASS na nezměněné registraci, viz Evidence A05. |
-| A06 | TODO | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | — |
+| A06 | DONE | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | Configure a link Debug/Release PASS Linux GCC/Clang, Windows MSVC na nezměněném build obsahu; viz Evidence A06. |
 | A07 | TODO | Ověřit legacy CPU start | Renderer config, běžná mise | Title a mise skutečně vykresleny; CPU zůstává default. | — |
 | A08 | TODO | Ověřit strict GPU start | 1sp_renderer_config.h, 1sp_gl.cpp | Title a mise se strict GPU, bez tichého fallbacku. | — |
 | A09 | TODO | Zachytit referenční replay | Existující demo, GPU cadence test | Uložené tick/sync/RNG výsledky a příkaz pro opakování; bez změn goldens. | — |
@@ -278,6 +278,15 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 - ci.yml zachovává Windows, Linux GCC/Clang, Node, browser build a macOS dle eventu, navíc strict GPU GL, desktop smoke a experimentální parity; concurrency správně chrání cílovou větev. Žádné přepisování workflow ani testů.
 - [CI 46428894752](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752) na `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`: success, Windows MSVC, Linux GCC/Clang, Node Debug+Release a web build success. [Linux GCC job 141883070858](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070858) log: cmake --workflow --preset linux-gcc, 79/79 PASS v Debug i Release včetně obou simulation_cadence; strict GPU GL 1/1, desktop smoke 1/1, GPU title/level1 parity 2/2 PASS. Ověřeno přes nezkrácené Git trees: mezi testovanou SHA a HEAD se liší pouze ci.yml, pages.yml a šest Markdown souborů (žádné zdroje, testy, presety ani build registrace); výsledky platí pro nezměněný build/test obsah, nikoli novou workflow konfiguraci jako celek.
 - Jednorázová CI kontrola: zoom 46428894731 nyní success na 0a84c36; 46431012100 queued na 83ca31b; ostatní stav viz A04. Native drawable matrix 46428894763 zůstává nevyřešena pro C07/C08, nikoli ztracená registrace. Nové buildy ani dispatch nespouštěny. A06 může navázat ověřením existujícího desktop build logu a identity revize.
+
+## Evidence A06 — desktop configure/build (2026-11-30)
+
+- HEAD před dokumentačním commitem `5c2434ee388111a2802f37447e97bcaf87125bb4`. Testovaná revize `0a84c3697dd2cbd57d7a4a48411c79557ebcec37`, [CI 46428894752](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752). Porovnání dvou nezkrácených recursive Git trees (path/mode/SHA): rozdíly pouze ci.yml, pages.yml a šest Markdown souborů; zdroje, data, build presety, závislosti, setup a testy shodné. Výsledky proto použitelné pro nezměněný desktop build, nikoli novou workflow konfiguraci jako celek.
+- [Linux GCC job 141883070858](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070858): `cmake --workflow --preset linux-gcc`; configure/generate PASS, Debug i Release link firefight PASS, 79/79 CTest v každé konfiguraci.
+- [Linux Clang job 141883070923](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883070923): `cmake --workflow --preset linux-clang`; configure/generate PASS, Debug i Release link firefight PASS, 79/79 CTest v každé konfiguraci.
+- [Windows MSVC job 141883071110](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752/job/141883071110): `cmake --workflow --preset windows-msvc`; configure/generate PASS, Debug i Release link firefight.exe PASS, 79/79 CTest v každé konfiguraci.
+- Ověřeny skutečné job logs (configure, generate, build preset, link executable, následné testy). Nový lokální build ani dispatch nespouštěn; macOS v tomto branch-push běhu nebyl testován. A06 požaduje dostupný desktop preset, splněno.
+- Jednorázová CI kontrola: 46431012100 na 83ca31b nyní in_progress; ostatní dostupné běhy beze změny proti A05, včetně nevyřešené native drawable matrix 46428894763 (C07/C08). A07 může navázat kontrolou skutečného vykreslení legacy CPU title/mission, které samotný build neprokazuje.
 
 ## B. Indexed GPU a lifecycle (P0)
 
