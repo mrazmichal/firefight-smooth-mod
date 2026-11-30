@@ -59,6 +59,9 @@ unsigned midpoint_frames=0,midpoint_between=0;
 
 // The frame being drawn
 double alpha=1;
+// Keep the feature closed until the complete prediction slice is validated.
+constexpr bool validated_prediction=false;
+bool prediction_requested=false;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
 Spot cam={0,0};         // the same, 16.16
@@ -242,6 +245,7 @@ void Smooth::mission_start(void)
 {
   midpoint_frames=midpoint_between=0;
   init();
+  prediction_requested=validated_prediction && Cmd_line::get_int("presentation",0)==2;
   restart_visual();
   in_main_loop=0;
 }
@@ -396,6 +400,42 @@ void Smooth::begin_frame(int after_step)
       Myship *ship=NoNet::get_ship(id);
       ship_v=ship?(Visible*)ship:NULL;
       ship_fine=sh;
+      if(prediction_requested && ship) {
+        ff_render::PredictionEligibility policy;
+        policy.requested=prediction_requested;
+        policy.timed=blend && !Eem::untimed && !Comm::headless;
+        policy.consecutive=o.frame==frame-1 && o.camera_set[id] && o.ship_set[id];
+        policy.local_ship=id==NoNet::get_this_id();
+        policy.focused=SDL_GetKeyboardFocus()!=NULL;
+        policy.demo=KbdStat::is_demo();
+        policy.network=NoNet::is_network_mode();
+        policy.paused=Game::get_paused()!=0;
+        policy.menu=Menu::in_use()!=0;
+        policy.supported_motion=true; // predict_visual checks mode, device and shake.
+        policy.elapsed=last_frame-tick_time;
+        policy.tick_duration=tick_seconds();
+        if(ff_render::prediction_allowed(policy)) {
+          Spot target, camera;
+          int heading;
+          if(ship->predict_visual(target.x,target.y,camera.x,camera.y,heading)) {
+            // Reject discontinuities in both the confirmed and forecast endpoints.
+            const long long delta[]={
+              n.ship[id].x-o.ship[id].x,n.ship[id].y-o.ship[id].y,
+              n.camera[id].x-o.camera[id].x,n.camera[id].y-o.camera[id].y,
+              target.x-n.ship[id].x,target.y-n.ship[id].y,
+              camera.x-n.camera[id].x,camera.y-n.camera[id].y};
+            bool jump=false;
+            for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
+            if(!jump) {
+              const double f=ff_render::prediction_fraction(policy.elapsed,policy.tick_duration);
+              ship_fine.x=ff_render::prediction_position(n.ship[id].x,target.x,f);
+              ship_fine.y=ff_render::prediction_position(n.ship[id].y,target.y,f);
+              c.x=ff_render::prediction_position(n.camera[id].x,camera.x,f);
+              c.y=ff_render::prediction_position(n.camera[id].y,camera.y,f);
+            }
+          }
+        }
+      }
     }
   }
   cam=c;

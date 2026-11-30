@@ -682,5 +682,28 @@ int main()
   if(ff_input::logical_pointer(999,0,1000,200)!=199||
      ff_input::logical_pointer(-1,0,1000,200)!=0||
      ff_input::logical_pointer(2,0,0,200)!=0) return 171;
+  // Forecast eligibility is fail-closed, and the endpoint cannot exceed one tick.
+  for(unsigned mask=0;mask<1024;++mask) {
+    ff_render::PredictionEligibility p;
+    p.requested=mask&1; p.timed=mask&2; p.consecutive=mask&4;
+    p.local_ship=mask&8; p.focused=mask&16; p.supported_motion=mask&32;
+    p.demo=mask&64; p.network=mask&128; p.paused=mask&256; p.menu=mask&512;
+    p.tick_duration=0.033; p.elapsed=0.0165;
+    if(ff_render::prediction_allowed(p)!=(mask==63)) return 226;
+  }
+  ff_render::PredictionEligibility policy;
+  policy.requested=policy.timed=policy.consecutive=policy.local_ship=
+    policy.focused=policy.supported_motion=true;
+  policy.tick_duration=0.033;
+  for(double elapsed : {-0.001,0.0,0.0165,0.033,0.034}) {
+    policy.elapsed=elapsed;
+    if(ff_render::prediction_allowed(policy)!=(elapsed>=0 && elapsed<=0.033)) return 227;
+    const auto f=ff_render::prediction_fraction(elapsed,policy.tick_duration);
+    const auto x=ff_render::prediction_position(-65536,65536,f);
+    if(f<0||f>1||x<-65536||x>65536) return 228;
+    if(elapsed==0.0165 && x!=0) return 229;
+  }
+  policy.tick_duration=0;
+  if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
   return 0;
 }
