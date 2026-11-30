@@ -282,7 +282,10 @@ void Update::realase(World* world,GameManager* gm)
     throw TerminateMission();
   }
   const bool trace=Cmd_line::get_int("restart_trace",0)!=0;
-  if(trace) MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
+  if(trace) {
+    MESSAGE("RESTARTTRACE reason %d",gamemanager->get_restart());
+    MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
+  }
   // Invalidate borrowed gameplay object pointers before in-place destruction.
   View::flush();
   Smooth::restart_visual();

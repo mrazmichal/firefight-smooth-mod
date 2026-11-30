@@ -483,6 +483,12 @@ void Game::main_loop(void)
   const bool irregular_render=render_every==-1;
   static const unsigned irregular_gaps[]={1,3,2,7,1,4,9,2};
   unsigned irregular_index=0,irregular_left=1;
+  // Opt-in one-shot lifecycle diagnostic, never active in demos or multiplayer.
+  const int restart_test_tick=Cmd_line::get_int("restart_test_tick",0);
+  const bool restart_test_death=Cmd_line::get_int("restart_test_death",0)==1;
+  const bool restart_test_trace=Cmd_line::get_int("restart_trace",0)==1;
+  bool restart_test_requested=false;
+  unsigned mission_ticks=0;
   do
   {
     int stepped=0;
@@ -501,6 +507,22 @@ void Game::main_loop(void)
       if (!step)
         break;
       double step_t0=Smooth::now();
+      if(restart_test_trace && restart_test_tick>0 && !restart_test_requested &&
+         !NoNet::is_network_mode() && !KbdStat::is_demo() && !paused &&
+         !Menu::in_use() && !Fade::in_use() && !gamemanager->get_restart() &&
+         ++mission_ticks>=unsigned(restart_test_tick)) {
+        Myship* ship=NoNet::get_ship(NoNet::get_this_id());
+        if(!restart_test_death || (ship && ship->is_alive())) {
+          restart_test_requested=true;
+          if(restart_test_death) {
+            MESSAGE("RESTARTTRACE test-death %d",KbdStat::local_frame());
+            ship->get_user()->decrease_life(ship->get_life());
+          } else {
+            MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
+            gamemanager->set_restart(GameManager::RESTART);
+          }
+        }
+      }
       simulation_step();
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
@@ -1089,6 +1111,19 @@ void Game::go(void)
     }
     else
       MESSAGE("demo %s: in sync to the end (%u blocks)",name,blocks);
+    throw TerminateGame();
+  }
+  // Explicit diagnostic: enter the first single-player mission without title/menu input.
+  // Keep the pilot frozen for this run, including exception/quit paths.
+  if (Cmd_line::get_int("restart_test_autostart",0)==1 &&
+      Cmd_line::get_int("restart_trace",0)==1 &&
+      Cmd_line::get_int("restart_test_tick",0)>0 &&
+      !Mp::BUILDSPRITESMODE && !NoNet::is_network_mode())
+  {
+    Pilot::freeze();
+    Pilot::set_level(0);
+    MESSAGE("RESTARTTRACE autostart");
+    play();
     throw TerminateGame();
   }
   if (Mp::BUILDSPRITESMODE)
