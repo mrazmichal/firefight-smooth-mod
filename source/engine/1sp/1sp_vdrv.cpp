@@ -411,6 +411,8 @@ void vd_sdl_begin_gameplay_redraw()
 void vd_sdl_end_gameplay_redraw() noexcept
 {
   gameplay_redraw=false;
+  native_world_aim=false;
+  native_frame_zoom=100;
 }
 
 // World coordinates remain relative to the stock camera. The expanded
@@ -847,7 +849,7 @@ void    VD_sdl::present (void)
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
     const int input_zoom=ff_render::input_zoom_percent(
-      indexed_submitted && native_root.storage!=nullptr,native_world_aim,native_frame_zoom);
+      indexed_submitted && native_root.storage!=nullptr,gameplay_redraw && native_world_aim,native_frame_zoom);
     if(input_zoom>100) {
       const auto aim=ff_render::stock_input_viewport({dst.x,dst.y,dst.w,dst.h,0},
         screen_sx,screen_sy,320,screen_sy,input_zoom,out_w,out_h,win_w,win_h);
