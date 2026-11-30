@@ -225,6 +225,8 @@ void Smooth::mission_end(void)
     MESSAGE("deterministic replay midpoint frames=%u between=%u",midpoint_frames,midpoint_between);
   midpoint_frames=midpoint_between=0;
   frames_after_step=frames_between=0;
+  restart_visual();
+  prediction_requested=false;
   in_main_loop=0;
 }
 
@@ -235,12 +237,8 @@ void Smooth::restart_visual(void)
   for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
   for(auto& entry:visual) entry.v=nullptr;
   filling=nullptr;
-  ship_v=nullptr;
-  forecast_heading=-1;
-  blend=0;
-  alpha=1;
+  end_frame();
   tick_time=0;
-  frame_active=0;
 }
 
 void Smooth::mission_start(void)
@@ -332,10 +330,9 @@ void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
   last_frame=now_seconds();
-  frame_active=0;
-  blend=0;
-  alpha=1;
-  forecast_heading=-1;
+  // Every frame starts without a forecast; ineligible or discontinuous
+  // frames retain only the normal confirmed/interpolated positions.
+  end_frame();
   if (smooth_mode==OFF)
     return;
   int frame=KbdStat::local_frame();
@@ -472,6 +469,12 @@ double Smooth::weather_fraction(void)
 void Smooth::end_frame(void)
 {
   frame_active=0;
+  forecast_heading=-1;
+  ship_v=nullptr;
+  ship_fine={0,0};
+  cam={0,0};
+  blend=0;
+  alpha=1;
 }
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the

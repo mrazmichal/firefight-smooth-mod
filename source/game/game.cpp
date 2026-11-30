@@ -652,6 +652,7 @@ void Game::render_frame(int stepped)
   vd_sdl_begin_gameplay_redraw();
   struct EndRedraw { ~EndRedraw() { vd_sdl_end_gameplay_redraw(); } } end_redraw;
   Smooth::begin_frame(stepped);
+  struct EndVisualFrame { ~EndVisualFrame() { Smooth::end_frame(); } } end_visual_frame;
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
