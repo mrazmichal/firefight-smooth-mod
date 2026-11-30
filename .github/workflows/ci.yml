@@ -291,6 +291,19 @@ jobs:
             ) || result=1
           done
           exit "$result"
+      - name: Verify A09 reference replay on prediction validation build
+        if: success()
+        run: |
+          ctest --preset linux-gcc-release -R '^simulation_cadence_level1$' --no-tests=error --output-on-failure
+      - name: Preserve prediction reference replay traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prediction-reference-replay
+          path: |
+            build/linux-gcc/**/simulation_cadence_level1/**/*.trace
+            build/linux-gcc/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
       - name: Preserve prediction validation logs
         if: always()
         uses: actions/upload-artifact@v7
