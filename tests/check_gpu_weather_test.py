@@ -21,7 +21,17 @@ print('in sync to the end')
 if native and mode != 'backend':
     print('experimental native indexed GPU scene active')
 if native:
-    print('GPU frame transfers: legacy=0 seed=0 readback=0 uploaded=%d readpixels=0' % (mode == 'transfer'))
+    report = 'GPU frame transfers: legacy=0 seed=0 readback=0 uploaded=%d readpixels=0' % (mode == 'transfer')
+    if mode != 'transfer-missing':
+        print(report + ('oops' if mode == 'transfer-suffix' else ''))
+    if mode == 'transfer-multiple':
+        print(report)
+    elif mode == 'transfer-truncated':
+        print('GPU frame transfers: truncated')
+    elif mode == 'transfer-negative':
+        print(report.replace('readpixels=0', 'readpixels=-1'))
+    elif mode == 'transfer-prefix':
+        print('GPU frame transfers: bogus ' + report)
 for tick in (1, 2, 3):
     actual = tick + int(native and mode == 'gap' and tick == 3)
     print('FF_SYNC tick=%d rng=123 checksum=%d' % (actual, tick + int(native and mode == 'sync')))
@@ -65,10 +75,23 @@ class WeatherReplayTest(unittest.TestCase):
             self.assertEqual(report['native'], backend == 'native')
             self.assertEqual(report['matching_layers'], {'fog': 1})
 
+    def test_multiple_transfer_reports(self):
+        result, _ = self.run_driver('transfer-multiple')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_reject_malformed_transfer_reports(self):
+        for mode in ('transfer-suffix', 'transfer-truncated',
+                     'transfer-negative', 'transfer-prefix'):
+            with self.subTest(mode=mode):
+                result, _ = self.run_driver(mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Unexpected GPU frame transfer', result.stderr)
+
     def test_reject_invalid_evidence(self):
         for mode, reason in (
             ('backend', 'Native backend not activated'),
             ('transfer', 'Unexpected GPU frame transfer'),
+            ('transfer-missing', 'Missing GPU transfer reports'),
             ('gap', 'discontinuous sync trace'),
             ('sync', 'CPU/native sync trace differs'),
             ('state', 'CPU/native state trace differs'),
