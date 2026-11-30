@@ -55,6 +55,14 @@ template<class F> inline void weather_repeats(double anchor,int period,double lo
   const double first=anchor+std::ceil((low-anchor)/period)*period;
   for(double v=first;v<high;v+=period) emit(v);
 }
+// Enumerate periodic background copies covering [0, extent). The source
+// offset is camera-relative, and may be negative or span many periods.
+template<class F> inline void background_repeats(int offset,int period,int extent,F emit) {
+  if(period<=0||extent<=0) return;
+  std::int64_t first=offset%period;
+  if(first<0) first+=period;
+  for(std::int64_t v=first;v>-std::int64_t(extent);v-=period) emit(int(v));
+}
 // Mirror the three interior columns next to the dithered night mask edge.
 // Distance zero is the join; subsequent distances repeat 1,2,3,4,3,2.
 inline int night_edge_column(int distance) {

@@ -696,18 +696,28 @@ void Background::draw_object(Screen& screen,int plane)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - drawn at the drawing camera, over a margin m for the shift.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
-  int x=this->x-e;
+  const int zx=(screen.visual_offset_x? (screen.sx-Mp::SX-2*Video::wide_extra+1)/2:0);
+  const int zy=(screen.visual_offset_y? (screen.sy-Mp::SY+1)/2:0);
+  int e=Video::wide_extra+m+zx,t=m+zy;
+  int x=this->x-e,y=this->y-t;
   if (x<0) x+=xsize;
-  int y=this->y-m;
   if (y<0) y+=ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    set_visual_origin(screen,-e,-m);
-  look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+    set_visual_origin(screen,-e,-t);
+  const int width=Mp::SX+2*e,height=Mp::SY+2*t;
+  if((zx||zy) && xsize>0 && ysize>0) {
+    ff_render::background_repeats(x,xsize,width,[&](int xx) {
+      ff_render::background_repeats(y,ysize,height,[&](int yy) {
+        look_at(screen,xx,yy,width,height);
+      });
+    });
+  } else {
+    look_at(screen,x,y,width,height);
+    look_at(screen,x-xsize,y,width,height);
+    look_at(screen,x,y-ysize,width,height);
+    look_at(screen,x-xsize,y-ysize,width,height);
+  }
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -1333,17 +1343,27 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - as in Background::draw_object.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
+  const int zx=(screen.visual_offset_x? (screen.sx-Mp::SX-2*Video::wide_extra+1)/2:0);
+  const int zy=(screen.visual_offset_y? (screen.sy-Mp::SY+1)/2:0);
+  int e=Video::wide_extra+m+zx,t=m+zy;
   int SX=Mp::SX+2*e;
-  int SY=Mp::SY+2*m;
+  int SY=Mp::SY+2*t;
   x-=e;
   if (x<0) x+=back->xsize;
-  y-=m;
+  y-=t;
   if (y<0) y+=back->ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    back->set_visual_origin(screen,-e,-m);
-  if (tool_level<=0)
+    back->set_visual_origin(screen,-e,-t);
+  if((zx||zy) && back->xsize>0 && back->ysize>0) {
+    ff_render::background_repeats(x,back->xsize,SX,[&](int xx) {
+      ff_render::background_repeats(y,back->ysize,SY,[&](int yy) {
+        if(tool_level<=0) back->look_at(screen,xx,yy,SX,SY);
+        else back->look_at(screen,xx,yy,SX,SY,tool[tool_level]);
+      });
+    });
+  }
+  else if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
     back->look_at(screen,x-back->xsize,y,SX,SY);

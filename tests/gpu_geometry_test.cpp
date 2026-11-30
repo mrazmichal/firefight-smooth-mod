@@ -415,5 +415,20 @@ int main()
        sprite_intersects_picture(0,0,0,6,960,600)||
        !sprite_intersects_picture(-4*u+1,-6*u+1,4,6,960,600)) return 156;
   }
+  // Independent per-pixel oracle: periodic terrain copies cover each
+  // point exactly once, including negative offsets and many repeats.
+  for(int period : {1,3,17,64}) for(int extent : {1,33,200,481})
+    for(int offset=-2*period-1;offset<=2*period+1;++offset) {
+      std::vector<int> counts(extent);
+      ff_render::background_repeats(offset,period,extent,[&](int v) {
+        for(int p=0;p<extent;++p)
+          if(p+v>=0 && p+v<period) ++counts[p];
+      });
+      for(int count:counts) if(count!=1) return 157;
+    }
+  int emitted=0;
+  ff_render::background_repeats(0,0,100,[&](int){++emitted;});
+  ff_render::background_repeats(0,10,0,[&](int){++emitted;});
+  if(emitted) return 158;
   return 0;
 }
