@@ -123,8 +123,12 @@ jobs:
           cmake --build --preset web-emscripten-release
           ccache --show-stats
 
-      - name: Verify game entry point
-        run: test -f build/web-emscripten/web/Release/index.html
+      - name: Verify both browser runtime bundles
+        run: |
+          cd build/web-emscripten/web/Release
+          for f in index.html firefight.js firefight.wasm firefight-asyncify.js firefight-asyncify.wasm firefight-data.js firefight.data; do
+            test -s "$f" || { echo "Missing or empty bundle file: $f"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: web-gpu-restart
@@ -185,5 +189,48 @@ jobs:
         if: always()
         with:
           name: ${{ matrix.renderer }}-gl${{ matrix.gl }}-${{ matrix.scenario }}-${{ matrix.runtime }}
+          path: diagnostics/
+          if-no-files-found: warn
+
+  # Reuse the same revision's browser artifact for the legacy CPU replay/reload.
+  replay:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [jspi, asyncify]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-gpu-restart
+          path: site
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify replay sync and Play again returns to Ready
+        shell: bash
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: |
+          mkdir -p diagnostics
+          python -m http.server 8000 --bind 127.0.0.1 -d site >diagnostics/server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/ >/dev/null
+          args=()
+          if [[ "$RUNTIME" == asyncify ]]; then args+=(--asyncify); fi
+          set -o pipefail
+          python tests/renderer_smoke.py browser --url http://127.0.0.1:8000 --restart "${args[@]}" 2>&1 | tee diagnostics/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpu-gl-replay-${{ matrix.runtime }}
           path: diagnostics/
           if-no-files-found: warn

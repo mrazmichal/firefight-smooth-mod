@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 39; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 26; DEFERRED: 0.
-- Implementační progres: 62/101 (61.4 %).
-- Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **F05**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 20; TODO: 38; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 26; DEFERRED: 0.
+- Implementační progres: 63/101 (62.4 %).
+- Akceptovaný progres: 20/101 (19.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **F06**. E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 
 ## Pravidla práce a aktualizace
@@ -43,7 +43,7 @@
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
-| F | P1 | 0/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 1/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
 
@@ -246,8 +246,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | F01 | IMPLEMENTED | Sjednotit frame trace producer | smooth.cpp, tests/frame_trace.py; donor be267f2 | Sekvence/tick/fraction/frame interval a step/convert/present parsovatelné existujícím nástrojem. | Donor FRAMETRACE adaptován do Smooth; opt-in `frame_trace=1`, mise resetuje sekvenci, alpha před end_frame a timing před resetem HUD. Statická kontrola formátu proti shodnému parseru; build a runtime pending. |
 | F02 | IMPLEMENTED | Sjednotit simulation trace | game.cpp, check_simulation_trace.cmake, GPU cadence test | Jeden ověřitelný kontrakt tick/sync/RNG; žádná duplicita bez důvodu. | Zachován FF_SYNC/STATETRACE a cadence test; `simulation_trace=1` používá stejný producent i lokálně, state po skutečném update. Lokální sync=0 dle make_csum, RNG a hash čteny bez změn simulace. Statický audit; build a runtime pending. |
 | F03 | IMPLEMENTED | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | Zachovány CPU GL/SDL a strict GPU restart/context scénáře; doplněno Ready, HTTP/request failures i replay reload `--restart`, parser fixture HTTP status [46486787482](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46486787482) na f40170e PASS. Browser runtime pending; F13–F15 akceptace samostatně. |
-| F04 | VERIFYING | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Přidány chybějící donor geometry fixtures: isotropní widescreen, odd drawable, night pattern, weather/forecast bounds; existující CMake a standalone registrace zachována. Native CPU fixtures až G; zastaralý full-copy oracle nepřenesen. Automatické GCC/Clang ASan/UBSan pending. |
-| F05 | TODO | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | — |
+| F04 | DONE | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Doplněny společné donor geometry fixtures; registrace zachována, Native CPU až G. [Standalone 46487291027](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487291027) na 79e64bb: GCC/Clang ASan/UBSan a Python PASS. |
+| F05 | VERIFYING | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | Stávající browser workflow sdílí jeden build, kontroluje oba kompletní bundle a přidává CPU GL replay/reload pro JSPI/Asyncify. GPU/CPU restart a context matice zachovány; standalone pokryto F04. `[gpu-browser]` vyžádáno; runtime pending. |
 | F06 | TODO | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | — |
 | F07 | TODO | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | — |
 | F08 | TODO | Změřit výkon | Frame trace, GPU counters | Stejná scéna/revize/config, CPU vs GPU, 1080p a další dostupné rozlišení; frame time a submissions. | — |
