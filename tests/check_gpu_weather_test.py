@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 MOCK = """#!/usr/bin/env python3
 import os
 import sys
+from pathlib import Path
 a = sys.argv[1:]
 assert 'weather_trace=1' in a and 'mission_render_every=1' in a
 assert a[a.index('--demo')+1].startswith('!')
@@ -36,8 +37,12 @@ for tick in (1, 2, 3):
     actual = tick + int(native and mode == 'gap' and tick == 3)
     print('FF_SYNC tick=%d rng=123 checksum=%d' % (actual, tick + int(native and mode == 'sync')))
     print('STATETRACE %d 123 %d' % (tick, tick + int(native and mode == 'state')))
-if not (native and mode == 'missing'):
-    print('WEATHERTRACE layer=fog native=%d viewport=640,400 offset=0,0 item=0 phase=1 anchor=0,0 fine=0,0 exact16=0,0 period=320,200' % (0 if mode == 'scope' else native))
+row = 'WEATHERTRACE layer=fog native=%d viewport=640,400 offset=0,0 item=0 phase=1 anchor=0,0 fine=0,0 exact16=0,0 period=320,200' % (0 if mode == 'scope' else native)
+if mode == 'stdout-only':
+    print(row)
+elif mode != 'missing-log':
+    log = Path(a[a.index('--pref')+1]) / 'Firefght.log'
+    log.write_text(('' if native and mode == 'missing' else row) + '\\n')
 """
 
 
@@ -97,6 +102,8 @@ class WeatherReplayTest(unittest.TestCase):
             ('state', 'CPU/native state trace differs'),
             ('missing', 'fog evidence missing or invalid'),
             ('scope', 'fog evidence missing or invalid'),
+            ('stdout-only', 'fog evidence missing or invalid'),
+            ('missing-log', 'fog evidence missing or invalid'),
         ):
             with self.subTest(mode=mode):
                 result, _ = self.run_driver(mode)
