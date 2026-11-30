@@ -1,7 +1,7 @@
 #include "headers.h"
 
-// SDL indexed presentation evidence; the private device header is not part of 1cw.h.
-extern unsigned long vd_sdl_indexed_submission_serial(void);
+// SDL presentation submission evidence; the private device header is not part of 1cw.h.
+extern unsigned long vd_sdl_presentation_submission_serial(void);
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -582,12 +582,12 @@ void Game::render_frame(int stepped)
   restart_gameplay_drawn=false;
   display_service(Display::screen());
   double draw_t1=Smooth::now();
-  const auto submission_before=vd_sdl_indexed_submission_serial();
+  const auto submission_before=vd_sdl_presentation_submission_serial();
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
   if(restart_present_pending && restart_gameplay_drawn &&
-     vd_sdl_indexed_submission_serial()!=submission_before) {
+     vd_sdl_presentation_submission_serial()!=submission_before) {
     restart_present_pending=false;
     MESSAGE("RESTARTTRACE gameplay-present %d",KbdStat::local_frame());
   }

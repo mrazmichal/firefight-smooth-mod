@@ -627,10 +627,10 @@ static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, 
   *sharp=view.sharp;
 }
 
-static unsigned long indexed_submission_serial=0;
-unsigned long vd_sdl_indexed_submission_serial(void)
+static unsigned long presentation_submission_serial=0;
+unsigned long vd_sdl_presentation_submission_serial(void)
 {
-  return indexed_submission_serial;
+  return presentation_submission_serial;
 }
 
 void    VD_sdl::present (void)
@@ -643,6 +643,7 @@ void    VD_sdl::present (void)
   int out_w,out_h,sharp;
   SDL_Rect dst;
   bool indexed_submitted=false;
+  bool cpu_submitted=false;
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
     const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
@@ -682,7 +683,12 @@ void    VD_sdl::present (void)
         indexed_submitted=true;
       } else if(out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
         throw std::logic_error("invalid indexed presentation viewport");
-    } else vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    } else {
+      const auto draws_before=vd_gl_performance().present_draws;
+      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+      cpu_submitted=out_w>0 && out_h>0 && dst.w>0 && dst.h>0 &&
+        vd_gl_performance().present_draws!=draws_before;
+    }
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
@@ -736,19 +742,21 @@ void    VD_sdl::present (void)
         SDL_SetTextureScaleMode(sdl_texture,SDL_ScaleModeNearest);
       }
     }
+    bool draw_ok;
     if(sharp&&fill_texture&&(SDL_SetRenderTarget(sdl_renderer,fill_texture)==0))
     {
-      SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,NULL);
-      SDL_SetRenderTarget(sdl_renderer,NULL);
-      SDL_RenderClear(sdl_renderer);
-      SDL_RenderCopy(sdl_renderer,fill_texture,NULL,&dst);
+      draw_ok=SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,NULL)==0;
+      draw_ok=(SDL_SetRenderTarget(sdl_renderer,NULL)==0) && draw_ok;
+      draw_ok=(SDL_RenderClear(sdl_renderer)==0) && draw_ok;
+      draw_ok=(SDL_RenderCopy(sdl_renderer,fill_texture,NULL,&dst)==0) && draw_ok;
     }
     else
     {
-      SDL_RenderClear(sdl_renderer);
-      SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst);
+      draw_ok=SDL_RenderClear(sdl_renderer)==0;
+      draw_ok=(SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst)==0) && draw_ok;
     }
     SDL_RenderPresent(sdl_renderer);
+    cpu_submitted=draw_ok && out_w>0 && out_h>0 && dst.w>0 && dst.h>0;
   }
   Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
 
@@ -782,9 +790,9 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
-  if(indexed_submitted) {
+  if(indexed_submitted || cpu_submitted) {
     check_browser_gl_loss();
-    ++indexed_submission_serial;
+    ++presentation_submission_serial;
   }
 }
 

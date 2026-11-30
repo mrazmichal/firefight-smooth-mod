@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 14; TODO: 87; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 0; DEFERRED: 0.
-- Implementační progres: 14/101 (13.9 %).
+- Celkem: 101 kroků; DONE: 14; TODO: 86; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 0; DEFERRED: 0.
+- Implementační progres: 15/101 (14.9 %).
 - Akceptovaný progres: 14/101 (13.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B06**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Aktuální krok: **B07**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -183,7 +183,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B03 | DONE | Ověřit pořadí indexed operací | GPU parity, RLE, LUT, shadow/copy, glyph, FLC fixtures | Existující relevantní parity testy projdou bez změny goldens. | GL/GLES fixtures 11/11, indexed parity 13/13 + net3 + optimization PASS na f968dcb; viz Evidence B03. |
 | B04 | DONE | Invalidovat View před restartem | world.cpp, view.cpp/.h; donor 3557928/56b0f7e | Žádná borrowed reference na zaniklý objekt po restartu. | Donor invalidace již přítomna; statická kontrola aktivních seznamů a 4/4 browser restart jobs PASS na identickém kódu; viz Evidence B04. |
 | B05 | DONE | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | Statický audit resetu obou snapshotů, live camera a rebindu + 4/4 browser restart scénářů PASS na shodném kódu; viz Evidence B05. |
-| B06 | TODO | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | — |
+| B06 | IMPLEMENTED | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | GPU trace 4/4 PASS na předchozím shodném GPU kódu; rozšířen submission serial na CPU GL/SDL, nový build/runtime pending; viz Evidence B06. |
 | B07 | TODO | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | — |
 | B08 | TODO | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | — |
 | B09 | TODO | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | — |
@@ -243,6 +243,13 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - world.cpp:294–315 resetuje před destrukcí, po NoNet::init_resources obnovuje displayed_now na NoNet::get_this_id() stejně jako game.cpp:375–378. my.cpp:1153–1159 aktualizuje live kameru nové lodi; Smooth::tick_done (261–294) načte nový world camera a použije live hodnoty jen pro odpovídající tick a souhlas s world camera. Smooth::begin_frame (326–417) odmítne neplatný snapshot, blend vyžaduje předchozí tick; aktuální kamera a ship_v jsou vypočteny z nového snapshotu a NoNet. Před prvním tickem zůstává frame_active=0, bez interpolace; žádný starý snapshot není dosažitelný. Relevantní donor ochrany již přítomny.
 - Jednorázová CI kontrola: [browser restart 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na `f968dcb45e891f076074e45ce4a2f61c9c6bc231`: Exercise in-place restart PASS 4/4 (asyncify death 141917399476, asyncify restart 141917399512, JSPI restart 141917399576, JSPI death 141917399592); build success. GitHub compare testované revize s HEAD: pouze implementation_plan.md změněn. Runtime evidence doplňuje statickou kontrolu, neobsahuje samostatnou numerickou aserci polohy kamery. Ostatní poslední CI výsledky beze změny proti B04; native drawable C07/C08 a Windows wide_level3 F15/H04 zůstávají otevřené, bez nové relevantní regrese.
 - B05 DONE: existující implementace + restart smoke na shodném kódu. Nový build/test ani dispatch nebyl spuštěn; pouze dokumentační změna. B06 následuje samostatně.
+
+## Evidence B06 — skutečná prezentace po restartu (2026-11-30)
+
+- Výchozí HEAD `3e1b836ff2d9cba304500c13e702a308cbe61ed8`, pinned donor 6396392. world.cpp loguje reason/begin/restored a armuje trace až po obnově. game.cpp podmiňuje gameplay-present skutečnou změnou submission serial a gameplay draw bez fade/menu/pause. GPU present v 1sp_vdrv.cpp inkrementuje serial až po validním viewportu, draw, swap/browser pacing a kontrole ztráty kontextu; strict GPU odmítá CPU upload. Donor restore_legacy_frame je native CPU-only a nesmí se přenést do GPU.
+- Zjištěná mezera: CPU GL/SDL serial nikdy neinkrementovaly, tedy CPU restart nemohl vydat gameplay-present. V tomto B06 commitu sjednocen název a čítač presentation_submission_serial; CPU GL ověřuje skutečné zavolání draw přes existující present_draws a kladný viewport, SDL úspěšné copy/clear/target operace a kladný viewport po SDL_RenderPresent. Pořadí vykreslovacích volání a GPU ownership/input zoom zůstávají nezměněny. Serial měří submission, nikoli fyzický scan-out.
+- Předchozí [browser restart 46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na f968dcb45e891f076074e45ce4a2f61c9c6bc231: 4/4 PASS, parser vyžaduje správný reason a posloupnost begin/restored/gameplay-present, native GPU aktivní, žádný fallback a neuniformní canvas. Compare s výchozím HEAD: jen implementation_plan.md. Tento důkaz platí pro předchozí GPU kód, nikoli nové CPU větve. Ostatní CI výsledky beze změny proti B05.
+- Statická kontrola změněných větví provedena; lokální build/runtime zde neprovedeny. B06 IMPLEMENTED, čeká automatické push CI a CPU restart smoke v B07 (CPU scénáře stávající smoke zatím nepodporuje). B07 lze bezpečně připravit bez čekání, protože implementační závislost již existuje; žádný ruční duplicitní dispatch. Akceptovaný progres zůstává 14/101.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 
