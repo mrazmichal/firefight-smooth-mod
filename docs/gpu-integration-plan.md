@@ -487,6 +487,8 @@ Exit: improved visual response with unchanged authoritative simulation.
 
 ### Phase 8 — Zoom-out 100–150% (G, P1)
 
+Checkpoint (Z1, centered GPU world transform): base a748f58, CPU donor 6396392. Add detached centered projection using existing ZoomExtent, preserving stock camera and physical target; geometry fixture covers all integer percentages, odd extents, widescreen and 100% parity. No live activation or simulation changes. Baseline standalone 46328530686, diagnostics 46328530685 and browser restart 46328530693 passed; CI 46328530660 and parity 46328530675 failed before this patch. New tests not yet executed. Next: command adapter world/HUD scopes and expanded read-only gather; keep runtime gate closed.
+
 Primary donor: cpuIntegration @ 7bc2d64 (see current reuse map); docs/zoom-out-plan is historical provenance.
 
 - [ ] Extend RenderViewport with zoom; 100% reference parity, 150% world extent in both axes (480x300 vs 320x200).

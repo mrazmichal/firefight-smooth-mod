@@ -365,5 +365,34 @@ int main()
      ff_render::stock_input_viewport({1,0,603,303,0},
       320,200,320,200,150,603,303,800,400).valid()) return 137;
   }
+  // Centered zoom preserves the stock camera and physical target, including
+  // odd expanded extents and widescreen. Independent rational edge oracle.
+  for(int bw : {320,321,400}) for(int percent=100;percent<=150;++percent) {
+    RenderViewport base{};
+    if(!viewport_from_world(1920,1080,96,0,1728,1080,bw,200,base)) return 150;
+    const int ew=(bw*percent+50)/100,eh=(200*percent+50)/100;
+    const int64_t cx=-1234567,cy=987654;
+    ViewTransform zoomed{};
+    if(!centered_world_transform(base,percent,cx,cy,zoomed)) return 151;
+    const auto center=zoomed.project(cx+int64_t(bw)*32768,cy+200LL*32768);
+    const auto first=zoomed.project(cx-int64_t(ew-bw)*32768,cy-int64_t(eh-200)*32768);
+    const auto last=zoomed.project(cx+int64_t(ew+bw)*32768,cy+int64_t(eh+200)*32768);
+    if(std::abs(center.x-864)>1e-9||std::abs(center.y-540)>1e-9||
+       std::abs(first.x)>1e-9||std::abs(first.y)>1e-9||
+       std::abs(last.x-1728)>1e-9||std::abs(last.y-1080)>1e-9||
+       base.world_w!=bw||base.world_h!=200||zoomed.camera_x!=cx||zoomed.camera_y!=cy)
+      return 152;
+    if(percent==100) {
+      ViewTransform stock{};
+      if(!base.transform(cx,cy,stock)||stock.origin_x!=zoomed.origin_x||
+         stock.origin_y!=zoomed.origin_y||stock.pixels_per_unit_x!=zoomed.pixels_per_unit_x||
+         stock.pixels_per_unit_y!=zoomed.pixels_per_unit_y) return 153;
+    }
+  }
+  {
+    RenderViewport invalid{};
+    ViewTransform keep{1,2,3,4,5,6};
+    if(centered_world_transform(invalid,150,0,0,keep)||keep.origin_x!=5) return 154;
+  }
   return 0;
 }
