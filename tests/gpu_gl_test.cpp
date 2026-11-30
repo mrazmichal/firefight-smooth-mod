@@ -495,6 +495,44 @@ static int native_glyph_commands()
        ((sx<1)==(sy<1))) expected=0;
     if(raw[size_t(y)*19+x]!=expected) return 124;
   }
+  // Order-sensitive composition on the same indexed target. A solid
+  // rectangle precedes a second glyph, then a LUT and an overlapping
+  // sampled effect. The sample must see the post-LUT covered zero.
+  Command solid(Operation::rectangle,SurfaceView(gpu));
+  solid.color=37;
+  if(!project_native_rectangle(solid,viewport,0.25,2.25,9.75,8.75)) return 216;
+  backend.execute(solid);
+  backend.execute(glyph);
+  Command lut(Operation::effect,SurfaceView(gpu));
+  lut.lut.resize(256);
+  for(int i=0;i<256;++i) lut.lut[i]=static_cast<unsigned char>(255-i);
+  if(!project_native_rectangle(lut,viewport,2.25,3.25,9.25,8.25)) return 217;
+  backend.execute(lut);
+  Command sampled(Operation::sampledEffect,SurfaceView(gpu));
+  sampled.lut.resize(256);
+  for(int i=0;i<256;++i) sampled.lut[i]=static_cast<unsigned char>((i+31)&255);
+  // (6,3) is a covered zero in the vertically mirrored glyph.
+  if(!project_native_sampled_effect(sampled,viewport,5.25,2.25,12.25,7.25,6.5,3.5))
+    return 218;
+  const auto before=vd_gl_frame_transfers();
+  backend.execute(sampled);
+  const auto after=vd_gl_frame_transfers();
+  if(before.scene_readbacks!=after.scene_readbacks ||
+     before.scene_seeds!=after.scene_seeds ||
+     before.legacy_uploads!=after.legacy_uploads) return 219;
+  const auto composed=backend.capture();
+  if(composed.size()!=19u*13u) return 220;
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const double px=x+0.5,py=y+0.5;
+    const double sx=(px-1.25)*2/7,sy=(7.25-py)*2/5;
+    unsigned expected=raw[size_t(y)*19+x];
+    if(px>=0.25&&px<9.75&&py>=2.25&&py<8.75) expected=37;
+    if(x>=2&&x<8&&y>=3&&y<8&&sx>=0&&sx<2&&sy>=0&&sy<2&&
+       ((sx<1)==(sy<1))) expected=0;
+    if(px>=2.25&&px<9.25&&py>=3.25&&py<8.25) expected=255-expected;
+    if(px>=5.25&&px<12.25&&py>=2.25&&py<7.25) expected=30;
+    if(composed[size_t(y)*19+x]!=expected) return 221;
+  }
   backend.end();
   return 0;
 }
