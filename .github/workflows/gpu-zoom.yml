@@ -1,12 +1,15 @@
 name: GPU zoom acceptance
 on:
   workflow_dispatch:
+  # This workflow is branch-only; explicit milestone markers also work without default-branch dispatch.
+  push:
+    branches: [cpuGpuIntegrationMerge]
 concurrency:
   group: gpu-zoom-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   zoom:
-    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gpu-zoom]') || contains(github.event.head_commit.message, '[full-ci]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
