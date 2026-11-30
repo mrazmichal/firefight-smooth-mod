@@ -234,12 +234,16 @@ jobs:
                 "$log" "$expected" build/linux-gcc/source/Release/firefight \
                 --data "$PWD/data" --pref "$pref" --quit-after 90 \
                 renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
+                prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
                 restart_test_autostart=1 restart_test_tick=120 || exit 1
               grep -Fq 'prediction enabled: experimental desktop validation mode' "$log" || exit 1
               grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log" || exit 1
               # A startup message alone does not demonstrate an eligible forecast.
               grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log" || exit 1
+              grep -Eq 'PREDICTSTATE unchanged frame=[0-9]+' "$log" || exit 1
+              grep -Eq 'FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=' "$log" || exit 1
+              grep -Eq 'STATETRACE [0-9]+ [0-9]+ [0-9]+' "$log" || exit 1
               if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
                 exit 1
               fi

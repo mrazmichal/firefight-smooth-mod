@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 22; TODO: 26; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 36; DEFERRED: 0.
-- Implementační progres: 75/101 (74.3 %).
+- Celkem: 101 kroků; DONE: 22; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 17; VERIFYING: 37; DEFERRED: 0.
+- Implementační progres: 76/101 (75.2 %).
 - Akceptovaný progres: 22/101 (21.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E10–E12 / akceptace A–F** (G01 až po GPU-first gate). E10–E12 čekají na vyřešení gameplay validace predikce; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
@@ -236,8 +236,8 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | E08 | VERIFYING | Vyloučit nepodporované režimy | Smooth policy, demo/network | Demo/network/pause/menu a nepodporované vstupy používají fallback. | Explicitní whitelist keyboard/mouse, ignore_my a NetMsg fallback; demo/network/pause/menu gate zachována. Statický audit a JS model 28 kombinací PASS; C++ fixture [46481764866](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481764866) na 5cce701 PASS; gameplay pending. |
 | E09 | IMPLEMENTED | Přidat statistiku forecast error | smooth.cpp | Volitelná mean/max odchylka endpointu bez změny hry. | Donor PREDICTTRACE a mean/max L1; poslední eligible sample, následující tick/identita/jump guard, restart invalidace. Statická kontrola a model aritmetiky; build a runtime pending, gate zavřená. |
 | E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Validation build ON, `presentation=2 smooth=2`; default OFF. [CI 46485451669](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46485451669/job/142083667477) na e65f9e9 build PASS, gameplay FAIL: bez PREDICTTRACE, CPU bez gameplay-present. Příčina nevyjasněna; běžný opt-in pending. [gpu_gl 215](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46482407339/job/142073013112) nevyjasněno. |
-| E11 | VERIFYING | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | Existující desktop validation CI doplněno o izolované windowed prefs, fokus X11 a skutečný Up/Left/Right vstup po restartu; zachováno PREDICTTRACE a backend ověření. Runtime, vizuální evidence a potvrzení pohybu pending. |
-| E12 | TODO | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | — |
+| E11 | VERIFYING | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | Existující desktop validation CI doplněno o izolované windowed prefs, fokus X11 a skutečný Up/Left/Right vstup po restartu; zachováno PREDICTTRACE a backend ověření. [CI 46495627435](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46495627435) na 9792446 FAIL v gameplay kroku; příčina a vizuální evidence pending. |
+| E12 | VERIFYING | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | Opt-in prediction_state_check porovnává existující authoritative hash, aktivní objekty, tick, RNG a sync kolem predict_visual i při odmítnutí. CPU/GPU validation CI vyžaduje PREDICTSTATE, PREDICTTRACE a simulační trace; reference A09 nezměněna. Runtime a replay pending. |
 
 ## F. Diagnostika, výkon a desktop/web (P1)
 

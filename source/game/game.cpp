@@ -79,6 +79,29 @@ static uint32_t authoritative_state_hash(unsigned& active)
   return hash;
 }
 
+// Validation-only wrapper: observe the same authoritative fields as STATETRACE.
+// Check even a rejected forecast; the detached calculation must be read-only.
+bool Game::checked_prediction(Myship& ship,long long& px,long long& py,
+                              long long& cx,long long& cy,int& heading)
+{
+  const auto frame=KbdStat::local_frame();
+  const auto rng=Rand::curr_indx();
+  const auto tick=replay_sync_tick;
+  const auto state_tick=simulation_state_tick;
+  const auto checksum=sync;
+  unsigned active_before=0,active_after=0;
+  const auto before=authoritative_state_hash(active_before);
+  const bool predicted=ship.predict_visual(px,py,cx,cy,heading);
+  const auto after=authoritative_state_hash(active_after);
+  if(before!=after || active_before!=active_after ||
+     frame!=KbdStat::local_frame() || rng!=Rand::curr_indx() ||
+     tick!=replay_sync_tick || state_tick!=simulation_state_tick || checksum!=sync)
+    FAILURE("Prediction changed authoritative state");
+  if(predicted)
+    MESSAGE("PREDICTSTATE unchanged frame=%d",frame);
+  return predicted;
+}
+
 static void trace_authoritative_state()
 {
   unsigned active=0;

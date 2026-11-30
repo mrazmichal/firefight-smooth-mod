@@ -500,7 +500,10 @@ void Smooth::begin_frame(int after_step)
         if(ff_render::prediction_allowed(policy)) {
           Spot target, camera;
           int heading;
-          if(ship->predict_visual(target.x,target.y,camera.x,camera.y,heading)) {
+          const bool predicted=Cmd_line::get_int("prediction_state_check",0)==1
+            ? Game::checked_prediction(*ship,target.x,target.y,camera.x,camera.y,heading)
+            : ship->predict_visual(target.x,target.y,camera.x,camera.y,heading);
+          if(predicted) {
             // Reject discontinuities in both the confirmed and forecast endpoints.
             const long long delta[]={
               n.ship[id].x-o.ship[id].x,n.ship[id].y-o.ship[id].y,
