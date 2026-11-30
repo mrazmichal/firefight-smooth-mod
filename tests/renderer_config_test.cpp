@@ -1,4 +1,5 @@
 #include "1sp_renderer_config.h"
+#include <initializer_list>
 using namespace RendererConfig;
 int main() {
   if(resolve(nullptr,nullptr,false,false)!=Backend::cpu) return 1;
@@ -18,5 +19,13 @@ int main() {
   if(resolve(nullptr,nullptr,false,true,true)!=Backend::invalid) return 15;
   if(resolve("gpu","auto",false,false,true)!=Backend::cpu) return 16;
   if(resolve("gpu","cpu",false,false,true)!=Backend::cpu) return 17;
+  for(int mode=-1;mode<=3;++mode) for(int smooth=0;smooth<=2;++smooth)
+    for(bool validated : {false,true}) for(bool headless : {false,true}) {
+      const auto actual=prediction(mode,smooth,validated,headless);
+      const auto expected=mode!=2?Prediction::interpolation:
+        (smooth!=2||headless)?Prediction::incompatible:
+        validated?Prediction::enabled:Prediction::pending_validation;
+      if(actual!=expected) return 18;
+    }
   return 0;
 }

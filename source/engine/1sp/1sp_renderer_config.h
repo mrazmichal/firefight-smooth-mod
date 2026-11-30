@@ -17,6 +17,14 @@ inline Mode parse(const char* value) {
   if(equal(value,"auto")) return Mode::automatic;
   return Mode::invalid;
 }
+// Presentation is independent of renderer selection. The existing smooth
+// setting remains authoritative; prediction requires explicit opt-in.
+enum class Prediction { interpolation, pending_validation, enabled, incompatible };
+inline Prediction prediction(int presentation,int smooth,bool validated,bool headless=false) {
+  if(presentation!=2) return Prediction::interpolation;
+  if(smooth!=2 || headless) return Prediction::incompatible;
+  return validated?Prediction::enabled:Prediction::pending_validation;
+}
 enum class Backend { cpu, parity, native, invalid };
 // Explicit CLI selection takes precedence over preferences. Legacy GPU flags
 // remain independent diagnostics; conflicting explicit CPU requests fail.

@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 19; TODO: 44; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 24; DEFERRED: 0.
-- Implementační progres: 57/101 (56.4 %).
+- Celkem: 101 kroků; DONE: 19; TODO: 43; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 14; VERIFYING: 25; DEFERRED: 0.
+- Implementační progres: 58/101 (57.4 %).
 - Akceptovaný progres: 19/101 (18.8 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E10**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
@@ -233,9 +233,9 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 | E05 | VERIFYING | Sladit kameru a loď | smooth.cpp, my.cpp | Forecast pozice používá společnou kameru bez relativního rozjezdu. | Společná kvantizace ship/camera offsetu; izolovaný C++17 UBSan harness 3825 forecast a 15300 projekčních případů PASS. GPU geometry standalone [46480802691](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46480802691) na dd6d434 PASS; gameplay pending. |
 | E06 | VERIFYING | Přenést heading a visual phase | my.cpp/.h, smooth.cpp; donor 8ce12c9/2edd068 | Shortest heading interpolation, všechny relevantní ship sprity a stíny ve stejné fázi. | Gated forecast heading, shortest arc a legacy phase rounding; 21 render call sites, kolize/trail history beze změny. Standalone [46481186184](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481186184) na 77c4aa8 PASS; gameplay pending. |
 | E07 | IMPLEMENTED | Resetovat forecast | Smooth, focus, restart, pause/menu | Žádný stale forecast po diskontinuitě nebo ztrátě eligibility. | Reset frame-owned heading/ship/camera před frame, při end/restart/mission end; scope guard při výjimce. Statický audit focus/pause/menu/jump fallback PASS; build a runtime pending. |
-| E08 | VERIFYING | Vyloučit nepodporované režimy | Smooth policy, demo/network | Demo/network/pause/menu a nepodporované vstupy používají fallback. | Explicitní whitelist keyboard/mouse, ignore_my a NetMsg fallback; demo/network/pause/menu gate zachována. Statický audit a JS model 28 kombinací PASS; C++ fixture [46481764866](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481764866) na 5cce701 běží; gameplay pending. |
+| E08 | VERIFYING | Vyloučit nepodporované režimy | Smooth policy, demo/network | Demo/network/pause/menu a nepodporované vstupy používají fallback. | Explicitní whitelist keyboard/mouse, ignore_my a NetMsg fallback; demo/network/pause/menu gate zachována. Statický audit a JS model 28 kombinací PASS; C++ fixture [46481764866](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46481764866) na 5cce701 PASS; gameplay pending. |
 | E09 | IMPLEMENTED | Přidat statistiku forecast error | smooth.cpp | Volitelná mean/max odchylka endpointu bez změny hry. | Donor PREDICTTRACE a mean/max L1; poslední eligible sample, následující tick/identita/jump guard, restart invalidace. Statická kontrola a model aritmetiky; build a runtime pending, gate zavřená. |
-| E10 | TODO | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | — |
+| E10 | VERIFYING | Zpřístupnit predikci | Startup/presentation config | Běžný opt-in, ne jen přepnutí validated_prediction; default beze změny. | Explicitní presentation=2, smooth=2 a graphical output; startup diagnostika a config fixture 60 kombinací. Gate stále zavřená; build E01–E09 a integrační CI pending, E10 zůstává aktuální. |
 | E11 | TODO | Ověřit predikci v gameplay | CPU legacy a strict GPU, běžná mise | Pohyb, otočení, zastavení, kamera, reset; log a vizuální evidence. | — |
 | E12 | TODO | Ověřit autoritativní stav | Referenční replay a lokální trace | Shoda tick/sync/RNG; lokální forecast nemění autoritativní stav. | — |
 

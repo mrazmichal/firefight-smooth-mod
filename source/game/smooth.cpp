@@ -4,6 +4,7 @@
 #include <math.h>
 #endif
 #include <1sp_visual_phase.h>
+#include <1sp_renderer_config.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
@@ -262,7 +263,13 @@ void Smooth::mission_start(void)
 {
   midpoint_frames=midpoint_between=0;
   init();
-  prediction_requested=validated_prediction && Cmd_line::get_int("presentation",0)==2;
+  const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
+    smooth_mode,validated_prediction,Comm::headless);
+  prediction_requested=prediction==RendererConfig::Prediction::enabled;
+  if(prediction==RendererConfig::Prediction::pending_validation)
+    MESSAGE("prediction requested: validation pending; using interpolation");
+  else if(prediction==RendererConfig::Prediction::incompatible)
+    MESSAGE("prediction requested: requires smooth=2 and graphical output; using existing smooth mode");
   prediction_stats=prediction_requested && Cmd_line::get_int("prediction_stats",0)!=0;
   forecast_count=0; forecast_sum=forecast_max=0;
   restart_visual();
