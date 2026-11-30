@@ -1130,6 +1130,14 @@ static int expanded_world_binding()
       Command clipped(Operation::rectangle,margin);
       clipped.area={-1,-1,5,4}; clipped.color=44;
       ScopedRenderTarget::execute(clipped,cpu);
+      // A one-unit world marker at a fractional anchor must retain the
+      // expanded projection through the subsequent HUD and overlay draws.
+      Command marker(Operation::rectangle,e);
+      marker.area={0,0,1,1}; marker.color=88;
+      marker.logicalRectangleOrigin=true;
+      marker.logicalX16=3*65536+32768;
+      marker.logicalY16=5*65536+32768;
+      ScopedRenderTarget::execute(marker,cpu);
       try { ScopedRenderTarget::capture(e); return 215; }
       catch(const std::logic_error&) {}
       throw 1;
@@ -1152,6 +1160,7 @@ static int expanded_world_binding()
     for(int y=0;y<24;++y) for(int x=0;x<30;++x) {
       const int expected=x<2&&y<2?42:x>=28&&y>=22?43:
         x>=24&&y<4?44:
+        x>=7&&x<9&&y>=11&&y<13?88:
         x>=5&&x<7&&y>=4&&y<6?66:
         x>=23&&x<25&&y>=18&&y<20?67:
         x>=12&&x<15&&y>=9&&y<12?77:0;
