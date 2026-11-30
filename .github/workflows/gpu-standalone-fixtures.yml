@@ -4,6 +4,8 @@ on:
     branches: [cpuGpuIntegrationMerge]
     paths:
       - 'source/engine/1sp/**'
+      - 'source/game/view.cpp'
+      - 'source/game/my.cpp'
       - 'tests/**'
       - '.github/workflows/gpu-standalone-fixtures.yml'
   workflow_dispatch:
@@ -67,3 +69,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s tests -p 'check_gpu_zoom_test.py'
+
+  hud-scope-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'hud_scope_test.py'
