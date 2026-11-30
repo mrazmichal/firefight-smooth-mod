@@ -65,6 +65,9 @@ void World::set_current_displayed(int id)
 void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
 {
   // Caller must provide a matching expanded render surface/projection.
+  // Gather only active objects, even in newly visible margins. Dormant objects
+  // may pop in when stock simulation activation reaches them; zoom must not
+  // invoke builders or extend the simulation activation bounds.
   if(extra_x<0 || extra_y<0 || extra_x>32767-Video::wide_extra || extra_y>32767)
     FAILURE("invalid world render margin");
   char planes_str[1024];

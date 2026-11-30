@@ -1013,7 +1013,28 @@ void Game::display_service(Screen& screen)
   // the expanded world, environment and input acceptance tests pass.
   const bool expanded=Video::draw_expanded_world(screen,
     [](Screen& target,int extra_x,int extra_y,void* context) {
-      world->display(target,*static_cast<int*>(context),extra_x,extra_y);
+      // Test-only guard: compare within the render pass, not just at ticks.
+      if(Cmd_line::get_int("gpu_zoom_replay_test",0)==1 &&
+         Cmd_line::get_int("simulation_state_trace",0)==1 && KbdStat::is_demo()) {
+        const auto frame=KbdStat::local_frame();
+        const auto rng=Rand::curr_indx();
+        const auto tick=replay_sync_tick;
+        unsigned active_before=0,active_after=0;
+        const auto before=authoritative_state_hash(active_before);
+        world->display(target,*static_cast<int*>(context),extra_x,extra_y);
+        const auto after=authoritative_state_hash(active_after);
+        if(before!=after || active_before!=active_after ||
+           frame!=KbdStat::local_frame() || rng!=Rand::curr_indx() ||
+           tick!=replay_sync_tick)
+          FAILURE("Expanded world render changed authoritative state");
+        static bool reported=false;
+        if(!reported) {
+          reported=true;
+          MESSAGE("ZOOMTRACE expanded state guard passed");
+        }
+      } else {
+        world->display(target,*static_cast<int*>(context),extra_x,extra_y);
+      }
     },&display_nine);
   if(!expanded)
     world->display(screen,display_nine);
