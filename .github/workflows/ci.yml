@@ -192,15 +192,15 @@ jobs:
         shell: bash
         run: |
           sudo apt-get install -y xdotool imagemagick
-          for config in gpu:1 cpu:1 cpu:0; do
-            renderer="${config%:*}"
-            gl="${config#*:}"
+          for config in gpu:1:default gpu:1:125 gpu:1:150 cpu:1:100 cpu:0:100; do
+            IFS=: read -r renderer gl zoom <<< "$config"
             backend="$renderer-gl"
             if [[ "$gl" == 0 ]]; then backend=cpu-sdl; fi
             pref="$PWD/build/linux-gcc/lifecycle-$renderer-$gl"
+            if [[ "$renderer" == gpu && "$zoom" != 150 ]]; then pref="$pref-$zoom"; fi
             mkdir -p "$pref"
             printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
-            LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
+            LIFECYCLE_ZOOM="$zoom" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
               "$pref/run.log" "$backend" build/linux-gcc/source/Release/firefight \
               --data "$PWD/data" --pref "$pref" --quit-after 90 renderer="$renderer" gl="$gl" \
               smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
