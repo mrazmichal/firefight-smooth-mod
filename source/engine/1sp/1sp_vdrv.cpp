@@ -384,8 +384,11 @@ void vd_sdl_begin_gameplay_redraw()
     // restored context. The new scene is blank until the full redraw below.
     indexed_binding.reset();
     native_backend.reset();
-    if(!vd_gl_restore_presentation())
+    MESSAGE("WebGL recovery: rebuilding presentation resources");
+    if(!vd_gl_restore_presentation()) {
+      MESSAGE("WebGL recovery: presentation rebuild failed: %s", (char*)vd_gl_scene_error());
       throw std::logic_error("cannot restore WebGL presentation resources");
+    }
     indexed_backend.reset();
     indexed_root.storage->invalidateGpu();
     native_root=ff_render::SurfaceView();
@@ -393,6 +396,7 @@ void vd_sdl_begin_gameplay_redraw()
       picture_w,picture_h,picture_w,ff_render::Role::visual));
     indexed_backend=std::make_unique<ff_render::GpuBackend>(
       Cmd_line::get_int("gpu_atlas",0)!=0,Cmd_line::get_int("gpu_batch",0)!=0);
+    MESSAGE("WebGL recovery: rebuilding indexed drawable");
     if(!refresh_native_target(picture_w,picture_h) ||
        vd_gl_scene_generation()==old_generation)
       throw std::logic_error("cannot rebuild native GPU scene after WebGL loss");

@@ -555,6 +555,17 @@ bool vd_gl_context_lost()
 bool vd_gl_restore_presentation()
 {
   if(!context || vd_gl_context_lost()) return false;
+#ifdef __EMSCRIPTEN__
+  // WebGL getError may still report the one-shot CONTEXT_LOST_WEBGL
+  // after restoration. Consume only that notification, never unrelated errors.
+  constexpr GLenum context_lost_webgl=0x9242;
+  GLenum previous_error=gl.GetError();
+  if(previous_error==context_lost_webgl) previous_error=gl.GetError();
+  if(previous_error!=GL_NO_ERROR) {
+    snprintf(error_text,sizeof(error_text),"GL error before context rebuild: 0x%x",unsigned(previous_error));
+    return false;
+  }
+#endif
   const auto saved=context;
   context=nullptr;
   if(packed_assets) packed_assets->abandon();

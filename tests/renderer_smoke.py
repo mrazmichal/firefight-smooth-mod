@@ -141,7 +141,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout, renderer="gpu
         try:
             page = instance.new_page(viewport={"width": 960, "height": 600})
             page.on("console", lambda m: logs.append(m.text))
-            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("pageerror", lambda e: errors.append(getattr(e, "stack", None) or str(e)))
+            page.on("crash", lambda _: errors.append("browser target crashed"))
             page.on("response", lambda response: record_http_failure(response, failed))
             page.on("requestfailed", lambda r: failed.append(r.url))
             page.goto(url.rstrip("/") + f"/?renderer={renderer}&gl={gl}&smooth=2"
