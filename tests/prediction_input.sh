@@ -4,7 +4,16 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
-"$@" >"$log" 2>&1 &
+# GDB is the parent of the inferior, so no attach permission or core-dump
+# configuration is needed. A private Xvfb display permits window discovery
+# by visibility instead of debugger PID. Preserve the normal launch path.
+if [[ ${PREDICTION_GDB:-0} == 1 ]]; then
+  gdb --batch --return-child-result \
+    -ex 'set pagination off' -ex 'set debuginfod enabled off' \
+    -ex run -ex 'thread apply all bt full' --args "$@" >"$log" 2>&1 &
+else
+  "$@" >"$log" 2>&1 &
+fi
 game=$!
 cleanup() {
   xdotool keyup Up Left Right 2>/dev/null || true
@@ -16,7 +25,11 @@ trap cleanup EXIT
 window=""
 for ((i=0; i<200; i++)); do
   kill -0 "$game" 2>/dev/null || { cat "$log"; exit 1; }
-  window=$(xdotool search --onlyvisible --pid "$game" 2>/dev/null | head -n 1) || true
+  if [[ ${PREDICTION_GDB:-0} == 1 ]]; then
+    window=$(xdotool search --onlyvisible --name 'Fire Fight' 2>/dev/null | head -n 1) || true
+  else
+    window=$(xdotool search --onlyvisible --pid "$game" 2>/dev/null | head -n 1) || true
+  fi
   if [[ -n "$window" ]]; then break; fi
   sleep 0.1
 done
@@ -45,5 +58,8 @@ sleep 1
 xdotool keyup Right
 sleep 2
 [[ $(xdotool getwindowfocus) == "$window" ]]
-wait "$game"
+if ! wait "$game"; then
+  cat "$log"
+  exit 1
+fi
 trap - EXIT
