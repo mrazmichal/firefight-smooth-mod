@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 37; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 8; VERIFYING: 31; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 38; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 8; VERIFYING: 30; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 37/101 (36.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 runtime producer pending. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 čekají na Linux lifecycle; B10 GL/GLES resize fixture PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
+- Akceptovaný progres: 38/101 (37.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: běžný build/runtime a vizuální vzorky 30 FPS PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 runtime producer pending. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09 čeká na úplnou lifecycle akceptaci; B10 GL/GLES a X11 A→B→A PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. Další forward skupina C06–C08 dle dokončených CI scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -39,7 +39,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 9/11 | Indexed GPU a lifecycle |
+| B | P0 | 10/11 | Indexed GPU a lifecycle |
 | C | P0 | 6/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 4/12 | Aktivní predikce |
@@ -152,7 +152,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B07 | DONE | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | 8 CPU restart scénářů PASS, správný backend a neuniformní canvas; [CI 46452718590](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718590) na beb8d31. Samostatné browser instance, nikoli opakované restarty jedné instance. |
 | B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS na feac977 [CI 46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840), potvrzeno na beb8d31 [CI 46452718590](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718590). Samostatné instance; bez důkazu všech mezilehlých snímků. |
 | B09 | VERIFYING | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | X11 smoke CPU GL/SDL a strict GPU vyžaduje nové ordered Pause/Pause/Esc/Esc submissions; screenshot skutečného okna po každém stavu, zákaz uniformního obrazu, CI artefakt. Runtime, vizuální správnost a přechod mezi různými misemi pending (viz Evidence B09). |
-| B10 | VERIFYING | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | GL/GLES native_resize_commands PASS [CI 46509560732](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509560732/job/142168877581) b5aede6: invalidace retired view, generation, active-scene rejection, same-size stability; HEAD pouze docs. X11 runtime A→B→A pending (CI 46506658460, vcpkg HTTP 618); bootstrap mock 5/5 PASS, skutečný download ověřen v parity CI. |
+| B10 | DONE | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | GL/GLES native_resize_commands PASS [CI 46509560732](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509560732/job/142168877581) b5aede6: invalidace retired view, generation, active-scene rejection, same-size stability; X11 [CI 46508755173](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46508755173/job/142166091039) 79c71eb: A→B→A PASS, generace 3/4/5, target 800x500/864x540/800x500, všech 5 transfer counterů nula; artefakt 15421898957 SHA-256 ověřen, 3 screenshoty správné rozměry a obraz. Relevantní produkční zdroje a resize fixture do 2fb6dc3 nezměněny. |
 | B11 | DONE | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | [CI 46506093845](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46506093845) aa6a3ca: JSPI/Asyncify context 2/2 PASS, ordered loss/restore/redraw a nulové delty všech 5 transfer counterů, neuniformní capture; restart 12/12 PASS. Následné resize guardy nemění recovery kontrakt (6b6ed45). |
 
 ### Evidence B01 — vlastnictví ploch (2026-11-30)
