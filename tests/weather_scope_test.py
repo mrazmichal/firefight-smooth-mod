@@ -113,13 +113,14 @@ struct Smooth {
     }
 };
 namespace ff_render {
-enum class Operation { rectangle };
+enum class Operation { rectangle, effect };
 struct Command {
     Operation op; int view;
     struct Area { int x,y,w,h; } area{};
     bool logicalRectangleOrigin=false;
     int64_t logicalX16=0,logicalY16=0;
     unsigned char color=0;
+    std::vector<char> lut;
     Command(Operation o,int v):op(o),view(v) {}
 };
 static std::vector<Command> dots;
@@ -132,10 +133,19 @@ struct ScopedRenderTarget {
 struct Phase { int l=-4,r=4,u=-3,d=3; };
 struct Sprite { Phase p[2]; Phase& operator[](int i) { return p[i]; } };
 struct Spr { enum { with_tool,with_tsphard }; };
+struct Tool { char conv[256]{}; };
+static std::vector<std::tuple<int,int,int,int,int,void*>> night_draws;
 struct Screen {
+    Screen()=default;
+    Screen(Screen&,int,int,int,int) {}
+    int clip_x=0,clip_y=0,clip_w=0,clip_h=0;
+    void init_visual_pixels(Screen&,int x,int y,int w,int h) {
+        clip_x=x; clip_y=y; clip_w=w; clip_h=h;
+    }
+    void rectangle(Tool&,int,int,int,int) { assert(false); }
     int ox=17,oy=-23,sx=320,sy=200,visual_offset_x=0,visual_offset_y=0;
     int fx=0,fy=0;
-    int real_ox=0,real_oy=0,real_sy=400;
+    int real_ox=0,real_oy=0,real_sy=400,real_sx=640;
     std::vector<std::tuple<int,int,int>> plots;
     int convert(int v) { return v*Smooth::scale; }
     void plot(int color,int x,int y) { plots.emplace_back(x,y,color); }
@@ -149,13 +159,29 @@ struct Screen {
         fx=x; fy=y; dx=a; dy=b;
     }
     void clear_fine() { fx=fy=0; dx=dy=0; }
-    void shape(int x,int y,Sprite&,int phase,int,void*) {
+    void shape(int x,int y,Sprite&,int phase,int,void* tool) {
+        if(clip_w) night_draws.emplace_back(clip_x,clip_y,clip_w,clip_h,phase,tool);
         assert(!ox && !oy);
         draws.push_back({x,y,phase,fx,fy,dx,dy});
     }
     void put(int x,int y,Sprite& s,int p,int mode,void* tool) {
         shape(x,y,s,p,mode,tool);
     }
+};
+struct Rain {
+    struct Particle { int x,y,visual_dx,visual_dy; };
+    Particle dott[1]{};
+    int weather_level=2,dottsize=1,ltime=100,counter=1,color=42;
+    Tool flash[2]; Tool* tool[2]={&flash[0],&flash[1]};
+    void draw_object(Screen&,int);
+};
+struct Night {
+    int status=0;
+    Tool layers[2]; Tool* tools[2]={&layers[0],&layers[1]};
+    Sprite sprite;
+    int get_phases_num() { return 2; }
+    Sprite& get_sprite() { return sprite; }
+    void draw_object(Screen&,int);
 };
 struct Fog {
     int x=0,y=0,visual_x=0,visual_y=0,visual_fx=0,visual_fy=0;
@@ -186,7 +212,8 @@ struct Cloud {
                           "void Fog::draw_object(", "void Cloud::prepare_visual(",
                           "void Cloud::draw_object(", "void Background::prepare_visual(",
                           "void Background::set_visual_origin(", "int Background::smooth_fine(",
-                          "template<class Particle>\nstatic void draw_weather_wide("):
+                          "template<class Particle>\nstatic void draw_weather_wide(",
+                          "void Rain::draw_object(", "void Night::draw_object("):
             source += "\n" + body(signature) + "\n"
         source += r'''
 using Key=std::tuple<int,int,int>;
@@ -345,6 +372,62 @@ int main() {
         restored(s);
       }
     Video::upside_down=false;
+    // Call the actual expanded lightning and night methods. Odd extents
+    // deliberately place the centered stock image at half-world boundaries.
+    for(int scale:{2,4,6,8}) for(int w:{321,400,481})
+      for(int h:{201,250,301}) for(int status:{0,1,2}) {
+        Smooth::scale=scale;
+        Screen s; s.sx=w; s.sy=h;
+        s.real_sx=w*scale; s.real_sy=h*scale;
+        s.real_ox=(w-320)*scale/2; s.real_oy=(h-200)*scale/2;
+        s.visual_offset_x=(w-320+1)/2; s.visual_offset_y=(h-200+1)/2;
+        Rain rain;
+        for(int i=0;i<256;++i) {
+          rain.flash[0].conv[i]=char(i);
+          rain.flash[1].conv[i]=char(255-i);
+        }
+        for(int time:{75,76}) {
+          rain.ltime=time;
+          ff_render::dots.clear();
+          rain.draw_object(s,0);
+          assert(ff_render::dots.size()==1);
+          const auto& c=ff_render::dots.front();
+          assert(c.op==ff_render::Operation::effect && c.view==1);
+          assert(c.area.x==0 && c.area.y==0 &&
+                 c.area.w==s.real_sx && c.area.h==s.real_sy);
+          assert(c.lut.size()==256);
+          for(int i=0;i<256;++i)
+            assert(c.lut[i]==rain.flash[time>75?0:1].conv[i]);
+          assert(rain.ltime==time && rain.counter==1 && rain.weather_level==2);
+          restored(s);
+        }
+        Night night; night.status=status;
+        night_draws.clear();
+        night.draw_object(s,0);
+        // Accumulate rectangular clip coverage using a difference grid.
+        // Each enabled phase must cover every physical pixel exactly once.
+        const int stride=s.real_sx+1;
+        for(int phase=0;phase<2-status;++phase) {
+          std::vector<int> coverage(size_t(stride)*(s.real_sy+1));
+          for(auto [x,y,cw,ch,p,tool]:night_draws) if(p==phase) {
+            assert(x>=0 && y>=0 && cw>0 && ch>0 &&
+                   x+cw<=s.real_sx && y+ch<=s.real_sy);
+            assert(tool==night.tools[phase+status]);
+            ++coverage[y*stride+x]; --coverage[y*stride+x+cw];
+            --coverage[(y+ch)*stride+x]; ++coverage[(y+ch)*stride+x+cw];
+          }
+          for(int y=0;y<s.real_sy;++y) for(int x=0;x<s.real_sx;++x) {
+            int& v=coverage[y*stride+x];
+            if(x) v+=coverage[y*stride+x-1];
+            if(y) v+=coverage[(y-1)*stride+x];
+            if(x&&y) v-=coverage[(y-1)*stride+x-1];
+            assert(v==1);
+          }
+        }
+        if(status==2) assert(night_draws.empty());
+        assert(night.status==status);
+        restored(s);
+      }
     // Trace must be silent by default and exactly match recorded draw commands.
     ff_render::ScopedRenderTarget::native=true;
     Smooth::scale=2; Smooth::dx=0.125; Smooth::dy=-0.125;
@@ -393,7 +476,7 @@ int main() {
                             "-fsanitize=undefined", "-fno-sanitize-recover=all",
                             "-I", str(ROOT / "source/engine/1sp"), str(src), "-o", str(exe)],
                            check=True, timeout=30)
-            result = subprocess.run([str(exe)], check=True, timeout=10,
+            result = subprocess.run([str(exe)], check=True, timeout=30,
                                     capture_output=True, text=True)
             report = validate(result.stdout.splitlines(), expanded=True)
             self.assertGreater(report["matching_layers"]["fog"], 0)
