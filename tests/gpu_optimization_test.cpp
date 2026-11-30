@@ -41,6 +41,28 @@ int main() {
     if(!cache.get(1,1,def,sizeof(def),1,1,h)) return 10;
   }
   if(releases!=1) return 11;
+  // Explicit asset invalidation must force a fresh upload even when the
+  // revision is unchanged. Existing pinned commands retain their texels.
+  {
+    const auto before_writes=writes, before_releases=releases;
+    PackedSpriteCache cache(2,2,8,create,upload,release);
+    PackedSpriteCache::Handle old, fresh, hit, failed;
+    if(!cache.get(42,1,def,sizeof(def),1,1,old)||!cache.pin(old)) return 12;
+    cache.invalidate(42);
+    cache.invalidate(42);
+    if(!cache.get(42,1,def,sizeof(def),1,1,fresh)||
+       cache.uploads()!=2||writes!=before_writes+2||
+       !cache.texture(old)||fresh.page!=old.page||
+       (fresh.x==old.x&&fresh.y==old.y)||releases!=before_releases) return 13;
+    if(cache.get(42,2,def,1,1,1,failed)||failed.generation||
+       cache.uploads()!=2||writes!=before_writes+2) return 14;
+    if(!cache.get(42,1,def,sizeof(def),1,1,hit)||
+       hit.x!=fresh.x||hit.y!=fresh.y||cache.hits()!=1||
+       !cache.release(old)) return 15;
+    cache.clear();
+    if(cache.texture(old)||cache.texture(fresh)||cache.bytes()||
+       releases!=before_releases+1) return 16;
+  }
   std::vector<BatchKey> keys={{1,false},{1,false},{1,true},{1,false},{2,false}};
   std::vector<std::size_t> sizes;
   contiguous_batches(keys.size(),[&](std::size_t i){return keys[i];},
