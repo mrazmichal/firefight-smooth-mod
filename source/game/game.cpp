@@ -36,6 +36,7 @@ static struct RestartWorldExtent {
 } restart_world_extent;
 // Opt-in presentation-only lifecycle trace; reset for every full mission.
 static bool lifecycle_trace=false;
+static bool presentation_camera_trace=false;
 static bool mission_transition_test=false;
 static int lifecycle_presented_state=-1;
 static int lifecycle_drawn_state=-1;
@@ -374,6 +375,7 @@ void Game::loop_init(void)
   Game::work_mode=OTHER;
   Smooth::mission_start();  // mods: smooth scrolling
   lifecycle_trace=Cmd_line::get_int("lifecycle_trace",0)==1;
+  presentation_camera_trace=Cmd_line::get_int("camera_present_trace",0)==1 && !Comm::headless;
   lifecycle_presented_state=-1;
   lifecycle_drawn_state=-1;
   if(lifecycle_trace) MESSAGE("LIFECYCLETRACE mission-begin %d",Pilot::get_level());
@@ -708,7 +710,18 @@ void Game::render_frame(int stepped)
   display_service(Display::screen());
   double draw_t1=Smooth::now();
   const auto submission_before=vd_sdl_presentation_submission_serial();
+  const bool trace_submission=presentation_camera_trace && lifecycle_drawn_state==0;
+  const int presented_tick=trace_submission?KbdStat::local_frame():0;
+  const double presented_alpha=trace_submission?Smooth::weather_fraction():1.0;
   Display::copy2vga();
+  if(trace_submission) {
+    const auto submission_after=vd_sdl_presentation_submission_serial();
+    // Only certify a single completed submission from this world draw.
+    if(submission_after-submission_before==1UL)
+      MESSAGE("CAMERAPRESENTTRACE serial=%lu tick=%d alpha=%.6f time=%.6f backend=%s",
+        submission_after,presented_tick,presented_alpha,Smooth::now(),
+        (char*)vd_sdl_presentation_submission_backend());
+  }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
   if(lifecycle_trace && lifecycle_drawn_state>=0 &&
@@ -1065,7 +1078,7 @@ void Game::display_service(Screen& screen)
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
   if(restart_gameplay_drawn)
     restart_world_extent={screen.sx,screen.sy,screen.sx,screen.sy};
-  if(lifecycle_trace && !fade_in_use && capt!=NODISPINFO)
+  if((lifecycle_trace || presentation_camera_trace) && !fade_in_use && capt!=NODISPINFO)
     lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
   // Video owns the experimental zoom opt-in; the stock path is unchanged.
   // Menus, fades and paused frames keep the stock world/UI projection.
