@@ -208,6 +208,7 @@ int main(int argc, char *argv[])
               arg=="--zoom" || arg=="--presentation" || arg=="--prediction_stats" ||
               arg=="--widescreen" || arg=="--frame_trace" || arg=="--gpu_perf_stats" ||
               arg=="--gpu_transfer_stats" ||
+              arg=="--simulation_trace" || arg=="--simulation_state_trace" ||
               arg=="--restart_trace" || arg=="--restart_test_tick" ||
               arg=="--restart_test_death" || arg=="--restart_test_autostart") &&
              i+1<argc)
