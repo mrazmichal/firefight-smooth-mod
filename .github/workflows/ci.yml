@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.run_id || 'latest' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/cpuGpuIntegrationMerge' }}
+  group: ${{ (github.ref == 'refs/heads/cpuGpuIntegrationMerge' || github.head_ref == 'cpuGpuIntegrationMerge') && format('ci-{0}-{1}', github.ref, github.run_id) || format('ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' }}
 
 jobs:
   # Which platforms run when. macOS runner minutes cost a multiple of Linux minutes:
@@ -28,6 +28,7 @@ jobs:
   #   pull request             -> macOS only (the push run already covers Windows + Linux
   #                               for the same commit, and its checks show on the PR)
   #   push to main,
+  #   integration [full-ci],
   #   manual run               -> everything
   # Day-to-day macOS testing happens on a local Mac.
   matrix:
@@ -38,12 +39,14 @@ jobs:
     steps:
       - id: set
         shell: bash
+        env:
+          FULL_INTEGRATION_CI: ${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' && contains(github.event.head_commit.message, '[full-ci]') }}
         run: |
           winlinux='[{"preset":"windows-msvc","os":"windows-latest"},{"preset":"linux-gcc","os":"ubuntu-24.04"},{"preset":"linux-clang","os":"ubuntu-24.04"},{"preset":"node-emscripten","os":"ubuntu-24.04"}]'
           macos='[{"preset":"macos-clang","os":"macos-latest"}]'
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             m="$macos"
-          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" && "$FULL_INTEGRATION_CI" != "true" ]]; then
             m="$winlinux"
           else
             m=$(jq -c --argjson a "$winlinux" --argjson b "$macos" -n '$a + $b')

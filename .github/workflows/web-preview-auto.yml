@@ -12,6 +12,8 @@ on:
       - 'CMakePresets.json'
       - 'vcpkg.json'
       - 'docker/web-build.Dockerfile'
+      - '!**/*.md'
+      - '!**/*.rst'
 
 permissions:
   contents: read
