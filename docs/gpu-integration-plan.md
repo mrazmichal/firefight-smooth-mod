@@ -40,6 +40,8 @@ P0-4 weather interpolation: donor unchanged at 6396392. Port Rain/Snow visual di
 
 P0-4 native weather acceptance fixture: CPU donor rechecked unchanged at 6396392. Previous standalone sanitizer run 46326151330 succeeded on 624cd76; full CI/parity 46326151340/46326151361 pending. Add actual GL/GLES fractional solid command capture fixture with stock torus, widescreen strips, odd drawable dimensions, both vertical orientations and five interpolation phases. Independent rational pixel-center coverage oracle; no game assets, no CPU fallback. Fixture not run yet. Next inspect full build/parity and port restart lifecycle fixes.
 
+P0-4 restart lifecycle first slice: donor tip rechecked unchanged at 6396392; port donor 3557928 and 56b0f7e adapted to GPU Smooth state (no donor-only forecast fields). Clear View registrations and borrowed Smooth pointers before in-place destruction, reuse reset on normal mission start, restore local displayed camera after recreating network resources, opt-in begin/restored markers after demo termination guard. Preserve RNG, timers, recreation order and new registrations; no CPU framebuffer handoff. Previous standalone 46326409693 passed on ebfbd04; full CI/parity 46326409737/46326409744 pending, weather GL fixture not verified. New restart patch unbuilt; candidate fix only. Next record actual successful gameplay submission and adapt death/restart harness for native GPU/JSPI/Asyncify.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |

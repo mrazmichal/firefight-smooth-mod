@@ -281,6 +281,11 @@ void Update::realase(World* world,GameManager* gm)
   {
     throw TerminateMission();
   }
+  const bool trace=Cmd_line::get_int("restart_trace",0)!=0;
+  if(trace) MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
+  // Invalidate borrowed gameplay object pointers before in-place destruction.
+  View::flush();
+  Smooth::restart_visual();
   Display::clear_vga(gamemanager->get_sublevel());
   Rand::unlock();
   KbdStat::done();
@@ -299,6 +304,7 @@ void Update::realase(World* world,GameManager* gm)
   Game::_clear_flags();
   Listmanager::init();
   NoNet::init_resources();
+  world->set_current_displayed(NoNet::get_this_id());
   world->register_builders();
   gm->load_events();
   gamemanager->weather(&world->get_level());
@@ -315,6 +321,7 @@ void Update::realase(World* world,GameManager* gm)
   SManager::unlock();
   Rand::lock();
   Display::clear_vga(gamemanager->get_sublevel());
+  if(trace) MESSAGE("RESTARTTRACE restored %d",KbdStat::local_frame());
 }
 
 void Update::quit(void)

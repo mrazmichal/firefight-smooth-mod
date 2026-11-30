@@ -225,16 +225,25 @@ void Smooth::mission_end(void)
   in_main_loop=0;
 }
 
+void Smooth::restart_visual(void)
+{
+  clear_step(steps[0]);
+  clear_step(steps[1]);
+  for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
+  for(auto& entry:visual) entry.v=nullptr;
+  filling=nullptr;
+  ship_v=nullptr;
+  blend=0;
+  alpha=1;
+  tick_time=0;
+  frame_active=0;
+}
+
 void Smooth::mission_start(void)
 {
   midpoint_frames=midpoint_between=0;
   init();
-  clear_step(steps[0]);
-  clear_step(steps[1]);
-  for (int i=0;i<IDS;i++)
-    live_camera_frame[i]=-1;
-  tick_time=0;
-  frame_active=0;
+  restart_visual();
   in_main_loop=0;
 }
 
