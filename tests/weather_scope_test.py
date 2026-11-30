@@ -83,7 +83,7 @@ template<class... Args> void MESSAGE(const char* fmt,Args... args) {
     messages.emplace_back(buf);
 }
 struct Mp { static constexpr int SX=320,SY=200; };
-struct Video { inline static int wide_extra=0; };
+struct Video { inline static int wide_extra=0; inline static bool upside_down=false; };
 struct Screen;
 struct Background {
     static constexpr int smooth_margin=16;
@@ -102,6 +102,8 @@ struct Smooth {
     inline static bool enabled=true;
     inline static int scale=2;
     inline static double dx=0,dy=0;
+    inline static double alpha=1;
+    static double weather_fraction() { return alpha; }
     static bool active() { return enabled; }
     static int pixels_per_unit() { return scale; }
     static double parallax_delta(double,int,int axis) { return axis?dy:dx; }
@@ -111,6 +113,17 @@ struct Smooth {
     }
 };
 namespace ff_render {
+enum class Operation { rectangle };
+struct Command {
+    Operation op; int view;
+    struct Area { int x,y,w,h; } area{};
+    bool logicalRectangleOrigin=false;
+    int64_t logicalX16=0,logicalY16=0;
+    unsigned char color=0;
+    Command(Operation o,int v):op(o),view(v) {}
+};
+static std::vector<Command> dots;
+static void executeScreenCommand(const Command& c) { dots.push_back(c); }
 struct ScopedRenderTarget {
     inline static bool native=true;
     static bool nativeOwns(int) { return native; }
@@ -122,6 +135,10 @@ struct Spr { enum { with_tool,with_tsphard }; };
 struct Screen {
     int ox=17,oy=-23,sx=320,sy=200,visual_offset_x=0,visual_offset_y=0;
     int fx=0,fy=0;
+    int real_ox=0,real_oy=0,real_sy=400;
+    std::vector<std::tuple<int,int,int>> plots;
+    int convert(int v) { return v*Smooth::scale; }
+    void plot(int color,int x,int y) { plots.emplace_back(x,y,color); }
     long long dx=0,dy=0;
     struct Draw { int x,y,phase,fx,fy; long long dx,dy; };
     std::vector<Draw> draws;
@@ -168,7 +185,8 @@ struct Cloud {
                           "static void weather_trace_copy(", "void Fog::prepare_visual(",
                           "void Fog::draw_object(", "void Cloud::prepare_visual(",
                           "void Cloud::draw_object(", "void Background::prepare_visual(",
-                          "void Background::set_visual_origin(", "int Background::smooth_fine("):
+                          "void Background::set_visual_origin(", "int Background::smooth_fine(",
+                          "template<class Particle>\nstatic void draw_weather_wide("):
             source += "\n" + body(signature) + "\n"
         source += r'''
 using Key=std::tuple<int,int,int>;
@@ -279,6 +297,54 @@ int main() {
             });
             for(int count:coverage) assert(count==1);
         }
+    // Exercise the real particle emitter shared by Rain and Snow.
+    struct Particle { int x,y,visual_dx,visual_dy; };
+    for(int scale:{2,4,6,8}) for(double alpha:{0.,0.25,0.5,0.75,1.})
+      for(int margin:{0,1,80,400}) for(bool flipped:{false,true})
+      for(bool native:{false,true}) {
+        Smooth::scale=scale; Smooth::alpha=alpha;
+        Video::upside_down=flipped; Video::wide_extra=0;
+        ff_render::ScopedRenderTarget::native=native;
+        Screen s; s.sx=320+2*margin; s.sy=200+2*margin;
+        s.visual_offset_x=margin; s.visual_offset_y=margin;
+        s.real_ox=margin*scale; s.real_oy=margin*scale; s.real_sy=s.sy*scale;
+        const Particle particles[]={{0,0,1,1},{319,199,-1,-1},{17,29,0,0}};
+        ff_render::dots.clear();
+        draw_weather_wide(s,42,particles,3);
+        const int64_t unit=int64_t(scale)*65536;
+        using Pos=std::tuple<int64_t,int64_t>;
+        std::multiset<Pos> want,got;
+        const bool exact=native&&(alpha<1.||margin);
+        for(const auto& p:particles) {
+          // Enumerate the unwrapped previous/current interpolant, without
+          // calling the production wrap or copy helpers.
+          const double x=p.x-(exact?1.-alpha:0.)*p.visual_dx;
+          const double y=p.y-(exact?1.-alpha:0.)*p.visual_dy;
+          for(int i=-5;i<=5;++i) for(int j=-5;j<=5;++j) {
+            double a=x+320*i,b=y+200*j;
+            if(a+(exact?1.:0.) < -margin || b+(exact?1.:0.) < -margin ||
+               (exact&&(a+1<=-margin||b+1<=-margin)) ||
+               a>=320+margin||b>=200+margin) continue;
+            if(exact) want.emplace(int64_t(s.real_ox)*65536+int64_t(a*unit),
+                flipped?int64_t(s.real_sy-s.real_oy-scale)*65536-int64_t(b*unit):
+                        int64_t(s.real_oy)*65536+int64_t(b*unit));
+            else want.emplace(int64_t(a),int64_t(b));
+          }
+        }
+        for(const auto& c:ff_render::dots) {
+            assert(exact && c.op==ff_render::Operation::rectangle && c.view==1);
+            assert(c.logicalRectangleOrigin && c.area.x==0 && c.area.y==0);
+            assert(c.area.w==scale && c.area.h==scale && c.color==42);
+            got.emplace(c.logicalX16,c.logicalY16);
+        }
+        for(const auto& p:s.plots) {
+            assert(!exact && std::get<2>(p)==42);
+            got.emplace(std::get<0>(p),std::get<1>(p));
+        }
+        assert(got==want);
+        restored(s);
+      }
+    Video::upside_down=false;
     // Trace must be silent by default and exactly match recorded draw commands.
     ff_render::ScopedRenderTarget::native=true;
     Smooth::scale=2; Smooth::dx=0.125; Smooth::dy=-0.125;
