@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 14; TODO: 84; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 0; VERIFYING: 3; DEFERRED: 0.
-- Implementační progres: 17/101 (16.8 %).
-- Akceptovaný progres: 14/101 (13.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **B09**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Celkem: 101 kroků; DONE: 15; TODO: 83; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 1; VERIFYING: 2; DEFERRED: 0.
+- Implementační progres: 18/101 (17.8 %).
+- Akceptovaný progres: 15/101 (14.9 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **B10**. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
 - GPU-first: A–F. G je samostatná P2 etapa po akceptaci A–F; původní aktivní plán ji považuje za volitelnou. Pokud uživatel rozhodne G odložit, zaznamenat důvod a pokračovat H; G kroky označit DEFERRED, nikoli DONE.
 - Žádný nový produkční kód ani testy nebyly při tvorbě tohoto checklistu provedeny.
 
@@ -32,7 +32,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 5/11 | Indexed GPU a lifecycle |
+| B | P0 | 6/11 | Indexed GPU a lifecycle |
 | C | P0 | 0/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 0/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 0/12 | Aktivní predikce |
@@ -185,8 +185,8 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B05 | DONE | Resetovat Smooth a rebind kamery | smooth.cpp/.h, world.cpp; donor 5e78b45/a62716b | První frame nové mise nepoužije starý snapshot ani kameru. | Statický audit resetu obou snapshotů, live camera a rebindu + 4/4 browser restart scénářů PASS na shodném kódu; viz Evidence B05. |
 | B06 | VERIFYING | Potvrdit skutečný první frame | game.cpp, 1sp_vdrv.cpp | Restart trace rozlišuje začátek, obnovu a skutečnou prezentaci; GPU neobnovuje stale CPU pixely. | GPU trace 4/4 PASS na předchozím shodném GPU kódu; rozšířen submission serial na CPU GL/SDL, web Release build PASS, CPU/GPU runtime pending; viz Evidence B06. |
 | B07 | VERIFYING | Ověřit smrt a restart CPU | Běžná single-player mise | Nejméně 3 cykly smrti/restartu bez černé obrazovky; log. | Existující browser smoke rozšířen o CPU GL/SDL, 8 nezávislých scénářů smrti/restartu v JSPI/Asyncify; automatické push CI pending, viz Evidence B07. |
-| B08 | VERIFYING | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS na f968dcb; nové GPU runtime ověření po B06/B07 běží (46451270840, 46451508323); viz Evidence B08. |
-| B09 | TODO | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | — |
+| B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS po B06 na feac977 (46451270840); B07 změnil pouze smoke/workflow, další běh pending; viz Evidence B08/B09. |
+| B09 | IMPLEMENTED | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | Opt-in lifecycle_trace loguje mission-begin/end a změny skutečně odeslaných gameplay/paused/menu snímků; runtime pending; viz Evidence B09. |
 | B10 | TODO | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | — |
 | B11 | TODO | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | — |
 
@@ -263,6 +263,14 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 - Historický runtime [46438294031](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46438294031) na f968dcb45e891f076074e45ce4a2f61c9c6bc231: build a Exercise in-place restart 4/4 PASS (141917399476, 141917399512, 141917399576, 141917399592). Compare proti HEAD obsahuje B06 změnu submission serial a B07 změnu smoke/workflow; nelze připsat předchozí PASS aktuálnímu kódu bez nového běhu.
 - Jednorázová CI kontrola: [46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840) na feac97714326a4a1bbd6906bdbd2f9a43b14a5a9: web Release build job 141962149050 PASS, 4 GPU restart jobs in_progress. [46451270806](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270806) na stejné revizi success, GCC/Clang fixtures a restart-trace-analysis job 141962149117 (python3 -m unittest discover -s tests -p 'renderer_smoke_test.py') PASS. [46451508323](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451508323) na d551a197be180d819650feebef6053dad3f4855d: build in_progress, následných 12 CPU/GPU scénářů zatím bez výsledku. Parity/CI pending nebo in_progress; žádná nová potvrzená relevantní regrese.
 - B06/B07/B08 VERIFYING, žádný nový runtime PASS. B08 je čistě ověřovací krok, existující automatické běhy jsou dostatečně cílené; žádné nové testy ani produkční změny v tomto cyklu. B09 audit pause/menu a přechodu mise může proběhnout nezávisle, neboť implementace restartu již existuje a čekající CI není jeho implementační závislost. Akceptace B06–B08 nadále otevřená.
+
+## Evidence B09 — pause/menu a přechody (2026-11-30)
+
+- Audit HEAD `24a0c2e93d13768a3384fe95b408e214f3c77c4e` proti donor 6396392: game.cpp:917–979 vždy volá world->display (nebo gated expanded world), Fade::draw a Menu::display, v pause pouze zastavuje update, nikoli render. get_screen v 1sp_vdrv.cpp:577–611 resetuje zoom/aim a zachovává GPU authority; loop_quit 430–479 čistí misi a Display::clear_vga, loop_init obnovuje Smooth a obraz. Donor restore_legacy_frame je native CPU-only, nepřenášet na GPU. Není prokázána produkční regrese v těchto cestách.
+- Doplněn opt-in lifecycle_trace=1 v game.cpp, reuse B06 presentation submission serial. Mission-begin/end logují plnou misi; gameplay/paused/menu-present pouze při změně draw state a skutečné submission, bez fade a NODISPINFO; stav se resetuje na loop_init. Bez změny sim/input/fade/renderer defaults; diagnostika neprokazuje obsah pixelů. Staticky ověřena vazba na stávající draw decision. Runtime dosud neproveden; B09 IMPLEMENTED.
+- Ověření B09: běžná strict GPU mise s renderer=gpu gl=1 smooth=2 lifecycle_trace=1, po fade-in stisk Pause, Pause, Esc, Esc (kbdsta.cpp:293,308; menu zavřít standardní akcí), ukončit misi a spustit jinou. Vyžadovat gameplay-present, paused-present, gameplay-present, menu-present, gameplay-present, mission-end, nový mission-begin/gameplay-present; zkontrolovat neuniformní správný obraz po každém návratu a nové misi, žádný fallback. Log/screenshot zatím chybí. Stejnou kontrolu opakovat na CPU dle dostupnosti. Automatické CI build není náhrada interaktivního scénáře.
+- Jednorázová CI kontrola: [46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840) na feac97714326a4a1bbd6906bdbd2f9a43b14a5a9: build a 4/4 GPU restart jobs success (141962887992, 141962888127, 141962888176, 141962888372). B08 DONE; od feac977 do výchozího HEAD pouze smoke/workflow/checklist, žádná změna produkčního kódu. [46451508462](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451508462) standalone fixtures success na d551a197. [46451508323](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451508323) build 141962992059 success, 12 CPU/GPU jobs in_progress. B06/B07 VERIFYING, CPU runtime zatím nedoložen. Žádné nové potvrzené relevantní selhání.
+- B10 je nezávislý audit resize/generation; může začít bez čekání na B09 interaktivní evidence. Nový build ani ruční dispatch zde neproveden.
 
 ## C. Nativní GPU geometrie a plynulost (P0)
 

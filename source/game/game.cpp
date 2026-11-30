@@ -27,6 +27,10 @@ static bool screenshot_complete=false;
 // Armed only by an opt-in in-place restart after recreation completes.
 static bool restart_present_pending=false;
 static bool restart_gameplay_drawn=false;
+// Opt-in presentation-only lifecycle trace; reset for every full mission.
+static bool lifecycle_trace=false;
+static int lifecycle_presented_state=-1;
+static int lifecycle_drawn_state=-1;
 void restart_trace_arm_present() { restart_present_pending=true; }
 // Opt-in parity harness: keep real-time HUD/audio telemetry out of frame comparisons.
 static bool deterministic_replay_visuals=false;
@@ -328,6 +332,10 @@ void Game::loop_init(void)
 {                                           
   Game::work_mode=OTHER;
   Smooth::mission_start();  // mods: smooth scrolling
+  lifecycle_trace=Cmd_line::get_int("lifecycle_trace",0)==1;
+  lifecycle_presented_state=-1;
+  lifecycle_drawn_state=-1;
+  if(lifecycle_trace) MESSAGE("LIFECYCLETRACE mission-begin %d",Pilot::get_level());
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -429,6 +437,8 @@ void Game::loop_init(void)
 
 void Game::loop_quit(void)
 {
+  if(lifecycle_trace) MESSAGE("LIFECYCLETRACE mission-end %d",Pilot::get_level());
+  lifecycle_trace=false;
   Smooth::mission_end();  // mods: smooth scrolling
   Game::work_mode=OTHER;
   Comm::end_run_section();
@@ -580,12 +590,20 @@ void Game::render_frame(int stepped)
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
   restart_gameplay_drawn=false;
+  lifecycle_drawn_state=-1;
   display_service(Display::screen());
   double draw_t1=Smooth::now();
   const auto submission_before=vd_sdl_presentation_submission_serial();
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
+  if(lifecycle_trace && lifecycle_drawn_state>=0 &&
+     lifecycle_drawn_state!=lifecycle_presented_state &&
+     vd_sdl_presentation_submission_serial()!=submission_before) {
+    lifecycle_presented_state=lifecycle_drawn_state;
+    const char* state=lifecycle_drawn_state==2?"menu":lifecycle_drawn_state==1?"paused":"gameplay";
+    MESSAGE("LIFECYCLETRACE %s-present %d",state,Pilot::get_level());
+  }
   if(restart_present_pending && restart_gameplay_drawn &&
      vd_sdl_presentation_submission_serial()!=submission_before) {
     restart_present_pending=false;
@@ -922,6 +940,8 @@ void Game::display_service(Screen& screen)
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
+  if(lifecycle_trace && !fade_in_use && capt!=NODISPINFO)
+    lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
   // The zoom gate is owned by Video. Keep the stock path identical until
   // the expanded world, environment and input acceptance tests pass.
   const bool expanded=Video::draw_expanded_world(screen,
