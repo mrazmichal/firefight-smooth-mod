@@ -201,6 +201,13 @@ int main(int argc, char *argv[])
       line += " fullscreen=1";
     else if (arg == "--stretch")
       line += " stretch=1";
+    // URL options arrive as --key value pairs; preserve the existing native
+    // key=value syntax and forward only these explicit diagnostic switches.
+    else if ((arg=="--renderer" || arg=="--gpu_native" ||
+              arg=="--restart_trace" || arg=="--restart_test_tick" ||
+              arg=="--restart_test_death" || arg=="--restart_test_autostart") &&
+             i+1<argc)
+      line += " " + arg.substr(2) + "=" + argv[++i];
     else
       line += " " + arg;
   }

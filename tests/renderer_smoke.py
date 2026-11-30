@@ -3,6 +3,8 @@ import argparse
 import json
 import subprocess
 import tempfile
+import re
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,76 @@ def browser(url, engine, asyncify):
             instance.close()
     return 0
 
+def restart_completed(logs, death):
+    """Require one ordered transaction, including its actual restart reason."""
+    markers = ["autostart", "test-death" if death else "test-request",
+               "reason", "begin", "restored", "gameplay-present"]
+    index = 0
+    for line in logs:
+        match = re.search(r"RESTARTTRACE\s+(\S+)(?:\s+(\d+))?", line)
+        if not match:
+            continue
+        name, value = match.groups()
+        if name == "autostart":
+            index = 1
+            continue
+        if index >= len(markers):
+            return True
+        if name == markers[index]:
+            if name == "reason" and value != ("2" if death else "1"):
+                index = 0
+                continue
+            index += 1
+            if index == len(markers):
+                return True
+        elif name in ("begin", "reason", "test-death", "test-request"):
+            index = 0
+    return False
+
+def mission_restart(url, engine, asyncify, death, output, timeout):
+    from playwright.sync_api import sync_playwright
+    output.mkdir(parents=True, exist_ok=True)
+    logs, errors, failed = [], [], []
+    with sync_playwright() as p:
+        instance = getattr(p, engine).launch(headless=True)
+        try:
+            page = instance.new_page(viewport={"width": 960, "height": 600})
+            page.on("console", lambda m: logs.append(m.text))
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("requestfailed", lambda r: failed.append(r.url))
+            page.goto(url.rstrip("/") + "/?renderer=gpu&gl=1&smooth=2"
+                      "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
+                      + ("&restart_test_death=1" if death else "")
+                      + ("&asyncify" if asyncify else ""))
+            if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
+                print("UNAVAILABLE: JSPI unsupported")
+                return 77
+            page.locator("#play").click(timeout=120000)
+            page.wait_for_function("document.querySelector('#screen').hidden", timeout=120000)
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if errors or failed:
+                    raise RuntimeError("browser failure: " + str(errors + failed))
+                if restart_completed(logs, death):
+                    break
+                page.wait_for_timeout(100)
+            else:
+                raise RuntimeError("ordered restart transaction not observed")
+            if not any("experimental native indexed GPU scene active" in x for x in logs):
+                raise RuntimeError("native GPU renderer not activated")
+            if any("using the SDL renderer" in x or "video: SDL renderer" in x for x in logs):
+                raise RuntimeError("renderer fallback")
+            page.locator("#canvas").screenshot(path=str(output / "gameplay.png"))
+            if errors or failed or not page.locator("#screen").is_hidden():
+                raise RuntimeError("browser stopped after restart")
+        finally:
+            (output / "restart.json").write_text(json.dumps({
+                "console": logs, "page_errors": errors, "failed_requests": failed,
+                "engine": engine, "asyncify": asyncify, "death": death
+            }, indent=2), encoding="utf-8")
+            instance.close()
+    return 0
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("mode", choices=["desktop", "browser"])
@@ -51,6 +123,11 @@ def main():
     p.add_argument("--url")
     p.add_argument("--engine", choices=["chromium", "firefox", "webkit"], default="chromium")
     p.add_argument("--asyncify", action="store_true")
+    scenario = p.add_mutually_exclusive_group()
+    scenario.add_argument("--automatic-restart", action="store_true")
+    scenario.add_argument("--automatic-death", action="store_true")
+    p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
+    p.add_argument("--timeout", type=int, default=300)
     a = p.parse_args()
     if a.mode == "desktop":
         if not a.exe:
@@ -59,6 +136,9 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
+    if a.automatic_restart or a.automatic_death:
+        return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
+                               a.restart_output, a.timeout)
     return browser(a.url, a.engine, a.asyncify)
 
 if __name__ == "__main__":

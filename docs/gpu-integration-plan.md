@@ -48,6 +48,8 @@ P0-4 deterministic death/restart injection: donor tip unchanged at 6396392. Adap
 
 P0-4 build repair: GPU diagnostics 46327070727 and 46327197990 failed compiling game.cpp because vd_sdl_indexed_submission_serial is declared in the private device header, not the game umbrella header. Declare the existing external function at the game translation-unit boundary (matching unsigned long(void) definition). No change to submission logic or gameplay. CPU donor unchanged at 6396392. Standalone 46327071476 passed on 483344e but does not build game.cpp. New build still required; full parity pending. Browser death/restart runner remains next after build recovery.
 
+P0-4 browser death/restart runner: donor rechecked unchanged 6396392. On 19a5a15 diagnostic run 46327439544, instrumented and release builds plus title shutdown step succeeded, native level1 in progress. Explicit URL key/value forwarding for renderer and restart diagnostic switches; existing native key=value arguments unchanged. Adapt CPU 30926ff browser scenario to require native GPU activation, ordered autostart/injection/reason/begin/restored/gameplay-present markers, no reported SDL fallback, and save canvas screenshot and console/error evidence. JSPI unavailable returns 77. New runner not executed; screenshot is evidence for inspection, not a pixel correctness assertion. Next wire JSPI/Asyncify CI matrix and parser fixtures, check full parity.
+
 ### Reuse map and revised execution order
 
 | Order / original phase | Donor implementation and provenance | Recipient action / acceptance |
