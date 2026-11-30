@@ -13,6 +13,53 @@ def body(signature):
     return source[start:source.index("\n}", start) + 2]
 
 
+from check_weather_trace import validate
+
+
+class WeatherTraceValidatorTest(unittest.TestCase):
+    @staticmethod
+    def row(layer="fog", native=1, viewport="480,300", offset="80,50",
+            exact="0,0", period=None):
+        if period is None:
+            period = "0,0" if layer == "background-scope" else "320,200"
+        return (f"WEATHERTRACE layer={layer} native={native} viewport={viewport} "
+                f"offset={offset} item=0 phase=0 anchor=-1,2 fine=0,0 "
+                f"exact16={exact} period={period}\n")
+
+    def test_native_expanded_all_layers(self):
+        rows = [self.row(layer) for layer in ("fog", "cloud", "background-scope")]
+        report = validate(["unrelated log\n", *rows], expanded=True)
+        self.assertEqual(report["rows"], 3)
+        self.assertEqual(report["matching_layers"],
+                         {"fog": 1, "cloud": 1, "background-scope": 1})
+
+    def test_missing_layers_and_wrong_scope(self):
+        for rows in ([], [self.row()], [self.row("fog", native=0)],
+                     [self.row("fog", offset="0,0")]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "missing required"):
+                validate(rows, expanded=True)
+        for row in (self.row(native=0), self.row(offset="0,0")):
+            with self.assertRaisesRegex(ValueError, "missing required"):
+                validate([row], required=("fog",), expanded=True)
+
+    def test_legacy_and_subset(self):
+        report = validate([self.row(native=0)], required=("fog",), native=False)
+        self.assertEqual(report["matching_layers"], {"fog": 1})
+
+    def test_reject_invalid_geometry_and_metadata(self):
+        for row, error in (
+            (self.row(viewport="0,300"), "invalid viewport"),
+            (self.row(period="-1,200"), "invalid weather period"),
+            (self.row(native=0, exact="1,0"), "legacy scope"),
+            (self.row("background-scope", period="1,1"), "invalid background"),
+            (self.row().replace("phase=0", "phase=-1"), "malformed"),
+            (self.row().replace("layer=fog", "layer=unknown"), "malformed"),
+            (self.row().replace("period=320,200", "period=320"), "malformed"),
+        ):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, error):
+                validate([row], required=("fog",))
+
+
 class WeatherScopeTest(unittest.TestCase):
     def test_weather_scope(self):
         source = r'''
@@ -256,10 +303,14 @@ int main() {
             assert(messages[i].find("native=1 viewport=480,300 offset=80,50")!=std::string::npos);
         }
         restored(ts);
+        if(enabled) for(const auto& message:messages) std::puts(message.c_str());
         messages.clear();
         Background bg; bg.prepare_visual(); bg.set_visual_origin(ts,-16,-16);
         assert(messages.size()==size_t(enabled));
-        if(enabled) assert(messages[0].find("layer=background-scope")!=std::string::npos);
+        if(enabled) {
+            assert(messages[0].find("layer=background-scope")!=std::string::npos);
+            std::puts(messages[0].c_str());
+        }
     }
     Cmd_line::trace=0;
     SysSet::detail=false;
@@ -276,7 +327,11 @@ int main() {
                             "-fsanitize=undefined", "-fno-sanitize-recover=all",
                             "-I", str(ROOT / "source/engine/1sp"), str(src), "-o", str(exe)],
                            check=True, timeout=30)
-            subprocess.run([str(exe)], check=True, timeout=10)
+            result = subprocess.run([str(exe)], check=True, timeout=10,
+                                    capture_output=True, text=True)
+            report = validate(result.stdout.splitlines(), expanded=True)
+            self.assertGreater(report["matching_layers"]["fog"], 0)
+            self.assertGreater(report["matching_layers"]["cloud"], 0)
 
 
 if __name__ == "__main__":
