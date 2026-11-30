@@ -294,7 +294,7 @@ jobs:
               fail() {
                 echo "::error::$renderer prediction validation: $1"
                 if [[ -f "$log" ]]; then
-                  grep -E 'RESTARTTRACE|PREDICTTRACE|PREDICTSTATE|SIGSEGV|Program received signal|exited|strict indexed GPU scene active|prediction enabled:' "$log" | tail -n 40 || true
+                  grep -E 'CADENCETRACE|RESTARTTRACE|PREDICTTRACE|PREDICTSTATE|SIGSEGV|Program received signal|exited|strict indexed GPU scene active|prediction enabled:' "$log" | tail -n 40 || true
                   tail -n 30 "$log" || true
                 fi
                 exit 1
@@ -303,7 +303,7 @@ jobs:
               PREDICTION_CAPTURE=1 PREDICTION_GDB=1 timeout 180s xvfb-run -a bash tests/prediction_input.sh \
                 "$log" "$expected" build/linux-gcc/source/Release/firefight \
                 --data "$PWD/data" --pref "$pref" --quit-after 90 \
-                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
+                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 cadence_trace=1 \
                 prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
                 restart_test_autostart=1 restart_test_tick=120 || fail 'input driver or game exit failed'
@@ -314,6 +314,8 @@ jobs:
               grep -Eq 'PREDICTSTATE unchanged frame=[0-9]+' "$log" || fail 'authoritative-state marker missing'
               grep -Eq 'FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=' "$log" || fail 'sync trace missing'
               grep -Eq 'STATETRACE [0-9]+ [0-9]+ [0-9]+' "$log" || fail 'state trace missing'
+              python3 tests/check_cadence.py "$log" "$expected" > "$pref/cadence-summary.txt" || fail 'cadence evidence invalid or insufficient'
+              cat "$pref/cadence-summary.txt" || fail 'cadence summary missing'
               if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
                 fail 'unexpected SDL renderer'
               fi
