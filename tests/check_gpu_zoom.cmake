@@ -8,11 +8,13 @@ foreach(wide IN ITEMS 0 1)
     set(dir "${PREF}/wide${wide}_zoom${zoom}")
     file(REMOVE_RECURSE "${dir}")
     file(MAKE_DIRECTORY "${dir}")
+    # Mesa software GL needs more than 360s for the full widescreen replay.
+    # CI reached 4103/4278 matching ticks at the former limit; retain full replay coverage.
     execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${dir}"
       --fast --demo level1 gl=1 gpu_native=1 gpu_indexed=0 gpu_zoom_replay_test=1
       zoom=${zoom} widescreen=${wide} fullscreen=0 scale=1 smooth=2 sos_none=1
       replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 mission_render_every=1
-      RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 360)
+      RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 540)
     file(WRITE "${dir}/stdout.log" "${stdout_log}")
     file(WRITE "${dir}/stderr.log" "${stderr_log}")
     set(log "${stdout_log}\n${stderr_log}")

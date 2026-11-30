@@ -396,7 +396,8 @@ if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
       COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
         -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_zoom_level1
         -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_zoom.cmake)
-    set_tests_properties(gpu_zoom_level1 PROPERTIES TIMEOUT 2400 RUN_SERIAL TRUE)
+    # Six cases at up to 540s each, plus trace processing.
+    set_tests_properties(gpu_zoom_level1 PROPERTIES TIMEOUT 3300 RUN_SERIAL TRUE)
   endif()
   # Keep level1 as the first gate; extended cases are individually selectable.
   option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)
