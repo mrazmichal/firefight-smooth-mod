@@ -101,3 +101,47 @@ jobs:
             build/linux-gcc/**/gpu_title_parity/
             build/linux-gcc/**/gpu_demo_*_parity/
           if-no-files-found: warn
+
+  # Independent, opt-in C06 evidence. Keep the existing full-rate parity job
+  # unchanged; this probe deliberately makes no timing/motion acceptance claim.
+  native-capture:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-capture]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - width: 2560
+            height: 1440
+            art_scale: 2
+          - width: 3840
+            height: 2160
+            art_scale: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Build game
+        run: |
+          cmake --preset linux-gcc
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Native capture probe (full A09 replay, sparse rendering)
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' cmake \
+            -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" -DDATA="$PWD/data" \
+            -DPREF="$PWD/build/linux-gcc/gpu_native_level1_capture_${{ matrix.height }}" \
+            -DDRAWABLE_W=${{ matrix.width }} -DDRAWABLE_H=${{ matrix.height }} \
+            -DART_SCALE=${{ matrix.art_scale }} -DCAPTURE_PROBE=ON -P tests/check_gpu_native.cmake
+      - name: Preserve capture probe evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-capture-${{ matrix.height }}
+          path: build/linux-gcc/gpu_native_level1_capture_${{ matrix.height }}/
+          if-no-files-found: warn
