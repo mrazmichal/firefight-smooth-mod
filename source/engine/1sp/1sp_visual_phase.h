@@ -138,6 +138,10 @@ struct PredictionEligibility {
   bool supported_motion=false;
   double elapsed=0, tick_duration=0;
 };
+// Only the two input modes with non-consuming live snapshots are supported.
+inline bool prediction_input_supported(int device,bool ignored,bool net_message) {
+  return (device==0 || device==1) && !ignored && !net_message;
+}
 inline bool prediction_allowed(const PredictionEligibility& p) {
   return p.requested && p.timed && p.consecutive && p.local_ship && p.focused &&
     !p.demo && !p.network && !p.paused && !p.menu && p.supported_motion &&

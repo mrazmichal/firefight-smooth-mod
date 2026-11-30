@@ -411,7 +411,9 @@ void Smooth::begin_frame(int after_step)
         policy.network=NoNet::is_network_mode();
         policy.paused=Game::get_paused()!=0;
         policy.menu=Menu::in_use()!=0;
-        policy.supported_motion=true; // predict_visual checks mode, device and shake.
+        policy.supported_motion=ff_render::prediction_input_supported(
+          SysSet::get(SysSet::INPUT_DEVICE),KbdStat::prediction_input_ignored(),NetMsg::in_use()!=0);
+        // predict_visual additionally checks ship mode, life and shake.
         policy.elapsed=last_frame-tick_time;
         policy.tick_duration=tick_seconds();
         if(ff_render::prediction_allowed(policy)) {

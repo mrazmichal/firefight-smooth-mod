@@ -731,5 +731,14 @@ int main()
         if(ff_render::prediction_sprite_phase(a,3,dirs,256)!=3+((a+128/dirs)%256)*dirs/256) return 234;
     }
   }
+  // Unsupported/unknown devices and input suppression must fall back.
+  for(int device=-2;device<=4;++device)
+    for(bool ignored : {false,true}) for(bool message : {false,true}) {
+      ff_render::PredictionEligibility p;
+      p.requested=p.timed=p.consecutive=p.local_ship=p.focused=true;
+      p.tick_duration=0.033; p.elapsed=0.01;
+      p.supported_motion=ff_render::prediction_input_supported(device,ignored,message);
+      if(ff_render::prediction_allowed(p)!=((device==0||device==1)&&!ignored&&!message)) return 235;
+    }
   return 0;
 }

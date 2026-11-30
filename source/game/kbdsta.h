@@ -158,6 +158,7 @@ class KbdStat
    static void  clear_demo_mode(void);
    static void  reinitframes(void)         {check_init();frame_numb=0;}
    static void  dump(void);
+   static bool  prediction_input_ignored(void) {return ignore_my!=0;}
    static void  set_ignore(void)           {check_init();ignore_my=1;}
    static void  disable_ignore(void)       {check_init();ignore_my=0;}
    static int   run(unsigned sync=0);

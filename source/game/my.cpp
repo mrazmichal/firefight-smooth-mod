@@ -1142,8 +1142,9 @@ struct VisualMotion : public Move
 
 bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading)
 {
+  const int device=SysSet::get(SysSet::INPUT_DEVICE);
   if ((mode!=USER&&mode!=TURBO)||shake_time||!is_alive()||
-      id!=NoNet::get_this_id()||SysSet::get(SysSet::INPUT_DEVICE)==2)
+      id!=NoNet::get_this_id()||(device!=0&&device!=1))
     return false;
   VisualMotion m(*this,*this);
   const int turbo=!!SysSet::get(SysSet::AUTORUN)!=
@@ -1159,7 +1160,7 @@ bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long 
   if ((right&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeRight]))) m.strafe_right();
   const int forward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveForward]);
   const int backward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveBack]);
-  const int mouse=SysSet::get(SysSet::INPUT_DEVICE)==1&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_GotoMouse]);
+  const int mouse=device==1&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_GotoMouse]);
   if (forward) { m.faster(); if(turbo) m.faster(); }
   else if (backward) { m.rear_faster(); if(turbo) m.rear_faster(); }
   if (mouse)
