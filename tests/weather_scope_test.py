@@ -1,0 +1,203 @@
+"""Exercise actual fog/cloud presentation methods with a recording Screen."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def body(signature):
+    source = (ROOT / "source/game/neutral.cpp").read_text()
+    start = source.index(signature)
+    return source[start:source.index("\n}", start) + 2]
+
+
+class WeatherScopeTest(unittest.TestCase):
+    def test_weather_scope(self):
+        source = r'''
+#include "1sp_visual_phase.h"
+#include <cassert>
+#include <set>
+#include <tuple>
+#include <vector>
+#include <cstdlib>
+struct Mp { static constexpr int SX=320,SY=200; };
+struct Video { inline static int wide_extra=0; };
+struct Background { static constexpr int smooth_margin=16; };
+struct SysSet {
+    enum { DETAIL_LEVEL };
+    inline static bool detail=true;
+    static bool get(int) { return detail; }
+};
+struct Smooth {
+    inline static bool enabled=true;
+    inline static int scale=2;
+    inline static double dx=0,dy=0;
+    static bool active() { return enabled; }
+    static int pixels_per_unit() { return scale; }
+    static double parallax_delta(double,int,int axis) { return axis?dy:dx; }
+    static int ifloor(double x) { return int(std::floor(x)); }
+    static int parallax_fine(double m,int w,int a) {
+        return -ifloor(scale*parallax_delta(m,w,a)+0.5);
+    }
+};
+namespace ff_render {
+struct ScopedRenderTarget {
+    inline static bool native=true;
+    static bool nativeOwns(int) { return native; }
+};
+}
+struct Phase { int l=-4,r=4,u=-3,d=3; };
+struct Sprite { Phase p[2]; Phase& operator[](int i) { return p[i]; } };
+struct Spr { enum { with_tool,with_tsphard }; };
+struct Screen {
+    int ox=17,oy=-23,sx=320,sy=200,visual_offset_x=0,visual_offset_y=0;
+    int fx=0,fy=0;
+    long long dx=0,dy=0;
+    struct Draw { int x,y,phase,fx,fy; long long dx,dy; };
+    std::vector<Draw> draws;
+    int render_view() { return 1; }
+    void origin(int x,int y) { ox=x; oy=y; }
+    void set_fine(int,int,int x,int y) { fx=x; fy=y; dx=dy=0; }
+    void set_fine_exact(int,int,int x,int y,long long a,long long b) {
+        fx=x; fy=y; dx=a; dy=b;
+    }
+    void clear_fine() { fx=fy=0; dx=dy=0; }
+    void shape(int x,int y,Sprite&,int phase,int,void*) {
+        assert(!ox && !oy);
+        draws.push_back({x,y,phase,fx,fy,dx,dy});
+    }
+    void put(int x,int y,Sprite& s,int p,int mode,void* tool) {
+        shape(x,y,s,p,mode,tool);
+    }
+};
+struct Fog {
+    int x=0,y=0,visual_x=0,visual_y=0,visual_fx=0,visual_fy=0;
+    int xsize=320,ysize=200,wx=0,wy=0;
+    double mx=1,my=1;
+    void* tools[2]={};
+    Sprite sprite;
+    int get_phases_num() { return 2; }
+    Sprite& get_sprite() { return sprite; }
+    void prepare_visual();
+    void draw_object(Screen&,int);
+};
+struct Cloud {
+    struct Elm { int x,y; float vx,vy; int spr; };
+    struct VisualOffset { int fx,fy; };
+    Elm cloud[2]={{0,0,1.2f,1.7f,0},{10,20,1.7f,1.2f,1}};
+    VisualOffset visual_offsets[2]{};
+    int max=2,overscan=10,wx=0,wy=0,tsp=0;
+    double mx=1,my=1;
+    Sprite sprite;
+    Sprite& get_sprite() { return sprite; }
+    void prepare_visual();
+    void draw_object(Screen&,int);
+};
+'''
+        for signature in ("static void weather_margins(", "void Fog::prepare_visual(",
+                          "void Fog::draw_object(", "void Cloud::prepare_visual(",
+                          "void Cloud::draw_object("):
+            source += "\n" + body(signature) + "\n"
+        source += r'''
+using Key=std::tuple<int,int,int>;
+static void restored(const Screen& s) {
+    assert(s.ox==17 && s.oy==-23 && !s.fx && !s.fy && !s.dx && !s.dy);
+}
+static std::set<Key> expected_copies(int x,int y,int px,int py,int ex,int ey,int phase) {
+    std::set<Key> out;
+    // Independent brute-force periodic enumeration, not weather_repeats.
+    for(int i=-12;i<=12;++i) for(int j=-12;j<=12;++j) {
+        int a=x+i*px,b=y+j*py;
+        if(a>=-ex-20 && a<320+ex+20 && b>=-ey-19 && b<200+ey+19)
+            out.emplace(a,b,phase);
+    }
+    return out;
+}
+int main() {
+    for(int scale:{2,4,6,8}) for(double delta:{-640.125,-320.0,-0.125,0.0,0.125,320.0,640.125}) {
+        Smooth::scale=scale; Smooth::dx=delta; Smooth::dy=-delta;
+        for(int anchor:{0,1,319}) {
+            Fog f; f.x=anchor; f.y=anchor%200;
+            f.prepare_visual();
+            for(bool expanded:{false,true}) {
+                Screen s;
+                Video::wide_extra=0;
+                if(expanded) { s.sx=480; s.sy=300; s.visual_offset_x=80; s.visual_offset_y=50; }
+                f.draw_object(s,0);
+                restored(s);
+                const long long unit=scale*65536LL;
+                const long long dx=static_cast<long long>(-unit*delta),dy=-dx;
+                // Brute-force equivalent periodic anchor in [0, period).
+                int x=f.x,y=f.y;
+                while(x*unit+dx<0) x+=320;
+                while(x*unit+dx>=320*unit) x-=320;
+                while(y*unit+dy<0) y+=200;
+                while(y*unit+dy>=200*unit) y-=200;
+                std::set<Key> want,got;
+                for(int phase=0;phase<2;++phase) {
+                    if(expanded) {
+                        auto copies=expected_copies(x,y,320,200,80,50,phase);
+                        want.insert(copies.begin(),copies.end());
+                    } else for(int i:{0,-1}) for(int j:{0,-1})
+                        want.emplace(x+i*320,y+j*200,phase);
+                }
+                for(auto d:s.draws) {
+                    assert(d.dx==dx && d.dy==dy);
+                    assert(got.emplace(d.x,d.y,d.phase).second);
+                }
+                assert(got==want);
+                assert(f.x==anchor && f.y==anchor%200);
+            }
+        }
+    }
+    for(int scale:{2,4,6,8}) for(double delta:{-1.125,-0.125,0.0,0.125,1.125}) {
+        Smooth::scale=scale; Smooth::dx=delta; Smooth::dy=-delta;
+        Cloud c;
+        c.prepare_visual();
+        for(bool native:{false,true}) for(bool expanded:{false,true}) {
+            ff_render::ScopedRenderTarget::native=native;
+            Screen s;
+            if(expanded) { s.sx=480; s.sy=300; s.visual_offset_x=80; s.visual_offset_y=50; }
+            c.draw_object(s,0);
+            restored(s);
+            std::set<Key> want,got;
+            for(int i=0;i<2;++i) {
+                const auto& t=c.cloud[i];
+                if(expanded) {
+                    auto copies=expected_copies(t.x,t.y,340,220,80,50,i);
+                    want.insert(copies.begin(),copies.end());
+                } else want.emplace(t.x,t.y,i);
+            }
+            for(auto d:s.draws) {
+                auto& t=c.cloud[d.phase];
+                assert(d.fx==-int(std::floor(scale*t.vx*delta+0.5)));
+                assert(d.fy==-int(std::floor(scale*t.vy*(-delta)+0.5)));
+                assert(d.dx==(native?static_cast<long long>(-scale*65536.0*t.vx*delta):0));
+                assert(d.dy==(native?static_cast<long long>(scale*65536.0*t.vy*delta):0));
+                assert(got.emplace(d.x,d.y,d.phase).second);
+            }
+            assert(got==want);
+            assert(c.cloud[0].x==0 && c.cloud[0].y==0 && c.cloud[1].x==10 && c.cloud[1].y==20);
+        }
+    }
+    SysSet::detail=false;
+    Fog f; Cloud c; Screen s;
+    f.draw_object(s,0); c.draw_object(s,0);
+    assert(s.draws.empty()); restored(s);
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "weather.cpp"
+            exe = Path(tmp) / "weather"
+            src.write_text(source)
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all",
+                            "-I", str(ROOT / "source/engine/1sp"), str(src), "-o", str(exe)],
+                           check=True, timeout=30)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()
