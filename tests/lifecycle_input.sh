@@ -4,9 +4,19 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
-zoom=100
-if [[ "$expected" == gpu-gl ]]; then zoom=150; fi
-set -- "$@" "zoom=$zoom" widescreen=0
+requested=${LIFECYCLE_ZOOM:-}
+if [[ -z "$requested" ]]; then
+  requested=100
+  if [[ "$expected" == gpu-gl ]]; then requested=150; fi
+fi
+case "$expected:$requested" in
+  gpu-gl:default) zoom=100 ;;
+  gpu-gl:100|gpu-gl:125|gpu-gl:150|cpu-gl:100|cpu-sdl:100)
+    zoom=$requested
+    set -- "$@" "zoom=$zoom" ;;
+  *) echo "Unsupported lifecycle backend/zoom: $expected:$requested" >&2; exit 2 ;;
+esac
+set -- "$@" widescreen=0
 "$@" >"$log" 2>&1 &
 game=$!
 cleanup() {
