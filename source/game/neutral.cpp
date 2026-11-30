@@ -1221,15 +1221,16 @@ void Rain::draw_object(Screen& screen,int plane)
   //screen.print(160,185,"weather=%d,ltime=%d,time=%d",weather_level,ltime,time);
 
 
+  int ex,ey; weather_margins(screen,ex,ey);
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
     if (ltime>75)
     {
-      screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[0],-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
     }
     else
     {
-      screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+      screen.rectangle(*tool[1],-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
     }
   }
   else

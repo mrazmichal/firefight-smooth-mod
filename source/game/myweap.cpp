@@ -461,7 +461,12 @@ void MyBomb::draw_object(Screen& screen,int plane)
         int orgx=screen.ox;
         int orgy=screen.oy;
         screen.origin(0,0);
-        screen.rectangle(Tools::tool[phs],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+        int ex=Video::wide_extra,ey=0;
+        if(screen.visual_offset_x || screen.visual_offset_y) {
+          ex+=(screen.sx-Mp::SX-2*Video::wide_extra+1)/2;
+          ey=(screen.sy-Mp::SY+1)/2;
+        }
+        screen.rectangle(Tools::tool[phs],-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
         screen.origin(orgx,orgy);
       }
     }

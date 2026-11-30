@@ -211,10 +211,10 @@ public Visible
    float mx,my;
    void look_at(Screen &screen,int x,int y,int dx,int dy);
    void look_at(Screen &screen,int x,int y,int dx,int dy,Tool *tool);
-   enum {smooth_margin=16};  // mods: smooth scrolling, units drawn past each edge
    int visual_fx,visual_fy;
    int smooth_fine(double mul,int w,int vertical);  // mods: smooth scrolling
   public:
+   enum {smooth_margin=16};  // visual overscan shared by weather renderers
    Background(void);
    virtual ~Background(void);
    virtual void prepare_visual(void);
