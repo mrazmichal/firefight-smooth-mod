@@ -40,5 +40,19 @@ class FrameTraceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid FRAMETRACE row"):
                     parse(valid + "\n" + suffix)
 
+    def test_error_locations(self):
+        valid = "FRAMETRACE 1 2 1 1 0 2 3 4 5"
+        cases = (
+            ("FRAMETRACE", "invalid FRAMETRACE row"),
+            ("FRAMETRACE 2 x 0 1 10 0 0 0 0", "invalid FRAMETRACE number"),
+            ("FRAMETRACE 2 2 0 nan 10 0 0 0 0", "invalid FRAMETRACE values"),
+            ("FRAMETRACE 3 2 0 1 10 0 0 0 0", "missing or duplicate frame sequence"),
+            ("FRAMETRACE 1 2 0 1 10 0 0 0 0", "first interval must be zero"),
+        )
+        for row, reason in cases:
+            with self.subTest(row=row):
+                with self.assertRaisesRegex(ValueError, "line 4: " + reason):
+                    parse("startup\n" + valid + "\nother log\n" + row)
+
 if __name__ == "__main__":
     unittest.main()
