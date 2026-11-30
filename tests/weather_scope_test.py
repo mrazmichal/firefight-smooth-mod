@@ -24,7 +24,15 @@ class WeatherScopeTest(unittest.TestCase):
 #include <cstdlib>
 struct Mp { static constexpr int SX=320,SY=200; };
 struct Video { inline static int wide_extra=0; };
-struct Background { static constexpr int smooth_margin=16; };
+struct Screen;
+struct Background {
+    static constexpr int smooth_margin=16;
+    int wx=0,wy=0,visual_fx=0,visual_fy=0;
+    double mx=1,my=1;
+    int smooth_fine(double,int,int);
+    void prepare_visual();
+    void set_visual_origin(Screen&,int,int);
+};
 struct SysSet {
     enum { DETAIL_LEVEL };
     inline static bool detail=true;
@@ -98,7 +106,8 @@ struct Cloud {
 '''
         for signature in ("static void weather_margins(", "void Fog::prepare_visual(",
                           "void Fog::draw_object(", "void Cloud::prepare_visual(",
-                          "void Cloud::draw_object("):
+                          "void Cloud::draw_object(", "void Background::prepare_visual(",
+                          "void Background::set_visual_origin(", "int Background::smooth_fine("):
             source += "\n" + body(signature) + "\n"
         source += r'''
 using Key=std::tuple<int,int,int>;
@@ -180,6 +189,22 @@ int main() {
             }
             assert(got==want);
             assert(c.cloud[0].x==0 && c.cloud[0].y==0 && c.cloud[1].x==10 && c.cloud[1].y==20);
+        }
+    }
+    // Clamp independently on each axis, including either side of the limit.
+    for(int scale:{2,4,6,8}) for(double delta:{-32.,-16.125,-16.,-15.875,0.,15.875,16.,16.125,32.}) {
+        Smooth::scale=scale; Smooth::dx=delta; Smooth::dy=-delta;
+        Background bg;
+        bg.prepare_visual();
+        for(bool native:{false,true}) {
+            ff_render::ScopedRenderTarget::native=native;
+            Screen s;
+            bg.set_visual_origin(s,-16,-16);
+            const int limit=16*scale;
+            assert(s.fx==std::clamp(-int(std::floor(scale*delta+0.5)),-limit,limit));
+            assert(s.fy==std::clamp(-int(std::floor(-scale*delta+0.5)),-limit,limit));
+            const long long exact=static_cast<long long>(std::clamp(-delta,-16.,16.)*scale*65536);
+            assert(s.dx==(native?exact:0) && s.dy==(native?-exact:0));
         }
     }
     SysSet::detail=false;
