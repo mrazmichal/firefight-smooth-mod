@@ -768,6 +768,32 @@ static int scoped_zoom_projection()
 
 // An expanded logical root is a GPU command coordinate space, not a
 // larger physical framebuffer. The full root maps once, including margins.
+static int zoom_hud_wide_projection()
+{
+  using namespace ff_render;
+  auto logical=std::make_shared<SurfaceStorage>(854,400,854,Role::cpu);
+  auto physical=std::make_shared<SurfaceStorage>(1281,600,1281,Role::visual);
+  const SurfaceView l(logical),p(physical);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(1281,600,0,0,1281,600,427,200,viewport)) return 219;
+  for(int percent=100;percent<=150;++percent) {
+    const auto z=zoom_extent(427,200,percent);
+    // Widescreen stock panel anchors: 107-pixel margin on each side.
+    Command hud(Operation::rectangle,l);
+    hud.area={107,0,640,400};
+    Command out(Operation::rectangle,p);
+    if(!project_native_legacy_command(hud,p,viewport,854,400,out,NativeProjectionScope::hud,percent))
+      return 220;
+    const int expected_w=int(std::floor(640.0*1281/(2*z.width)+0.5));
+    if(std::abs(out.area.w-expected_w)>1 ||
+       std::abs(2*out.area.x+out.area.w-1281)>1 ||
+       std::abs(2*out.area.y+out.area.h-600)>1) return 221;
+    if(!project_native_legacy_command(hud,p,viewport,854,400,out,NativeProjectionScope::overlay,percent)||
+       out.area.h!=600||out.area.y!=0||std::abs(out.area.w-960)>1) return 222;
+  }
+  return 0;
+}
+
 static int expanded_world_root_projection()
 {
   using namespace ff_render;
@@ -1751,6 +1777,7 @@ int main(int argc, char** argv)
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=scoped_zoom_projection(); if(result) std::cerr<<"scoped_zoom_projection failed: "<<result<<"\n"; }
     if (!result) { result=expanded_world_binding(); if(result) std::cerr<<"expanded_world_binding failed: "<<result<<"\n"; }
+    if (!result) { result=zoom_hud_wide_projection(); if(result) std::cerr<<"zoom_hud_wide_projection failed: "<<result<<"\n"; }
     if (!result) { result=expanded_world_root_projection(); if(result) std::cerr<<"expanded_world_root_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }

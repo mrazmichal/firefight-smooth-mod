@@ -383,6 +383,18 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
   return true;
 }
 
+// Called only after a successful expanded world pass. Keep the original
+// stock Screen and HUD coordinates; project once, not via a resized surface.
+void Video::draw_zoom_hud(Screen& stock,int percent,void (*draw)(Screen&))
+{
+  if(!native_backend || &stock!=&last_screen || !draw ||
+     !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
+    throw std::logic_error("native HUD requires stock root");
+  ff_render::NativeCommandBackend::ProjectionScope scope(
+    *native_backend,ff_render::NativeProjectionScope::hud,percent);
+  draw(stock);
+}
+
 void    VD_sdl::init(int x, int y)
 {
   width=x;

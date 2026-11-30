@@ -140,8 +140,8 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto d=logical.destination.rect;
   const double ux=viewport.world_w/picture_w,uy=viewport.world_h/picture_h;
   if(!std::isfinite(ux)||!std::isfinite(uy)||ux<=0||uy<=0) return false;
-  // Keep stock overlay projection separate. HUD anchors are integrated in
-  // Z5; until then HUD uses the centered stock rectangle at world scale.
+  // The HUD retains stock logical anchors and is projected exactly once
+  // into the centered stock rectangle. Overlays ignore world zoom.
   int extent_w=picture_w,extent_h=picture_h;
   // An explicitly expanded world root already includes both zoom margins.
   // Its commands and clips are root-local; applying the centered offset a
