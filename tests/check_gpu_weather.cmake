@@ -96,8 +96,9 @@ foreach(backend IN ITEMS cpu native)
       set(cpu_${kind} "${trace}")
     endif()
   endforeach()
+  # MESSAGE weather rows are written to the game log, not stdout.
   execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_weather_trace.py"
-    "${dir}/stdout.log" --require fog ${scope}
+    "${dir}/Firefght.log" --require fog ${scope}
     RESULT_VARIABLE weather_result OUTPUT_FILE "${dir}/weather-report.json" ERROR_VARIABLE weather_error)
   if(NOT "${weather_result}" STREQUAL "0")
     message(FATAL_ERROR "${backend}: fog evidence missing or invalid: ${weather_error}")
