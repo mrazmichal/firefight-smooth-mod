@@ -1133,6 +1133,15 @@ static int expanded_world_binding()
       const auto margin=e.subview({12,0,3,2});
       Command clipped(Operation::rectangle,margin);
       clipped.area={-1,-1,5,4}; clipped.color=44;
+      // Ordinary rectangle commands must already be clipped by Screen.
+      // Keep that contract (also enforced by CpuBackend).
+      Command rejected(Operation::rectangle,p);
+      if(project_native_legacy_command(clipped,p,viewport,15,12,rejected,
+          NativeProjectionScope::world,150,true)) return 219;
+      // Exact-origin rectangles intentionally retain their unclipped extent
+      // until physical projection. Exercise the original clipping oracle.
+      clipped.logicalRectangleOrigin=true;
+      clipped.logicalX16=-65536; clipped.logicalY16=-65536;
       ScopedRenderTarget::execute(clipped,cpu);
       // A one-unit world marker at a fractional anchor must retain the
       // expanded projection through the subsequent HUD and overlay draws.
