@@ -4,10 +4,10 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 26; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 13; VERIFYING: 37; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 27; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 13; VERIFYING: 36; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 26/101 (25.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E10–E11 / akceptace A–F** (G01 až po GPU-first gate). E10–E11: CPU/GPU gameplay validace PASS, běžný opt-in a vizuální akceptace pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace.
+- Akceptovaný progres: 27/101 (26.7 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Aktuální krok: **E10–E11 / akceptace A–F** (G01 až po GPU-first gate). E10–E11: CPU/GPU gameplay validace PASS, běžný opt-in a vizuální akceptace pending; E12 A09 a lokální stav PASS; F01–F02 jsou nezávislá diagnostika. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09–B10 a C03–C05 čekají na Linux/GLES ověření.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
@@ -39,7 +39,7 @@
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
-| B | P0 | 8/11 | Indexed GPU a lifecycle |
+| B | P0 | 9/11 | Indexed GPU a lifecycle |
 | C | P0 | 2/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 1/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 1/12 | Aktivní predikce |
@@ -153,7 +153,7 @@ Kontrola: adaptovat 34; odmítnout 3; převzít 4; již přítomno 8; odložit 2
 | B08 | DONE | Ověřit smrt a restart GPU | Strict GPU běžná mise | Nejméně 3 cykly bez černé obrazovky a fallbacku; log. | 4/4 strict GPU restart PASS na feac977 [CI 46451270840](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46451270840), potvrzeno na beb8d31 [CI 46452718590](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46452718590). Samostatné instance; bez důkazu všech mezilehlých snímků. |
 | B09 | VERIFYING | Ověřit pause/menu a přechody | game.cpp, GPU lifecycle | Návrat z pause/menu a přechod mise zachovají správný obraz. | X11 smoke CPU GL/SDL a strict GPU vyžaduje nové ordered Pause/Pause/Esc/Esc submissions; screenshot skutečného okna po každém stavu, zákaz uniformního obrazu, CI artefakt. Runtime, vizuální správnost a přechod mezi různými misemi pending (viz Evidence B09). |
 | B10 | VERIFYING | Ověřit resize a generation invalidation | 1sp_gl.cpp, 1sp_vdrv.cpp, cache | Po resize se vytvoří správná generace, žádná stale reference; test. | GL resize fixture PASS [46495016370](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46495016370); X11 runtime guard a A→B→A test 276b70f neprovedeny ([46506658460](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46506658460), vcpkg HTTP 618). Bootstrap 3 pokusy, lokální mock 5/5 PASS; skutečný download, resize a GLES pending. |
-| B11 | VERIFYING | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | [CI 46493232717](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717) b36a490: JSPI/Asyncify context 2/2 PASS; restart 12/12 PASS. Nový guard všech 5 transfer counterů od loss přes rebuild až po první gameplay-present; browser vyžaduje ordered zero-delta marker. Test parseru doplněn, nové CI pending. |
+| B11 | DONE | Ověřit obnovu kontextu | Existující GPU browser restart/context diagnostika | Ztracený kontext obnoven plným redraw; ne starými CPU pixely; pokud prostředí nedovolí, BLOCKED. | [CI 46506093845](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46506093845) aa6a3ca: JSPI/Asyncify context 2/2 PASS, ordered loss/restore/redraw a nulové delty všech 5 transfer counterů, neuniformní capture; restart 12/12 PASS. Následné resize guardy nemění recovery kontrakt (6b6ed45). |
 
 ### Evidence B01 — vlastnictví ploch (2026-11-30)
 
