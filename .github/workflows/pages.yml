@@ -1,6 +1,6 @@
 name: Pages
 
-# Build stable and experimental games in one Pages deployment.
+# Build stable automatically; refresh GPU snapshot only on request.
 on:
   workflow_dispatch:
   push:
@@ -18,21 +18,13 @@ permissions:
 # Serialize deployments from all branches.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     strategy:
       matrix:
-        include:
-          - ref: main
-            variant: stable
-          - ref: experimental/mission-render-separation
-            variant: experimental
-          - ref: feature/active-prediction
-            variant: active-prediction # Includes live prediction error telemetry
-          - ref: gpuConversionIntegration
-            variant: gpu
+        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot') && '[{"ref":"main","variant":"stable"},{"ref":"gpuConversionIntegration","variant":"gpu"}]' || '[{"ref":"main","variant":"stable"}]') }}
     runs-on: ubuntu-24.04
     env:
       EMSDK: /opt/emsdk
@@ -161,24 +153,37 @@ jobs:
   assemble:
     needs: build
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REFRESH_GPU: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Configure on-demand GPU Pages and publish initial snapshot' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: web-stable
           path: site
       - uses: actions/download-artifact@v4
-        with:
-          name: web-experimental
-          path: site/experimental
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-active-prediction
-          path: site/active-prediction
-      - uses: actions/download-artifact@v4
+        if: env.REFRESH_GPU == 'true'
         with:
           name: web-gpu
           path: site/gpu
-      - run: test -f site/index.html && test -f site/experimental/index.html && test -f site/active-prediction/index.html && test -f site/gpu/index.html
+      - name: Save requested GPU snapshot
+        if: env.REFRESH_GPU == 'true'
+        run: |
+          tar -czf "$RUNNER_TEMP/gpu-web.tar.gz" -C site/gpu .
+          if ! gh release view gpu-web-snapshot >/dev/null 2>&1; then
+            gh release create gpu-web-snapshot --target main --title 'GPU web snapshot' --notes 'Latest manually requested GPU Pages build.' --prerelease --latest=false
+          fi
+          gh release upload gpu-web-snapshot "$RUNNER_TEMP/gpu-web.tar.gz" --clobber
+      - name: Restore last requested GPU snapshot
+        if: env.REFRESH_GPU != 'true'
+        run: |
+          gh release download gpu-web-snapshot --pattern gpu-web.tar.gz --dir "$RUNNER_TEMP"
+          mkdir -p site/gpu
+          tar -xzf "$RUNNER_TEMP/gpu-web.tar.gz" -C site/gpu
+      - run: test -f site/index.html && test -f site/gpu/index.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
