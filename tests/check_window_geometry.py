@@ -88,6 +88,34 @@ def check_input(text, require_hidpi=False):
     return count, hidpi
 
 
+
+def check_paired(text):
+    """Match each native resize report to its immediately preceding input submission."""
+    pending = None
+    count = 0
+    for line in text.splitlines():
+        if "INPUTVIEWTRACE " in line:
+            match = INPUT.fullmatch(line.split("INPUTVIEWTRACE ", 1)[1].strip())
+            if not match:
+                raise ValueError("malformed INPUTVIEWTRACE")
+            values = tuple(map(int, match.groups()))
+            pending = (values[9:11], values[7:9])
+        elif "RESIZETRACE " in line:
+            match = ROW.fullmatch(line.split("RESIZETRACE ", 1)[1].strip())
+            if not match:
+                raise ValueError("malformed RESIZETRACE")
+            values = tuple(map(int, match.groups()))
+            if pending is None:
+                raise ValueError("resize without preceding input submission")
+            if pending != (values[:2], values[2:4]):
+                raise ValueError("resize/input geometry mismatch")
+            pending = None
+            count += 1
+    if not count:
+        raise ValueError("no paired resize submissions")
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
@@ -98,6 +126,7 @@ def main():
         for w, h, tw, th, g in check(text):
             print(f"{w}x{h} -> {tw}x{th}, generation {g}")
         count, hidpi = check_input(text, args.require_hidpi)
+        print(f"Paired resize submissions: {check_paired(text)}")
         print(f"Input viewports: {count}; non-1x: {hidpi}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
