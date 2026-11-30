@@ -212,7 +212,7 @@ jobs:
       - name: Build desktop prediction validation binary
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool
           cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=ON
           cmake --build --preset linux-gcc-release --target firefight
       - name: Exercise timed local mission and verify forecast samples
@@ -229,11 +229,13 @@ jobs:
               mkdir -p "$pref" || exit 1
               log="$pref/run.log"
               expected="$renderer-gl"
-              timeout 150s xvfb-run -a build/linux-gcc/source/Release/firefight \
-                --data "$PWD/data" --pref "$pref" --quit-after 45 \
+              printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini" || exit 1
+              timeout 150s xvfb-run -a bash tests/prediction_input.sh \
+                "$log" "$expected" build/linux-gcc/source/Release/firefight \
+                --data "$PWD/data" --pref "$pref" --quit-after 90 \
                 renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
                 fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
-                restart_test_autostart=1 restart_test_tick=120 2>&1 | tee "$log" || exit 1
+                restart_test_autostart=1 restart_test_tick=120 || exit 1
               grep -Fq 'prediction enabled: experimental desktop validation mode' "$log" || exit 1
               grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log" || exit 1
               # A startup message alone does not demonstrate an eligible forecast.
