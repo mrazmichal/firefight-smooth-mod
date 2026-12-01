@@ -78,9 +78,16 @@ addEventListener('visibilitychange', () => {
 // The engine consumes the sticky flag at a render boundary; no GL work in
 // this event handler. Restoration is not yet supported for persistent scenes.
 Module.ffGlContextLost = false;
+// Event epochs are observations only; restoration must not clear sticky loss.
+Module.ffGlLossEpoch = 0;
+Module.ffGlRestoredEpoch = 0;
 if (Module.canvas) {
   Module.canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     Module.ffGlContextLost = true;
+    ++Module.ffGlLossEpoch;
+  });
+  Module.canvas.addEventListener('webglcontextrestored', () => {
+    Module.ffGlRestoredEpoch = Module.ffGlLossEpoch;
   });
 }

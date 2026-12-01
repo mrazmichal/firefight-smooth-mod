@@ -5,6 +5,7 @@ on:
     paths:
       - 'source/engine/1sp/**'
       - 'source/compat/browser.*'
+      - 'web/pre.js'
       - 'source/game/game.cpp'
       - 'source/game/my.cpp'
       - 'source/game/my.h'
@@ -77,6 +78,11 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'gameplay_redraw_test.py'
+  browser-event-tracking:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tests/browser_gl_events_test.js
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
