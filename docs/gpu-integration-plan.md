@@ -112,6 +112,12 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - Standalone zoom harness regression workflow 46660078572 passed. The full zoom workflow had only been triggered by edits to its own YAML; the harness diagnostics added since the last failed wide replay were never exercised on the real game. 9f6119b adds the specific tests/check_gpu_zoom.cmake push path, preserving manual dispatch, six-case acceptance, existing budgets and no broad feature-triggered builds. New acceptance run 46660744441 observed at inspection; no passing result claimed.
 - Next: obtain setup failure log and retry if infrastructure-only; verify Radar restart/death and real zoom wide trace progress before further production feature stacking. Native resolution/midpoint, Node widescreen, context recovery, active prediction and final hardware acceptance remain open.
 
+### Direct desktop restart acceptance (2026-12-01)
+
+- 173cf0f changes desktop diagnostics to run both normal restart/death scenarios without GDB first; failed scenarios are retried under GDB for evidence only and cannot turn the original failure into success. Separate direct/GDB logs; per-process budget unchanged (180 s), step budget 14 minutes for up to four attempts. The release diagnostic build now requires successful setup and GL/debugger installation, while still running after a title/sanitizer failure.
+- Local bash syntax check and four mocked xvfb-run execution cases passed: both direct success, restart failure/GDB success, death failure/GDB failure, both direct failures. Verified exit codes and exact direct/GDB call sequence. These are control-flow tests, not actual GPU gameplay acceptance.
+- Radar repair browser build succeeded in 46660486352; browser scenarios still running at inspection. Previous desktop run 46660486257 failed setup. New desktop diagnostic run 46660948607 observed. Next require direct restart/death results, inspect failed logs if needed, and retain all parity/zoom gates.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
