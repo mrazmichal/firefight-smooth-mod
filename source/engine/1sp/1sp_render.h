@@ -174,8 +174,6 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
-  virtual void beginHalfHud(const SurfaceView&) { throw std::logic_error("half HUD unavailable"); }
-  virtual void endHalfHud() noexcept {}
   virtual bool expandedWorld(const SurfaceView&) const { return false; }
   virtual void worldMargins(const SurfaceView&,int& x,int& y) const { x=y=0; }
   virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) { throw std::logic_error("night mask unavailable"); }
