@@ -16,7 +16,9 @@ def measure(path):
     if cw < 320:
         raise ValueError('viewport too small')
     x0, y0 = (w-cw)//2, (h-ch)//2
-    points = [(x,y) for y in range(y0,y0+ch//10)
+    # Zooming scales the stock HUD about the viewport center. At 150%, a HUD
+    # element near the top can move to about 18% of the viewport height.
+    points = [(x,y) for y in range(y0,y0+ch//4)
               for x in range(x0+cw//4,x0+3*cw//4)
               if (lambda p: max(p[:2])>150 and p[2]<40)(image.getpixel((x,y)))]
     if not points:
@@ -41,6 +43,10 @@ def check(reference, sample, zoom):
     expected=reference['width']/reference['viewport_width']*sample['viewport_width']*100/zoom
     if abs(sample['width']-expected)>max(3,expected*0.04):
         raise ValueError('HUD width differs from inverse zoom')
+    reference_y=reference['top']/reference['viewport_height']
+    expected_top=(0.5+(reference_y-0.5)*100/zoom)*sample['viewport_height']
+    if abs(sample['top']-expected_top)>max(3,0.01*sample['viewport_height']):
+        raise ValueError('HUD vertical position differs from centered zoom')
 
 
 def main():
