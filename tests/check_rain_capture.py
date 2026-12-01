@@ -32,7 +32,7 @@ def traces(log: Path):
 
 
 def validate(root: Path):
-    rain_demo = root / 'rain3.rec'
+    rain_demo = (root / 'rain3.rec').resolve()
     if not rain_demo.is_file() or rain_demo.stat().st_size < 1_000:
         raise ValueError('fresh rain3 demo was not recorded from the disposable mission')
     fixture_mission = root / 'rain-data' / 'gray' / 'gray1m.tdf'
