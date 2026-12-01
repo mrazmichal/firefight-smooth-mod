@@ -512,8 +512,13 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
       -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
       $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
             --headless --fast --demo "${demo}" widescreen=1200)
+  set(wide_timeout 300)
+  if(name STREQUAL "level3" AND (WIN32 OR EMSCRIPTEN))
+    # Full-cadence widescreen rendering can take over 300s in unoptimized builds.
+    set(wide_timeout "$<IF:$<CONFIG:Debug>,600,300>")
+  endif()
   set_tests_properties(wide_${name} PROPERTIES
-    TIMEOUT 300)
+    TIMEOUT "${wide_timeout}")
 endforeach()
 
 # Mods: scale. Drawing at 3 times 640x400 with the fine positions (and the widescreen strips)
