@@ -48,6 +48,11 @@ int main() {
     blocked();
     assert(!reconstruction_gate.complete_redraw(generation-1));
     blocked();
+    assert(!reconstruction_gate.complete_redraw(generation));
+    assert(reconstruction_gate.begin_redraw(generation));
+    reconstruction_gate.abort_redraw();
+    assert(!reconstruction_gate.complete_redraw(generation));
+    assert(reconstruction_gate.begin_redraw(generation));
     assert(reconstruction_gate.complete_redraw(generation));
     device.present();
     assert(submissions==2 && checks==5);

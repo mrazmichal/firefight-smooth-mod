@@ -18,7 +18,7 @@ bool retire_lost_context(bool lost, int& active, Retire retire)
 // Reconstruction is not presentation readiness. Only an explicit complete
 // redraw of the same scene generation may authorize presentation.
 class ReconstructionGate {
-  enum class State { normal, lost, redraw, ready };
+  enum class State { normal, lost, awaiting_redraw, redraw, ready };
   State state=State::normal;
   unsigned long long generation=0;
 public:
@@ -26,8 +26,17 @@ public:
   bool rebuilt(unsigned long long next) {
     if(state!=State::lost || !next) return false;
     generation=next;
+    state=State::awaiting_redraw;
+    return true;
+  }
+  // Call only after initializing the entire reconstructed scene.
+  bool begin_redraw(unsigned long long current) {
+    if(state!=State::awaiting_redraw || current!=generation) return false;
     state=State::redraw;
     return true;
+  }
+  void abort_redraw() {
+    if(state==State::redraw) state=State::awaiting_redraw;
   }
   bool complete_redraw(unsigned long long current) {
     if(state!=State::redraw || current!=generation) return false;

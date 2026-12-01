@@ -34,6 +34,14 @@ int main()
   assert(!gate.can_present(2));
   assert(!gate.complete_redraw(1));
   assert(!gate.can_present(2));
+  assert(!gate.complete_redraw(2));
+  assert(!gate.begin_redraw(1));
+  assert(gate.begin_redraw(2));
+  assert(!gate.begin_redraw(2));
+  assert(!gate.can_present(2));
+  gate.abort_redraw();
+  assert(!gate.complete_redraw(2));
+  assert(gate.begin_redraw(2));
   assert(gate.complete_redraw(2));
   assert(gate.can_present(2));
   assert(!gate.can_present(3));
@@ -42,6 +50,7 @@ int main()
   assert(!gate.complete_redraw(2));
   assert(gate.rebuilt(3));
   assert(!gate.can_present(3));
+  assert(gate.begin_redraw(3));
   gate.lost(); // loss during reconstruction
   assert(!gate.complete_redraw(3));
   assert(!gate.can_present(3));
