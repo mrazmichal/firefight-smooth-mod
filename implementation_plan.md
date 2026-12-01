@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 52; TODO: 12; IN_PROGRESS: 7; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 28; DEFERRED: 0.
-- Implementační progres: 82/101 (81.2 %).
-- Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Celkem: 101 kroků; DONE: 55; TODO: 12; IN_PROGRESS: 5; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 27; DEFERRED: 0.
+- Implementační progres: 84/101 (83.2 %).
+- Akceptovaný progres: 55/101 (54.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2, nezávislá implementace a opt-in testy mohou běžet souběžně s akceptací A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -38,13 +38,13 @@
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 9/9 | Reprodukovatelný společný základ |
+| A | P0 | 8/9 | Reprodukovatelný společný základ |
 | B | P0 | 11/11 | Indexed GPU a lifecycle |
 | C | P0 | 10/15 | Nativní GPU geometrie a plynulost |
 | D | P1 | 6/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 5/12 | Aktivní predikce |
-| F | P1 | 10/15 | Diagnostika, výkon a desktop/web |
-| G | P2 | 0/19 | Native CPU jako alternativní backend |
+| F | P1 | 12/15 | Diagnostika, výkon a desktop/web |
+| G | P2 | 3/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
 
 ## A. Reprodukovatelný společný základ (P0)
@@ -267,10 +267,10 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 |---|---|---|---|---|---|
 | G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE před finální integrovanou akceptací; nezávislá G implementace a izolované opt-in testy povoleny dříve při splnění skutečných závislostí. | — |
 | G02 | VERIFYING | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | Explicit CPU view-local fixed-point metadata shared by CPU raster operations; existing GPU fields unchanged. CI pending. |
-| G03 | VERIFYING | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | Převzat donor 6396392: bounded RLE, pixel-center sampling, LUT a ordered shadow; explicitní CPU-only view-local geometry oddělená od GPU kontraktu. Donor fixtures adaptovány; CI vyžádáno, výsledek zatím nedoložen. G02 širší kontrakt zůstává otevřený. |
-| G04 | VERIFYING | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | Donor fractional rectangle/glyph/LUT and adapted fixture. CI pending. |
+| G03 | DONE | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | Převzat donor 6396392: bounded RLE, pixel-center sampling, LUT a ordered shadow; explicitní CPU-only view-local geometry oddělená od GPU kontraktu. Donor fixtures adaptovány;  G02 širší kontrakt zůstává otevřený. [Standalone 46571104444](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46571104444) na `7183023`: GCC/Clang ASan/UBSan PASS, render_surface: coverage, mirror, clip, padded stride, malformed RLE, pixel-center oracle a half-open seams. |
+| G04 | DONE | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | Donor fractional rectangle/glyph/LUT and adapted fixture.  [Standalone 46571104444](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46571104444) na `7183023`: GCC/Clang ASan/UBSan PASS, render_surface: fractional rectangle, glyph, destination LUT, clip a padding. |
 | G05 | VERIFYING | Převzít snapshot copy a sampled LUT | 1sp_render.h | Aliasy a source identity, nearest sampling a pořadí ověřeny. | Donor fractional copy/sampled LUT and overlap fixture. CI pending. |
-| G06 | VERIFYING | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | Ordered shadow donor raster and overlap/invalid source fixtures already ported in G03; acceptance pending. |
+| G06 | DONE | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | Ordered shadow donor raster and overlap/invalid source fixtures already ported in G03;  [Standalone 46571104444](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46571104444) na `7183023`: GCC/Clang ASan/UBSan PASS, render_surface: mode 4 ordered overlap, literal/fill traversal a neplatný source span. |
 | G07 | VERIFYING | Integrovat NativeCpuTarget | 1sp_native_cpu.h | Fyzická allocation, root identity, nested clip, projected command fixtures. | Donor NativeCpuTarget adapted to current CPU geometry and isolated scope; projection fixture. CI pending. |
 | G08 | IN_PROGRESS | Integrovat NativeCpuSession | 1sp_native_cpu.h, 1sp_vdrv.cpp | Reuse, resize transaction, zero-size a teardown fixtures. | Donor gated frame acquisition, RAII release, submission tracking and mission-exit restore integrated; runtime validation pending. |
 | G09 | IN_PROGRESS | Sjednotit scoped authority | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | CPU/GPU scope jsou výlučné; nezávislé work/collision plochy fungují. | Exclusive CPU/GPU scope, CPU authority and generation checks; Screen plot/glyph paths already use typed commands; runtime validation pending. |
