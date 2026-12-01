@@ -78,6 +78,12 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - Native drawable repair: e62d2ad honors the run-local fullscreen switch before window initialization (saved preference untouched); 878af9c preserves explicitly requested test window dimensions instead of applying automatic aspect fitting. Existing strict window validation remains. These are source fixes, not a passing replay result; re-run native drawable matrix and input/window regression tests. No golden or simulation changes.
 - Next: verify current head builds and native drawable matrix; obtain desktop restart stack trace and determine whether timeout cases are progressing or stalled from retained traces. Do not weaken acceptance or turn on gated features.
 
+### Desktop restart crash instrumentation (2026-12-01)
+
+- Standalone fixtures passed on 878af9c ([46658391783](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46658391783)); full CI/parity were pending at inspection. This does not certify the native drawable fix.
+- 6b5bd58 adds optional GDB execution to the existing desktop restart/death runner using the same game arguments, child-result and ordered restart/native-renderer assertions. 1476ec0 enables it in GPU crash diagnostics and prints failed scenario logs, retaining uploaded artifacts. No production or simulation changes and no relaxed test gates.
+- Next: inspect the new diagnostic backtrace (if the crash reproduces), identify the owning code and add a focused regression before fixing it. GDB execution can alter timing; a clean debugger run alone does not establish that the original crash is fixed. Native midpoint, wide zoom and Node timeouts remain open. New diagnostic changes not yet executed at inspection.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
