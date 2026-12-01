@@ -36,7 +36,7 @@ For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or
 | `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
 | `presentation=2` | Experimental local prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Web prediction remains gated. |
 
-The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini. Renderer, OpenGL, smooth scrolling, widescreen and desktop full screen accept one-run overrides of their saved `[Mods]` settings. Desktop full screen defaults to 1. Browser full screen requires a click and browser permission.
+The `[Mods]` section of `settings.ini` accepts `renderer=str:cpu`, `renderer=str:gpu` or `renderer=str:auto`. OpenGL, smooth scrolling, widescreen and desktop full screen use numeric settings such as `fullscreen=dword:0`. One-run options override those saved settings. Desktop full screen defaults to 1. Browser full screen requires a click and browser permission.
 
 | Startup configuration | Smooth and prediction | Gameplay zoom | Display |
 |---|---|---|---|
