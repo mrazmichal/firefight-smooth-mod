@@ -22,6 +22,7 @@ class NativeTimingTest(unittest.TestCase):
             "import pathlib, sys\n"
             "root = pathlib.Path(__file__).parent\n"
             "backend = 'native' if 'gpu_native=1' in sys.argv else 'cpu'\n"
+            "(root / (backend + '.args')).write_text('\\n'.join(sys.argv[1:]))\n"
             "print((root / (backend + '.log')).read_text(), end='')\n"
             "err = root / (backend + '.err')\n"
             "if err.exists(): print(err.read_text(), end='', file=sys.stderr)\n"
@@ -125,6 +126,21 @@ class NativeTimingTest(unittest.TestCase):
             capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Native backend configuration and geometry probe passed", result.stdout)
+
+    def test_performance_replay_disables_captures_for_both_backends(self):
+        trace = "\n".join(
+            f"FF_SYNC tick={i} rng=0 checksum=0\nSTATETRACE {i} 0 0"
+            for i in range(1, 4279)
+        )
+        self.replay("cpu", trace=trace)
+        self.replay("native", trace=trace)
+        result = self.run_harness()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for backend in ("cpu", "native"):
+            args = (self.root / f"{backend}.args").read_text().splitlines()
+            shot_every = args.index("--shot-every")
+            self.assertEqual(args[shot_every + 1], "0")
+            self.assertIn("shot_downscale=0", args)
 
 
 if __name__ == "__main__":
