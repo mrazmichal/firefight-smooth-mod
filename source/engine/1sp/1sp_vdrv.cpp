@@ -981,7 +981,8 @@ void    VD_sdl::present (void)
     }
     // A minimized drawable cannot be laid out or presented. Still yield
     // to the browser: skipping the swap must not skip its frame pacing.
-    if(native_root.storage && (out_w<=0||out_h<=0)) {
+    if((native_root.storage || native_cpu) && (out_w<=0||out_h<=0)) {
+      if(native_cpu) native_cpu_session.invalidateCompleted();
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
       browser_next_frame();
       return;
@@ -989,8 +990,10 @@ void    VD_sdl::present (void)
     layout(width,height,out_w,out_h,&dst,&sharp);
     // A resize between screen acquisition and presentation is deferred to
     // the next acquisition; never scale or destroy the completed native frame.
-    if(native_root.storage &&
-       (dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) {
+    if((native_root.storage &&
+        (dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) ||
+       (native_cpu && (dst.w!=frame_w||dst.h!=frame_h))) {
+      if(native_cpu) native_cpu_session.invalidateCompleted();
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
       browser_next_frame();
       return;
@@ -1051,6 +1054,13 @@ void    VD_sdl::present (void)
 
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
+    // The drawable may have changed while converting the indexed texture.
+    if(native_cpu && (out_w<=0 || out_h<=0 || dst.w!=frame_w || dst.h!=frame_h)) {
+      native_cpu_session.invalidateCompleted();
+      Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
+      browser_next_frame();
+      return;
+    }
     const int color_result=SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
     // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
     if(native_cpu) sharp=0;
