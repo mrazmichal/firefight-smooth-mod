@@ -362,6 +362,9 @@ public:
   static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
   static void draw_zoom_hud(Screen& stock,void (*draw)(Screen&));
   static void native_world_input(bool aiming) noexcept;
+  static bool begin_native_frame(Screen& picture,int clear_index);
+  static void end_native_frame(bool presented=false);
+  static void restore_legacy_frame();
   static void release_screen (void);
   static void set_mode (int mode_flag);
   static void show_screen (void);

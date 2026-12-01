@@ -707,6 +707,11 @@ void Game::render_frame(int stepped)
   restart_gameplay_drawn=false;
   restart_world_extent={};
   lifecycle_drawn_state=-1;
+  struct NativeFrameGuard {
+    bool bound;
+    bool presented=false;
+    ~NativeFrameGuard() { if(bound) Video::end_native_frame(presented); }
+  } native{Video::begin_native_frame(Display::screen(),0)};
   display_service(Display::screen());
   double draw_t1=Smooth::now();
   const auto submission_before=vd_sdl_presentation_submission_serial();
@@ -714,6 +719,10 @@ void Game::render_frame(int stepped)
   const int presented_tick=trace_submission?KbdStat::local_frame():0;
   const double presented_alpha=trace_submission?Smooth::weather_fraction():1.0;
   Display::copy2vga();
+  if(native.bound) {
+    Video::end_native_frame(vd_sdl_presentation_submission_serial()!=submission_before);
+    native.bound=false;
+  }
   if(trace_submission) {
     const auto submission_after=vd_sdl_presentation_submission_serial();
     // Only certify a single completed submission from this world draw.
@@ -787,6 +796,7 @@ int Game::play_mission(void)
 void Game::play(void)
 {
   int ended=play_mission();
+  Video::restore_legacy_frame();
   Smooth::in_main_loop=0;  // mods: smooth scrolling (an exception can leave KbdStat::run)
   if (ended==by_net_sync)
   {

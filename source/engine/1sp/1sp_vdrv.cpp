@@ -83,6 +83,7 @@ static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
 // Per-acquired-frame presentation state, never serialized into game input.
 static ff_render::NativeCpuSession native_cpu_session;
+static bool native_frame_submitted=false;
 static int native_frame_zoom=100;
 static bool native_world_aim=false;
 void Video::native_world_input(bool aiming) noexcept { native_world_aim=aiming; }
@@ -853,8 +854,43 @@ static void ensure_picture_texture(int w,int h)
   texture_w=w; texture_h=h;
 }
 
+bool Video::begin_native_frame(Screen& picture,int clear_index)
+{
+  native_frame_submitted=false;
+  constexpr bool validated_native_mission=false;
+  if(!validated_native_mission || strict_indexed() || headless || mode_flag!=Spr::hires ||
+     !sdl_window || (!gl_on && !sdl_renderer)) {
+    // A rejected acquisition hands rendering back to the legacy picture.
+    // Its next presentation may fail or be skipped entirely.
+    native_cpu_session.invalidateCompleted();
+    return false;
+  }
+  if(&picture!=&last_screen)
+    throw std::logic_error("native mission requires video picture root");
+  int out_w,out_h,sharp;
+  SDL_Rect dst;
+  output_size(&out_w,&out_h);
+  const auto& root=picture.render_view();
+  layout(root.rect.w,root.rect.h,out_w,out_h,&dst,&sharp);
+  return native_cpu_session.beginFrame(root,dst.w,dst.h,static_cast<uint8_t>(clear_index));
+}
+
+void Video::end_native_frame(bool presented)
+{
+  native_cpu_session.endFrame(presented && native_frame_submitted);
+  native_frame_submitted=false;
+  native_world_aim=false;
+  native_frame_zoom=100;
+}
+
+void Video::restore_legacy_frame()
+{
+  if(!strict_indexed() && screen_buf) native_cpu_session.restoreLegacy(last_screen.render_view());
+}
+
 void    VD_sdl::present (void)
 {
+  native_frame_submitted=false;
   check_browser_gl_loss("present-before");
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
@@ -1080,7 +1116,8 @@ void    VD_sdl::present (void)
       MESSAGE("CONTEXTTRACE gameplay-present");
     }
   }
-  if(native_cpu && (!cpu_submitted || gl_loss_pending())) native_cpu_session.invalidateCompleted();
+  native_frame_submitted=native_cpu && cpu_submitted && !gl_loss_pending();
+  if(native_cpu && !native_frame_submitted) native_cpu_session.invalidateCompleted();
   if(indexed_submitted&&gameplay_redraw)
     hidpi_lifecycle_after_present();
 }
