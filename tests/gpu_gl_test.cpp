@@ -528,11 +528,13 @@ static int native_parallax_boundary_coverage()
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
   auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
-  const SurfaceView l(logical),p(physical);
+  const SurfaceView l(logical);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 254;
   // Keep the edge rule identical through immediate, atlas, and batched draws.
   for(int pipeline=0;pipeline<3;++pipeline) {
+  // end() invalidates the visual root generation; reacquire a current view.
+  const SurfaceView p(physical);
   const bool atlas=pipeline!=0,batch=pipeline==2;
   GpuBackend backend(atlas,batch);
   backend.begin(p,11);
