@@ -2729,15 +2729,26 @@ void Myship::draw_object(Screen& screen,int plane)
       }
       if (KbdStat::steering_mode(id)==1)
       {
-        static bool marker_trace_reported=false;
-        if(!marker_trace_reported && Cmd_line::get_int("lifecycle_trace",0)==1)
+        static int marker_trace_width=-1;
+        static int marker_trace_height=-1;
+        static int marker_trace_mouse_x=-1;
+        static int marker_trace_mouse_y=-1;
+        if(Cmd_line::get_int("lifecycle_trace",0)==1)
         {
           const auto view=screen.render_view();
-          MESSAGE("WORLD_MARKERTRACE radar=%d aim=1 view=%dx%d expanded=%d mouse=%d,%d",
-            id==NoNet::get_this_id()?1:0,view.rect.w,view.rect.h,
-            ff_render::ScopedRenderTarget::expandedWorld(view)?1:0,
-            KbdStat::mouse_x(id),KbdStat::mouse_y(id));
-          marker_trace_reported=true;
+          const int mouse_x=KbdStat::mouse_x(id);
+          const int mouse_y=KbdStat::mouse_y(id);
+          if(marker_trace_width!=view.rect.w || marker_trace_height!=view.rect.h ||
+             marker_trace_mouse_x!=mouse_x || marker_trace_mouse_y!=mouse_y)
+          {
+            MESSAGE("WORLD_MARKERTRACE radar=%d aim=1 view=%dx%d expanded=%d mouse=%d,%d",
+              id==NoNet::get_this_id()?1:0,view.rect.w,view.rect.h,
+              ff_render::ScopedRenderTarget::expandedWorld(view)?1:0,mouse_x,mouse_y);
+            marker_trace_width=view.rect.w;
+            marker_trace_height=view.rect.h;
+            marker_trace_mouse_x=mouse_x;
+            marker_trace_mouse_y=mouse_y;
+          }
         }
         int orgx=screen.ox;
         int orgy=screen.oy;

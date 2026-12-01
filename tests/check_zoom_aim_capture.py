@@ -53,9 +53,9 @@ def validate_case(root, name, source_commit):
 
     lines = log_path.read_text(encoding='utf-8', errors='replace').splitlines()
     markers = [(i, MARKER.search(line)) for i, line in enumerate(lines) if 'WORLD_MARKERTRACE ' in line]
-    if len(markers) != 1 or not markers[0][1]:
-        raise ValueError(f'{name}: expected exactly one valid live world marker trace')
-    index, marker = markers[0]
+    if not markers or not markers[-1][1]:
+        raise ValueError(f'{name}: expected a valid live world marker trace')
+    index, marker = markers[-1]
     radar, aim, width, height, expanded, mouse_x, mouse_y = map(int, marker.groups())
     if (radar, aim, width, height, expanded) != (1, 1, world_width, world_height, int(zoom > 100)):
         raise ValueError(f'{name}: marker is outside the expected world scope')
