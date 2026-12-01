@@ -294,6 +294,7 @@ void Update::realase(World* world,GameManager* gm)
   // Invalidate borrowed gameplay object pointers before in-place destruction.
   View::flush();
   Smooth::restart_visual();
+  Radar::restart_visual();
   Display::clear_vga(gamemanager->get_sublevel());
   Rand::unlock();
   KbdStat::done();

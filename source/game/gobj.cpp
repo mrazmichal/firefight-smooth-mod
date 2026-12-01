@@ -1844,6 +1844,15 @@ void Radar::compute(void)
 
 // Presentation scratch is rebuilt before every frame, including smooth=0.
 static unsigned char radar_visual_points[32];
+void Radar::restart_visual(void)
+{
+  // The next render can precede Radar::clean() after an in-place restart.
+  // Neither the per-tick queue nor the selected target owns its objects.
+  if (dott) dott->flush();
+  current=NULL;
+  memset(radar_visual_points,0,sizeof(radar_visual_points));
+}
+
 void Radar::prepare_visual(void)
 {
   for (int i=0;i<32;i++) radar_visual_points[i]=0;
