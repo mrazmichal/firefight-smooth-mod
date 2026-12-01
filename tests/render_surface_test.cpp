@@ -67,6 +67,42 @@ int main() {
     session.reset();
     require(!ScopedRenderTarget::active());
   }
+  // G15: adjacent fractional terrain tiles, weather LUT and particle
+  // compose in submission order on a noninteger physical target.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,6));
+    NativeCpuSession session;
+    require(session.beginFrame(picture,7,5,3));
+    CpuBackend cpu;
+    Command tile(Operation::rectangle,picture);
+    tile.coordinates=Coordinates::fractional16; tile.cpuFractionalGeometry=true;
+    tile.cpuX16=-32768; tile.cpuY16=0; tile.w16=2*65536; tile.h16=2*65536;
+    tile.color=10;
+    ScopedRenderTarget::execute(tile,cpu);
+    tile.cpuX16+=tile.w16; tile.color=20;
+    ScopedRenderTarget::execute(tile,cpu);
+    Command fog=tile; fog.op=Operation::effect;
+    fog.cpuX16=65536; fog.cpuY16=0; fog.w16=2*65536;
+    fog.lut.resize(256);
+    for(int i=0;i<256;++i) fog.lut[i]=uint8_t(i+1);
+    ScopedRenderTarget::execute(fog,cpu);
+    Command rain=tile;
+    rain.cpuX16=2*65536; rain.cpuY16=32768;
+    rain.w16=rain.h16=65536; rain.color=42;
+    ScopedRenderTarget::execute(rain,cpu);
+    auto pixels=ScopedRenderTarget::capturePhysical(picture);
+    require(pixels.size()==35);
+    for(int y=0;y<5;++y) for(int x=0;x<7;++x) {
+      // Logical pixel centers are lx/14 and ly/10.
+      const int lx=4*(2*x+1), ly=2*(2*y+1);
+      int expected=lx<21?10:lx<49?20:3;
+      if(lx>=14 && lx<42) ++expected;
+      if(lx>=28 && lx<42 && ly>=5 && ly<15) expected=42;
+      require(pixels[y*7+x]==expected);
+    }
+    session.endFrame(false);
+    require(!session.restoreLegacy(picture));
+  }
   // Fractional primitive composition in a clipped, padded nested view.
   {
     auto storage=std::make_shared<SurfaceStorage>(8,5,11);
