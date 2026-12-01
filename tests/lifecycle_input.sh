@@ -4,12 +4,12 @@ set -euo pipefail
 log=$1
 expected=$2
 shift 2
-# This is an ordinary gameplay fixture. Own the zoom argument here so that
-# default really means no override, and never permit replay-only activation.
+# The driver owns zoom and widescreen so the capture matches the requested scenario.
+# A default zoom request leaves the engine setting untouched.
 for arg in "$@"; do
   case "$arg" in
-    zoom=*|gpu_zoom_replay_test=*|--demo|--demo=*)
-      echo "Unexpected zoom/replay argument: $arg" >&2; exit 2 ;;
+    zoom=*|widescreen=*|gpu_zoom_replay_test=*|--demo|--demo=*)
+      echo "Unexpected zoom/widescreen/replay argument: $arg" >&2; exit 2 ;;
   esac
 done
 requested=${LIFECYCLE_ZOOM:-}
@@ -24,7 +24,11 @@ case "$expected:$requested" in
     set -- "$@" "zoom=$zoom" ;;
   *) echo "Unsupported lifecycle backend/zoom: $expected:$requested" >&2; exit 2 ;;
 esac
-set -- "$@" widescreen=0
+widescreen=${LIFECYCLE_WIDESCREEN:-0}
+case "$widescreen" in
+  0|712) set -- "$@" "widescreen=$widescreen" ;;
+  *) echo "Unsupported lifecycle widescreen: $widescreen" >&2; exit 2 ;;
+esac
 "$@" >"$log" 2>&1 &
 game=$!
 cleanup() {
@@ -54,10 +58,18 @@ wait_new() {
   return 1
 }
 # Verify the last submitted input rectangle before the state marker.
-# Stock aspect only: use independent integer rational edge arithmetic.
+# Derive the expected input rectangle from the presented drawable geometry.
 check_input_view() {
   local event=$1 before=$2 zoom=$3
-  awk -v before="$before" -v event="$event" -v zoom="$zoom" '
+  local base_width=320
+  if [[ "$widescreen" == 712 ]]; then base_width=356; fi
+  awk -v before="$before" -v event="$event" -v zoom="$zoom" -v base_width="$base_width" '
+    function edge(start, span, world, stock, drawable, window, numerator, denominator) {
+      denominator=2*world
+      numerator=start*denominator+span*(world+stock)
+      if (zoom==100) return int(int(numerator/denominator)*window/drawable)
+      return int(numerator*window/(denominator*drawable))
+    }
     /INPUTVIEWTRACE zoom=/ {
       line=$0
       sub(/^.*INPUTVIEWTRACE zoom=/,"",line)
@@ -72,11 +84,12 @@ check_input_view() {
       found=1
       if (!valid || frame<=before || a[1]!=zoom || a[13]<=0 || a[14]<=0 ||
           a[16]<=0 || a[17]<=0 || a[10]<=0 || a[11]<=0) exit 1
-      den=2*zoom
-      l=int((a[8]*den+a[10]*(zoom-100))*a[16]/(a[13]*den))
-      r=int((a[8]*den+a[10]*(zoom+100))*a[16]/(a[13]*den))
-      t=int((a[9]*den+a[11]*(zoom-100))*a[17]/(a[14]*den))
-      b=int((a[9]*den+a[11]*(zoom+100))*a[17]/(a[14]*den))
+      width=int((base_width*zoom+50)/100)
+      height=int((200*zoom+50)/100)
+      l=edge(a[8],a[10],width,-320,a[13],a[16])
+      r=edge(a[8],a[10],width,320,a[13],a[16])
+      t=edge(a[9],a[11],height,-200,a[14],a[17])
+      b=edge(a[9],a[11],height,200,a[14],a[17])
       if (a[3]!=l || a[4]!=t || a[5]!=r || a[6]!=b ||
           a[5]<=a[3] || a[6]<=a[4]) exit 1
       exit 0

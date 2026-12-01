@@ -20,32 +20,21 @@ run_case() {
   pref="$out/$name"
   mkdir -p "$pref"
   printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
-  local -a base_args=(--data "$data" --pref "$pref" --quit-after 90
+  local -a base_args=(--data "$data" --pref "$pref" --quit-after 30
     "renderer=$renderer" gl=1 smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1
-    restart_trace=1 restart_test_autostart=1 restart_test_tick=120
-    "zoom=$zoom" "widescreen=$widescreen")
-  for arg in "${base_args[@]}"; do
-    case "$arg" in
-      gpu_zoom_replay_test=*|--demo|--demo=*)
-        echo "Unexpected replay-only argument in $name: $arg" >&2
-        return 2 ;;
-    esac
-  done
-  LIFECYCLE_ZOOM="$zoom" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a \
+    restart_trace=1 restart_test_autostart=1 restart_test_tick=120)
+  LIFECYCLE_ZOOM="$zoom" LIFECYCLE_WIDESCREEN="$widescreen" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a \
     bash tests/lifecycle_input.sh "$pref/run.log" "$backend" "$exe" \
     "${base_args[@]}"
-  python3 - "$pref" "$renderer" "$backend" "$zoom" "$source_commit" "$exe" "$data" <<'PY'
+  python3 - "$pref" "$backend" "$zoom" "$source_commit" "$exe" \
+    "${base_args[@]}" "zoom=$zoom" "widescreen=$widescreen" <<'PY'
 import hashlib, json, pathlib, sys
 pref=pathlib.Path(sys.argv[1])
-renderer,backend,zoom,commit,exe,data=sys.argv[2],sys.argv[3],int(sys.argv[4]),sys.argv[5],sys.argv[6],sys.argv[7]
-widescreen=0 if '-wide-' not in pref.name else 712
+backend,zoom,commit,exe=sys.argv[2],int(sys.argv[3]),sys.argv[4],sys.argv[5]
 def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 image,log=pref/'00-gameplay.png',pref/'run.log'
-args=['--data',data,'--pref',str(pref),'--quit-after','90',f'renderer={renderer}',
-      'gl=1','smooth=2','fullscreen=0','sos_none=1','lifecycle_trace=1','restart_trace=1',
-      'restart_test_autostart=1','restart_test_tick=120',f'zoom={zoom}',f'widescreen={widescreen}']
 meta={'backend':backend,'zoom':zoom,'source_commit':commit,'replay_override':False,
-      'executable_sha256':digest(pathlib.Path(exe)),'game_args':args,
+      'executable_sha256':digest(pathlib.Path(exe)),'game_args':sys.argv[6:],
       'image_sha256':digest(image),'log_sha256':digest(log)}
 (pref/'capture.json').write_text(json.dumps(meta,indent=2,sort_keys=True)+'\n')
 PY

@@ -13,15 +13,19 @@ zoom=$MOCK_ZOOM
 backend=$MOCK_BACKEND
 fault=$MOCK_FAULT
 trace() {
-    local z=$1 rect
-    case "$z" in
-        100) rect=0,0,640,400 ;;
-        125) rect=64,40,576,360 ;;
-        150) rect=106,66,533,333 ;;
+    local z=$1 rect width=640
+    case "${LIFECYCLE_WIDESCREEN:-0}:$z" in
+        0:100) rect=0,0,640,400 ;;
+        0:125) rect=64,40,576,360 ;;
+        0:150) rect=106,66,533,333 ;;
+        712:100) width=712; rect=36,0,676,400 ;;
+        712:125) width=712; rect=100,40,612,360 ;;
+        712:150) width=712; rect=142,66,569,333 ;;
         *) exit 99 ;;
     esac
     if [[ ${2:-} == wrong ]]; then rect=1,0,640,400; fi
-    printf 'INPUTVIEWTRACE zoom=%s rect=%s dst=0,0,640,400 drawable=640,400 window=640,400\n' "$z" "$rect"
+    printf 'INPUTVIEWTRACE zoom=%s rect=%s dst=0,0,%s,400 drawable=%s,400 window=%s,400\n' \
+        "$z" "$rect" "$width" "$width" "$width"
 }
 case "${0##*/}" in
     firefight)
@@ -66,7 +70,7 @@ esac
 
 
 class LifecycleInputTest(unittest.TestCase):
-    def run_driver(self, backend, request, zoom, extra=(), fault=''):
+    def run_driver(self, backend, request, zoom, extra=(), fault='', widescreen=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             executable = root / 'mock'
@@ -78,6 +82,9 @@ class LifecycleInputTest(unittest.TestCase):
                        MOCK_DIR=tmp, MOCK_ZOOM=str(zoom), MOCK_BACKEND=backend,
                        MOCK_FAULT=fault)
             env.pop('LIFECYCLE_ZOOM', None)
+            env.pop('LIFECYCLE_WIDESCREEN', None)
+            if widescreen is not None:
+                env['LIFECYCLE_WIDESCREEN'] = widescreen
             if request is not None:
                 env['LIFECYCLE_ZOOM'] = request
             result = subprocess.run(
@@ -107,16 +114,30 @@ class LifecycleInputTest(unittest.TestCase):
                                           '02-gameplay.png', '03-menu.png',
                                           '04-gameplay.png'])
 
+    def test_wide_scenario_reaches_the_game(self):
+        for zoom in (100, 125, 150):
+            with self.subTest(zoom=zoom):
+                result, args, _ = self.run_driver('gpu-gl', str(zoom), zoom, widescreen='712')
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual(args, [f'zoom={zoom}', 'widescreen=712'])
+
+    def test_reject_invalid_widescreen(self):
+        result, args, _ = self.run_driver('gpu-gl', '125', 125, widescreen='700')
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('Unsupported lifecycle widescreen', result.stderr)
+        self.assertIsNone(args)
+
     def test_reject_overrides_before_launch(self):
         for request, extra in (('default', ('zoom=125',)),
                                ('125', ('zoom=150',)),
+                               ('125', ('widescreen=712',)),
                                ('125', ('gpu_zoom_replay_test=1',)),
                                ('125', ('--demo', 'level1')),
                                ('125', ('--demo=level1',))):
             with self.subTest(request=request, extra=extra):
                 result, args, _ = self.run_driver('gpu-gl', request, 125, extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn('Unexpected zoom/replay argument', result.stderr)
+                self.assertIn('Unexpected zoom/widescreen/replay argument', result.stderr)
                 self.assertIsNone(args)
 
     def test_reject_invalid_configuration(self):
