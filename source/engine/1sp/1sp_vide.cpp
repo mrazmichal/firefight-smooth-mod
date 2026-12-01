@@ -38,8 +38,10 @@ static void choose_wide (void)
   int fs=(int)Registry::get_int("Mods","fullscreen",1);
   Registry::set_int("Mods","fullscreen",(unsigned)(fs!=0));
 #ifndef __EMSCRIPTEN__
-  if(fs&&!Comm::headless)
-    Video::fullscreen=1;
+  // The explicit engine switch is run-local and overrides the saved default.
+  // Without it preserve the existing --fullscreen / saved preference behavior.
+  if(!Comm::headless)
+    Video::fullscreen=(int)Cmd_line::get_int("fullscreen",fs||Video::fullscreen)!=0;
 #endif
   vd_sdl_fit_window();
   // Mods: scale. Settings [Mods] scale: 0 = what fits the window or the screen (default), or
