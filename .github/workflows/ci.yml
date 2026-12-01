@@ -209,6 +209,26 @@ jobs:
               restart_test_autostart=1 restart_test_tick=120 || exit 1
           done
 
+      - name: Native CPU ordinary gameplay lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          for gl in 0 1; do
+            for zoom in 100 125 150; do
+              backend=native-cpu-gl
+              if [[ "$gl" == 0 ]]; then backend=native-cpu-sdl; fi
+              pref="$PWD/build/linux-gcc/lifecycle-native-cpu-$gl-$zoom"
+              mkdir -p "$pref"
+              printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+              LIFECYCLE_ZOOM="$zoom" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
+                "$pref/run.log" "$backend" build/linux-gcc/source/Release/firefight \
+                --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=cpu native_cpu=1 gl="$gl" \
+                smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
+                restart_test_autostart=1 restart_test_tick=120 || exit 1
+            done
+          done
+
       - name: Preserve desktop lifecycle evidence
         if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7

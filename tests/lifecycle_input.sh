@@ -19,7 +19,7 @@ if [[ -z "$requested" ]]; then
 fi
 case "$expected:$requested" in
   gpu-gl:default) zoom=100 ;;
-  gpu-gl:100|gpu-gl:125|gpu-gl:150|cpu-gl:100|cpu-sdl:100)
+  gpu-gl:100|gpu-gl:125|gpu-gl:150|cpu-gl:100|cpu-sdl:100|native-cpu-gl:100|native-cpu-gl:125|native-cpu-gl:150|native-cpu-sdl:100|native-cpu-sdl:125|native-cpu-sdl:150)
     zoom=$requested
     set -- "$@" "zoom=$zoom" ;;
   *) echo "Unsupported lifecycle backend/zoom: $expected:$requested" >&2; exit 2 ;;
