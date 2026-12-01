@@ -307,7 +307,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| H01 | TODO | Uzavřít donor inventář | A03, merge_plan.md | Každý rozdíl má finální rozhodnutí a důkaz či důvod; žádné nezařazené položky. | — |
+| H01 | IN_PROGRESS | Uzavřít donor inventář | A03, merge_plan.md | Každý rozdíl má finální rozhodnutí a důkaz či důvod; žádné nezařazené položky. | Complete pinned tree inventory: 51 donor-changed paths, 6 identical at audit snapshot; semantic review queued in merge_plan.md §13. |
 | H02 | TODO | Odstranit prokazatelné duplicity | Společné geometry/phase/command helpers | Žádné používané rozhraní odstraněno; build a relevantní fixtures. | — |
 | H03 | VERIFYING | Aktualizovat uživatelskou dokumentaci | docs/README.md a existující integrační plán | Skutečné podporované volby, omezení, stav milestone; žádné konkurenční checklisty. | Public README and documentation index describe existing Native CPU opt-in, presentation choices, restrictions and pending acceptance; final milestone wording pending. |
 | H04 | TODO | Spustit závěrečnou regresní matici | Existující CI/presety, původní goldens | Výsledky všech dostupných jobs na jedné revizi; selhání nejsou skryta. | Otevřené ověření Windows wide_level3 timeout viz F15; nezaměňovat dílčí PASS za celý workflow. |

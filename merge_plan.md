@@ -197,3 +197,61 @@ Porovnány obě větve, seznamy změněných souborů, integrační plány a vyb
 ## Current execution policy
 
 AGENTS.md and the live ledger govern scheduling: independent Native CPU slices may proceed alongside A–F acceptance when actual dependencies exist. Prefer compatible coherent donor components and focused adapters, never wholesale merge. All original acceptance criteria remain mandatory for final integrated approval.
+
+## 13. H01 donor inventory baseline
+
+Pinned donor `6396392a4a5d0bf94e277a3ca3b03ee8bca44113`, common ancestor `df3491aa78289d7e94566373f70f447635e88ffe`, integration snapshot `11f3e1bdb51347830853a1da59c302a3704897d8`. Complete recursive Git trees (not truncated). All 51 donor-changed paths are listed; blob identity is exact, other entries are review queues or existing policy decisions, not semantic acceptance. Recheck against final integration HEAD before closing H01.
+
+| Path | Disposition / next review |
+|---|---|
+| `.github/workflows/ci.yml` | Test/CI semantic review pending (§8) |
+| `.github/workflows/cpu-browser-diagnostics.yml` | Test/CI semantic review pending (§8) |
+| `.github/workflows/cpu-renderer-fixtures.yml` | Test/CI semantic review pending (§8) |
+| `.github/workflows/pages.yml` | Do not import CPU-only deployment (§8) |
+| `AGENTS.md` | Integration-specific documentation; H03 |
+| `docs/README.md` | Integration-specific documentation; H03 |
+| `docs/cpu-integration-plan.md` | Historical donor reference (§12); no competing plan |
+| `source/CMakeLists.txt` | Test/CI semantic review pending (§8) |
+| `source/engine/1ee/1ee.h` | Input/prediction semantic review pending (§3) |
+| `source/engine/1ee/1ee_kbrd.cpp` | Input/prediction semantic review pending (§3) |
+| `source/engine/1ee/1ee_mous.cpp` | Input/prediction semantic review pending (§3) |
+| `source/engine/1ee/1ee_virt.cpp` | Input/prediction semantic review pending (§3) |
+| `source/engine/1sp/1sp.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_flic.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_flic_decode.h` | Identical to donor (blob) |
+| `source/engine/1sp/1sp_gl.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_gl.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_gpu_geometry.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_gpu_rle.h` | Identical to donor (blob) |
+| `source/engine/1sp/1sp_lev.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_lreb.cpp` | Identical to donor (blob) |
+| `source/engine/1sp/1sp_native_cpu.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_render.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_scr1.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_scr2.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_vdrv.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_vide.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_viewport.h` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_visual_phase.h` | Engine/render semantic review pending (§4–5) |
+| `source/game/game.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/gman.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/main.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/my.cpp` | Input/prediction semantic review pending (§3) |
+| `source/game/my.h` | Identical to donor (blob) |
+| `source/game/neutral.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/neutral.h` | Gameplay semantic review pending (§6–7) |
+| `source/game/smooth.cpp` | Input/prediction semantic review pending (§3) |
+| `source/game/smooth.h` | Input/prediction semantic review pending (§3) |
+| `source/game/view.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/view.h` | Gameplay semantic review pending (§6–7) |
+| `source/game/world.cpp` | Gameplay semantic review pending (§6–7) |
+| `source/game/world.h` | Gameplay semantic review pending (§6–7) |
+| `tests/check_simulation_trace.cmake` | Test/CI semantic review pending (§8) |
+| `tests/flic_decode_test.cpp` | Identical to donor (blob) |
+| `tests/frame_trace.py` | Test/CI semantic review pending (§8) |
+| `tests/frame_trace_test.py` | Test/CI semantic review pending (§8) |
+| `tests/gpu_geometry_test.cpp` | Test/CI semantic review pending (§8) |
+| `tests/gpu_rle_test.cpp` | Identical to donor (blob) |
+| `tests/render_surface_test.cpp` | Test/CI semantic review pending (§8) |
+| `tests/renderer_smoke.py` | Test/CI semantic review pending (§8) |
+| `tests/renderer_smoke_test.py` | Test/CI semantic review pending (§8) |
