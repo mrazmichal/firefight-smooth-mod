@@ -11,7 +11,7 @@
 
 ## Pravidla práce a aktualizace
 
-1. Číst AGENTS.md a instrukce role; z ledgeru souhrn, claims a relevantní ID. Technické plány podle potřeby. Pracovat pouze na cílové větvi; koordinace podle AGENTS.md.
+1. Číst AGENTS.md a instrukce role; z ledgeru souhrn a relevantní ID. Technické plány podle potřeby. Pracovat pouze na cílové větvi; koordinace podle AGENTS.md.
 2. Obě role vybírají bezpečný funkční celek v A–F podle závislostí a AGENTS.md; při blokované části pokračují nezávislou prací.
 3. Před změnou porovnat aktuální implementaci s donorem. Pokud již splňuje kritéria, nepsat duplicitní kód; doložit a označit DONE.
 4. Stav: TODO = nezačato; IN_PROGRESS = rozpracováno; IMPLEMENTED = kód existuje, akceptace ještě neprošla; VERIFYING = ověřování bylo zadáno a čeká na výsledek; DONE = splněné kritérium a skutečný důkaz; BLOCKED = konkrétní překážka; DEFERRED = výslovně odloženo, nezapočítává se jako hotovo.
@@ -29,7 +29,7 @@
 
 - Evidence / blocker obsahuje jednu aktuální větu do 50 slov bez textu odkazu: testované SHA, skutečný výsledek nebo konkrétní mezera a jeden odkaz na důkaz.
 - Evidenci nahrazovat při změně stavu nebo v rámci funkčního commitu. Ledger-only commit je povolen jen při skutečném přechodu stavu a jeho související evidenci.
-- Aktivní claim patří jednou do tabulky níže při převzetí práce; při předání ho odstranit v rámci funkčního commitu nebo skutečné změny stavu.
+- Tabulka claims byla zrušena; souběh řeší rebase před pushem.
 - Původní inventáře, reprodukce, hashe a historie běhů jsou v [archivované revizi ledgeru](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md).
 
 ### Zjednodušená akceptace (schválil Michal 2026-12-01)
@@ -40,15 +40,15 @@ Platí přednostně před dřívějšími požadavky na důkaz po jednotlivých 
 2. **Automaticky:** kamera, replay a geometrie se ověřují deterministickými replayi se screenshot diffem v CI. Ruční hraní je potřeba jen pro predikci (E) a pro subjektivní plynulost (C body 1–2).
 3. **CI:** průběžně jen Linux build a rychlé testy (`[ci]` nebo standalone fixtures). `[full-ci]` na všech platformách se spouští jen jednou, před mergem (H04).
 
-## Aktivní claims
+## Stav bloků C, D, E (playtest)
 
-| Role | ID | Cesty | Výchozí SHA |
+Podle zjednodušené akceptace se C, D a E uzavírají jedním playtestem na blok; u jejich ID se už nesbírá samostatná evidence. Tabulku claims jsme zrušili: práci koordinuje větev a rebase před pushem.
+
+| Blok | ID | Stav playtestu | Výsledek (revize, platforma, PASS/FAIL) |
 |---|---|---|---|
-| Acceptance Middle | C10 | tests/prediction_input.sh, tests/prediction_input_test.py, .github/workflows/gpu-standalone-fixtures.yml | `9ecf309` |
-| Acceptance Forward | C13,D04 | tests/check_gpu_weather.cmake, tests/check_gpu_weather_test.py, tests/check_gpu_cloud.cmake, .github/workflows/gpu-weather.yml | `c3a8e79` |
-| Acceptance Weather | D06,D07 | source/game/neutral.cpp, tests/check_rain_capture.py, tests/check_rain_capture_test.py, tests/rain_zoom_capture.sh, .github/workflows/gpu-snow.yml, tests/check_night_capture.py, tests/check_night_capture_test.py, tests/check_gpu_night.cmake, .github/workflows/gpu-night.yml | `c816835` |
-| Acceptance. Linux CTest step 4 passed for Debug/Release in [CI 46600997466](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46600997466), SHA `5de110d`; `keyboard_live` is included and its source/fixture match current `6665740`. Focused held-key plus event-to-tick assignment still unproven | E01,E02 | source/engine/1ee/1ee_kbrd.cpp, source/engine/1ee/1ee_mous.cpp, source/engine/1ee/1ee_virt.cpp, tests/keyboard_live_test.cpp | `03ffe1e` |
-| Acceptance Backward | F10 | source/game/main.cpp, source/engine/1sp/1sp_vide.cpp, README.md | `b5aede6` |
+| C | C07, C10, C11, C13, C15 | čeká | — |
+| D | D04, D06, D07 | čeká | — |
+| E | E01, E02, E04–E08, E11, E12 | čeká | — |
 
 ## Funkční balíky (závazná jednotka práce)
 
