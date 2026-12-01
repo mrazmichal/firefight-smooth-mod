@@ -1,4 +1,4 @@
-"""Prepare disposable gray1 mission data with rain3; never mutate golden data."""
+"""Prepare disposable gray1 mission data with an opt-in rain/snow effect."""
 from pathlib import Path
 import argparse
 import re
@@ -8,7 +8,9 @@ MISSION = Path('gray/gray1m.tdf')
 WEATHER = Path('!global/weather.tdf')
 
 
-def prepare(source: Path, destination: Path) -> None:
+def prepare(source: Path, destination: Path, weather_name: str = 'rain3') -> None:
+    if weather_name not in {'rain3', 'snow2'}:
+        raise ValueError(f'unsupported weather effect: {weather_name}')
     source = source.resolve()
     destination = destination.resolve()
     if not source.is_dir():
@@ -20,7 +22,7 @@ def prepare(source: Path, destination: Path) -> None:
     weather_path = source / WEATHER
     weather = weather_path.read_bytes()
     pattern = rb'(?m)^([ \t]*weather[ \t]*=[ \t]*)smoke_below([ \t]*\r?$)'
-    changed, count = re.subn(pattern, rb'\g<1>rain3\g<2>', original)
+    changed, count = re.subn(pattern, lambda match: match.group(1) + weather_name.encode() + match.group(2), original)
     assignments = re.findall(rb'(?mi)^[ \t]*weather[ \t]*=', original)
     if count != 1 or len(assignments) != 1:
         raise ValueError('expected exactly one gray1 smoke_below weather assignment')
@@ -36,12 +38,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--weather', choices=('rain3', 'snow2'), default='rain3')
     args = parser.parse_args()
     try:
-        prepare(args.source, args.destination)
+        prepare(args.source, args.destination, args.weather)
     except (OSError, ValueError) as exc:
         parser.exit(1, f'rain fixture preparation failed: {exc}\n')
-    print(f'prepared disposable rain3 fixture at {args.destination}')
+    print(f'prepared disposable {args.weather} fixture at {args.destination}')
 
 
 if __name__ == '__main__':

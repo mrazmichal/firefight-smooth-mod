@@ -44,6 +44,25 @@ class RainFixtureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare(source, root / 'fixture')
 
+    def test_prepares_snow_without_changing_shared_weather_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'source'
+            source.mkdir()
+            mission = source / MISSION
+            mission.parent.mkdir()
+            mission.write_bytes(b'weather = smoke_below\n')
+            weather = source / WEATHER
+            weather.parent.mkdir()
+            weather.write_bytes(b'area snow\nflake_count=900\nendarea\n')
+            destination = root / 'fixture'
+
+            prepare(source, destination, 'snow2')
+
+            self.assertEqual((destination / MISSION).read_bytes(), b'weather = snow2\n')
+            self.assertEqual((destination / WEATHER).read_bytes(), weather.read_bytes())
+            self.assertEqual(mission.read_bytes(), b'weather = smoke_below\n')
+
     def test_rejects_destination_inside_source(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)

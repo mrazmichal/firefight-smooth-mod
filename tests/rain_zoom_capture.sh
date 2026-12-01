@@ -7,11 +7,13 @@ firefight=$2
 data=$3
 demo=$4
 out=$5
+weather=${6:-rain3}
 case "$backend" in cpu|native) ;; *) echo "unsupported backend: $backend" >&2; exit 2 ;; esac
+case "$weather" in rain3|snow2) ;; *) echo "unsupported weather: $weather" >&2; exit 2 ;; esac
 mkdir -p "$out"
 pref="$out/pref"
 log="$out/game.log"
-video="$out/rain3-wide-zoom150.mp4"
+video="$out/$weather-wide-zoom150.mp4"
 events="$out/events.txt"
 mkdir -p "$pref"
 printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
@@ -72,8 +74,8 @@ grep -Fq "playing demo !$demo" "$log" || {
 wait_ticks 90
 start_tick=$(grep '^FF_SYNC tick=' "$log" | tail -n 1 | sed -E 's/^FF_SYNC tick=([0-9]+).*/\1/')
 video_start_ms=$(date +%s%3N)
-printf 'backend=%s\ndemo=%s\nzoom=150\nwidescreen=1\ncapture_start_epoch_ms=%s\ncapture_start_tick=%s\n' \
-  "$backend" "$demo" "$video_start_ms" "$start_tick" > "$events"
+printf 'backend=%s\ndemo=%s\nweather=%s\nzoom=150\nwidescreen=1\ncapture_start_epoch_ms=%s\ncapture_start_tick=%s\n' \
+  "$backend" "$demo" "$weather" "$video_start_ms" "$start_tick" > "$events"
 ffmpeg -nostdin -hide_banner -loglevel warning -y \
   -f x11grab -framerate 30 -draw_mouse 0 -window_id "$window" -i "$DISPLAY" \
   -t 8 -an -c:v libx264 -preset ultrafast -threads 1 -crf 18 \
@@ -98,7 +100,7 @@ printf 'capture_end_epoch_ms=%s\ncapture_end_tick=%s\nvideo_frames=%s\nvideo_rat
   "$video_end_ms" "$end_tick" "$frames" "$rate" >> "$events"
 for second in 1 3 6; do
   ffmpeg -nostdin -hide_banner -loglevel error -y -ss "$second" -i "$video" \
-    -frames:v 1 "$out/rain3-wide-zoom150-${second}s.png"
+    -frames:v 1 "$out/$weather-wide-zoom150-${second}s.png"
 done
 
 # Let the mission finish so that this is a full deterministic gameplay replay,
