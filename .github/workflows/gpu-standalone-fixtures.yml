@@ -69,6 +69,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'indexed_acquisition_test.py'
+      - name: Exercise production reconstruction presentation guard
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'reconstruction_guard_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
