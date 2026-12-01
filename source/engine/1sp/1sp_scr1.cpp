@@ -332,6 +332,8 @@ int Screen::check (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   if ((x<0)||(x>=real_sx)||(y<0)||(y>=real_sy))
     return(0);
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view()))
+    return(ff_render::ScopedRenderTarget::sample(render_view(),x,y)&mask);
   return(cpu_read()[y*real_llen+x]&mask);
 }
 
@@ -341,6 +343,8 @@ int Screen::checknc (int x, int y, int mask)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-1) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view()))
+    return(ff_render::ScopedRenderTarget::sample(render_view(),x,y)&mask);
   return(cpu_read()[y*real_llen+x]&mask);
 }
 
