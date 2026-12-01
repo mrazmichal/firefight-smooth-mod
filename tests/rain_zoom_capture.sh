@@ -60,7 +60,15 @@ wait_ticks() {
   echo "Timed out waiting for $wanted game ticks" >&2
   return 1
 }
-grep -Fq "playing demo !$demo" "$log"
+for ((i=0;i<600;i++)); do
+  kill -0 "$game" 2>/dev/null || { cat "$log" >&2; exit 1; }
+  grep -Fq "playing demo !$demo" "$log" && break
+  sleep .1
+done
+grep -Fq "playing demo !$demo" "$log" || {
+  echo "Timed out waiting for demo playback startup" >&2
+  exit 1
+}
 wait_ticks 90
 start_tick=$(grep '^FF_SYNC tick=' "$log" | tail -n 1 | sed -E 's/^FF_SYNC tick=([0-9]+).*/\1/')
 video_start_ms=$(date +%s%3N)
