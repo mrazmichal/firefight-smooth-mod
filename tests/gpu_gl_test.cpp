@@ -22,7 +22,7 @@ struct RLE {
   int scr_sx,scr_sy,scr_llen;
   unsigned char* scr_adr;
 };
-extern "C" { RLE rle; unsigned char* cc_result; }
+extern "C" { extern RLE rle; extern unsigned char* cc_result; }
 // The standalone walker test links the engine logger, not game/main.cpp.
 // Provide the same static data symbol without pulling in legacy headers.
 // Defined in a separate translation unit with the actual Comm declaration.
