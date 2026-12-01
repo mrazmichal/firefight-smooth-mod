@@ -84,6 +84,11 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - 6b5bd58 adds optional GDB execution to the existing desktop restart/death runner using the same game arguments, child-result and ordered restart/native-renderer assertions. 1476ec0 enables it in GPU crash diagnostics and prints failed scenario logs, retaining uploaded artifacts. No production or simulation changes and no relaxed test gates.
 - Next: inspect the new diagnostic backtrace (if the crash reproduces), identify the owning code and add a focused regression before fixing it. GDB execution can alter timing; a clean debugger run alone does not establish that the original crash is fixed. Native midpoint, wide zoom and Node timeouts remain open. New diagnostic changes not yet executed at inspection.
 
+### Desktop diagnostic runner regression coverage (2026-12-01)
+
+- f4eebd1 adds mocked subprocess regression tests for direct/GDB restart and death, debugger arguments, nonzero child exit, missing gameplay-present marker, SDL fallback rejection and preserved log contents. No production changes. The real GDB diagnostic run 46658689799 was still installing dependencies at inspection; no crash backtrace yet.
+- Next: verify the runner selftests and inspect the real crash diagnostic output. Do not infer a gameplay fix from mocked tests.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
