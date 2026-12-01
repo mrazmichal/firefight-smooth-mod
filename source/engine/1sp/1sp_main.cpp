@@ -1,6 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include <1rg.h>
 
 //----- komunikaty -----------------------------------------------------------
 
