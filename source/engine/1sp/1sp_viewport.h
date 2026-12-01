@@ -120,47 +120,6 @@ inline Viewport stock_input_viewport(Viewport dst,int base_w,int base_h,
   const int d=edge(dst.y,dst.h,z.height,stock_h,true,out_h,win_h);
   return {l,u,r-l,d-u,0};
 }
-// Half-size stock HUD: horizontally centered, top and bottom panels retain
-// their respective vertical anchors. All extents are legacy picture pixels.
-struct HalfHudLayout {
-  int left=0,width=0,height=0,stock_w=0,stock_h=0;
-  bool valid() const { return width>0 && height>0; }
-  int destX(int x) const { return left+x/2; }
-  int destY(int y) const {
-    return y<stock_h/2?y/2:height-(stock_h-y+1)/2;
-  }
-};
-inline HalfHudLayout half_hud_layout(int width,int height,int stock_w,int stock_h) {
-  if(stock_w<=0||stock_h<=0||width<stock_w||height!=stock_h||
-     stock_w%2||stock_h%4) return {};
-  return {(width-stock_w/2)/2,width,height,stock_w,stock_h};
-}
-// Seed a full-resolution scratch from the exact destination indices before
-// drawing the HUD. Downsampling afterward preserves untouched world indices
-// and palette LUT effects, unlike a transparent-key overlay.
-template<class Draw> inline bool half_hud_compose(uint8_t* dst,int stride,
-    int width,int height,int stock_w,int stock_h,uint8_t* scratch,Draw draw) {
-  const auto l=half_hud_layout(width,height,stock_w,stock_h);
-  if(!l.valid()||!dst||!scratch||stride<width) return false;
-  for(int y=0;y<stock_h;++y)
-    for(int x=0;x<stock_w;++x)
-      scratch[size_t(y)*stock_w+x]=dst[size_t(l.destY(y))*stride+l.destX(x)];
-  draw();
-  // Pick one consistent sample per 2x2 original-art block.
-  for(int y=1;y<stock_h;y+=2)
-    for(int x=1;x<stock_w;x+=2)
-      dst[size_t(l.destY(y))*stride+l.destX(x)]=scratch[size_t(y)*stock_w+x];
-  return true;
-}
-// Native HUD coordinates retain the original full-picture origin. Halve
-// horizontal displacement about the center and vertical displacement about
-// the relevant screen edge, before projecting to drawable pixels.
-inline int64_t half_hud_x(int64_t x,int width) {
-  return x/2+int64_t(width)*16384;
-}
-inline int64_t half_hud_y(int64_t y,int height,bool bottom) {
-  return y/2+(bottom?int64_t(height)*32768:0);
-}
 // Half-open coverage [left,right) at pixel centers i+0.5. Both endpoints
 // use ceil(edge-0.5); adjacent quads share the same boundary, including
 // negative positions and exact half ties. Clamp before integer conversion.
