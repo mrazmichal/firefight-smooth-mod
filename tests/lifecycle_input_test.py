@@ -51,6 +51,9 @@ case "${0##*/}" in
                     trace "$z" "$wrong" >> "$root/run.log"
                 fi
                 printf 'LIFECYCLETRACE %s-present %d\n' "$state" "$((i+2))" >> "$root/run.log"
+                if [[ $state == gameplay ]]; then
+                    printf 'LIFECYCLEBACKENDTRACE gameplay backend=%s\n' "$backend" >> "$root/run.log"
+                fi
                 echo "$((i+1))" > "$root/counter" ;;
         esac ;;
     import) : > "${@: -1}" ;;
@@ -91,7 +94,10 @@ class LifecycleInputTest(unittest.TestCase):
                 ('gpu-gl', 'default', 100), ('gpu-gl', '100', 100),
                 ('gpu-gl', '125', 125), ('gpu-gl', '150', 150),
                 ('gpu-gl', None, 150), ('cpu-gl', '100', 100),
-                ('cpu-sdl', '100', 100), ('cpu-gl', None, 100)):
+                ('cpu-sdl', '100', 100), ('cpu-gl', None, 100),
+                *((backend, str(zoom), zoom)
+                  for backend in ('native-cpu-gl', 'native-cpu-sdl')
+                  for zoom in (100, 125, 150))):
             with self.subTest(backend=backend, request=request):
                 result, args, images = self.run_driver(backend, request, zoom)
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
