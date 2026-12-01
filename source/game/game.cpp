@@ -25,6 +25,10 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+// Opt-in diagnostics only: accumulated ticks since the last rendered frame.
+static bool frame_trace_enabled=false;
+static unsigned frame_trace_seq=0, frame_trace_ticks=0;
+static double frame_trace_step=0, frame_trace_previous=0;
 // Armed only by an opt-in in-place restart after recreation completes.
 static bool restart_present_pending=false;
 static bool restart_gameplay_drawn=false;
@@ -329,6 +333,9 @@ void Game::loop_init(void)
 {                                           
   Game::work_mode=OTHER;
   Smooth::mission_start();  // mods: smooth scrolling
+  frame_trace_enabled=Cmd_line::get_int("frame_trace",0)!=0;
+  frame_trace_seq=frame_trace_ticks=0;
+  frame_trace_step=frame_trace_previous=0;
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -530,7 +537,12 @@ void Game::main_loop(void)
         }
       }
       simulation_step();
-      Smooth::fps_step(Smooth::now()-step_t0);
+      const double step_elapsed=Smooth::now()-step_t0;
+      Smooth::fps_step(step_elapsed);
+      if(frame_trace_enabled) {
+        ++frame_trace_ticks;
+        frame_trace_step+=step_elapsed;
+      }
       stepped=1;
       Smooth::fps_note_tick();
     }
@@ -578,6 +590,7 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
+  const double trace_start=frame_trace_enabled?Smooth::now():0;
   Smooth::begin_frame(stepped);
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
@@ -586,7 +599,20 @@ void Game::render_frame(int stepped)
   display_service(Display::screen());
   double draw_t1=Smooth::now();
   const auto submission_before=vd_sdl_indexed_submission_serial();
+  const double convert_before=frame_trace_enabled?Video::t_convert:0;
+  const double present_before=frame_trace_enabled?Video::t_present:0;
   Display::copy2vga();
+  if(frame_trace_enabled) {
+    const double interval=frame_trace_seq?trace_start-frame_trace_previous:0;
+    fprintf(stdout,"FRAMETRACE %u %d %u %.6f %.6f %.6f %.6f %.6f %.6f\n",
+      ++frame_trace_seq,KbdStat::local_frame(),frame_trace_ticks,Smooth::weather_fraction(),
+      interval*1000,frame_trace_step*1000,(draw_t1-trace_start)*1000,
+      (Video::t_convert-convert_before)*1000,(Video::t_present-present_before)*1000);
+    fflush(stdout);
+    frame_trace_previous=trace_start;
+    frame_trace_ticks=0;
+    frame_trace_step=0;
+  }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
   if(restart_present_pending && restart_gameplay_drawn &&
