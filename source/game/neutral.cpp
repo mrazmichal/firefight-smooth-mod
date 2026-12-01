@@ -1,4 +1,6 @@
 #include <1sp_visual_phase.h>
+#include <cstring>
+#include <vector>
 #include "headers.h"
 
 // Only the expanded visual Screen carries these offsets. Keep all
@@ -981,6 +983,22 @@ void Night::draw_object(Screen& screen,int plane)
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
+  if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
+    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
+    std::vector<unsigned char> storage(size_t(w)*h);
+    Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
+    Tool mark;
+    memset(mark.conv,1,sizeof(mark.conv));
+    for(int i=0;i<get_phases_num()-status;i++) {
+      mask.cls(0);
+      mask.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)&mark);
+      ff_render::ScopedRenderTarget::reflectedNightMask(screen.render_view(),mask.render_view(),
+        screen.convert(1),tools[i+status]->conv,Video::upside_down!=0);
+    }
+    screen.origin(ox,oy);
+    return;
+  }
+
   if(screen.visual_offset_x || screen.visual_offset_y) {
     const int block=screen.convert(1);
     const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);

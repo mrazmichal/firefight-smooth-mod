@@ -71,6 +71,7 @@ class WeatherScopeTest(unittest.TestCase):
 #include <cstdlib>
 #include <cstdio>
 #include <string>
+#include <cstring>
 struct Cmd_line {
     inline static int trace=0;
     static int get_int(const char* key,int fallback) { return std::string(key)=="weather_trace"?trace:fallback; }
@@ -127,7 +128,11 @@ static std::vector<Command> dots;
 static void executeScreenCommand(const Command& c) { dots.push_back(c); }
 struct ScopedRenderTarget {
     inline static bool native=true;
+    inline static bool cpu_expanded=false;
+    inline static int masks=0;
     static bool nativeOwns(int) { return native; }
+    static bool expandedWorld(int) { return cpu_expanded; }
+    static void reflectedNightMask(int,int,int,const char*,bool) { ++masks; }
 };
 }
 struct Phase { int l=-4,r=4,u=-3,d=3; };
@@ -137,6 +142,9 @@ struct Tool { char conv[256]{}; };
 static std::vector<std::tuple<int,int,int,int,int,void*>> night_draws;
 struct Screen {
     Screen()=default;
+    Screen(unsigned char*,int,int,int,int) {}
+    int type=0;
+    void cls(int) {}
     Screen(Screen&,int,int,int,int) {}
     int clip_x=0,clip_y=0,clip_w=0,clip_h=0;
     void init_visual_pixels(Screen&,int x,int y,int w,int h) {
@@ -231,6 +239,15 @@ static std::set<Key> expected_copies(int x,int y,int px,int py,int ex,int ey,int
     return out;
 }
 int main() {
+    {
+        Screen s; Night night;
+        ff_render::ScopedRenderTarget::cpu_expanded=true;
+        night.draw_object(s,0);
+        assert(ff_render::ScopedRenderTarget::masks==2);
+        assert(s.draws.empty());
+        restored(s);
+        ff_render::ScopedRenderTarget::cpu_expanded=false;
+    }
     for(int scale:{2,4,6,8}) for(double delta:{-640.125,-320.0,-0.125,0.0,0.125,320.0,640.125}) {
         Smooth::scale=scale; Smooth::dx=delta; Smooth::dy=-delta;
         for(int anchor:{0,1,319}) {

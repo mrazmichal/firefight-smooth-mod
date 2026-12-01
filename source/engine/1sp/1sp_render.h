@@ -531,6 +531,10 @@ public:
     if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.storage->authority()!=Authority::cpu || physical_.storage->authority()!=Authority::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
     current_=this;
   }
+  static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
+    if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
+    current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
+  }
   static bool expandedWorld(const SurfaceView& view) {
     return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
   }
