@@ -164,6 +164,11 @@ bool vd_sdl_complete_reconstruction_redraw()
   return reconstruction_gate.complete_redraw(vd_gl_scene_generation());
 }
 
+void vd_sdl_abort_reconstruction_redraw()
+{
+  reconstruction_gate.abort_redraw();
+}
+
 static void yield_browser_frame()
 {
   browser_next_frame();

@@ -3,6 +3,9 @@
 
 // SDL indexed presentation evidence; the private device header is not part of 1cw.h.
 extern unsigned long vd_sdl_indexed_submission_serial(void);
+extern bool vd_sdl_begin_reconstruction_redraw();
+extern bool vd_sdl_complete_reconstruction_redraw();
+extern void vd_sdl_abort_reconstruction_redraw();
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -963,6 +966,12 @@ void Game::display_service(Screen& screen)
   int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
+  // Only ordinary gameplay can reconstruct the whole scene. Unwinding a
+  // failed draw must leave presentation blocked and permit a fresh clear.
+  struct ReconstructionDraw {
+    bool started;
+    ~ReconstructionDraw() { if(started) vd_sdl_abort_reconstruction_redraw(); }
+  } reconstruction{display_nine && !paused && capt==IDLE && vd_sdl_begin_reconstruction_redraw()};
   // The zoom gate is owned by Video. Keep the stock path identical until
   // the expanded world, environment and input acceptance tests pass.
   const bool expanded=Video::draw_expanded_world(screen,
@@ -1016,6 +1025,9 @@ void Game::display_service(Screen& screen)
   else if (KbdStat::is_demo()==KbdStat::PLAY_DEMO)
   {
     draw_demoplay(screen);
+  }
+  if(reconstruction.started) {
+    if(vd_sdl_complete_reconstruction_redraw()) reconstruction.started=false;
   }
   Game::work_mode=OTHER;
 }

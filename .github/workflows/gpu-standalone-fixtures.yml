@@ -73,6 +73,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'reconstruction_guard_test.py'
+      - name: Exercise gameplay reconstruction redraw lifecycle
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'gameplay_redraw_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
