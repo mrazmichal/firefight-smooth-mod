@@ -70,7 +70,7 @@ int main() {
   // A fresh view of invalidated external storage cannot revive a bound frame.
   {
     uint8_t bytes[8]={};
-    auto storage=std::make_shared<SurfaceStorage>(4,2,4,bytes);
+    auto storage=std::make_shared<SurfaceStorage>(bytes,4,2,4);
     SurfaceView picture(storage);
     NativeCpuSession session;
     require(session.beginFrame(picture,8,4,3));
