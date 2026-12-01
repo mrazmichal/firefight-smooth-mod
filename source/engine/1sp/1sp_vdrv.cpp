@@ -64,6 +64,8 @@ void    VD_none::clear_screen (HDC hdc)
 static SDL_Window   *sdl_window;
 static SDL_Renderer *sdl_renderer;
 static SDL_Texture  *sdl_texture;
+static SDL_Texture *native_cpu_texture=nullptr;
+static int native_cpu_texture_w=0,native_cpu_texture_h=0;
 static RECT          mouse_rect;   // the picture's area in the window, as last given to the mouse
 // Mods: fill. Settings [Mods] fill: 1 = the picture fills the window or screen (default), 0 = whole
 // multiples only, with black borders (as before). Filling scales the picture up by whole pixels to
@@ -655,6 +657,9 @@ void    VD_sdl::init(int x, int y)
 void    VD_sdl::quit(int changemode)
 {
   native_cpu_session.reset();
+  if(native_cpu_texture) SDL_DestroyTexture(native_cpu_texture);
+  native_cpu_texture=nullptr;
+  native_cpu_texture_w=native_cpu_texture_h=0;
   context_redraw_pending=false;
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
@@ -830,9 +835,66 @@ unsigned long vd_sdl_presentation_submission_serial(void)
   return presentation_submission_serial;
 }
 
+// Present only a completed physical CPU composition; no legacy scaling pass.
+static bool present_native_cpu_pixels(const ff_render::SurfaceView& physical,
+                                     int out_w,int out_h,SDL_Rect dst)
+{
+  const int w=physical.rect.w,h=physical.rect.h;
+  if(out_w<=0 || out_h<=0 || dst.w!=w || dst.h!=h) return false;
+  if(physical.storage->stride()!=w) throw std::logic_error("native CPU presentation requires packed pixels");
+  const auto* frame=physical.cpuRead();
+  if(gl_on) {
+    // Restore legacy texture dimensions after this isolated submission.
+    // The existing GL context lifecycle remains authoritative.
+    if(!vd_gl_texture(w,h)) return false;
+    vd_gl_upload(frame,argb);
+    const auto before=vd_gl_performance().present_draws;
+    vd_gl_draw(out_w,out_h,dst.x,dst.y,w,h,0);
+    const bool submitted=vd_gl_performance().present_draws!=before;
+#ifndef __EMSCRIPTEN__
+    if(submitted) vd_gl_swap(sdl_window);
+#endif
+    if(!vd_gl_texture(width,height)) throw std::logic_error("cannot restore legacy CPU texture");
+    return submitted;
+  }
+  if(!native_cpu_texture || native_cpu_texture_w!=w || native_cpu_texture_h!=h) {
+    auto* next=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,w,h);
+    if(!next) return false;
+    SDL_SetTextureScaleMode(next,SDL_ScaleModeNearest);
+    if(native_cpu_texture) SDL_DestroyTexture(native_cpu_texture);
+    native_cpu_texture=next; native_cpu_texture_w=w; native_cpu_texture_h=h;
+  }
+  void* pixels=nullptr; int pitch=0;
+  if(SDL_LockTexture(native_cpu_texture,NULL,&pixels,&pitch)!=0) return false;
+  for(int y=0;y<h;++y) {
+    auto* row=reinterpret_cast<unsigned*>(static_cast<char*>(pixels)+size_t(y)*pitch);
+    for(int x=0;x<w;++x) row[x]=argb[frame[size_t(y)*w+x]];
+  }
+  SDL_UnlockTexture(native_cpu_texture);
+  if(SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255)!=0 ||
+     SDL_RenderClear(sdl_renderer)!=0 ||
+     SDL_RenderCopy(sdl_renderer,native_cpu_texture,NULL,&dst)!=0) return false;
+  SDL_RenderPresent(sdl_renderer);
+  return true;
+}
+
 void    VD_sdl::present (void)
 {
   check_browser_gl_loss("present-before");
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(last_screen.render_view())) {
+    int ow,oh,sharp; SDL_Rect dst;
+    output_size(&ow,&oh);
+    if(ow<=0 || oh<=0) { native_cpu_session.invalidateCompleted(); browser_next_frame(); return; }
+    layout(width,height,ow,oh,&dst,&sharp);
+    const bool submitted=present_native_cpu_pixels(ff_render::ScopedRenderTarget::cpuPresentation(last_screen.render_view()),ow,oh,dst);
+    browser_next_frame();
+    if(submitted && !gl_loss_pending()) {
+      presentation_submission_backend=gl_on?"native-cpu-gl":"native-cpu-sdl";
+      ++presentation_submission_serial;
+    } else native_cpu_session.invalidateCompleted();
+    return;
+  }
+  native_cpu_session.invalidateCompleted();
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -1068,12 +1130,14 @@ void    VD_sdl::dump_frame (void)
   // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
   // block, and only if every block is one colour (the scale invariance tests compare it with a
   // frame drawn at k=1).
-  const int capture_w=native_root.storage?native_root.rect.w:width;
-  const int capture_h=native_root.storage?native_root.rect.h:height;
+  const bool native_cpu=ff_render::ScopedRenderTarget::nativeCpuOwns(last_screen.render_view());
+  const auto cpu_bounds=native_cpu?ff_render::ScopedRenderTarget::physicalCaptureBounds(last_screen.render_view()):ff_render::Rect{};
+  const int capture_w=native_cpu?cpu_bounds.w:native_root.storage?native_root.rect.w:width;
+  const int capture_h=native_cpu?cpu_bounds.h:native_root.storage?native_root.rect.h:height;
   std::vector<uint8_t> captured;
   const unsigned char* frame=screen_buf;
   if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
-    captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
+    captured=native_cpu?ff_render::ScopedRenderTarget::capturePhysical(last_screen.render_view()):ff_render::ScopedRenderTarget::capture(last_screen.render_view());
     if(captured.size()!=size_t(capture_w)*capture_h)
       throw std::logic_error("GPU frame capture size mismatch");
     frame=captured.data();
@@ -1092,7 +1156,7 @@ void    VD_sdl::dump_frame (void)
     const int closed=fclose(raw);
     if(written!=count || closed) throw std::logic_error("cannot save indexed frame capture");
   }
-  int k=(!native_root.storage&&Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
+  int k=(!native_cpu&&!native_root.storage&&Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
   int sw=capture_w/k, sh=capture_h/k;
   if(k>1)
     for (int y=0; y<capture_h; y++)

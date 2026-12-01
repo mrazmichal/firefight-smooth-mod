@@ -4,7 +4,7 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 52; TODO: 15; IN_PROGRESS: 4; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 28; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 52; TODO: 12; IN_PROGRESS: 7; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 28; DEFERRED: 0.
 - Implementační progres: 82/101 (81.2 %).
 - Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
@@ -276,9 +276,9 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | G09 | IN_PROGRESS | Sjednotit scoped authority | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | CPU/GPU scope jsou výlučné; nezávislé work/collision plochy fungují. | Exclusive native CPU scope and independent work surface fixture; Screen call-site audit remains. |
 | G10 | IN_PROGRESS | Integrovat point sampling a capture | 1sp_scr2.cpp, 1sp_render.h | Logická a fyzická capture, bounds, packed screenshot; žádné stale reads. | Scoped point sample, physical bounds/capture and BMP integration; remaining Screen point-read migration pending. |
 | G11 | IN_PROGRESS | Auditovat raw přístupy a FLC handoff | Screen, FLC, game.cpp | Všechny native visual raw accesses migrovány či explicitně zdůvodněny; guard test. | Raw access guard covers native logical and physical surfaces; full FLC/game call-site audit remains. |
-| G12 | TODO | Integrovat SDL prezentaci | 1sp_vdrv.cpp | Physical indexed/ARGB target, resize a skutečné submission; bez legacy upscale. | — |
-| G13 | TODO | Integrovat GL prezentaci | 1sp_gl.cpp/.h | Physical CPU upload a palette resolve, správná velikost a obnova kontextu. | — |
-| G14 | TODO | Napojit frame lifecycle | game.cpp, 1sp_vdrv.cpp | Clear, draw, capture, present, release v jednom scope; restore jen dokončený frame. | — |
+| G12 | IN_PROGRESS | Integrovat SDL prezentaci | 1sp_vdrv.cpp | Physical indexed/ARGB target, resize a skutečné submission; bez legacy upscale. | Physical indexed-to-ARGB SDL texture path, resize allocation and direct submission implemented; live frame integration and tests pending. |
+| G13 | IN_PROGRESS | Integrovat GL prezentaci | 1sp_gl.cpp/.h | Physical CPU upload a palette resolve, správná velikost a obnova kontextu. | Physical packed GL upload/palette draw path implemented using existing GL API; persistent texture/context integration and runtime tests pending. |
+| G14 | IN_PROGRESS | Napojit frame lifecycle | game.cpp, 1sp_vdrv.cpp | Clear, draw, capture, present, release v jednom scope; restore jen dokončený frame. | Native CPU presentation dispatch and physical frame dump implemented; game acquisition/release and successful-frame handoff pending. |
 | G15 | TODO | Napojit fractional world dispatch | smooth.cpp, Screen, neutral.cpp | Sprity, pozadí, terén, počasí využívají společný vizuální stav. | — |
 | G16 | TODO | Napojit world/HUD scope a input | game.cpp, 1sp_vdrv.cpp, my.cpp | Native CPU zoom/HUD/aim používá stejnou projekční politiku jako GPU. | — |
 | G17 | TODO | Přidat explicitní opt-in | Renderer config, native mission gate | Běžná native CPU mise je volitelná, legacy CPU default; jasný unsupported failure. | — |
