@@ -492,6 +492,20 @@ static bool refresh_native_target(int picture_w,int picture_h)
 // recover in arbitrary UI/partial-screen drawing or resume a lost command stream.
 void vd_sdl_begin_gameplay_redraw()
 {
+  if(gl_loss_pending() && !strict_indexed() && Cmd_line::get_int("native_cpu",0)==1) {
+    native_cpu_session.invalidateCompleted();
+    const auto started=SDL_GetTicks();
+    while(!browser_gl_context_restored() || vd_gl_context_lost()) {
+      if(SDL_GetTicks()-started>=10000u)
+        throw std::logic_error("WebGL CPU context restoration timed out");
+      browser_next_frame();
+    }
+    if(!vd_gl_restore_presentation())
+      throw std::logic_error("cannot restore CPU presentation resources");
+    texture_w=texture_h=0;
+    browser_gl_acknowledge_restored();
+    MESSAGE("WebGL native CPU presentation restored");
+  }
   if(gl_loss_pending() && native_indexed()) {
     const auto started=SDL_GetTicks();
     MESSAGE("CONTEXTTRACE lost");
@@ -887,6 +901,10 @@ bool Video::begin_native_frame(Screen& picture,int clear_index)
   SDL_Rect dst;
   output_size(&out_w,&out_h);
   const auto& root=picture.render_view();
+  if(out_w<=0 || out_h<=0) {
+    native_cpu_session.invalidateCompleted();
+    return false;
+  }
   layout(root.rect.w,root.rect.h,out_w,out_h,&dst,&sharp);
   return native_cpu_session.beginFrame(root,dst.w,dst.h,static_cast<uint8_t>(clear_index));
 }
@@ -907,6 +925,9 @@ void Video::restore_legacy_frame()
 void    VD_sdl::present (void)
 {
   native_frame_submitted=false;
+  if(gameplay_redraw && !strict_indexed() && Cmd_line::get_int("native_cpu",0)==1 && gl_loss_pending()) {
+    native_cpu_session.invalidateCompleted(); browser_next_frame(); return;
+  }
   check_browser_gl_loss("present-before");
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
@@ -1094,8 +1115,11 @@ void    VD_sdl::present (void)
   if(indexed_submitted || cpu_submitted) {
     // A loss during the browser wait invalidates this submission. Leave the
     // sticky flag for the next full gameplay redraw; never certify this frame.
-    if(indexed_submitted && gameplay_redraw && native_indexed() &&
-       gl_loss_pending()) return;
+    if(gameplay_redraw && (native_cpu || (indexed_submitted && native_indexed())) &&
+       gl_loss_pending()) {
+      if(native_cpu) native_cpu_session.invalidateCompleted();
+      return;
+    }
     check_browser_gl_loss("present-after");
     presentation_submission_backend=indexed_submitted?
       (native_root.storage?"gpu-gl":"indexed-gl"):(native_cpu?(gl_on?"native-cpu-gl":"native-cpu-sdl"):(gl_on?"cpu-gl":"cpu-sdl"));
