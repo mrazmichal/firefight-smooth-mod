@@ -116,5 +116,117 @@ class CadenceValidatorTest(unittest.TestCase):
         self.assertIn("sync: headless level1 differs from A09", result.stderr)
 
 
+# Keep these fixtures in the existing standalone replay-validation job, avoiding
+# changes to the shared workflow while other acceptance agents are using it.
+GPU_VALIDATOR = VALIDATOR.with_name("check_gpu_demo.cmake")
+GPU_FAKE_GAME = r'''
+import os
+import sys
+import struct
+from pathlib import Path
+args = sys.argv[1:]
+assert "--fast" in args and "shot_indices=1" in args
+assert args[args.index("--shot-every") + 1] == "60"
+pref = Path(args[args.index("--pref") + 1])
+gpu = "gpu_indexed=1" in args
+defect = os.environ.get("GPU_FIXTURE_DEFECT", "")
+demo = args[args.index("--demo") + 1]
+for tick in range(1, 4279 if demo == "level1" else 4):
+    if gpu and ((defect == "missing" and tick == 2) or
+                (defect == "tail" and tick == 3)):
+        continue
+    t = 1 if gpu and defect == "duplicate" and tick == 2 else tick
+    checksum = -200 - tick - (gpu and defect == "checksum" and tick == 2)
+    print(f"FF_SYNC tick={t} rng={100+tick} checksum={checksum}")
+    if not (defect == "state_tail_all" and tick == 3):
+        print(f"STATETRACE {t} {100+tick} {300+tick}")
+print("video: OpenGL fixture")
+print("in sync to the end")
+frames = [60, 120, 180]
+if defect == "capture_gap_all":
+    frames.remove(120)
+if defect == "capture_off_all":
+    frames = [61, 121, 181]
+if gpu and defect == "capture_gpu":
+    frames.remove(120)
+for frame in frames:
+    stem = pref / f"frame_{frame:06d}"
+    value = 2 if gpu and defect == "pixels" and frame == 120 else 1
+    stem.with_suffix(".idx").write_bytes(bytes([value]) * 256000)
+    # Valid 640x400 uncompressed 24-bit BMP; synthetic, not gameplay evidence.
+    pixels = bytes([value, value, value]) * 256000
+    header = struct.pack("<2sIHHI", b"BM", 54+len(pixels), 0, 0, 54)
+    header += struct.pack("<IiiHHIIiiII", 40, 640, 400, 1, 24, 0,
+                          len(pixels), 0, 0, 0, 0)
+    stem.with_suffix(".bmp").write_bytes(header + pixels)
+if gpu:
+    if defect != "fallback":
+        print("strict indexed GPU scene active")
+    upload = int(defect == "upload")
+    reads = len(frames) + int(defect == "readback")
+    print(f"GPU frame transfers: legacy={upload} seed=0 readback={reads} "
+          f"uploaded={upload*256000} readpixels={reads*256000}")
+'''
+
+
+@unittest.skipUnless(os.name == "posix", "GPU fixture uses a POSIX executable script")
+class GpuReplayValidatorTest(unittest.TestCase):
+    def run_gpu(self, defect="", demo="fixture"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / "fake_game"
+            game.write_text("#!/usr/bin/env python3\n" + GPU_FAKE_GAME)
+            game.chmod(0o700)
+            validator = Path(os.environ.get("GPU_REPLAY_VALIDATOR", str(GPU_VALIDATOR)))
+            result = subprocess.run(
+                ["cmake", "-DFIREFIGHT=" + str(game), "-DDATA=" + str(root),
+                 "-DPREF=" + str(root / "output"), "-DDEMO=" + demo,
+                 "-P", str(validator.resolve())],
+                env={**os.environ, "GPU_FIXTURE_DEFECT": defect},
+                text=True, capture_output=True, timeout=30)
+        return result
+
+    def test_gpu_valid_fixture(self):
+        result = self.run_gpu()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("3 captured frames", result.stdout)
+
+    def test_gpu_existing_guards(self):
+        for defect, diagnostic in (
+            ("missing", "non-contiguous simulation trace"),
+            ("duplicate", "non-contiguous simulation trace"),
+            ("tail", "simulation traces differ"),
+            ("checksum", "simulation traces differ"),
+            ("capture_gpu", "missing or unequal capture frame sets"),
+            ("pixels", "frame pairs x 2 formats differ"),
+            ("fallback", "GPU scene was not activated"),
+            ("upload", "Unexpected full-frame upload"),
+            ("readback", "Unexpected framebuffer readbacks"),
+        ):
+            with self.subTest(defect=defect):
+                result = self.run_gpu(defect)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
+    def test_gpu_new_guards(self):
+        for defect, demo, diagnostic in (
+            ("state_tail_all", "fixture", "sync/state tick counts differ"),
+            ("capture_gap_all", "fixture", "missing or unordered capture"),
+            ("capture_off_all", "fixture", "capture off 60-frame cadence"),
+            ("", "level1", "level1 differs from A09"),
+        ):
+            with self.subTest(defect=defect, demo=demo):
+                result = self.run_gpu(defect, demo)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
+    def test_gpu_first_difference_values(self):
+        result = self.run_gpu("checksum")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("first divergent row/tick 2", result.stderr)
+        self.assertIn("checksum=-202", result.stderr)
+        self.assertIn("checksum=-203", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
