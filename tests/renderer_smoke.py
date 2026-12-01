@@ -101,10 +101,39 @@ def desktop_restart(exe, death, output, timeout, debugger=False):
             raise RuntimeError("desktop renderer fallback")
     return 0
 
-def mission_restart(url, engine, asyncify, death, output, timeout):
+def force_context_loss(page):
+    """Lose the active WebGL2 context; persistent GPU scenes must fail closed."""
+    page.evaluate("""() => {
+        const canvas = document.querySelector('#canvas');
+        const gl = canvas.getContext('webgl2');
+        const ext = gl && gl.getExtension('WEBGL_lose_context');
+        if (!ext) throw new Error('WEBGL_lose_context unavailable');
+        window.ffContextTestLost = false;
+        canvas.addEventListener('webglcontextlost', () => {
+            window.ffContextTestLost = true;
+        }, {once: true});
+        ext.loseContext();
+    }""")
+    page.wait_for_function("window.ffContextTestLost === true", timeout=10000)
+    page.wait_for_function("""!document.querySelector('#screen').hidden &&
+        document.querySelector('#status').textContent.startsWith('The game stopped with an error')""",
+                           timeout=30000)
+    return page.locator("#status").text_content()
+
+
+def context_loss_completed(logs, errors, status):
+    return (not errors
+            and status.startswith("The game stopped with an error")
+            and any("WebGL context lost; restart required" in line for line in logs)
+            and not any("using the SDL renderer" in line or "video: SDL renderer" in line
+                        for line in logs))
+
+
+def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=False):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
     logs, errors, failed = [], [], []
+    loss_status = None
     with sync_playwright() as p:
         instance = getattr(p, engine).launch(headless=True)
         try:
@@ -144,10 +173,15 @@ def mission_restart(url, engine, asyncify, death, output, timeout):
                     raise RuntimeError("uniform gameplay screenshot")
             if errors or failed or not page.locator("#screen").is_hidden():
                 raise RuntimeError("browser stopped after restart")
+            if context_loss:
+                loss_status = force_context_loss(page)
+                if not context_loss_completed(logs, errors, loss_status):
+                    raise RuntimeError("context loss did not fail closed: " + str(errors))
         finally:
             (output / "restart.json").write_text(json.dumps({
                 "console": logs, "page_errors": errors, "failed_requests": failed,
-                "engine": engine, "asyncify": asyncify, "death": death
+                "engine": engine, "asyncify": asyncify, "death": death,
+                "context_loss": context_loss, "loss_status": loss_status
             }, indent=2), encoding="utf-8")
             instance.close()
     return 0
@@ -162,6 +196,8 @@ def main():
     scenario = p.add_mutually_exclusive_group()
     scenario.add_argument("--automatic-restart", action="store_true")
     scenario.add_argument("--automatic-death", action="store_true")
+    scenario.add_argument("--context-loss", action="store_true",
+                          help="force WebGL loss after native gameplay presentation")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--debugger", action="store_true", help="Run desktop restart under GDB")
@@ -169,6 +205,8 @@ def main():
     if a.debugger and (a.mode != "desktop" or not (a.automatic_restart or a.automatic_death)):
         p.error("--debugger requires a desktop restart or death scenario")
     if a.mode == "desktop":
+        if a.context_loss:
+            p.error("--context-loss requires browser mode")
         if not a.exe:
             p.error("--exe required")
         if a.automatic_restart or a.automatic_death:
@@ -177,9 +215,9 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
-    if a.automatic_restart or a.automatic_death:
+    if a.automatic_restart or a.automatic_death or a.context_loss:
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
-                               a.restart_output, a.timeout)
+                               a.restart_output, a.timeout, a.context_loss)
     return browser(a.url, a.engine, a.asyncify)
 
 if __name__ == "__main__":

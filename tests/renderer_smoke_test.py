@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from renderer_smoke import desktop_restart, restart_completed
+from renderer_smoke import context_loss_completed, desktop_restart, restart_completed
 
 class RestartTraceTest(unittest.TestCase):
     def trace(self, death=False):
@@ -93,6 +93,20 @@ class DesktopRestartRunnerTest(unittest.TestCase):
     def test_debugger_rejects_fallback(self):
         with self.assertRaisesRegex(RuntimeError, "renderer fallback"):
             self.run_scenario(False, True, fallback=True)
+
+class ContextLossTraceTest(unittest.TestCase):
+    def test_explicit_error_only(self):
+        logs = ["video: OpenGL WebGL 2",
+                "experimental native indexed GPU scene active",
+                "WebGL context lost; restart required"]
+        status = "The game stopped with an error: WebGL context lost; restart required."
+        self.assertTrue(context_loss_completed(logs, [], status))
+        self.assertFalse(context_loss_completed(logs[:-1], [], status))
+        self.assertFalse(context_loss_completed(logs, [], "The game has ended."))
+        self.assertFalse(context_loss_completed(logs, ["uncaught exception"], status))
+        self.assertFalse(context_loss_completed(logs + ["video: SDL renderer"], [], status))
+        self.assertFalse(context_loss_completed(logs + ["using the SDL renderer"], [], status))
+
 
 if __name__ == "__main__":
     unittest.main()
