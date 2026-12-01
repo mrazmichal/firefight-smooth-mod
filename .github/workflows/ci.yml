@@ -24,6 +24,7 @@ on:
         default: linux
         options:
           - linux
+          - gameplay
           - windows
           - macos
           - web
@@ -39,14 +40,15 @@ jobs:
   #   pull request             -> macOS only (the push run already covers Windows + Linux
   #                               for the same commit, and its checks show on the PR)
   #   push to main,
-  #   integration [ci]       -> Linux GCC only
+  #   integration [ci]       -> Linux GCC build/test + GL smoke
+  #   integration [ci-gameplay] -> Linux GCC plus complete desktop gameplay suite
   #   integration [ci-windows], [ci-macos], [ci-web] -> selected platforms
   #   integration [full-ci]  -> everything (final H)
   #   manual integration run -> selected scope, default Linux GCC
   #   other manual runs      -> everything
   # Day-to-day macOS testing happens on a local Mac.
   matrix:
-    if: github.ref != 'refs/heads/cpuGpuIntegrationMerge' || github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[full-ci]') || contains(github.event.head_commit.message, '[ci-windows]') || contains(github.event.head_commit.message, '[ci-macos]') || contains(github.event.head_commit.message, '[ci-web]')
+    if: github.ref != 'refs/heads/cpuGpuIntegrationMerge' || github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || contains(github.event.head_commit.message, '[ci-windows]') || contains(github.event.head_commit.message, '[ci-macos]') || contains(github.event.head_commit.message, '[ci-web]')
     runs-on: ubuntu-24.04   # pinned like the Linux builds (ubuntu-latest moves to Ubuntu 26)
     outputs:
       include: ${{ steps.set.outputs.include }}
@@ -72,7 +74,7 @@ jobs:
               m="$all"
             else
               presets=()
-              if [[ "$scope" == "linux" || "$HEAD_MESSAGE" == *'[ci]'* ]]; then presets+=(linux-gcc); fi
+              if [[ "$scope" == "linux" || "$scope" == "gameplay" || "$HEAD_MESSAGE" == *'[ci]'* || "$HEAD_MESSAGE" == *'[ci-gameplay]'* ]]; then presets+=(linux-gcc); fi
               if [[ "$scope" == "windows" || "$HEAD_MESSAGE" == *'[ci-windows]'* ]]; then presets+=(windows-msvc); fi
               if [[ "$scope" == "macos" || "$HEAD_MESSAGE" == *'[ci-macos]'* ]]; then presets+=(macos-clang); fi
               if [[ "$scope" == "web" || "$HEAD_MESSAGE" == *'[ci-web]'* ]]; then presets+=(node-emscripten); fi
@@ -132,7 +134,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^renderer_desktop_smoke$' --no-tests=error --output-on-failure
 
       - name: Native gameplay window resize
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           sudo apt-get install -y xdotool imagemagick
@@ -146,7 +148,7 @@ jobs:
             restart_trace=1 restart_test_autostart=1 restart_test_tick=120
 
       - name: Preserve native resize evidence
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7
         with:
           name: native-resize
@@ -154,7 +156,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Native gameplay fullscreen and window restoration
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           sudo apt-get install -y openbox wmctrl xdotool imagemagick x11-utils
@@ -168,7 +170,7 @@ jobs:
             restart_trace=1 restart_test_autostart=1 restart_test_tick=120
 
       - name: Preserve window lifecycle evidence
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7
         with:
           name: window-lifecycle
@@ -176,7 +178,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Desktop mission restart matrix
-        if: matrix.preset == 'linux-gcc'
+        if: matrix.preset == 'linux-gcc' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           for config in gpu:1 cpu:1 cpu:0; do
@@ -188,7 +190,7 @@ jobs:
           done
 
       - name: Desktop pause and menu lifecycle
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           sudo apt-get install -y xdotool imagemagick
@@ -208,7 +210,7 @@ jobs:
           done
 
       - name: Preserve desktop lifecycle evidence
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7
         with:
           name: desktop-lifecycle
@@ -218,7 +220,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Distinct mission gameplay lifecycle
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           sudo apt-get install -y xdotool imagemagick
@@ -231,7 +233,7 @@ jobs:
             smooth=2 fullscreen=0 widescreen=0 sos_none=1
 
       - name: Preserve distinct mission lifecycle evidence
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7
         with:
           name: distinct-mission-lifecycle
@@ -239,7 +241,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Native gameplay drawable and transfer checks
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           for size in 1920:1080 2560:1440; do
@@ -251,14 +253,14 @@ jobs:
           done
 
       - name: Experimental strict GPU game parity
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         continue-on-error: true
         run: |
           cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure
 
       - name: Preserve GPU parity diagnostics
-        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v7
         with:
           name: gpu-game-parity
