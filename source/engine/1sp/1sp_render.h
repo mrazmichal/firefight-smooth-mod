@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 #include <limits>
+#include "1sp_gpu_rle.h"
 
 namespace ff_render {
 enum class Role { cpu, visual, synchronized };
@@ -131,6 +132,11 @@ struct Command {
   // area.w/h retain scaled artwork extent, nativeW/H are physical extents.
   int64_t x16=0,y16=0;
   double nativeW=0,nativeH=0;
+  // Native CPU only: explicit view-local signed 16.16 geometry. GPU x16/y16
+  // and nativeW/H retain their existing root-local contract.
+  bool cpuFractionalGeometry=false;
+  int64_t cpuX16=0,cpuY16=0,w16=0,h16=0;
+  int texelWidth=0;
   // Optional exact sprite origin in destination-view-local legacy picture
   // pixels (signed 16.16). The parity area remains authoritative for CPU
   // and strict indexed rendering. Only the native adapter consumes this.
@@ -192,6 +198,136 @@ public:
 inline void fillRows(uint8_t* dst,int stride,int w,int h,int color) {
   for(int y=0;y<h;++y) std::memset(dst+size_t(y)*stride,color,size_t(w));
 }
+inline Rect fractionalBounds(const Command& c) {
+  constexpr int64_t unit=65536, half=32768;
+  constexpr int64_t limit=int64_t(std::numeric_limits<int>::max())*unit;
+  if(c.cpuX16 < -limit || c.cpuX16>limit || c.cpuY16 < -limit || c.cpuY16>limit ||
+     c.w16<0 || c.h16<0 || c.w16>limit || c.h16>limit ||
+     !contains({0,0,c.destination.rect.w,c.destination.rect.h},c.clip))
+    throw std::logic_error("invalid fractional geometry");
+  auto edge=[unit, half](int64_t v) {
+    const int64_t n=v-half;
+    return n/unit+(n%unit>0?1:0);
+  };
+  const int64_t l=std::max<int64_t>(c.clip.x,edge(c.cpuX16));
+  const int64_t r=std::min<int64_t>(int64_t(c.clip.x)+c.clip.w,edge(c.cpuX16+c.w16));
+  const int64_t t=std::max<int64_t>(c.clip.y,edge(c.cpuY16));
+  const int64_t b=std::min<int64_t>(int64_t(c.clip.y)+c.clip.h,edge(c.cpuY16+c.h16));
+  if(l>=r || t>=b) return {};
+  return {int(l),int(t),int(r-l),int(b-t)};
+}
+// Reference fractional indexed rasterization. Sample at drawable pixel centers
+// using half-open edges; do not blend palette indices. Bounded decode is shared
+// with the GPU asset decoder, not with the original integer parity walker.
+// Ordered shadow copy. Literal texels and fill runs retain their original
+// traversal order, including vertical mirroring. Offset is in root bytes.
+// Validate all source spans before changing any destination bytes.
+inline void executeFractionalShadow(const Command& c) {
+  const auto& d=c.destination;
+  if(!c.source.aliases(d) || c.texelWidth<=0 || c.texelWidth>32767 ||
+     c.rows<=0 || c.rows>32767 || c.w16<=0 || c.h16<=0 ||
+     (c.mirror&~3) || !c.lut.empty())
+    throw std::logic_error("invalid fractional shadow");
+  d.validate(); c.source.validate();
+  const auto visible=fractionalBounds(c);
+  if(!visible.w || !visible.h) return;
+  ff_gpu::IndexedSprite decoded;
+  std::vector<ff_gpu::SpriteRun> runs;
+  if(!ff_gpu::decode_sprite(c.definition.data(),c.definition.size(),
+      c.texelWidth,c.rows,8u*1024u*1024u,decoded,&runs))
+    throw std::logic_error("invalid shadow definition");
+  const int64_t stride=d.storage->stride();
+  const auto root=d.storage->bounds();
+  const int64_t size=stride*root.h;
+  if(c.shadowOffset<=-size || c.shadowOffset>=size)
+    throw std::logic_error("shadow offset outside root");
+  // Ceil the exact rational edge relative to pixel centers; avoid rounding
+  // each texel boundary to fixed point before testing coverage.
+  auto edge=[](int64_t origin,int64_t extent,int64_t i,int64_t count) {
+    const int64_t n=(origin-32768)*count+i*extent;
+    const int64_t den=65536*count;
+    return n/den+(n%den>0?1:0);
+  };
+  auto visit=[&](bool write) {
+    auto* bytes=write?d.storage->cpuWrite():nullptr;
+    for(const auto& run:runs) {
+      const int64_t row=(c.mirror&2)?c.rows-1-int64_t(run.row):int64_t(run.row);
+      const auto ya=std::max<int64_t>(visible.y,edge(c.cpuY16,c.h16,row,c.rows));
+      const auto yb=std::min<int64_t>(int64_t(visible.y)+visible.h,
+                                      edge(c.cpuY16,c.h16,row+1,c.rows));
+      const int64_t step=run.fill?int64_t(run.count):1;
+      for(int64_t i=0;i<int64_t(run.count);i+=step) {
+        const int64_t col=int64_t(run.x)+i;
+        const auto xa=std::max<int64_t>(visible.x,edge(c.cpuX16,c.w16,col,c.texelWidth));
+        const auto xb=std::min<int64_t>(int64_t(visible.x)+visible.w,
+                                        edge(c.cpuX16,c.w16,col+step,c.texelWidth));
+        if(xa>=xb || ya>=yb) continue;
+        for(int64_t y=ya;y<yb;++y) {
+          const auto start=(y+d.rect.y)*stride+d.rect.x+xa;
+          // Avoid overflow even for malformed offsets on enormous roots.
+          if(c.shadowOffset < -start || c.shadowOffset >= size-start)
+            throw std::logic_error("shadow source outside root");
+          const auto source=start+c.shadowOffset;
+          if(xb-xa>size-source || source%stride+xb-xa>root.w)
+            throw std::logic_error("shadow source outside picture");
+          if(write) for(int64_t x=0;x<xb-xa;++x)
+            bytes[start+x]=bytes[source+x];
+        }
+      }
+    }
+  };
+  visit(false); visit(true);
+}
+inline void executeFractionalSprite(const Command& c) {
+  const auto& d=c.destination;
+  d.validate();
+  constexpr int64_t unit=65536, half=32768;
+  // Restrict geometry to signed 32-bit drawable pixel range. This keeps
+  // endpoint and pixel-center arithmetic safe even for offscreen sprites.
+  constexpr int64_t limit=int64_t(std::numeric_limits<int>::max())*unit;
+  if(c.op!=Operation::sprite || c.coordinates!=Coordinates::fractional16 ||
+     c.texelWidth<=0 || c.texelWidth>32767 || c.rows<=0 || c.rows>32767 || c.w16<=0 || c.h16<=0 ||
+     c.cpuX16 < -limit || c.cpuX16>limit || c.cpuY16 < -limit || c.cpuY16>limit ||
+     c.w16>limit || c.h16>limit || (c.mirror&~3) ||
+     c.mode<0 || c.mode>6 || c.mode==4 ||
+     c.lut.size()!=size_t(c.mode==2||c.mode==3?256:c.mode==5||c.mode==6?65536:0) ||
+     !contains({0,0,d.rect.w,d.rect.h},c.clip))
+    throw std::logic_error("invalid fractional sprite");
+  const auto bounds=fractionalBounds(c);
+  if(!bounds.w || !bounds.h) return;
+  const int64_t l=bounds.x,r=int64_t(l)+bounds.w;
+  const int64_t top=bounds.y,bottom=int64_t(top)+bounds.h;
+  // Bound allocations and source dimensions (legacy signed-short phase bounds).
+  constexpr size_t budget=8u*1024u*1024u;
+  ff_gpu::IndexedSprite decoded;
+  if(c.texelWidth>32767 || c.rows>32767 ||
+     !ff_gpu::decode_sprite(c.definition.data(),c.definition.size(),
+                            c.texelWidth,c.rows,budget,decoded))
+    throw std::logic_error("invalid fractional sprite definition");
+  // Max relative center coordinate < INT_MAX*65536; multiplied by 32767
+  // fits signed int64. No floating-point rounding at shared tile boundaries.
+  auto* dst=d.cpuWrite();
+  const int stride=d.storage->stride();
+  for(int64_t y=top;y<bottom;++y) {
+    int64_t sy=((y*unit+half-c.cpuY16)*c.rows)/c.h16;
+    if(c.mirror&2) sy=c.rows-1-sy;
+    for(int64_t x=l;x<r;++x) {
+      const int64_t sx=((x*unit+half-c.cpuX16)*c.texelWidth)/c.w16;
+      const size_t i=2*(size_t(sy)*decoded.width+size_t(sx));
+      if(!decoded.pixels[i+1]) continue;
+      const uint8_t src=decoded.pixels[i];
+      auto& v=dst[size_t(y)*stride+size_t(x)];
+      switch(c.mode) {
+        case 0: v=src; break;
+        case 1: v=c.color; break;
+        case 2: v=c.lut[src]; break;
+        case 3: v=c.lut[v]; break;
+        case 5: v=c.lut[unsigned(src)*256+v]; break;
+        case 6: v=c.lut[unsigned(v)*256+src]; break;
+      }
+    }
+  }
+}
 class CpuBackend final: public Backend {
   using SpriteExecutor=void(*)(const Command&);
   SpriteExecutor sprite_;
@@ -201,6 +337,11 @@ public:
     c.destination.validate(); c.source.validate();
     const auto& d=c.destination; const auto& s=c.source;
     if(c.op==Operation::sprite) {
+      if(c.coordinates==Coordinates::fractional16 && c.cpuFractionalGeometry) {
+        if(c.mode==4) executeFractionalShadow(c);
+        else executeFractionalSprite(c);
+        return;
+      }
       if(!sprite_) throw std::logic_error("sprite executor unavailable");
       sprite_(c); return;
     }

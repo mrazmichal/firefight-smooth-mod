@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 52; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 22; DEFERRED: 0.
-- Implementační progres: 76/101 (75.2 %).
+- Celkem: 101 kroků; DONE: 52; TODO: 24; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 23; DEFERRED: 0.
+- Implementační progres: 77/101 (76.2 %).
 - Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2, nezávislá implementace a opt-in testy mohou běžet souběžně s akceptací A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
@@ -267,7 +267,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 |---|---|---|---|---|---|
 | G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE před finální integrovanou akceptací; nezávislá G implementace a izolované opt-in testy povoleny dříve při splnění skutečných závislostí. | — |
 | G02 | TODO | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | — |
-| G03 | TODO | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | — |
+| G03 | VERIFYING | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | Převzat donor 6396392: bounded RLE, pixel-center sampling, LUT a ordered shadow; explicitní CPU-only view-local geometry oddělená od GPU kontraktu. Donor fixtures adaptovány; CI vyžádáno, výsledek zatím nedoložen. G02 širší kontrakt zůstává otevřený. |
 | G04 | TODO | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | — |
 | G05 | TODO | Převzít snapshot copy a sampled LUT | 1sp_render.h | Aliasy a source identity, nearest sampling a pořadí ověřeny. | — |
 | G06 | TODO | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | — |
