@@ -885,7 +885,7 @@ void Video::end_native_frame(bool presented)
 
 void Video::restore_legacy_frame()
 {
-  if(!strict_indexed() && screen_buf) native_cpu_session.restoreLegacy(last_screen.render_view());
+  if(!strict_indexed()) native_cpu_session.restoreLegacy(last_screen.render_view());
 }
 
 void    VD_sdl::present (void)
