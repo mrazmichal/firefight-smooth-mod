@@ -45,6 +45,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'mission_cleanup_test.py'
+      - name: Exercise production frame trace with deterministic clock
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'frame_trace_producer_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
