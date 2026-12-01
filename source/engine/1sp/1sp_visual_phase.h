@@ -27,6 +27,13 @@ inline std::int64_t exact_picture_origin(int raster,int rounded,
   const auto correction=exact-std::int64_t(rounded)*65536;
   return std::int64_t(raster)*65536+(reversed?-correction:correction);
 }
+// Native GPU origins arrive as exact fractional16 positions. GL covers the
+// pixel whose centre lies inside the quad (round), while the CPU path floors
+// the origin in picture pixels. Floor in physical drawable pixels (x16 is
+// already physical; ppu converts if given picture units) to match the CPU.
+inline double snap_floor_physical(std::int64_t x16,double ppu=1.0) {
+  return std::floor(double(x16)*ppu/65536.0);
+}
 inline double exact_plane_camera(std::int64_t camera,int scale,double multiplier) {
   return double(scale)*multiplier*(double(camera)/65536.0);
 }
