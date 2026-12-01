@@ -31,3 +31,11 @@ void browser_pref_written();
 
 // Sticky WebGL context loss since page startup; false on native/Node builds.
 bool browser_gl_context_lost();
+
+// Observed canvas event epochs; zero on native/Node builds. Reading them
+// never acknowledges loss or authorizes rendering.
+struct BrowserGlEpochs {
+  unsigned loss;
+  unsigned restored;
+};
+BrowserGlEpochs browser_gl_epochs();

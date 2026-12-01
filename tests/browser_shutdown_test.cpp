@@ -18,10 +18,18 @@ void first_frame() { ++first; }
 void set_message(const char* text) { message=text; }
 void pref_written() { ++prefs; }
 int gl_context_lost() { return lost; }
+static unsigned loss_epoch=0, restored_epoch=0;
+unsigned gl_loss_epoch() { return loss_epoch; }
+unsigned gl_restored_epoch() { return restored_epoch; }
+static void check_epochs(unsigned loss,unsigned restored) {
+  const auto epochs=browser_gl_epochs();
+  assert(epochs.loss==loss && epochs.restored==restored);
+}
 
 int main(int argc, char**)
 {
   assert(!browser_gl_context_lost());
+  check_epochs(0,0);
   browser_status("Starting");
   assert(statuses==1 && frames==1);
   browser_next_frame();
@@ -38,7 +46,12 @@ int main(int argc, char**)
   if(argc==1) live_lost=true; // live API before event delivery
   else lost=1;               // sticky event with a healthy live context
   assert(browser_gl_context_lost());
+  loss_epoch=1; check_epochs(1,0);
+  restored_epoch=1; check_epochs(1,1);
   handle=0; live_lost=false; lost=0;
+  assert(browser_gl_context_lost());
+  loss_epoch=2; check_epochs(2,1);
+  restored_epoch=2; check_epochs(2,2);
   assert(browser_gl_context_lost());
   browser_begin_shutdown();
   browser_message("WebGL context lost; restart required");

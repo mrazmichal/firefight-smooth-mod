@@ -46,6 +46,19 @@ EM_JS(int, gl_context_lost, (), {
   return Module.ffGlContextLost ? 1 : 0;
 });
 
+EM_JS(unsigned, gl_loss_epoch, (), {
+  return Module.ffGlLossEpoch >>> 0;
+});
+
+EM_JS(unsigned, gl_restored_epoch, (), {
+  return Module.ffGlRestoredEpoch >>> 0;
+});
+
+BrowserGlEpochs browser_gl_epochs()
+{
+  return {gl_loss_epoch(),gl_restored_epoch()};
+}
+
 bool browser_gl_context_lost()
 {
   // A live loss may be visible before the canvas event listener runs.
@@ -114,6 +127,11 @@ void browser_exit(int code)
 }
 
 #else
+
+BrowserGlEpochs browser_gl_epochs()
+{
+  return {0,0};
+}
 
 void browser_begin_shutdown()
 {
