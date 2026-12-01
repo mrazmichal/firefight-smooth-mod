@@ -37,7 +37,8 @@ def validate(root: Path, weather: str = 'rain3'):
     weather_demo = (root / f'{weather}.rec').resolve()
     if not weather_demo.is_file() or weather_demo.stat().st_size < 1_000:
         raise ValueError(f'fresh {weather} demo was not recorded from the disposable mission')
-    fixture_mission = root / 'rain-data' / 'gray' / 'gray1m.tdf'
+    fixture_directory = 'rain-data' if weather == 'rain3' else 'snow-data'
+    fixture_mission = root / fixture_directory / 'gray' / 'gray1m.tdf'
     if not fixture_mission.is_file() or not re.search(
             rf'(?m)^\s*weather\s*=\s*{weather}\s*$'.encode(), fixture_mission.read_bytes()):
         raise ValueError(f'{weather} mission override is missing from disposable data')
