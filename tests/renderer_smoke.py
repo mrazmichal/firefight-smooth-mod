@@ -129,7 +129,73 @@ def context_loss_completed(logs, errors, status):
                         for line in logs))
 
 
-def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=False):
+def recovery_generations(logs):
+    """Match each reconstructed generation to its first successful presentation."""
+    pending = None
+    completed = []
+    for line in logs:
+        m = re.search(r"GLRECOVERY rebuilt (\d+) (\d+)", line)
+        if m:
+            pending = tuple(map(int, m.groups()))
+        m = re.search(r"GLRECOVERY presented (\d+)", line)
+        if m and pending and int(m.group(1)) == pending[1]:
+            completed.append(pending)
+            pending = None
+    return completed
+
+
+def force_context_recovery(page, logs, errors, failed, output):
+    from PIL import Image
+    previous = None
+    for attempt in range(2):
+        baseline = len(logs)
+        page.evaluate("""() => {
+            const canvas = document.querySelector('#canvas');
+            const gl = canvas.getContext('webgl2');
+            const ext = gl && gl.getExtension('WEBGL_lose_context');
+            if (!ext) throw new Error('WEBGL_lose_context unavailable');
+            window.ffRecoveryEvents = [];
+            canvas.addEventListener('webglcontextrestored', () => {
+                window.ffRecoveryEvents.push('restored');
+            }, {once: true});
+            canvas.addEventListener('webglcontextlost', () => {
+                window.ffRecoveryEvents.push('lost');
+                setTimeout(() => ext.restoreContext(), 250);
+            }, {once: true});
+            ext.loseContext();
+        }""")
+        page.wait_for_function("window.ffRecoveryEvents.join(',') === 'lost,restored'",
+                               timeout=15000)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if errors or failed or not page.locator("#screen").is_hidden():
+                raise RuntimeError("browser stopped during recovery: " + str(errors + failed))
+            generations = recovery_generations(logs[baseline:])
+            if generations:
+                current = generations[-1]
+                if previous and (current[0] <= previous[0] or current[1] <= previous[1]):
+                    raise RuntimeError("recovery reused a retired generation")
+                previous = current
+                break
+            page.wait_for_timeout(100)
+        else:
+            raise RuntimeError("reconstructed gameplay presentation not observed")
+        # Give ordinary subsequent frames a chance to execute.
+        page.wait_for_timeout(500)
+        if errors or failed or not page.locator("#screen").is_hidden():
+            raise RuntimeError("browser stopped after recovery")
+        if any("using the SDL renderer" in line or "video: SDL renderer" in line
+               for line in logs):
+            raise RuntimeError("renderer fallback during recovery")
+        screenshot = output / f"recovered-{attempt + 1}.png"
+        page.locator("#canvas").screenshot(path=str(screenshot))
+        with Image.open(screenshot) as image:
+            if all(lo == hi for lo, hi in image.convert("RGB").getextrema()):
+                raise RuntimeError("uniform recovered gameplay screenshot")
+
+
+def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=False,
+                    context_recovery=False):
     from playwright.sync_api import sync_playwright
     output.mkdir(parents=True, exist_ok=True)
     logs, errors, failed = [], [], []
@@ -144,6 +210,7 @@ def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=
             page.goto(url.rstrip("/") + "/?renderer=gpu&gl=1&smooth=2"
                       "&restart_trace=1&restart_test_autostart=1&restart_test_tick=120"
                       + ("&restart_test_death=1" if death else "")
+                      + ("&gpu_context_recovery_test=1" if context_recovery else "")
                       + ("&asyncify" if asyncify else ""))
             if not asyncify and not page.evaluate("typeof WebAssembly.Suspending === 'function'"):
                 print("UNAVAILABLE: JSPI unsupported")
@@ -173,6 +240,8 @@ def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=
                     raise RuntimeError("uniform gameplay screenshot")
             if errors or failed or not page.locator("#screen").is_hidden():
                 raise RuntimeError("browser stopped after restart")
+            if context_recovery:
+                force_context_recovery(page, logs, errors, failed, output)
             if context_loss:
                 loss_status = force_context_loss(page)
                 if not context_loss_completed(logs, errors, loss_status):
@@ -181,7 +250,9 @@ def mission_restart(url, engine, asyncify, death, output, timeout, context_loss=
             (output / "restart.json").write_text(json.dumps({
                 "console": logs, "page_errors": errors, "failed_requests": failed,
                 "engine": engine, "asyncify": asyncify, "death": death,
-                "context_loss": context_loss, "loss_status": loss_status
+                "context_loss": context_loss, "loss_status": loss_status,
+                "context_recovery": context_recovery,
+                "recovery_generations": recovery_generations(logs)
             }, indent=2), encoding="utf-8")
             instance.close()
     return 0
@@ -198,6 +269,8 @@ def main():
     scenario.add_argument("--automatic-death", action="store_true")
     scenario.add_argument("--context-loss", action="store_true",
                           help="force WebGL loss after native gameplay presentation")
+    scenario.add_argument("--context-recovery", action="store_true",
+                          help="force two WebGL loss/restoration cycles during gameplay")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--debugger", action="store_true", help="Run desktop restart under GDB")
@@ -205,8 +278,8 @@ def main():
     if a.debugger and (a.mode != "desktop" or not (a.automatic_restart or a.automatic_death)):
         p.error("--debugger requires a desktop restart or death scenario")
     if a.mode == "desktop":
-        if a.context_loss:
-            p.error("--context-loss requires browser mode")
+        if a.context_loss or a.context_recovery:
+            p.error("context loss/recovery requires browser mode")
         if not a.exe:
             p.error("--exe required")
         if a.automatic_restart or a.automatic_death:
@@ -215,9 +288,9 @@ def main():
         return 0
     if not a.url:
         p.error("--url required")
-    if a.automatic_restart or a.automatic_death or a.context_loss:
+    if a.automatic_restart or a.automatic_death or a.context_loss or a.context_recovery:
         return mission_restart(a.url, a.engine, a.asyncify, a.automatic_death,
-                               a.restart_output, a.timeout, a.context_loss)
+                               a.restart_output, a.timeout, a.context_loss, a.context_recovery)
     return browser(a.url, a.engine, a.asyncify)
 
 if __name__ == "__main__":

@@ -490,7 +490,11 @@ bool VD_sdl::try_gameplay_reconstruction()
   vd_sdl_retire_reconstruction_owners();
   const unsigned epoch=browser_gl_wait_for_restoration(5000);
   if(!epoch) return false;
-  return vd_sdl_rebuild_indexed_scene(epoch,width,height,argb);
+  if(!vd_sdl_rebuild_indexed_scene(epoch,width,height,argb)) return false;
+  fprintf(stderr,"GLRECOVERY rebuilt %u %llu\n",epoch,
+          static_cast<unsigned long long>(vd_gl_scene_generation()));
+  fflush(stderr);
+  return true;
 }
 
 // World coordinates remain relative to the stock camera. The expanded
@@ -919,7 +923,11 @@ void    VD_sdl::present (void)
   }
   check_browser_gl_loss();
   if(indexed_submitted) {
-    reconstruction_gate.presented(vd_gl_scene_generation());
+    if(reconstruction_gate.presented(vd_gl_scene_generation())) {
+      fprintf(stderr,"GLRECOVERY presented %llu\n",
+              static_cast<unsigned long long>(vd_gl_scene_generation()));
+      fflush(stderr);
+    }
     ++indexed_submission_serial;
   }
 }

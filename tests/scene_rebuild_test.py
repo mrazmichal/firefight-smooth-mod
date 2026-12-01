@@ -16,6 +16,7 @@ class SceneRebuildTest(unittest.TestCase):
         stubs=r"""
 #include "1sp_context_loss.h"
 #include <cassert>
+#include <cstdio>
 static ff_render::ReconstructionGate reconstruction_gate;
 static bool gl_on=true, strict=true, eligible=true, restore_ok=true, lose_on_acquire=false;
 static bool indexed_backend=false,indexed_binding=false,native_backend=false;
