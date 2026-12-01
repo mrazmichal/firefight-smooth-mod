@@ -117,6 +117,18 @@ static char          window_title[256];
 // Full scene reconstruction is a separate lifecycle step.
 static ff_render::ReconstructionGate reconstruction_gate;
 
+// The GL generation must already have been invalidated. Preserve the logical
+// root and its borrowed views, but never retain a physical target for recovery.
+static void retire_indexed_owners()
+{
+  indexed_binding.reset();
+  native_backend.reset();
+  indexed_backend.reset();
+  if(indexed_root.storage)
+    indexed_root.storage->invalidateGpu();
+  native_root=ff_render::SurfaceView();
+}
+
 static void retire_browser_gl()
 {
   reconstruction_gate.lost();
@@ -125,11 +137,15 @@ static void retire_browser_gl()
   fprintf(stderr,"GLLOSSTRACE retire begin\n"); fflush(stderr);
   vd_gl_quit_lost();
   fprintf(stderr,"GLLOSSTRACE context retired\n"); fflush(stderr);
-  indexed_binding.reset();
-  native_backend.reset();
-  indexed_backend.reset();
-  if(native_root.storage && indexed_root.storage)
-    indexed_root.storage->invalidateGpu();
+  retire_indexed_owners();
+}
+
+// Recovery-only retirement: keep the SDL wrapper, not its old GL resources.
+void vd_sdl_retire_reconstruction_owners()
+{
+  reconstruction_gate.lost();
+  vd_gl_abandon_generation();
+  retire_indexed_owners();
 }
 
 static void check_browser_gl_loss()

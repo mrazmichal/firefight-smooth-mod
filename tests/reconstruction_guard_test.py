@@ -23,18 +23,20 @@ class ReconstructionGuardTest(unittest.TestCase):
 #include <cstdio>
 #include <stdexcept>
 static unsigned long long generation=1;
-static int retire_calls=0, checks=0, submissions=0, resets=0, invalidations=0;
+static int retire_calls=0, abandon_calls=0, checks=0, submissions=0, resets=0, invalidations=0;
 static int gl_on=1, clears=0;
 static bool clear_ok=true, bound=true, active=true;
 static bool vd_gl_scene_active() { return active; }
-struct Owner { void reset() { assert(retire_calls>0); ++resets; } explicit operator bool() const { return bound; } };
+struct Owner { void reset() { assert(retire_calls+abandon_calls>0); ++resets; } explicit operator bool() const { return bound; } };
 static int vd_gl_scene_clear(unsigned color) { assert(color==0); ++clears; return clear_ok; }
 static Owner indexed_binding,native_backend,indexed_backend;
-struct Storage { void invalidateGpu() { assert(resets==3); ++invalidations; } };
+struct Storage { void invalidateGpu() { assert(resets==3*(retire_calls+abandon_calls)); ++invalidations; } };
 struct Root { Storage* storage=nullptr; };
+namespace ff_render { using SurfaceView=Root; }
 static Storage physical,logical;
 static Root native_root{&physical},indexed_root{&logical};
 static void vd_gl_quit_lost() { ++retire_calls; ++generation; }
+static void vd_gl_abandon_generation() { ++abandon_calls; ++generation; }
 static unsigned long long vd_gl_scene_generation() { return generation; }
 static void check_browser_gl_loss() { ++checks; }
 struct VD_sdl { void present(); };
@@ -83,6 +85,13 @@ int main() {
     bool caught=false;
     try { device.present(); } catch(const std::logic_error&) { caught=true; }
     assert(caught && submissions==2 && checks==17);
+    assert(!native_root.storage && indexed_root.storage==&logical);
+    native_root.storage=&physical;
+    vd_sdl_retire_reconstruction_owners();
+    assert(retire_calls==1 && abandon_calls==1 && generation==4);
+    assert(resets==6 && invalidations==2);
+    assert(!native_root.storage && indexed_root.storage==&logical);
+    assert(!reconstruction_gate.can_present(generation));
 }
 """
         with tempfile.TemporaryDirectory() as temp:
