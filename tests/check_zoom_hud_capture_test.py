@@ -33,13 +33,15 @@ class CaptureValidatorTest(unittest.TestCase):
         log = directory / 'run.log'
         strict = 'strict indexed GPU scene active\n' if backend == 'gpu-gl' else ''
         replay_line = 'GPU zoom replay active\n' if replay else ''
+        widescreen = 712 if name.startswith('gpu-wide-') else 0
+        base_width = 356 if widescreen else 320
         log.write_text(
             f'{strict}{replay_line}INPUTVIEWTRACE zoom={input_zoom} rect=0,0,1,1 '
             f'dst=0,0,640,400 drawable=640,400 window=640,400\n'
-            f'RESTARTTRACE gameplay-present 1 backend={backend} base=320x200 '
+            f'RESTARTTRACE gameplay-present 1 backend={backend} base={base_width}x200 '
             f'world={world[0]}x{world[1]}\n')
         digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
-        args = [f'zoom={zoom}']
+        args = [f'zoom={zoom}', f'widescreen={widescreen}']
         meta = {'backend': backend, 'zoom': zoom, 'source_commit': self.commit,
                 'replay_override': False, 'game_args': args,
                 'image_sha256': digest(image), 'log_sha256': digest(log)}
@@ -51,7 +53,9 @@ class CaptureValidatorTest(unittest.TestCase):
             for name, (backend, zoom, world) in CASES.items():
                 self.write_case(root, name, zoom, backend, world)
             reference = validate_case(root, 'cpu-100', CASES['cpu-100'], self.commit)['metrics']
-            for name in ('gpu-100', 'gpu-125', 'gpu-150'):
+            for name in CASES:
+                if name == 'cpu-100':
+                    continue
                 sample = validate_case(root, name, CASES[name], self.commit)['metrics']
                 from check_hud_geometry import check
                 check(reference, sample, CASES[name][1])
@@ -74,6 +78,17 @@ class CaptureValidatorTest(unittest.TestCase):
             self.write_case(root, 'gpu-125', 125, 'gpu-gl', world=(320, 200))
             with self.assertRaisesRegex(ValueError, 'extent mismatch'):
                 validate_case(root, 'gpu-125', CASES['gpu-125'], self.commit)
+
+    def test_requires_matching_widescreen_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_case(root, 'gpu-wide-125', 125, 'gpu-gl')
+            meta_path = root / 'gpu-wide-125' / 'capture.json'
+            meta = json.loads(meta_path.read_text())
+            meta['game_args'][-1] = 'widescreen=0'
+            meta_path.write_text(json.dumps(meta))
+            with self.assertRaisesRegex(ValueError, 'widescreen mode'):
+                validate_case(root, 'gpu-wide-125', CASES['gpu-wide-125'], self.commit)
 
 
 if __name__ == '__main__':

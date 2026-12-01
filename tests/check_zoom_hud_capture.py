@@ -13,6 +13,9 @@ CASES = {
     'gpu-100': ('gpu-gl', 100, (320, 200)),
     'gpu-125': ('gpu-gl', 125, (400, 250)),
     'gpu-150': ('gpu-gl', 150, (480, 300)),
+    'gpu-wide-100': ('gpu-gl', 100, (356, 200)),
+    'gpu-wide-125': ('gpu-gl', 125, (445, 250)),
+    'gpu-wide-150': ('gpu-gl', 150, (534, 300)),
 }
 GAMEPLAY = re.compile(
     r'RESTARTTRACE gameplay-present \d+ backend=(cpu-gl|gpu-gl) '
@@ -31,6 +34,7 @@ def sha256(path):
 
 def validate_case(root, name, expected, source_commit):
     backend, zoom, world = expected
+    widescreen = 712 if name.startswith('gpu-wide-') else 0
     directory = root / name
     image_path = directory / '00-gameplay.png'
     log_path = directory / 'run.log'
@@ -48,6 +52,8 @@ def validate_case(root, name, expected, source_commit):
             arg == '--demo' or arg.startswith('--demo=') or
             arg.startswith('gpu_zoom_replay_test=') for arg in args):
         raise ValueError(f'{name}: launch arguments lack zoom provenance or use replay override')
+    if f'widescreen={widescreen}' not in args:
+        raise ValueError(f'{name}: launch arguments do not prove the expected widescreen mode')
     if meta.get('image_sha256') != sha256(image_path) or meta.get('log_sha256') != sha256(log_path):
         raise ValueError(f'{name}: evidence hash mismatch')
 
@@ -58,7 +64,8 @@ def validate_case(root, name, expected, source_commit):
         raise ValueError(f'{name}: no authenticated gameplay submission for {backend}')
     marker = GAMEPLAY.search(lines[marker_index])
     observed_world = (int(marker.group(4)), int(marker.group(5)))
-    if observed_world != world or (int(marker.group(2)), int(marker.group(3))) != (320, 200):
+    expected_base = (356, 200) if widescreen else (320, 200)
+    if observed_world != world or (int(marker.group(2)), int(marker.group(3))) != expected_base:
         raise ValueError(f'{name}: gameplay world extent mismatch: {observed_world}')
     input_index = next((i for i in range(marker_index - 1, -1, -1)
                         if INPUT.search(lines[i])), None)
@@ -85,7 +92,9 @@ def main():
         results = {name: validate_case(args.root, name, spec, args.source_commit)
                    for name, spec in CASES.items()}
         reference = results['cpu-100']['metrics']
-        for name in ('gpu-100', 'gpu-125', 'gpu-150'):
+        for name in CASES:
+            if name == 'cpu-100':
+                continue
             item = results[name]
             check(reference, item['metrics'], item['zoom'])
         report = {'source_commit': args.source_commit, 'replay_override': False,
