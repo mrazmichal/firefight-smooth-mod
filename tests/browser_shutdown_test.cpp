@@ -1,10 +1,15 @@
 #include <compat/browser.h>
+#include <emscripten/html5_webgl.h>
 #include <cassert>
 #include <string>
 
 static double now=0;
 static int frames=0, polls=0, first=0, statuses=0, prefs=0, lost=0;
 static std::string message;
+static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE handle=0;
+static bool live_lost=false;
+EMSCRIPTEN_WEBGL_CONTEXT_HANDLE emscripten_webgl_get_current_context() { return handle; }
+int emscripten_is_webgl_context_lost(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE h) { assert(h!=0); return live_lost; }
 double emscripten_get_now() { return now; }
 void wait_for_frame() { ++frames; }
 void yield_to_browser() { ++polls; }
@@ -14,7 +19,7 @@ void set_message(const char* text) { message=text; }
 void pref_written() { ++prefs; }
 int gl_context_lost() { return lost; }
 
-int main()
+int main(int argc, char**)
 {
   assert(!browser_gl_context_lost());
   browser_status("Starting");
@@ -28,7 +33,12 @@ int main()
   now=10;
   browser_poll();
   assert(polls==1);
-  lost=1;
+  handle=1;
+  assert(!browser_gl_context_lost());
+  if(argc==1) live_lost=true; // live API before event delivery
+  else lost=1;               // sticky event with a healthy live context
+  assert(browser_gl_context_lost());
+  handle=0; live_lost=false; lost=0;
   assert(browser_gl_context_lost());
   browser_begin_shutdown();
   browser_message("WebGL context lost; restart required");

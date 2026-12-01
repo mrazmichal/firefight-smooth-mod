@@ -1,0 +1,4 @@
+#pragma once
+using EMSCRIPTEN_WEBGL_CONTEXT_HANDLE = int;
+EMSCRIPTEN_WEBGL_CONTEXT_HANDLE emscripten_webgl_get_current_context();
+int emscripten_is_webgl_context_lost(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE);

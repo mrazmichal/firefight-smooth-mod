@@ -5,6 +5,7 @@
 #ifdef FF_BROWSER
 
 #include <emscripten.h>
+#include <emscripten/html5_webgl.h>
 
 // The next animation frame. A hidden tab gets none, so a timer stands in (the browser slows it
 // down to about once a second there).
@@ -47,7 +48,15 @@ EM_JS(int, gl_context_lost, (), {
 
 bool browser_gl_context_lost()
 {
-  return gl_context_lost() != 0;
+  // A live loss may be visible before the canvas event listener runs.
+  // Keep the result sticky even after the SDL context wrapper is retired.
+  static bool lost=false;
+  if(!lost) {
+    const auto handle=emscripten_webgl_get_current_context();
+    lost=gl_context_lost()!=0 ||
+         (handle && emscripten_is_webgl_context_lost(handle));
+  }
+  return lost;
 }
 
 static double last_wait = 0;  // when the game last let the browser run (ms)

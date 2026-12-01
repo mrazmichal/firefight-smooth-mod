@@ -41,6 +41,7 @@ jobs:
         run: |
           "$CXX" -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DFF_BROWSER -I tests/browser_mock -I source source/compat/browser.cpp tests/browser_shutdown_test.cpp -o /tmp/browser_shutdown_test
           /tmp/browser_shutdown_test
+          /tmp/browser_shutdown_test event
       - name: Exercise exceptional mission cleanup with engine stubs
         env:
           CXX: ${{ matrix.compiler }}
