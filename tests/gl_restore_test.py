@@ -12,6 +12,8 @@ class GlRestoreTest(unittest.TestCase):
         source = (ROOT / "source/engine/1sp/1sp_gl.cpp").read_text()
         start = source.index("bool vd_gl_restore_presentation(const unsigned *argb)")
         helper = source[start:source.index("\n}", start)+2]
+        start = source.index("void vd_gl_abandon_generation()")
+        abandon = source[start:source.index("\n}", start)+2]
         stubs = r"""
 #include <cassert>
 #include <memory>
@@ -69,18 +71,27 @@ int main() {
     lost=false; scene_active=true;
     assert(!vd_gl_restore_presentation(authoritative));
     assert(calls.empty() && generation==1 && packed_assets && program==7);
-    scene_active=false;
+    // A lost active scene must be invalidated before owners are released.
+    lost=true;
+    vd_gl_abandon_generation();
+    assert((calls==std::vector<int>{1,2,3}));
+    assert(context==&wrapper && generation==2 && !scene_active);
+    assert(!program && !palette && !palette_valid && !packed_assets);
+    calls.clear();
+    assert(!vd_gl_restore_presentation(authoritative));
+    assert(calls.empty());
+    lost=false;
     assert(vd_gl_restore_presentation(authoritative));
-    assert((calls==std::vector<int>{1,2,3,4,5}));
-    assert(generation==2 && program==10 && palette_valid);
+    assert((calls==std::vector<int>{2,3,4,5}));
+    assert(generation==3 && program==10 && palette_valid);
     calls.clear(); upload_ok=false;
     assert(!vd_gl_restore_presentation(authoritative));
     assert((calls==std::vector<int>{2,3,4,5}));
-    assert(generation==3 && !palette_valid);
+    assert(generation==4 && !palette_valid);
     calls.clear(); rebuild_ok=false;
     assert(!vd_gl_restore_presentation(authoritative));
     assert((calls==std::vector<int>{2,3,4}));
-    assert(generation==4 && !context && !palette_valid);
+    assert(generation==5 && !context && !palette_valid);
     calls.clear();
     assert(!vd_gl_restore_presentation(authoritative));
     assert(calls.empty());
@@ -90,7 +101,7 @@ int main() {
             path=Path(temp)
             cpp=path/"restore.cpp"
             exe=path/"restore"
-            cpp.write_text(stubs+helper+"\n"+driver)
+            cpp.write_text(stubs+abandon+"\n"+helper+"\n"+driver)
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             str(cpp),"-o",str(exe)],check=True)

@@ -17,6 +17,9 @@ void vd_gl_quit (void);                       // the context and everything in i
 // Lost context: abandon all GL names, invalidate scene generation and dispose
 // of the SDL context wrapper. Caller must rebuild at a safe frame boundary.
 void vd_gl_quit_lost();
+// Abandon obsolete GL names without destroying the SDL wrapper or entry points.
+// Caller must not draw until reconstruction and a complete redraw succeed.
+void vd_gl_abandon_generation();
 bool vd_gl_context_lost();
 // Caller must first retire all bound scene owners; rebuild after restoration only.
 // Supply the authoritative 256-entry palette; success does not imply a redrawn scene.

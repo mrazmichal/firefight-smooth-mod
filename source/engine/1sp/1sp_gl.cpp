@@ -528,6 +528,24 @@ void vd_gl_quit (void)
   memset(&gl, 0, sizeof(gl));
 }
 
+// Invalidate the previous GL generation before releasing its scene owners.
+// Preserve the SDL wrapper and loaded entry points for later reconstruction.
+void vd_gl_abandon_generation()
+{
+  if(!context) return;
+  const auto saved=context;
+  context=nullptr;
+  if(packed_assets) packed_assets->abandon();
+  packed_assets.reset();
+  asset_cache().abandon();
+  vd_gl_scene_free();
+  context=saved;
+  scene_draw_program=scene_present_program=scene_effect_program=atlas_batch_program=0;
+  palette=vao=program=image=sprite_program=0;
+  tex_w=tex_h=0;
+  palette_valid=0;
+}
+
 // The caller has detected context loss. Retire CPU-side names and scene
 // generation without issuing GL commands against the lost context. SDL
 // still owns the context wrapper; dispose of it before a new vd_gl_init.
@@ -535,11 +553,8 @@ void vd_gl_quit_lost()
 {
   if (!context) return;
   const auto lost=context;
+  vd_gl_abandon_generation();
   context=NULL;
-  if(packed_assets) packed_assets->abandon();
-  packed_assets.reset();
-  asset_cache().abandon();
-  vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
   fprintf(stderr,"GLLOSSTRACE SDL context delete begin\n"); fflush(stderr);
   SDL_GL_DeleteContext(lost);
@@ -563,17 +578,7 @@ bool vd_gl_restore_presentation(const unsigned *argb)
   // A bound scene still has an owner using this generation. The caller must
   // finish or abandon that scope before rebuilding any presentation resources.
   if(!argb || !context || scene_active || vd_gl_context_lost()) return false;
-  const auto saved=context;
-  context=nullptr;
-  if(packed_assets) packed_assets->abandon();
-  packed_assets.reset();
-  asset_cache().abandon();
-  vd_gl_scene_free();
-  context=saved;
-  scene_draw_program=scene_present_program=scene_effect_program=atlas_batch_program=0;
-  palette=vao=program=image=sprite_program=0;
-  tex_w=tex_h=0;
-  palette_valid=0;
+  vd_gl_abandon_generation();
   if(!rebuild_presentation()) return false;
   vd_gl_palette(argb);
   if(gl.GetError()!=GL_NO_ERROR || vd_gl_context_lost()) {
