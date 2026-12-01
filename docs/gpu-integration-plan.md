@@ -106,6 +106,12 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - 2fd1f10 atomically adds Radar::restart_visual and calls it before object teardown. Flush borrowed queue, clear selected target pointer and presentation scratch; preserve timer, target registry ownership, RNG and tick order. No change to normal per-tick Radar::clean. This is a targeted candidate lifetime repair, not yet runtime-verified.
 - CI on 2fd1f10: crash diagnostics 46660486257, browser restart 46660486352, main CI 46660486772, parity 46660486493 pending/in progress at inspection. Next require both desktop restart and death to complete ordered post-restart presentation, repeat without debugger, and verify browser/deterministic replay regressions before marking accepted. Standalone zoom harness workflow 46660078572 passed on bf48d2a.
 
+### Refresh zoom acceptance evidence (2026-12-01)
+
+- Review: canonical indexed path, native target, fractional motion and test-only zoom are implemented candidates. Historical queue checkboxes are not a current completion oracle; latest checkpoints and actual runs control acceptance. Radar repair 2fd1f10 remains runtime-unverified: diagnostic run 46660486257 failed the composite setup step before restart execution; job still in progress at inspection and logs unavailable. Do not infer the cause of the setup failure without logs. Browser and full replay runs pending/in progress.
+- Standalone zoom harness regression workflow 46660078572 passed. The full zoom workflow had only been triggered by edits to its own YAML; the harness diagnostics added since the last failed wide replay were never exercised on the real game. 9f6119b adds the specific tests/check_gpu_zoom.cmake push path, preserving manual dispatch, six-case acceptance, existing budgets and no broad feature-triggered builds. New acceptance run 46660744441 observed at inspection; no passing result claimed.
+- Next: obtain setup failure log and retry if infrastructure-only; verify Radar restart/death and real zoom wide trace progress before further production feature stacking. Native resolution/midpoint, Node widescreen, context recovery, active prediction and final hardware acceptance remain open.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
