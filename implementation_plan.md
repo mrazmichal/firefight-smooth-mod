@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 59; TODO: 5; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 27; DEFERRED: 0.
-- Implementační progres: 90/101 (89.1%).
-- Akceptovaný progres: 59/101 (58.4%); A–F: 53/76 (69.7%).
+- Celkem: 104 kroků; DONE: 62; TODO: 8; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 24; DEFERRED: 0.
+- Implementační progres: 90/104 (86.5%).
+- Akceptovaný progres: 62/104 (59.6%); A–F: 56/78 (71.8%). Přepočteno z řádků 2026-12-01 (záhlaví dříve uvádělo 59/101).
 - Obě role začínají lokálním desktop buildem a akceptací A–F ve hře; Native CPU zůstává součástí integrace po G01.
 
 ## Pravidla práce a aktualizace
@@ -72,14 +72,14 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 
 | Etapa | Priorita | Progres | Výsledek |
 |---|---|---|---|
-| A | P0 | 8/9 | Reprodukovatelný společný základ |
+| A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 11/11 | Indexed GPU a lifecycle |
-| C | P0 | 10/15 | Nativní GPU geometrie a plynulost |
-| D | P1 | 6/14 | Zoom, HUD, počasí a aiming |
+| C | P0 | 10/16 | Nativní GPU geometrie a plynulost |
+| D | P1 | 11/15 | Zoom, HUD, počasí a aiming |
 | E | P1 | 3/12 | Aktivní predikce |
 | F | P1 | 12/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 6/19 | Native CPU jako alternativní backend |
-| H | P1/P2 | 0/6 | Konsolidace a finální akceptace |
+| H | P1/P2 | 0/7 | Konsolidace a finální akceptace |
 
 ## A. Reprodukovatelný společný základ (P0)
 
@@ -125,6 +125,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | C08 | DONE | Ověřit nativní GPU gameplay | 1080p a druhé dostupné rozlišení | Běžná mise, žádný pravidelný whole-frame upload/readback; evidence counters. | Strict GPU mise a restart při 1920×1080 a 2560×1440 na `79c71eb` prošly s nulovými deltami všech pěti transfer counterů na Mesa ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46508755173)). |
 | C09 | DONE | Ověřit zachování simulation/render split | game.cpp, smooth.cpp | Tick 33 ms; render nepřidává tick, nemění RNG ani input assignment. | CPU/GPU replay pro Smooth 0/1/2 na `b5aede6` zachoval 4278 ticků i A09 hashe a midpoint probe potvrdil mezisnímky bez změny autoritativního stavu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46509560732)). |
 | C10 | VERIFYING | Sjednotit vizuální pozici kamery | smooth.cpp/.h, donor a59b989/e976b26 | Jedna unrounded kamera; společný pohyb kamery a objektu bez relativního jitteru. | Validator korelace frame trace na `554e6f9` prošel 5/5 fixtures; chybí korelace skutečných CAMERAPRESENTTRACE, snímků CPU/GPU a A09 ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530838722)). |
+| C10a | TODO | Sjednotit zaokrouhlení native GPU s CPU při smooth 1/2 | smooth.cpp, 1sp_gpu_geometry.h; C10 | Replay diff `tests/compare_replay_frames.py` pro smooth 1/2 bez celosnímkového posunu a s malým reziduem. | Lokální native replay level1 na `824df53`: smooth=0 je pixelově shodný s CPU (71/71), ale u smooth 1/2 je obraz v ~70 % snímků posunutý o −1 px (x, y nebo obojí) a reziduum po zarovnání je až 16 %. |
 | C11 | VERIFYING | Sjednotit residual spritů a terénu | 1sp_scr1.cpp, 1sp_lev.cpp, GPU geometry | Fractional camera-relative anchor, žádné dvojí Screen::k; test posunu a švů. | Strict GPU capture na `6c115af` má 6083 projekčních vzorků, bez mapování snímků na presentation serial; po opravě zrcadlených dlaždic chybí GL/GLES ověření a vizuální kontrola švů ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46516923501)). |
 | C12 | DONE | Sjednotit fázi parallax vrstev | 1sp_visual_phase.h, smooth.cpp | Každá vrstva má vlastní residual, test odlišných rychlostí. | GL/GLES `native_parallax_layers` na `7540705` prošlo pro immediate, atlas a batch včetně obnovy SurfaceView po každém passu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46551904936)). |
 | C13 | VERIFYING | Sjednotit pozadí, fog a clouds | neutral.cpp, 1sp_lev.cpp | Správný clamp, wrapping a jednotlivé rychlosti bez skoků. | Replay na `a32e1f5` pokryl zoom a referenční stav; oddělené fáze pozadí, fog a clouds pořád vyžadují kontrolu skutečného obrazu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46534567989)). |
@@ -142,6 +143,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | D05 | DONE | Rozšířit déšť | neutral.cpp/.h; donor e3d9653/0734e64 | Celý widescreen + zoom-out, původní hustota/velikost/RNG, bez švů. | Rain3 replay na disposable misi prošel pro CPU i strict GPU ve wide 150 %; 8s video, tři vzorky a přesné tick/sync/state parity potvrdily pokrytí bez viditelných švů ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46621784592)). |
 | D06 | VERIFYING | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | Snow2 gameplay na `cd51ad1` prošel na CPU/strict GPU s přesnou parity a video vzorky; běžná mise zatím neprokazuje sněhový respawn ani mezisnímkovou interpolační fázi ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46625041911)). |
 | D07 | VERIFYING | Ověřit lightning/night | neutral.cpp, game.cpp | Efekty pokrývají celý world viewport bez změn simulace. | Přenosový regex je opraven (`cf17a27`). Run `46630500937` odhalil, že 150% průchod chybně používal parity backend; `ba29a02` jej přepnul na native GPU. V `46631879750` native zoom a state guard uspěly, ale CMake kontrola chybně odmítla extent kvůli newline regexu; opraveno hranicí následující nečíselné číslice a čeká se na gameplay validaci. |
+| D07a | TODO | Zrychlit noční masku při zoomu | neutral.cpp `Night::draw_object` | Noční mise při 150 % na strict GPU kreslí snímky v rozumném čase; pořadí LUT zachováno. | Codex na `082e843`: noční `green1` při 150 % na native GPU (Mesa) nevykreslil první plánovaný snímek ani za 3 min 10 s. Počet výřezů se násobí v obou osách pro každou fázi masky. |
 | D08 | DONE | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | Reálné GPU screenshoty na `554e6f9` potvrdily vycentrovaný HUD a správný horní odstup ve windowed, restored a fullscreen při zoomu 100 % ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530838724)). |
 | D09 | DONE | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | Šest GPU snímků na `a90d0b4` prošlo inverse-scale měřením HUD; menu/paused screenshoty jsou mezi zoomy hash-identické a fade/menu nepoužívají rozšířený world pass ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
 | D10 | DONE | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Strict GPU běžná mise na `25c95a1` vykreslila aim/radar marker ve správném viewportu pro všech šest zoom a stock/wide kombinací, bez replay override ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46624568181)). |
@@ -218,6 +220,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | H01 | IN_PROGRESS | Uzavřít donor inventář | A03, merge_plan.md | Každý rozdíl má finální rozhodnutí a důkaz či důvod; žádné nezařazené položky. | V inventáři 51 cest je hotové srovnání Git stromů; finální sémantická rozhodnutí čekají ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#L310)). |
+| H01a | TODO | Zapracovat změny z main | README.md, .github/workflows/pages.yml | Integrační větev obsahuje všech 14 commitů z `main`; pravidla publikace z `main` zachována. | Zkušební třístranné porovnání (Codex, `082e843` proti `e7e57fd`) našlo konflikty v README.md a pages.yml. |
 | H02 | TODO | Odstranit prokazatelné duplicity | Společné geometry/phase/command helpers | Žádné používané rozhraní odstraněno; build a relevantní fixtures. | — |
 | H03 | VERIFYING | Aktualizovat uživatelskou dokumentaci | docs/README.md a existující integrační plán | Skutečné podporované volby, omezení, stav milestone; žádné konkurenční checklisty. | README a navigace dokumentace popisují dostupný Native CPU opt-in a omezení; finální popis čeká na akceptaci ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#L312)). |
 | H04 | TODO | Spustit závěrečnou regresní matici | Existující CI/presety, původní goldens | Výsledky všech dostupných jobs na jedné revizi; selhání nejsou skryta. | Závěrečná matice čeká na integrovanou revizi; Windows wide_level3 timeout zůstává k ověření ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#L313)). |
