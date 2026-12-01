@@ -30,7 +30,7 @@ function(replay_first_difference expected_path actual_path context)
 endfunction()
 
 # Capture filenames use presentation frame numbers, not simulation ticks.
-# Check interior completeness; this does not prove the final capture exists.
+# Check interior completeness; check_replay_capture_bounds verifies both ends.
 function(check_replay_capture_sequence frames context)
   set(previous -1)
   foreach(name IN LISTS frames)
@@ -53,4 +53,20 @@ function(check_replay_capture_sequence frames context)
     endif()
     set(previous ${frame})
   endforeach()
+endfunction()
+
+# The independent final Video::frames counter establishes the number of
+# scheduled captures, including the first and last, at any render cadence.
+function(check_replay_capture_bounds frames presented context)
+  math(EXPR expected_count "${presented} / 60")
+  list(LENGTH frames actual_count)
+  if(NOT actual_count EQUAL expected_count)
+    message(FATAL_ERROR "${context}: incomplete capture sequence: expected ${expected_count} captures from ${presented} presented frames, got ${actual_count}")
+  endif()
+  if(actual_count GREATER 0)
+    list(GET frames 0 first)
+    if(NOT first STREQUAL "frame_000060.idx")
+      message(FATAL_ERROR "${context}: first capture must be frame_000060.idx, got ${first}")
+    endif()
+  endif()
 endfunction()

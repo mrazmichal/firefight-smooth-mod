@@ -35,7 +35,7 @@ foreach(backend IN LISTS backends)
     COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
       --fast --demo "${DEMO}" --shot-every 60
       gl=1 gpu_indexed=${strict} gpu_atlas=${atlas} gpu_batch=${batch}
-      gpu_perf_stats=${strict} shot_indices=1 gpu_transfer_stats=1 fullscreen=0
+      gpu_perf_stats=${strict} shot_indices=1 replay_capture_summary=1 gpu_transfer_stats=1 fullscreen=0
       scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 mission_render_every=${RENDER_EVERY}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)
   # Keep the trace stream separate: stderr diagnostics can otherwise interrupt
@@ -85,6 +85,13 @@ foreach(backend IN LISTS backends)
     message(FATAL_ERROR "${backend}: sync/state tick counts differ (${trace_count}/${state_count})")
   endif()
   set(sync_count_${backend} ${trace_count})
+  string(REGEX MATCHALL "REPLAY_CAPTURE_SUMMARY frames=[0-9]+" capture_summaries "${stdout_log}")
+  list(LENGTH capture_summaries summary_count)
+  if(NOT summary_count EQUAL 1)
+    message(FATAL_ERROR "${backend}: expected exactly one replay capture summary, got ${summary_count}")
+  endif()
+  string(REGEX MATCH "frames=([0-9]+)" summary_match "${capture_summaries}")
+  set(presented_frames_${backend} "${CMAKE_MATCH_1}")
   if(NOT backend STREQUAL "cpu")
     if(NOT log MATCHES "strict indexed GPU scene active")
       message(FATAL_ERROR "GPU scene was not activated")
@@ -167,9 +174,9 @@ list(LENGTH cpu_indices count)
 if(count LESS 2 OR NOT "${cpu_indices}" STREQUAL "${gpu_indices}")
   message(FATAL_ERROR "missing or unequal capture frame sets; see ${PREF}")
 endif()
-if(RENDER_EVERY EQUAL 1)
-  check_replay_capture_sequence("${cpu_indices}" "CPU/${backend}")
-endif()
+check_replay_capture_sequence("${cpu_indices}" "CPU/${backend}")
+check_replay_capture_bounds("${cpu_indices}" "${presented_frames_cpu}" "CPU")
+check_replay_capture_bounds("${gpu_indices}" "${presented_frames_${backend}}" "${backend}")
 set(mismatches "")
 set(mismatch_count 0)
 foreach(index IN LISTS cpu_indices)

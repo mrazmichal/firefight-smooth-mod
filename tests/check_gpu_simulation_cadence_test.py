@@ -126,6 +126,7 @@ import struct
 from pathlib import Path
 args = sys.argv[1:]
 assert "--fast" in args and "shot_indices=1" in args
+assert "replay_capture_summary=1" in args
 assert args[args.index("--shot-every") + 1] == "60"
 pref = Path(args[args.index("--pref") + 1])
 gpu = "gpu_indexed=1" in args
@@ -143,6 +144,15 @@ for tick in range(1, 4279 if demo == "level1" else 4):
 print("video: OpenGL fixture")
 print("in sync to the end")
 frames = [60, 120, 180]
+# Independent presentation count: not derived from surviving capture files.
+if defect != "summary_missing":
+    print("REPLAY_CAPTURE_SUMMARY frames=199")
+if defect == "summary_duplicate":
+    print("REPLAY_CAPTURE_SUMMARY frames=199")
+if defect == "capture_tail_all":
+    frames.remove(180)
+if defect == "capture_first_all":
+    frames.remove(60)
 if defect == "capture_gap_all":
     frames.remove(120)
 if defect == "capture_off_all":
@@ -171,7 +181,7 @@ if gpu:
 
 @unittest.skipUnless(os.name == "posix", "GPU fixture uses a POSIX executable script")
 class GpuReplayValidatorTest(unittest.TestCase):
-    def run_gpu(self, defect="", demo="fixture"):
+    def run_gpu(self, defect="", demo="fixture", cadence=1):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             game = root / "fake_game"
@@ -181,6 +191,7 @@ class GpuReplayValidatorTest(unittest.TestCase):
             result = subprocess.run(
                 ["cmake", "-DFIREFIGHT=" + str(game), "-DDATA=" + str(root),
                  "-DPREF=" + str(root / "output"), "-DDEMO=" + demo,
+                 "-DRENDER_EVERY=" + str(cadence),
                  "-P", str(validator.resolve())],
                 env={**os.environ, "GPU_FIXTURE_DEFECT": defect},
                 text=True, capture_output=True, timeout=30)
@@ -212,6 +223,10 @@ class GpuReplayValidatorTest(unittest.TestCase):
         for defect, demo, diagnostic in (
             ("state_tail_all", "fixture", "sync/state tick counts differ"),
             ("capture_gap_all", "fixture", "missing or unordered capture"),
+            ("capture_tail_all", "fixture", "incomplete capture sequence"),
+            ("capture_first_all", "fixture", "incomplete capture sequence"),
+            ("summary_missing", "fixture", "expected exactly one replay capture summary"),
+            ("summary_duplicate", "fixture", "expected exactly one replay capture summary"),
             ("capture_off_all", "fixture", "capture off 60-frame cadence"),
             ("", "level1", "level1 differs from A09"),
         ):
@@ -219,6 +234,13 @@ class GpuReplayValidatorTest(unittest.TestCase):
                 result = self.run_gpu(defect, demo)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(diagnostic, result.stderr)
+
+    def test_gpu_sparse_capture_completeness(self):
+        valid = self.run_gpu(cadence=5)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        invalid = self.run_gpu("capture_tail_all", cadence=5)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("incomplete capture sequence", invalid.stderr)
 
     def test_gpu_first_difference_values(self):
         result = self.run_gpu("checksum")
