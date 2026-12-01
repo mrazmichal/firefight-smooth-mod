@@ -39,3 +39,7 @@ struct BrowserGlEpochs {
   unsigned restored;
 };
 BrowserGlEpochs browser_gl_epochs();
+
+// Read-only recovery candidate check. The caller must still reconstruct and
+// authorize a complete redraw. Never clears sticky loss; false outside browser.
+bool browser_gl_restoration_ready(unsigned expected_loss);

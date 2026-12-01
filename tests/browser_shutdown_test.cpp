@@ -30,6 +30,8 @@ int main(int argc, char**)
 {
   assert(!browser_gl_context_lost());
   check_epochs(0,0);
+  assert(!browser_gl_restoration_ready(0));
+  assert(!browser_gl_restoration_ready(1));
   browser_status("Starting");
   assert(statuses==1 && frames==1);
   browser_next_frame();
@@ -47,11 +49,24 @@ int main(int argc, char**)
   else lost=1;               // sticky event with a healthy live context
   assert(browser_gl_context_lost());
   loss_epoch=1; check_epochs(1,0);
+  assert(!browser_gl_restoration_ready(1));
   restored_epoch=1; check_epochs(1,1);
-  handle=0; live_lost=false; lost=0;
+  live_lost=true;
+  assert(!browser_gl_restoration_ready(1));
+  live_lost=false;
+  assert(browser_gl_restoration_ready(1));
   assert(browser_gl_context_lost());
+  handle=0; lost=0;
+  assert(!browser_gl_restoration_ready(1));
+  assert(browser_gl_context_lost());
+  handle=1;
   loss_epoch=2; check_epochs(2,1);
+  assert(!browser_gl_restoration_ready(1));
+  assert(!browser_gl_restoration_ready(2));
   restored_epoch=2; check_epochs(2,2);
+  assert(!browser_gl_restoration_ready(1));
+  assert(browser_gl_restoration_ready(2));
+  assert(!browser_gl_restoration_ready(0));
   assert(browser_gl_context_lost());
   browser_begin_shutdown();
   browser_message("WebGL context lost; restart required");

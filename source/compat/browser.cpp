@@ -59,6 +59,15 @@ BrowserGlEpochs browser_gl_epochs()
   return {gl_loss_epoch(),gl_restored_epoch()};
 }
 
+bool browser_gl_restoration_ready(unsigned expected_loss)
+{
+  const auto epochs=browser_gl_epochs();
+  if(!expected_loss || epochs.loss!=expected_loss || epochs.restored!=expected_loss)
+    return false;
+  const auto handle=emscripten_webgl_get_current_context();
+  return handle && !emscripten_is_webgl_context_lost(handle);
+}
+
 bool browser_gl_context_lost()
 {
   // A live loss may be visible before the canvas event listener runs.
@@ -127,6 +136,11 @@ void browser_exit(int code)
 }
 
 #else
+
+bool browser_gl_restoration_ready(unsigned)
+{
+  return false;
+}
 
 BrowserGlEpochs browser_gl_epochs()
 {
