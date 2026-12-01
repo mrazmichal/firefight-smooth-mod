@@ -6,7 +6,7 @@
 
 - Celkem: 104 kroků; DONE: 62; TODO: 8; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 24; DEFERRED: 0.
 - Implementační progres: 90/104 (86.5%).
-- Akceptovaný progres: 62/104 (59.6%); A–F: 56/78 (71.8%). Přepočteno z řádků 2026-12-01 (záhlaví dříve uvádělo 59/101).
+- Akceptovaný progres: 64/104 (61.5%); A–F: 58/78 (74.4%). Přepočteno z řádků 2026-12-01 (záhlaví dříve uvádělo 59/101).
 - Obě role začínají lokálním desktop buildem a akceptací A–F ve hře; Native CPU zůstává součástí integrace po G01.
 
 ## Pravidla práce a aktualizace
@@ -77,7 +77,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | C | P0 | 10/16 | Nativní GPU geometrie a plynulost |
 | D | P1 | 11/15 | Zoom, HUD, počasí a aiming |
 | E | P1 | 3/12 | Aktivní predikce |
-| F | P1 | 12/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 14/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 6/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/7 | Konsolidace a finální akceptace |
 
@@ -178,8 +178,8 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | F03 | DONE | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | Browser smoke na `b36a490` prošel 17/17 scénářů včetně CPU GL/SDL, strict GPU, reloadu, restartu a obnovy kontextu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717)). |
 | F04 | DONE | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Převzaté geometry fixtures na `79e64bb` jsou registrované a prošly GCC/Clang ASan/UBSan i Python kontrolou ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487291027)). |
 | F05 | DONE | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | CPU/GPU browser workflow na `b36a490` prošlo 17/17 scénářů v JSPI a Asyncify ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717)). |
-| F06 | VERIFYING | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | Replay a cache invalidace na `2ae6ce3` prošly; zbývá časovaná běžná mise s porovnáním atlasu on/off ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385)). |
-| F07 | VERIFYING | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | Replay na `2ae6ce3` prošel s aktivním batchingem a nenulovými draw counters; konkrétní submissions z časované běžné mise čekají ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385)). |
+| F06 | DONE | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | Replay a pixel parity atlas/batching proti CPU prošly na level1 v [CI 46716146745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46716146745) (`gpu_demo_level1_optimization_parity`); screenshot diff replayů dle zjednodušené akceptace. |
+| F07 | DONE | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | Replay a pixel parity atlas/batching proti CPU prošly na level1 v [CI 46716146745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46716146745) (`gpu_demo_level1_optimization_parity`); screenshot diff replayů dle zjednodušené akceptace. |
 | F08 | DONE | Změřit výkon | Frame trace, GPU counters | Stejná scéna/revize/config, CPU vs GPU, 1080p a další dostupné rozlišení; frame time a submissions. | Na `900e2ac` zachyceny CPU/GPU frame-time a draw counters při 1080p a 1440p pod Mesa software GL ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46548806317)). |
 | F09 | DONE | Rozhodnout o optimalizačních volbách | Renderer config | Zdokumentovat měřený přínos či důvod ponechání opt-in; žádná neautorizovaná změna defaultu. | Softwarové měření `900e2ac` neprokázalo přínos atlasu nebo batchingu pro fyzické GPU, takže obě volby zůstávají opt-in ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46548806317)). |
 | F10 | IMPLEMENTED | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | CLI a URL forwarding volitelných diagnostik prošel izolovaným parser harness; integrovaný build, skutečný startup a kontrola kombinací čekají ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#L273)). |
