@@ -210,6 +210,10 @@ void vd_sdl_fit_window (void)
 #endif
   if(!sdl_window)
     return;
+  // Native resolution fixtures request an exact drawable, including letterbox.
+  // open_window validates the pair and windowed mode before creating it.
+  if(Cmd_line::get_int("gpu_test_window_w",0)||Cmd_line::get_int("gpu_test_window_h",0))
+    return;
   if(Video::fullscreen)  // mods: [Mods] fullscreen, set after the window was made
   {
     if(!(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP))
