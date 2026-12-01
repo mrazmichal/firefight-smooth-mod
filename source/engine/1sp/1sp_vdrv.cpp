@@ -141,6 +141,18 @@ static void check_browser_gl_loss()
   FAILURE("WebGL context lost; restart required");
 }
 
+// Recovery-only operation: initialize the owned GPU scene without presenting.
+// A failed clear must never authorize the subsequent redraw.
+bool vd_sdl_begin_reconstruction_redraw()
+{
+  const auto generation=vd_gl_scene_generation();
+  if(!reconstruction_gate.needs_redraw(generation)) return false;
+  check_browser_gl_loss();
+  if(!gl_on || !indexed_binding || !vd_gl_scene_clear(0)) return false;
+  check_browser_gl_loss();
+  return reconstruction_gate.begin_redraw(vd_gl_scene_generation());
+}
+
 static void yield_browser_frame()
 {
   browser_next_frame();

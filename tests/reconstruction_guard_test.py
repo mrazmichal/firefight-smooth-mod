@@ -11,6 +11,8 @@ class ReconstructionGuardTest(unittest.TestCase):
         source=(root/"source/engine/1sp/1sp_vdrv.cpp").read_text()
         start=source.index("static ff_render::ReconstructionGate reconstruction_gate;")
         retire=source[start:source.index("\nstatic void check_browser_gl_loss()",start)]
+        start=source.index("bool vd_sdl_begin_reconstruction_redraw()")
+        begin=source[start:source.index("\n}",start)+2]
         start=source.index("void    VD_sdl::present (void)")
         guard=source[start:source.index("  if((!sdl_texture",start)]
         stubs=r"""
@@ -20,7 +22,10 @@ class ReconstructionGuardTest(unittest.TestCase):
 #include <stdexcept>
 static unsigned long long generation=1;
 static int retire_calls=0, checks=0, submissions=0, resets=0, invalidations=0;
-struct Owner { void reset() { assert(retire_calls>0); ++resets; } };
+static int gl_on=1, clears=0;
+static bool clear_ok=true, bound=true;
+struct Owner { void reset() { assert(retire_calls>0); ++resets; } explicit operator bool() const { return bound; } };
+static int vd_gl_scene_clear(unsigned color) { assert(color==0); ++clears; return clear_ok; }
 static Owner indexed_binding,native_backend,indexed_backend;
 struct Storage { void invalidateGpu() { assert(resets==3); ++invalidations; } };
 struct Root { Storage* storage=nullptr; };
@@ -49,23 +54,32 @@ int main() {
     assert(!reconstruction_gate.complete_redraw(generation-1));
     blocked();
     assert(!reconstruction_gate.complete_redraw(generation));
-    assert(reconstruction_gate.begin_redraw(generation));
+    clear_ok=false;
+    assert(!vd_sdl_begin_reconstruction_redraw());
+    assert(clears==1 && !reconstruction_gate.complete_redraw(generation));
+    clear_ok=true; bound=false;
+    assert(!vd_sdl_begin_reconstruction_redraw());
+    assert(clears==1);
+    bound=true;
+    assert(vd_sdl_begin_reconstruction_redraw());
+    assert(clears==2);
     reconstruction_gate.abort_redraw();
     assert(!reconstruction_gate.complete_redraw(generation));
-    assert(reconstruction_gate.begin_redraw(generation));
+    assert(vd_sdl_begin_reconstruction_redraw());
+    assert(clears==3);
     assert(reconstruction_gate.complete_redraw(generation));
     device.present();
-    assert(submissions==2 && checks==5);
+    assert(submissions==2 && checks==11);
     ++generation;
     bool caught=false;
     try { device.present(); } catch(const std::logic_error&) { caught=true; }
-    assert(caught && submissions==2 && checks==6);
+    assert(caught && submissions==2 && checks==12);
 }
 """
         with tempfile.TemporaryDirectory() as temp:
             cpp=Path(temp)/"guard.cpp"
             exe=Path(temp)/"guard"
-            cpp.write_text(stubs+retire+"\n"+guard+"  ++submissions;\n}\n"+driver)
+            cpp.write_text(stubs+retire+"\n"+begin+"\n"+guard+"  ++submissions;\n}\n"+driver)
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             "-I",str(root/"source/engine/1sp"),str(cpp),"-o",str(exe)],check=True)

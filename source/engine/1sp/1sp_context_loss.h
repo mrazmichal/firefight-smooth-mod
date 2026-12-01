@@ -29,6 +29,9 @@ public:
     state=State::awaiting_redraw;
     return true;
   }
+  bool needs_redraw(unsigned long long current) const {
+    return state==State::awaiting_redraw && current==generation;
+  }
   // Call only after initializing the entire reconstructed scene.
   bool begin_redraw(unsigned long long current) {
     if(state!=State::awaiting_redraw || current!=generation) return false;
