@@ -987,6 +987,7 @@ void Night::draw_object(Screen& screen,int plane)
     const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
     std::vector<unsigned char> storage(size_t(w)*h);
     Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
+    mask.origin(0,0);
     Tool mark;
     memset(mark.conv,1,sizeof(mark.conv));
     for(int i=0;i<get_phases_num()-status;i++) {
@@ -1235,9 +1236,10 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   int ex,ey; weather_margins(screen,ex,ey);
-  const bool expanded=screen.visual_offset_x || screen.visual_offset_y;
+  const bool cpu=ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view());
+  const bool expanded=screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
   const double alpha=Smooth::weather_fraction();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
+  if((cpu || ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) && (alpha<1.0 || expanded)) {
     const int block=screen.convert(1);
     for(int i=0;i<count;++i) {
       const auto& p=particles[i];
@@ -1252,6 +1254,13 @@ static void draw_weather_wide(Screen& screen,int color,const Particle* particles
           c.logicalY16=Video::upside_down?
             int64_t(screen.real_sy-screen.real_oy-block)*65536-py:
             int64_t(screen.real_oy)*65536+py;
+          if(cpu) {
+            c.logicalRectangleOrigin=false;
+            c.coordinates=ff_render::Coordinates::fractional16;
+            c.cpuFractionalGeometry=true;
+            c.cpuX16=c.logicalX16; c.cpuY16=c.logicalY16;
+            c.w16=c.h16=int64_t(block)*65536;
+          }
           c.color=(unsigned char)color;
           ff_render::executeScreenCommand(c);
         });

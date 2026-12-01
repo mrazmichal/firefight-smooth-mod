@@ -115,9 +115,13 @@ struct Smooth {
 };
 namespace ff_render {
 enum class Operation { rectangle, effect };
+enum class Coordinates { fractional16 };
 struct Command {
     Operation op; int view;
     struct Area { int x,y,w,h; } area{};
+    ff_render::Coordinates coordinates=ff_render::Coordinates::fractional16;
+    bool cpuFractionalGeometry=false;
+    int64_t cpuX16=0,cpuY16=0,w16=0,h16=0;
     bool logicalRectangleOrigin=false;
     int64_t logicalX16=0,logicalY16=0;
     unsigned char color=0;
@@ -132,6 +136,7 @@ struct ScopedRenderTarget {
     inline static int masks=0;
     static bool nativeOwns(int) { return native; }
     static bool expandedWorld(int) { return cpu_expanded; }
+    static bool nativeCpuOwns(int) { return cpu_expanded; }
     static void reflectedNightMask(int,int,int,const char*,bool) { ++masks; }
 };
 }
