@@ -61,6 +61,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'forecast_test.py'
+      - name: Exercise GL restoration boundary with ownership stubs
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'gl_restore_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:

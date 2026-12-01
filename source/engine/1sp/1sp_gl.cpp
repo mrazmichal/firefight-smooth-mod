@@ -560,7 +560,9 @@ bool vd_gl_context_lost()
 // names in the restored context: they belong to its previous generation.
 bool vd_gl_restore_presentation()
 {
-  if(!context || vd_gl_context_lost()) return false;
+  // A bound scene still has an owner using this generation. The caller must
+  // finish or abandon that scope before rebuilding any presentation resources.
+  if(!context || scene_active || vd_gl_context_lost()) return false;
   const auto saved=context;
   context=nullptr;
   if(packed_assets) packed_assets->abandon();
