@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   # This workflow is branch-only; explicit milestone markers also work without default-branch dispatch.
   push:
-    branches: [cpuGpuIntegrationMerge]
+    branches: [cpuGpuIntegrationMerge, 'claude/**']
 concurrency:
   group: gpu-parity-${{ github.run_id }}
   cancel-in-progress: false
@@ -65,6 +65,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure
+      - name: Replay screenshot diff, CPU vs native GPU
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          sudo apt-get install -y python3-numpy
+          status=0
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
+          # smooth 1/2: a known -1 px shift (C10a) is reported, not yet a gate
+          python3 tests/compare_replay_frames.py "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || echo "smooth diff reported (non-gating, C10a)"
+          exit "$status"
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -110,6 +119,47 @@ jobs:
             build/linux-gcc/**/gpu_native_level1*/
             build/linux-gcc/**/gpu_title_parity/
             build/linux-gcc/**/gpu_demo_*_parity/
+          if-no-files-found: warn
+
+  replay-diff:
+    # Lean job for claude/** branches with [gpu-parity]: native replays and the screenshot diff only.
+    if: startsWith(github.ref, 'refs/heads/claude/') && github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-parity]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL and numpy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-numpy
+      - name: Build
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON -DFF_GPU_OPTIMIZATION_REPLAY_TEST=ON
+          cmake --build --preset linux-gcc-release
+      - name: Native replays
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure || true
+      - name: Replay screenshot diff
+        run: |
+          status=0
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
+          python3 tests/compare_replay_frames.py "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || echo "smooth diff reported (non-gating, C10a)"
+          exit "$status"
+      - name: Atlas and batching parity
+        if: ${{ !cancelled() }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_level1_optimization_parity$' --no-tests=error --output-on-failure
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: replay-diff-evidence
+          path: |
+            build/linux-gcc/**/gpu_native_level1*/**/frame-diff.json
+            build/linux-gcc/**/gpu_demo_level1_optimization_parity/*/*.txt
           if-no-files-found: warn
 
   # Independent, opt-in C06 evidence. Keep the existing full-rate parity job

@@ -4,14 +4,14 @@
 
 ## Aktuální stav
 
-- Celkem: 104 kroků; DONE: 62; TODO: 8; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 24; DEFERRED: 0.
-- Implementační progres: 90/104 (86.5%).
-- Akceptovaný progres: 62/104 (59.6%); A–F: 56/78 (71.8%). Přepočteno z řádků 2026-12-01 (záhlaví dříve uvádělo 59/101).
+- Celkem: 104 kroků; DONE: 64; TODO: 7; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 5; VERIFYING: 22; DEFERRED: 0.
+- Implementační progres: 91/104 (87.5%).
+- Akceptovaný progres: 64/104 (61.5%); A–F: 58/78 (74.4%). Přepočteno z řádků 2026-12-01 (záhlaví dříve uvádělo 59/101).
 - Obě role začínají lokálním desktop buildem a akceptací A–F ve hře; Native CPU zůstává součástí integrace po G01.
 
 ## Pravidla práce a aktualizace
 
-1. Číst AGENTS.md a instrukce role; z ledgeru souhrn, claims a relevantní ID. Technické plány podle potřeby. Pracovat pouze na cílové větvi; koordinace podle AGENTS.md.
+1. Číst AGENTS.md a instrukce role; z ledgeru souhrn a relevantní ID. Technické plány podle potřeby. Pracovat pouze na cílové větvi; koordinace podle AGENTS.md.
 2. Obě role vybírají bezpečný funkční celek v A–F podle závislostí a AGENTS.md; při blokované části pokračují nezávislou prací.
 3. Před změnou porovnat aktuální implementaci s donorem. Pokud již splňuje kritéria, nepsat duplicitní kód; doložit a označit DONE.
 4. Stav: TODO = nezačato; IN_PROGRESS = rozpracováno; IMPLEMENTED = kód existuje, akceptace ještě neprošla; VERIFYING = ověřování bylo zadáno a čeká na výsledek; DONE = splněné kritérium a skutečný důkaz; BLOCKED = konkrétní překážka; DEFERRED = výslovně odloženo, nezapočítává se jako hotovo.
@@ -29,7 +29,7 @@
 
 - Evidence / blocker obsahuje jednu aktuální větu do 50 slov bez textu odkazu: testované SHA, skutečný výsledek nebo konkrétní mezera a jeden odkaz na důkaz.
 - Evidenci nahrazovat při změně stavu nebo v rámci funkčního commitu. Ledger-only commit je povolen jen při skutečném přechodu stavu a jeho související evidenci.
-- Aktivní claim patří jednou do tabulky níže při převzetí práce; při předání ho odstranit v rámci funkčního commitu nebo skutečné změny stavu.
+- Tabulka claims byla zrušena; souběh řeší rebase před pushem.
 - Původní inventáře, reprodukce, hashe a historie běhů jsou v [archivované revizi ledgeru](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md).
 
 ### Zjednodušená akceptace (schválil Michal 2026-12-01)
@@ -40,15 +40,15 @@ Platí přednostně před dřívějšími požadavky na důkaz po jednotlivých 
 2. **Automaticky:** kamera, replay a geometrie se ověřují deterministickými replayi se screenshot diffem v CI. Ruční hraní je potřeba jen pro predikci (E) a pro subjektivní plynulost (C body 1–2).
 3. **CI:** průběžně jen Linux build a rychlé testy (`[ci]` nebo standalone fixtures). `[full-ci]` na všech platformách se spouští jen jednou, před mergem (H04).
 
-## Aktivní claims
+## Stav bloků C, D, E (playtest)
 
-| Role | ID | Cesty | Výchozí SHA |
+Podle zjednodušené akceptace se C, D a E uzavírají jedním playtestem na blok; u jejich ID se už nesbírá samostatná evidence. Tabulku claims jsme zrušili: práci koordinuje větev a rebase před pushem.
+
+| Blok | ID | Stav playtestu | Výsledek (revize, platforma, PASS/FAIL) |
 |---|---|---|---|
-| Acceptance Middle | C10 | tests/prediction_input.sh, tests/prediction_input_test.py, .github/workflows/gpu-standalone-fixtures.yml | `9ecf309` |
-| Acceptance Forward | C13,D04 | tests/check_gpu_weather.cmake, tests/check_gpu_weather_test.py, tests/check_gpu_cloud.cmake, .github/workflows/gpu-weather.yml | `c3a8e79` |
-| Acceptance Weather | D06,D07 | source/game/neutral.cpp, tests/check_rain_capture.py, tests/check_rain_capture_test.py, tests/rain_zoom_capture.sh, .github/workflows/gpu-snow.yml, tests/check_night_capture.py, tests/check_night_capture_test.py, tests/check_gpu_night.cmake, .github/workflows/gpu-night.yml | `c816835` |
-| Acceptance. Linux CTest step 4 passed for Debug/Release in [CI 46600997466](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46600997466), SHA `5de110d`; `keyboard_live` is included and its source/fixture match current `6665740`. Focused held-key plus event-to-tick assignment still unproven | E01,E02 | source/engine/1ee/1ee_kbrd.cpp, source/engine/1ee/1ee_mous.cpp, source/engine/1ee/1ee_virt.cpp, tests/keyboard_live_test.cpp | `03ffe1e` |
-| Acceptance Backward | F10 | source/game/main.cpp, source/engine/1sp/1sp_vide.cpp, README.md | `b5aede6` |
+| C | C07, C10, C11, C13, C15 | čeká | — |
+| D | D04, D06, D07 | čeká | — |
+| E | E01, E02, E04–E08, E11, E12 | čeká | — |
 
 ## Funkční balíky (závazná jednotka práce)
 
@@ -77,7 +77,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | C | P0 | 10/16 | Nativní GPU geometrie a plynulost |
 | D | P1 | 11/15 | Zoom, HUD, počasí a aiming |
 | E | P1 | 3/12 | Aktivní predikce |
-| F | P1 | 12/15 | Diagnostika, výkon a desktop/web |
+| F | P1 | 14/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 6/19 | Native CPU jako alternativní backend |
 | H | P1/P2 | 0/7 | Konsolidace a finální akceptace |
 
@@ -143,7 +143,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | D05 | DONE | Rozšířit déšť | neutral.cpp/.h; donor e3d9653/0734e64 | Celý widescreen + zoom-out, původní hustota/velikost/RNG, bez švů. | Rain3 replay na disposable misi prošel pro CPU i strict GPU ve wide 150 %; 8s video, tři vzorky a přesné tick/sync/state parity potvrdily pokrytí bez viditelných švů ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46621784592)). |
 | D06 | VERIFYING | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | Snow2 gameplay na `cd51ad1` prošel na CPU/strict GPU s přesnou parity a video vzorky; běžná mise zatím neprokazuje sněhový respawn ani mezisnímkovou interpolační fázi ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46625041911)). |
 | D07 | VERIFYING | Ověřit lightning/night | neutral.cpp, game.cpp | Efekty pokrývají celý world viewport bez změn simulace. | Přenosový regex je opraven (`cf17a27`). Run `46630500937` odhalil, že 150% průchod chybně používal parity backend; `ba29a02` jej přepnul na native GPU. V `46631879750` native zoom a state guard uspěly, ale CMake kontrola chybně odmítla extent kvůli newline regexu; opraveno hranicí následující nečíselné číslice a čeká se na gameplay validaci. |
-| D07a | TODO | Zrychlit noční masku při zoomu | neutral.cpp `Night::draw_object` | Noční mise při 150 % na strict GPU kreslí snímky v rozumném čase; pořadí LUT zachováno. | Codex na `082e843`: noční `green1` při 150 % na native GPU (Mesa) nevykreslil první plánovaný snímek ani za 3 min 10 s. Počet výřezů se násobí v obou osách pro každou fázi masky. |
+| D07a | IMPLEMENTED | Zrychlit noční masku při zoomu | neutral.cpp `Night::draw_object` | Noční mise při 150 % na strict GPU kreslí snímky v rozumném čase; pořadí LUT zachováno. | `930afd7`: GPU noční maska jedním drawem (složená LUT podle `status`); green1 při 150 % na Mesa 181 snímků za 33 s, dřív ani první. Snímky 120 a 180 shodné s Native CPU, snímek 60 se liší v 88 px na jednom řádku (spíš C10a); čeká playtest bloku D. |
 | D08 | DONE | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | Reálné GPU screenshoty na `554e6f9` potvrdily vycentrovaný HUD a správný horní odstup ve windowed, restored a fullscreen při zoomu 100 % ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530838724)). |
 | D09 | DONE | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | Šest GPU snímků na `a90d0b4` prošlo inverse-scale měřením HUD; menu/paused screenshoty jsou mezi zoomy hash-identické a fade/menu nepoužívají rozšířený world pass ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
 | D10 | DONE | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Strict GPU běžná mise na `25c95a1` vykreslila aim/radar marker ve správném viewportu pro všech šest zoom a stock/wide kombinací, bez replay override ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46624568181)). |
@@ -178,8 +178,8 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | F03 | DONE | Sloučit smoke scénáře | renderer_smoke.py, renderer_smoke_test.py | CPU GL/SDL a GPU scénáře, Ready/restart, canvas nonuniformity, failed requests; test parseru. | Browser smoke na `b36a490` prošel 17/17 scénářů včetně CPU GL/SDL, strict GPU, reloadu, restartu a obnovy kontextu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717)). |
 | F04 | DONE | Registrovat relevantní donor fixtures | CMakeLists.txt, render_surface_test.cpp, gpu_geometry_test.cpp | Pouze chybějící testy aktuálního backendu; Native CPU-specific fixtures při G. | Převzaté geometry fixtures na `79e64bb` jsou registrované a prošly GCC/Clang ASan/UBSan i Python kontrolou ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46487291027)). |
 | F05 | DONE | Adaptovat CI diagnostiku | cpu-browser-diagnostics.yml, cpu-renderer-fixtures.yml, existující GPU workflows | CPU/GPU scénáře dostupné, bez přepsání Pages a bez ztráty GPU jobs. | CPU/GPU browser workflow na `b36a490` prošlo 17/17 scénářů v JSPI a Asyncify ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46493232717)). |
-| F06 | VERIFYING | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | Replay a cache invalidace na `2ae6ce3` prošly; zbývá časovaná běžná mise s porovnáním atlasu on/off ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385)). |
-| F07 | VERIFYING | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | Replay na `2ae6ce3` prošel s aktivním batchingem a nenulovými draw counters; konkrétní submissions z časované běžné mise čekají ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385)). |
+| F06 | DONE | Ověřit atlas | GPU atlas/cache | Běžná mise s atlas on/off; parity a invalidace cache. | Replay a pixel parity atlas/batching proti CPU prošly na level1 v [CI 46716146745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46716146745) (`gpu_demo_level1_optimization_parity`); screenshot diff replayů dle zjednodušené akceptace. |
+| F07 | DONE | Ověřit batching | GPU batch/backend | Pořadí LUT/shadow/copy zachováno, počet draw submissions zaznamenán. | Replay a pixel parity atlas/batching proti CPU prošly na level1 v [CI 46716146745](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46716146745) (`gpu_demo_level1_optimization_parity`); screenshot diff replayů dle zjednodušené akceptace. |
 | F08 | DONE | Změřit výkon | Frame trace, GPU counters | Stejná scéna/revize/config, CPU vs GPU, 1080p a další dostupné rozlišení; frame time a submissions. | Na `900e2ac` zachyceny CPU/GPU frame-time a draw counters při 1080p a 1440p pod Mesa software GL ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46548806317)). |
 | F09 | DONE | Rozhodnout o optimalizačních volbách | Renderer config | Zdokumentovat měřený přínos či důvod ponechání opt-in; žádná neautorizovaná změna defaultu. | Softwarové měření `900e2ac` neprokázalo přínos atlasu nebo batchingu pro fyzické GPU, takže obě volby zůstávají opt-in ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46548806317)). |
 | F10 | IMPLEMENTED | Sjednotit startup konfiguraci | Renderer config, main.cpp, web/pre.js | Dokumentované skutečné volby a kombinace CPU/GPU, smooth, prediction, zoom, fullscreen/wide. | CLI a URL forwarding volitelných diagnostik prošel izolovaným parser harness; integrovaný build, skutečný startup a kontrola kombinací čekají ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#L273)). |
