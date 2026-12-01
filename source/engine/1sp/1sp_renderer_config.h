@@ -32,6 +32,12 @@ inline NativeCpu native_cpu(int requested,Backend backend,bool headless) {
   if(requested!=1 || backend!=Backend::cpu || headless) return NativeCpu::invalid;
   return NativeCpu::enabled;
 }
+// Reject malformed explicit values rather than silently treating them as zero.
+inline NativeCpu native_cpu_option(const char* requested,Backend backend,bool headless) {
+  if(!requested || equal(requested,"0")) return NativeCpu::disabled;
+  if(!equal(requested,"1")) return NativeCpu::invalid;
+  return native_cpu(1,backend,headless);
+}
 // Explicit CLI selection takes precedence over preferences. Legacy GPU flags
 // remain independent diagnostics; conflicting explicit CPU requests fail.
 // Auto deliberately remains CPU until native acceptance is established.

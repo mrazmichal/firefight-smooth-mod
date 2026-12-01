@@ -34,5 +34,13 @@ int main() {
           request==1 && backend==Backend::cpu && !headless?NativeCpu::enabled:NativeCpu::invalid;
         if(native_cpu(request,backend,headless)!=expected) return 19;
       }
+  for(auto backend:{Backend::cpu,Backend::parity,Backend::native,Backend::invalid})
+    for(bool headless:{false,true}) {
+      if(native_cpu_option(nullptr,backend,headless)!=NativeCpu::disabled ||
+         native_cpu_option("0",backend,headless)!=NativeCpu::disabled ||
+         native_cpu_option("1",backend,headless)!=native_cpu(1,backend,headless)) return 20;
+      for(const char* bad:{"","yes","false","2","-1","1junk","01"," 1","1 "})
+        if(native_cpu_option(bad,backend,headless)!=NativeCpu::invalid) return 21;
+    }
   return 0;
 }

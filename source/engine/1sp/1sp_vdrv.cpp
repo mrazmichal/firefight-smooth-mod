@@ -108,9 +108,9 @@ static RendererConfig::Backend selected_backend()
   return backend;
 }
 static bool native_cpu_enabled() {
-  static const auto mode=RendererConfig::native_cpu(Cmd_line::get_int("native_cpu",0),selected_backend(),Video::headless||Comm::headless);
+  static const auto mode=RendererConfig::native_cpu_option(Cmd_line::get_string("native_cpu",NULL),selected_backend(),Video::headless||Comm::headless);
   if(mode==RendererConfig::NativeCpu::invalid)
-    throw std::logic_error("native_cpu=1 requires CPU renderer and a graphical session");
+    throw std::logic_error("native_cpu must be 0 or 1; native_cpu=1 requires CPU renderer and a graphical session");
   return mode==RendererConfig::NativeCpu::enabled;
 }
 void vd_validate_native_cpu_config() { (void)native_cpu_enabled(); }
