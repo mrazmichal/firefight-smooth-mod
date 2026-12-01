@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 45; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 29; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 46; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 28; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 45/101 (44.6 %). V etapách A–F je DONE 45/76. Jde o počet kroků, nikoli odhad zbývající práce.
+- Akceptovaný progres: 46/101 (45.5 %). V etapách A–F je DONE 46/76 (60.5 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: CPU/GPU 30/60 FPS capture a vizuální vzorky PASS; 60 FPS metadata ověřena, rate guard 6/6 izolovaně PASS; full driver PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 CPU/GPU runtime producer PASS. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09 lifecycle včetně distinct mission PASS; B10 GL/GLES a X11 A→B→A PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. C08 timed 1080p/1440p GPU gameplay PASS; C14 CPU/GPU nezávislé submissions PASS (Xvfb 60 Hz), high-refresh HW pending; C06 capture 1080/1440/2160 PASS; další forward skupina C07/C13/D04 dle dostupných runtime scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -41,7 +41,7 @@
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 11/11 | Indexed GPU a lifecycle |
 | C | P0 | 8/15 | Nativní GPU geometrie a plynulost |
-| D | P1 | 4/14 | Zoom, HUD, počasí a aiming |
+| D | P1 | 5/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 4/12 | Aktivní predikce |
 | F | P1 | 9/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
@@ -207,7 +207,7 @@ Audit statický, HEAD `6af34a410506ff0088429482200b9009b9fd1e2b`. Rozsah: Screen
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| D01 | VERIFYING | Sjednotit zoom extent | 1sp_viewport.h, 1sp_vdrv.cpp | 100 % stock, 150 % 320x200 → 480x300 před widescreen; fyzický target stejný. | Sdílený zoom_picture pro alokaci tokenu i validaci scope, zachován fyzický target a gate. Numerický model 612 kombinací šířky, k, zoomu PASS; Standalone [46473099344](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46473099344) na a3bb5a4 PASS; GPU runtime pending. |
+| D01 | DONE | Sjednotit zoom extent | 1sp_viewport.h, 1sp_vdrv.cpp | 100 % stock, 150 % 320x200 → 480x300 před widescreen; fyzický target stejný. | [GPU zoom replay](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46534567989/job/142256983718) PASS na a32e1f5: všech šest stock/wide × 100/125/150 buněk; 100 % zůstalo stock a 150 % dosáhlo 480×300 před widescreen. Expanded pass používá scoped visual surface bez změny drawable alokace; C06 samostatně potvrzuje 1080p/1440p/2160p targety. Relevantní viewport/renderer bloby shodné s 10a4bd6. |
 | D02 | DONE | Dokončit read-only expanded gather | world.cpp/.h, 1sp_lev.cpp | Rozšířený výběr objektů nemění activation/builders/RNG; pop-in zdokumentován. | [GPU zoom replay](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46534567989/job/142256983718) PASS na a32e1f5: všech šest stock/wide × 100/125/150 scénářů; každý má 4 278 souvislých ticků a A09 sync/state SHA-256. Expanded běhy prošly guardem authoritative hash, active count, replay frame, RNG a sync tick před/po vykreslení; relevantní test/runtime bloby shodné s 10a4bd6. Dormant-object pop-in zdokumentován. |
 | D03 | DONE | Dokončit world pass | game.cpp, 1sp_vdrv.cpp | Správný clip a projection scope; návrat na stock UI scope. | [CI 46512590385](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385/job/142179578808) 2ae6ce3: GL/GLES expanded_world_binding PASS, nested clipping, invalid scope rejection, ownership restoration on exception and repeated normal world→HUD→overlay exit, exact 720 indexed pixels. Renderer/fixture unchanged to 0ab67f4; game.cpp B09 opt-in diagnostics only. Visual zoom gameplay remains D08–D14; timing step FAIL unrelated. |
 | D04 | IMPLEMENTED | Rozšířit terén a pozadí | 1sp_lev.cpp, neutral.cpp | Zoom margins bez prázdných pruhů; správný fog/cloud wrapping. | Background a Snow používají společné weather_margins jako fog/cloud; zachován smooth přesah a stock větvení. Numerická ekvivalence a pokrytí 1020 konfigurací PASS; 200/200 periodických coverage scénářů (f93dc57) izolovaný GCC UBSan PASS; fixture rozšířena v weather_scope_test.py, [Standalone 46530524116](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530524116/job/142242903881) PASS; vizuální runtime pending. |
