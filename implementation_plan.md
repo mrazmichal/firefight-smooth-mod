@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 44; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 30; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 45; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 29; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
-- Akceptovaný progres: 44/101 (43.6 %). Jde o počet kroků, nikoli odhad zbývající práce.
+- Akceptovaný progres: 45/101 (44.6 %). V etapách A–F je DONE 45/76. Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11: CPU/GPU 30/60 FPS capture a vizuální vzorky PASS; 60 FPS metadata ověřena, rate guard 6/6 izolovaně PASS; full driver PASS, high-refresh pending; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 CPU/GPU runtime producer PASS. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09 lifecycle včetně distinct mission PASS; B10 GL/GLES a X11 A→B→A PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. C08 timed 1080p/1440p GPU gameplay PASS; C14 CPU/GPU nezávislé submissions PASS (Xvfb 60 Hz), high-refresh HW pending; C06 capture 1080/1440/2160 PASS; další forward skupina C07/C13/D04 dle dostupných runtime scénářů.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
@@ -41,7 +41,7 @@
 | A | P0 | 9/9 | Reprodukovatelný společný základ |
 | B | P0 | 11/11 | Indexed GPU a lifecycle |
 | C | P0 | 8/15 | Nativní GPU geometrie a plynulost |
-| D | P1 | 3/14 | Zoom, HUD, počasí a aiming |
+| D | P1 | 4/14 | Zoom, HUD, počasí a aiming |
 | E | P1 | 4/12 | Aktivní predikce |
 | F | P1 | 9/15 | Diagnostika, výkon a desktop/web |
 | G | P2 | 0/19 | Native CPU jako alternativní backend |
