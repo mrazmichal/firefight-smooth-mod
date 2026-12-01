@@ -28,6 +28,18 @@ static bool enabled=true;
 static int tick=0, draws=0, presents=0, begins=0, ends=0;
 static int fps_steps=0, fps_frames=0;
 static bool restart_present_pending=false, restart_gameplay_drawn=false;
+static bool lost=false, paused=false, menu=false, fade=false;
+static int capt=0, recoveries=0;
+enum { IDLE=0 };
+static bool browser_gl_context_lost() { return lost; }
+struct Menu { static bool in_use(){return menu;} };
+struct Fade { static bool in_use(int){return fade;} };
+struct World { int get_current_displayed(){return 1;} };
+static World instance; static World* world=&instance;
+static void vd_sdl_prepare_gameplay_reconstruction(bool eligible) {
+    assert(begins==ends);
+    if(eligible) ++recoveries;
+}
 struct Cmd_line {
     static int get_int(const char*, int) { return enabled; }
 };
@@ -76,6 +88,14 @@ int main() {
     assert(draws==5 && presents==5 && begins==5 && ends==5);
     assert(fps_steps==4 && fps_frames==5);
     assert(frame_trace_seq==0 && frame_trace_ticks==0);
+    assert(recoveries==0);
+    lost=true; paused=true; Game::render_frame(0); paused=false;
+    menu=true; Game::render_frame(0); menu=false;
+    fade=true; Game::render_frame(0); fade=false;
+    capt=1; Game::render_frame(0); capt=IDLE;
+    assert(recoveries==0);
+    Game::render_frame(0);
+    assert(recoveries==1);
 }
 """
         with tempfile.TemporaryDirectory() as temp:

@@ -6,6 +6,7 @@ extern unsigned long vd_sdl_indexed_submission_serial(void);
 extern bool vd_sdl_begin_reconstruction_redraw();
 extern bool vd_sdl_complete_reconstruction_redraw();
 extern void vd_sdl_abort_reconstruction_redraw();
+extern void vd_sdl_prepare_gameplay_reconstruction(bool complete_gameplay);
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -593,6 +594,9 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
+  if(browser_gl_context_lost())
+    vd_sdl_prepare_gameplay_reconstruction(!paused && capt==IDLE &&
+      !Menu::in_use() && !Fade::in_use(0) && !Fade::in_use(world->get_current_displayed()));
   const double trace_start=frame_trace_enabled?Smooth::now():0;
   Smooth::begin_frame(stepped);
   View::for_each(prepare_visual_object);

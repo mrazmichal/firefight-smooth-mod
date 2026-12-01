@@ -255,6 +255,16 @@ int Video::closest (Color &c)
 
 //----- metody ekranu --------------------------------------------------------
 
+// Only the active, idle device may replace its scene owners. Keep disabled
+// until the real browser recovery matrix establishes the complete lifecycle.
+void vd_sdl_prepare_gameplay_reconstruction(bool complete_gameplay)
+{
+  constexpr bool validated_recovery=false;
+  if(!validated_recovery || !complete_gameplay || screen_busy || changing_mode ||
+     Video::current_mode!=Video::next_mode || video_device!=&vd_sdl) return;
+  vd_sdl.try_gameplay_reconstruction();
+}
+
 Screen *Video::get_screen (void)
 {
   DBG_CHECK(initialized);
