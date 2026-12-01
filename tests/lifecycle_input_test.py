@@ -40,7 +40,21 @@ case "${0##*/}" in
     xdotool)
         case "$1" in
             search) echo 123 ;;
-            mousemove) printf '%s\n' "${@: -2}" > "$root/pointer.txt" ;;
+            mousemove)
+                printf '%s\n' "${@: -2}" > "$root/pointer.txt"
+                if [[ ${LIFECYCLE_AIM:-0} == 1 ]]; then
+                    base=320
+                    width=640
+                    if [[ ${MOCK_WIDESCREEN:-0} == 712 ]]; then base=356; width=712; fi
+                    world_width=$(( (base*zoom+50)/100 ))
+                    world_height=$(( (200*zoom+50)/100 ))
+                    expanded=1
+                    if [[ $zoom == 100 ]]; then expanded=0; fi
+                    read -r mouse_x mouse_y <<< "${@: -2}"
+                    trace "$zoom" >> "$root/run.log"
+                    printf 'WORLD_MARKERTRACE radar=1 aim=1 view=%sx%s expanded=%s mouse=%s,%s\n' \
+                        "$world_width" "$world_height" "$expanded" "$mouse_x" "$mouse_y" >> "$root/run.log"
+                fi ;;
             key)
                 if [[ ${@: -1} == F11 ]]; then
                     base=320
