@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 56; TODO: 5; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 30; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 58; TODO: 5; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 28; DEFERRED: 0.
 - Implementační progres: 90/101 (89.1%).
-- Akceptovaný progres: 56/101 (55.4%); A–F: 50/76 (65.8%).
+- Akceptovaný progres: 58/101 (57.4%); A–F: 52/76 (68.4%).
 - Obě role začínají lokálním desktop buildem a akceptací A–F ve hře; Native CPU zůstává součástí integrace po G01.
 
 ## Pravidla práce a aktualizace
@@ -38,7 +38,7 @@
 |---|---|---|---|
 | Acceptance Middle | C10 | tests/prediction_input.sh, tests/prediction_input_test.py, .github/workflows/gpu-standalone-fixtures.yml | `9ecf309` |
 | Acceptance Forward | C13,D04 | tests/check_gpu_weather.cmake, tests/check_gpu_weather_test.py, tests/check_gpu_cloud.cmake, .github/workflows/gpu-weather.yml | `c3a8e79` |
-| Acceptance Zoom | D10,D14 | tests/check_zoom_aim_capture.py, tests/check_zoom_aim_capture_test.py, tests/check_zoom_hud_capture.py, tests/lifecycle_input.sh, tests/zoom_hud_visual.sh, source/game/my.cpp, .github/workflows/gpu-aim.yml | `32e02d5` |
+| Acceptance Weather | D06 | source/game/neutral.cpp, tests/check_rain_capture.py, tests/check_rain_capture_test.py, tests/rain_zoom_capture.sh, .github/workflows/gpu-snow.yml | `cd51ad1` |
 | Acceptance. Linux CTest step 4 passed for Debug/Release in [CI 46600997466](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46600997466), SHA `5de110d`; `keyboard_live` is included and its source/fixture match current `6665740`. Focused held-key plus event-to-tick assignment still unproven | E01,E02 | source/engine/1ee/1ee_kbrd.cpp, source/engine/1ee/1ee_mous.cpp, source/engine/1ee/1ee_virt.cpp, tests/keyboard_live_test.cpp | `03ffe1e` |
 | Acceptance Backward | F10 | source/game/main.cpp, source/engine/1sp/1sp_vide.cpp, README.md | `b5aede6` |
 
@@ -132,15 +132,15 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | D03 | DONE | Dokončit world pass | game.cpp, 1sp_vdrv.cpp | Správný clip a projection scope; návrat na stock UI scope. | GL/GLES `expanded_world_binding` na `2ae6ce3` prošlo pro clipping, přesný pixel oracle a návrat ownership při normálním i chybovém ukončení ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46512590385)). |
 | D04 | IMPLEMENTED | Rozšířit terén a pozadí | 1sp_lev.cpp, neutral.cpp | Zoom margins bez prázdných pruhů; správný fog/cloud wrapping. | Fixtures periodického pokrytí včetně změny z `f93dc57` prošly; v běžné misi zbývá zkontrolovat prázdné okraje a wrapping fog/cloud ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530524116)). |
 | D05 | DONE | Rozšířit déšť | neutral.cpp/.h; donor e3d9653/0734e64 | Celý widescreen + zoom-out, původní hustota/velikost/RNG, bez švů. | Rain3 replay na disposable misi prošel pro CPU i strict GPU ve wide 150 %; 8s video, tři vzorky a přesné tick/sync/state parity potvrdily pokrytí bez viditelných švů ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46621784592)). |
-| D06 | VERIFYING | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | Sdílený emitter deště a sněhu na `092fdf2` prošel 320 recording případy; vizuální interpolace a respawn sněhu v běžné misi čekají ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46533042959)). |
+| D06 | VERIFYING | Rozšířit sníh | neutral.cpp/.h; donor 86868ec/84b3b21 | Stejné podmínky jako déšť, plynulá interpolace částic. | Snow2 gameplay na `cd51ad1` prošel na CPU/strict GPU s přesnou parity a video vzorky; běžná mise zatím neprokazuje sněhový respawn ani mezisnímkovou interpolační fázi ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46625041911)). |
 | D07 | VERIFYING | Ověřit lightning/night | neutral.cpp, game.cpp | Efekty pokrývají celý world viewport bez změn simulace. | Fixture zakreslení lightning/night pro změnu `629157f` ověřila clip a LUT; krytí skutečného GPU viewportu v misi čeká ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46533312455)). |
 | D08 | DONE | Oddělit ship HUD pass | my.cpp, view.cpp, game.cpp; donor 091f8fe/9804580 | HUD nezávislý na kameře, horizontálně vycentrovaný; svislá poloha vizuálně ověřena. | Reálné GPU screenshoty na `554e6f9` potvrdily vycentrovaný HUD a správný horní odstup ve windowed, restored a fullscreen při zoomu 100 % ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46530838724)). |
 | D09 | DONE | Škálovat HUD podle zoomu | 1sp_vdrv.cpp, my.cpp | Lineární scale 100/zoom, při 150 % přibližně 2/3; menu/fade stock. | Šest GPU snímků na `a90d0b4` prošlo inverse-scale měřením HUD; menu/paused screenshoty jsou mezi zoomy hash-identické a fade/menu nepoužívají rozšířený world pass ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
-| D10 | VERIFYING | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Gameplay matice na `a90d0b4` ověřila šest HUD/viewport scénářů; world aim/radar markery ve skutečném snímku ještě chybí ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
+| D10 | DONE | Zachovat world markers | my.cpp, view.cpp | Radar a aim marker v odpovídajícím world scope. | Strict GPU běžná mise na `25c95a1` vykreslila aim/radar marker ve správném viewportu pro všech šest zoom a stock/wide kombinací, bez replay override ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46624568181)). |
 | D11 | DONE | Invertovat world transform pro myš | 1ee_mous.cpp, 1ee_mouse_geometry.h | Round-trip test rohů/středu při zoom, HiDPI, letterbox a resize; clamp. | Inverzní souřadnice myši na `aa6a3ca` prošly round-trip kontrolou zoomu, HiDPI, letterboxu, resize a clampu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46506094034)). |
 | D12 | DONE | Resetovat input transform | game.cpp, 1sp_vdrv.cpp | Pause/menu/restart používá správný UI/world transform bez stale zoom. | CPU SDL/GL a strict GPU na `79c71eb` prošly 15/15 kontrolami input transform po restartu, pause i návratu z menu ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46508755173)). |
 | D13 | DONE | Zpřístupnit opt-in zoom | Renderer config, game.cpp | Běžná mise podporuje 100/125/150 %, bez replay-only override; default neměněn. | Běžná strict GPU mise na `a90d0b4` vykreslila zoom 100/125/150 % bez replay override a se správnými extenty; default zůstává beze změny ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
-| D14 | VERIFYING | Akceptovat zoom v gameplay | Desktop strict GPU, widescreen, déšť/sníh | Matice 100/125/150 % × stock/wide, HUD a aim ověřeny; replay A09 shodný. | Šest gameplay buněk na `a90d0b4`, HUD a A09 replay/weather traces prošly; skutečný aim marker a vizuální počasí v matici ještě nejsou ověřeny ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
+| D14 | DONE | Akceptovat zoom v gameplay | Desktop strict GPU, widescreen, déšť/sníh | Matice 100/125/150 % × stock/wide, HUD a aim ověřeny; replay A09 shodný. | Šest strict GPU buněk s HUD a replay A09 prošlo na `a90d0b4`; aim markery byly znovu ověřeny na `25c95a1` a wide zoom 150 % rain3/snow2 proběhl CPU/GPU se shodnou simulací ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46606870013)). |
 
 ## E. Aktivní predikce (P1)
 
