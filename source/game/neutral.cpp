@@ -5,7 +5,7 @@
 
 // Only the expanded visual Screen carries these offsets. Keep all
 // simulation weather periods and particle counts at their stock values.
-static void weather_margins(const Screen& screen,int& ex,int& ey)
+static void weather_margins(Screen& screen,int& ex,int& ey)
 {
   ex=Video::wide_extra;
   ey=0;
