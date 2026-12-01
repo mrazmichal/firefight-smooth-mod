@@ -67,6 +67,19 @@ int main() {
     session.reset();
     require(!ScopedRenderTarget::active());
   }
+  // A fresh view of invalidated external storage cannot revive a bound frame.
+  {
+    uint8_t bytes[8]={};
+    auto storage=std::make_shared<SurfaceStorage>(4,2,4,bytes);
+    SurfaceView picture(storage);
+    NativeCpuSession session;
+    require(session.beginFrame(picture,8,4,3));
+    storage->invalidateExternal();
+    SurfaceView fresh(storage);
+    rejects([&]{ScopedRenderTarget::physicalCaptureBounds(fresh);});
+    rejects([&]{ScopedRenderTarget::capturePhysical(fresh);});
+    session.endFrame(false);
+  }
   // G15: adjacent fractional terrain tiles, weather LUT and particle
   // compose in submission order on a noninteger physical target.
   {

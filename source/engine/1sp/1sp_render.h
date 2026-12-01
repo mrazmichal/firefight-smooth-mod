@@ -635,12 +635,18 @@ public:
   }
   static Rect physicalCaptureBounds(const SurfaceView& view) {
     view.validate();
-    if(nativeCpuOwns(view)) return current_->backend_.captureBounds(view);
+    if(nativeCpuOwns(view)) {
+      current_->root_.validate(); current_->physical_.validate();
+      return current_->backend_.captureBounds(view);
+    }
     return {0,0,view.rect.w,view.rect.h};
   }
   static std::vector<uint8_t> capturePhysical(const SurfaceView& view) {
     view.validate();
-    if(nativeCpuOwns(view)) return current_->backend_.capturePhysicalView(view);
+    if(nativeCpuOwns(view)) {
+      current_->root_.validate(); current_->physical_.validate();
+      return current_->backend_.capturePhysicalView(view);
+    }
     return capture(view);
   }
   static void present(const SurfaceView& view,const unsigned* palette,
