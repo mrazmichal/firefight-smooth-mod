@@ -6,6 +6,8 @@ on:
       - 'source/engine/1sp/**'
       - 'source/compat/browser.*'
       - 'source/game/game.cpp'
+      - 'source/game/my.cpp'
+      - 'source/game/my.h'
       - 'source/engine/1ee/**'
       - 'tests/**'
       - '.github/workflows/gpu-standalone-fixtures.yml'
@@ -55,6 +57,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'live_input_test.py'
+      - name: Exercise detached forecast orchestration with motion stubs
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'forecast_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
