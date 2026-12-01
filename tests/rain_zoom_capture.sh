@@ -45,8 +45,8 @@ for ((i=0;i<200;i++)); do
   sleep .1
 done
 [[ -n "$window" ]] || { echo "No mapped game window" >&2; exit 1; }
-xdotool windowfocus --sync "$window"
-[[ $(xdotool getwindowfocus) == "$window" ]]
+# Playback is driven by the recorded demo, and x11grab addresses the window ID
+# directly; Xvfb does not guarantee a window manager or active-window focus.
 
 wait_ticks() {
   local wanted=$1
