@@ -32,6 +32,9 @@ def traces(log: Path):
 
 
 def validate(root: Path):
+    rain_demo = root / 'rain3.rec'
+    if not rain_demo.is_file() or rain_demo.stat().st_size < 1_000:
+        raise ValueError('fresh rain3 demo was not recorded from the disposable mission')
     fixture_mission = root / 'rain-data' / 'gray' / 'gray1m.tdf'
     if not fixture_mission.is_file() or not re.search(
             rb'(?m)^\s*weather\s*=\s*rain3\s*$', fixture_mission.read_bytes()):
@@ -55,6 +58,8 @@ def validate(root: Path):
         log = log_path.read_text(errors='replace')
         if 'playing demo !' not in log or 'video: OpenGL ' not in log:
             raise ValueError(f'{backend}: not an actual OpenGL demo gameplay run')
+        if 'rain3.rec' not in log or f'demo={rain_demo}' not in events:
+            raise ValueError(f'{backend}: not using the shared fresh rain3 reference')
         viewport = re.search(r'mods: widescreen (\d+)x400 \((\d+) columns each side\)', log)
         if not viewport or int(viewport.group(1)) <= 640 or int(viewport.group(2)) <= 0:
             raise ValueError(f'{backend}: widescreen did not expand beyond stock viewport')

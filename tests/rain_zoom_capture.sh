@@ -64,8 +64,8 @@ grep -Fq "playing demo !$demo" "$log"
 wait_ticks 90
 start_tick=$(grep '^FF_SYNC tick=' "$log" | tail -n 1 | sed -E 's/^FF_SYNC tick=([0-9]+).*/\1/')
 video_start_ms=$(date +%s%3N)
-printf 'backend=%s\nzoom=150\nwidescreen=1\ncapture_start_epoch_ms=%s\ncapture_start_tick=%s\n' \
-  "$backend" "$video_start_ms" "$start_tick" > "$events"
+printf 'backend=%s\ndemo=%s\nzoom=150\nwidescreen=1\ncapture_start_epoch_ms=%s\ncapture_start_tick=%s\n' \
+  "$backend" "$demo" "$video_start_ms" "$start_tick" > "$events"
 ffmpeg -nostdin -hide_banner -loglevel warning -y \
   -f x11grab -framerate 30 -draw_mouse 0 -window_id "$window" -i "$DISPLAY" \
   -t 8 -an -c:v libx264 -preset ultrafast -threads 1 -crf 18 \

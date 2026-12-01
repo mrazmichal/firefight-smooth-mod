@@ -27,17 +27,26 @@ jobs:
           cmake --build --preset linux-gcc-release --target firefight
       - name: Prepare disposable rain3 mission data
         run: python3 tests/prepare_rain_fixture.py data build/rain-evidence/rain-data
+      - name: Record a fresh rain3 reference in isolated data
+        run: |
+          cmake \
+            "-DFIREFIGHT=$PWD/build/linux-gcc/source/Release/firefight" \
+            "-DDATA=$PWD/build/rain-evidence/rain-data" \
+            "-DPREF=$PWD/build/rain-evidence/record" \
+            "-DSCRIPT=$PWD/tests/demos/gray1.txt" -DSKILL=normal -DFRAMES=2400 \
+            "-DOUT=$PWD/build/rain-evidence/rain3.rec" \
+            -P tests/record_demo.cmake
       - name: Capture actual CPU rain3 gameplay
         run: |
           timeout 600s xvfb-run -a -s '-screen 0 1920x1080x24' bash tests/rain_zoom_capture.sh \
             cpu "$PWD/build/linux-gcc/source/Release/firefight" \
-            "$PWD/build/rain-evidence/rain-data" "$PWD/tests/demos/gray1.rec" \
+            "$PWD/build/rain-evidence/rain-data" "$PWD/build/rain-evidence/rain3.rec" \
             "$PWD/build/rain-evidence/cpu"
       - name: Capture actual strict GPU rain3 gameplay
         run: |
           timeout 600s xvfb-run -a -s '-screen 0 1920x1080x24' bash tests/rain_zoom_capture.sh \
             native "$PWD/build/linux-gcc/source/Release/firefight" \
-            "$PWD/build/rain-evidence/rain-data" "$PWD/tests/demos/gray1.rec" \
+            "$PWD/build/rain-evidence/rain-data" "$PWD/build/rain-evidence/rain3.rec" \
             "$PWD/build/rain-evidence/native"
       - name: Verify rain and authoritative CPU/native parity
         run: python3 tests/check_rain_capture.py build/rain-evidence
