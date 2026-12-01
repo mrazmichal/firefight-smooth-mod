@@ -170,6 +170,7 @@ void Comm::quit_me (void (*quit_proc) (void), char *quit_id, char *ids_required)
 static WNDPROC def_window_proc = NULL;
 static int closed,cerror;
 static int last_standby=-1;
+extern void vd_sdl_hidpi_lifecycle_event(int event);
 
 // Port: SDL events are dispatched through the original window procedure chain as the Win32
 // messages they replace, so the engine modules keep their message handling.
@@ -181,6 +182,7 @@ static void dispatch_sdl_event (SDL_Event &event)
       Comm::window_proc(Comm::hwnd,WM_CLOSE,0,0);
       break;
     case SDL_WINDOWEVENT:
+      vd_sdl_hidpi_lifecycle_event(event.window.event);
       if(event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED)
         Comm::window_proc(Comm::hwnd,WM_ACTIVATEAPP,TRUE,0);
       else if(event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)

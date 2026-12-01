@@ -349,6 +349,88 @@ static void output_size (int *w, int *h)
     SDL_GetRendererOutputSize(sdl_renderer,w,h);
 }
 
+// Test-only, opt-in HiDPI lifecycle probe. The dedicated Weston test backend
+// creates a 2x Wayland output so the same SDL window has distinct logical and
+// drawable dimensions. Keep platform operations on the render/event thread.
+static int hidpi_lifecycle_stage=0;
+static bool hidpi_lifecycle_test(void)
+{
+  return Cmd_line::get_int("hidpi_lifecycle_test",0)==1 &&
+    native_indexed() && sdl_window!=NULL;
+}
+static void hidpi_lifecycle_trace(const char *stage)
+{
+  int win_w=0,win_h=0,draw_w=0,draw_h=0;
+  SDL_GetWindowSize(sdl_window,&win_w,&win_h);
+  output_size(&draw_w,&draw_h);
+  const auto stats=vd_gl_frame_transfers();
+  MESSAGE("HIDPITRACE stage=%s window=%dx%d drawable=%dx%d target=%dx%d generation=%llu legacy=%llu seed=%llu readback=%llu uploaded=%llu readpixels=%llu",
+    stage,win_w,win_h,draw_w,draw_h,native_root.rect.w,native_root.rect.h,
+    (unsigned long long)vd_gl_scene_generation(),
+    (unsigned long long)stats.legacy_uploads,(unsigned long long)stats.scene_seeds,
+    (unsigned long long)stats.scene_readbacks,(unsigned long long)stats.uploaded_pixels,
+    (unsigned long long)stats.readback_pixels);
+}
+static void hidpi_lifecycle_after_present(void)
+{
+  if(!hidpi_lifecycle_test()) return;
+  int win_w=0,win_h=0;
+  SDL_GetWindowSize(sdl_window,&win_w,&win_h);
+  switch(hidpi_lifecycle_stage)
+  {
+    case 0:
+      hidpi_lifecycle_trace("initial");
+      if(SDL_SetWindowFullscreen(sdl_window,SDL_WINDOW_FULLSCREEN_DESKTOP)!=0)
+        throw std::logic_error("HiDPI probe could not enter fullscreen");
+      hidpi_lifecycle_stage=1;
+      break;
+    case 1:
+      if(!(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP)) return;
+      hidpi_lifecycle_trace("fullscreen");
+      if(SDL_SetWindowFullscreen(sdl_window,0)!=0)
+        throw std::logic_error("HiDPI probe could not leave fullscreen");
+      hidpi_lifecycle_stage=2;
+      break;
+    case 2:
+      if(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP) return;
+      SDL_SetWindowSize(sdl_window,480,300);
+      hidpi_lifecycle_stage=3;
+      break;
+    case 3:
+      if(win_w!=480||win_h!=300) return;
+      hidpi_lifecycle_trace("resized");
+      hidpi_lifecycle_stage=4;
+      SDL_MinimizeWindow(sdl_window);
+      break;
+    case 6:
+      if((SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_MINIMIZED)||win_w!=480||win_h!=300) return;
+      hidpi_lifecycle_trace("restored");
+      SDL_SetWindowSize(sdl_window,400,300);
+      hidpi_lifecycle_stage=7;
+      break;
+    case 7:
+      if(win_w!=400||win_h!=300) return;
+      hidpi_lifecycle_trace("letterboxed");
+      MESSAGE("HIDPITRACE stage=complete");
+      hidpi_lifecycle_stage=8;
+      break;
+    default:
+      break;
+  }
+}
+void vd_sdl_hidpi_lifecycle_event(int event)
+{
+  if(!hidpi_lifecycle_test()) return;
+  if(hidpi_lifecycle_stage==4 && event==SDL_WINDOWEVENT_MINIMIZED)
+  {
+    hidpi_lifecycle_trace("minimized");
+    hidpi_lifecycle_stage=5;
+    SDL_RestoreWindow(sdl_window);
+  }
+  else if(hidpi_lifecycle_stage==5 && event==SDL_WINDOWEVENT_RESTORED)
+    hidpi_lifecycle_stage=6;
+}
+
 // Rebuild only at screen acquisition, never while presenting a completed
 // command stream. Minimized windows keep the last valid target.
 static bool refresh_native_target(int picture_w,int picture_h)
@@ -941,6 +1023,8 @@ void    VD_sdl::present (void)
       MESSAGE("CONTEXTTRACE gameplay-present");
     }
   }
+  if(indexed_submitted&&gameplay_redraw)
+    hidpi_lifecycle_after_present();
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
