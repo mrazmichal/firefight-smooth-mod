@@ -29,7 +29,7 @@ void browser_message(const char *text);
 // keeps it across visits (shortly afterwards, once for several writes).
 void browser_pref_written();
 
-// Sticky WebGL context loss since page startup; false on native/Node builds.
+// Sticky WebGL context loss until explicit acknowledgment; false on native/Node builds.
 bool browser_gl_context_lost();
 
 // Observed canvas event epochs; zero on native/Node builds. Reading them
@@ -43,3 +43,8 @@ BrowserGlEpochs browser_gl_epochs();
 // Read-only recovery candidate check. The caller must still reconstruct and
 // authorize a complete redraw. Never clears sticky loss; false outside browser.
 bool browser_gl_restoration_ready(unsigned expected_loss);
+
+// Only after successful resource reconstruction at a safe boundary. Does not
+// authorize presentation; the renderer still requires a complete redraw.
+// Each loss epoch may be acknowledged once, never during shutdown.
+bool browser_gl_acknowledge_restoration(unsigned expected_loss);

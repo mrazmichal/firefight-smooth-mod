@@ -21,6 +21,12 @@ int gl_context_lost() { return lost; }
 static unsigned loss_epoch=0, restored_epoch=0;
 unsigned gl_loss_epoch() { return loss_epoch; }
 unsigned gl_restored_epoch() { return restored_epoch; }
+static bool ack_ok=true;
+int gl_acknowledge_epoch(unsigned expected) {
+  if(!ack_ok || expected!=loss_epoch || expected!=restored_epoch) return 0;
+  lost=0;
+  return 1;
+}
 static void check_epochs(unsigned loss,unsigned restored) {
   const auto epochs=browser_gl_epochs();
   assert(epochs.loss==loss && epochs.restored==restored);
@@ -68,7 +74,34 @@ int main(int argc, char**)
   assert(browser_gl_restoration_ready(2));
   assert(!browser_gl_restoration_ready(0));
   assert(browser_gl_context_lost());
+  assert(!browser_gl_acknowledge_restoration(0));
+  assert(!browser_gl_acknowledge_restoration(1));
+  live_lost=true;
+  assert(!browser_gl_acknowledge_restoration(2));
+  live_lost=false;
+  ack_ok=false;
+  assert(!browser_gl_acknowledge_restoration(2));
+  assert(browser_gl_context_lost());
+  ack_ok=true; lost=1;
+  assert(browser_gl_acknowledge_restoration(2));
+  assert(!browser_gl_context_lost());
+  assert(!browser_gl_acknowledge_restoration(2));
+  // A new live loss can precede event delivery. Old acknowledgment is invalid.
+  live_lost=true;
+  assert(browser_gl_context_lost());
+  live_lost=false;
+  assert(!browser_gl_acknowledge_restoration(2));
+  assert(browser_gl_context_lost());
+  loss_epoch=3; lost=1;
+  assert(!browser_gl_acknowledge_restoration(3));
+  restored_epoch=3;
+  assert(browser_gl_acknowledge_restoration(3));
+  assert(!browser_gl_context_lost());
+  loss_epoch=4; restored_epoch=4; lost=1;
+  assert(browser_gl_context_lost());
   browser_begin_shutdown();
+  assert(!browser_gl_acknowledge_restoration(4));
+  assert(browser_gl_context_lost());
   browser_message("WebGL context lost; restart required");
   for(int i=0;i<3;++i) {
     now+=100;

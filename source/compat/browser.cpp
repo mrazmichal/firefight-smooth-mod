@@ -68,11 +68,35 @@ bool browser_gl_restoration_ready(unsigned expected_loss)
   return handle && !emscripten_is_webgl_context_lost(handle);
 }
 
+static bool lost=false;
+static unsigned acknowledged_epoch=0;
+static bool exiting=false;
+
+// Acknowledgment is explicit, synchronous and single-use per loss epoch.
+// It cannot authorize scene presentation; the renderer owns that gate.
+EM_JS(int, gl_acknowledge_epoch, (unsigned expected), {
+  if ((Module.ffGlLossEpoch >>> 0) !== (expected >>> 0) ||
+      (Module.ffGlRestoredEpoch >>> 0) !== (expected >>> 0))
+    return 0;
+  Module.ffGlContextLost = false;
+  return 1;
+});
+
+bool browser_gl_acknowledge_restoration(unsigned expected_loss)
+{
+  if(exiting || expected_loss==acknowledged_epoch ||
+     !browser_gl_restoration_ready(expected_loss))
+    return false;
+  if(!gl_acknowledge_epoch(expected_loss)) return false;
+  acknowledged_epoch=expected_loss;
+  lost=false;
+  return true;
+}
+
 bool browser_gl_context_lost()
 {
   // A live loss may be visible before the canvas event listener runs.
   // Keep the result sticky even after the SDL context wrapper is retired.
-  static bool lost=false;
   if(!lost) {
     const auto handle=emscripten_webgl_get_current_context();
     lost=gl_context_lost()!=0 ||
@@ -82,7 +106,6 @@ bool browser_gl_context_lost()
 }
 
 static double last_wait = 0;  // when the game last let the browser run (ms)
-static bool   exiting = false;
 
 void browser_next_frame()
 {
@@ -136,6 +159,11 @@ void browser_exit(int code)
 }
 
 #else
+
+bool browser_gl_acknowledge_restoration(unsigned)
+{
+  return false;
+}
 
 bool browser_gl_restoration_ready(unsigned)
 {
