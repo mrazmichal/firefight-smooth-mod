@@ -1147,6 +1147,10 @@ void    VD_sdl::present (void)
         traced_input_zoom,int(mouse_rect.left),int(mouse_rect.top),int(mouse_rect.right),int(mouse_rect.bottom),
         dst.x,dst.y,dst.w,dst.h,out_w,out_h,win_w,win_h);
     }
+    if(native_cpu && cpu_submitted && gameplay_redraw && Cmd_line::get_int("resize_trace",0)) {
+      MESSAGE("NATIVECPURESIZETRACE backend=%s drawable=%dx%d target=%dx%d",
+        gl_on?"native-cpu-gl":"native-cpu-sdl",out_w,out_h,frame_w,frame_h);
+    }
     if(indexed_submitted && gameplay_redraw && native_root.storage &&
        Cmd_line::get_int("resize_trace",0)) {
       static int prev_w=0,prev_h=0;
