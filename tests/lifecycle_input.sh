@@ -128,13 +128,12 @@ if [[ "$aim" == 1 ]]; then
   # Trigger a fresh marker while the game is in aim mode. At the viewport
   # origin the coordinates are stable even when SDL switches to relative mode.
   xdotool mousemove --window "$window" 0 0
-  base_width=320
-  if [[ "$widescreen" == 712 ]]; then base_width=356; fi
-  world_width=$(((base_width*zoom+50)/100))
-  world_height=$(((200*zoom+50)/100))
+  view_width=640
+  if [[ "$widescreen" == 712 ]]; then view_width=712; fi
+  view_height=400
   expanded=1
   if [[ "$zoom" == 100 ]]; then expanded=0; fi
-  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
+  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${view_width}x${view_height} expanded=$expanded" "$before"
   check_input_view "INPUTVIEWTRACE zoom=$zoom" "$before" "$zoom"
   capture 05-aim
 fi

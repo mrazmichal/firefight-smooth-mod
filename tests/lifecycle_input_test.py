@@ -46,8 +46,8 @@ case "${0##*/}" in
                     base=320
                     width=640
                     if [[ ${MOCK_WIDESCREEN:-0} == 712 ]]; then base=356; width=712; fi
-                    world_width=$(( (base*zoom+50)/100 ))
-                    world_height=$(( (200*zoom+50)/100 ))
+                    world_width=$width
+                    world_height=400
                     expanded=1
                     if [[ $zoom == 100 ]]; then expanded=0; fi
                     read -r mouse_x mouse_y <<< "${@: -2}"

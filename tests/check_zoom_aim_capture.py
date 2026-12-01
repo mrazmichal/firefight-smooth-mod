@@ -6,12 +6,12 @@ from pathlib import Path
 import re
 
 CASES = {
-    'gpu-100': (100, 320, 200, 0),
-    'gpu-125': (125, 400, 250, 0),
-    'gpu-150': (150, 480, 300, 0),
-    'gpu-wide-100': (100, 356, 200, 712),
-    'gpu-wide-125': (125, 445, 250, 712),
-    'gpu-wide-150': (150, 534, 300, 712),
+    'gpu-100': (100, 640, 400, 0, 320, 200),
+    'gpu-125': (125, 640, 400, 0, 400, 250),
+    'gpu-150': (150, 640, 400, 0, 480, 300),
+    'gpu-wide-100': (100, 712, 400, 712, 356, 200),
+    'gpu-wide-125': (125, 712, 400, 712, 445, 250),
+    'gpu-wide-150': (150, 712, 400, 712, 534, 300),
 }
 MARKER = re.compile(
     r'WORLD_MARKERTRACE radar=(\d+) aim=(\d+) view=(\d+)x(\d+) '
@@ -29,7 +29,7 @@ def sha256(path):
 
 
 def validate_case(root, name, source_commit):
-    zoom, world_width, world_height, widescreen = CASES[name]
+    zoom, view_width, view_height, widescreen, world_width, world_height = CASES[name]
     directory = root / name
     screenshot = directory / '05-aim.png'
     log_path = directory / 'run.log'
@@ -57,7 +57,7 @@ def validate_case(root, name, source_commit):
         raise ValueError(f'{name}: expected a valid live world marker trace')
     index, marker = markers[-1]
     radar, aim, width, height, expanded, mouse_x, mouse_y = map(int, marker.groups())
-    if (radar, aim, width, height, expanded) != (1, 1, world_width, world_height, int(zoom > 100)):
+    if (radar, aim, width, height, expanded) != (1, 1, view_width, view_height, int(zoom > 100)):
         raise ValueError(f'{name}: marker is outside the expected world scope')
     if not (0 <= mouse_x < 320 and 0 <= mouse_y < 200):
         raise ValueError(f'{name}: marker input was outside the logical stock viewport')
