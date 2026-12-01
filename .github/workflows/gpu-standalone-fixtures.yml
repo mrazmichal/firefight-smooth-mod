@@ -5,6 +5,7 @@ on:
     paths:
       - 'source/engine/1sp/**'
       - 'source/compat/browser.*'
+      - 'source/game/game.cpp'
       - 'tests/**'
       - '.github/workflows/gpu-standalone-fixtures.yml'
   workflow_dispatch:
@@ -40,6 +41,10 @@ jobs:
         run: |
           "$CXX" -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DFF_BROWSER -I tests/browser_mock -I source source/compat/browser.cpp tests/browser_shutdown_test.cpp -o /tmp/browser_shutdown_test
           /tmp/browser_shutdown_test
+      - name: Exercise exceptional mission cleanup with engine stubs
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'mission_cleanup_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
