@@ -685,7 +685,7 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   // Preserve the original integer shift for all legacy paths. The exact
   // shift is relative to the same simulation camera and object anchor.
   long long x,y,cx,cy;
-  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view());
+  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view());
   if(native && visual_position(v,x,y,cx,cy)) {
     const int s=scale();
     screen.set_fine_exact(refx,refy,fx,fy,

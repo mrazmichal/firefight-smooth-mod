@@ -279,9 +279,9 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | G12 | IN_PROGRESS | Integrovat SDL prezentaci | 1sp_vdrv.cpp | Physical indexed/ARGB target, resize a skutečné submission; bez legacy upscale. | Donor shared CPU texture reuse and SDL palette conversion integrated; live frame tests pending. |
 | G13 | IN_PROGRESS | Integrovat GL prezentaci | 1sp_gl.cpp/.h | Physical CPU upload a palette resolve, správná velikost a obnova kontextu. | Donor texture reuse, packed row alignment and checked GL submission integrated; CPU context recovery and runtime tests pending. |
 | G14 | IN_PROGRESS | Napojit frame lifecycle | game.cpp, 1sp_vdrv.cpp | Clear, draw, capture, present, release v jednom scope; restore jen dokončený frame. | Shared presentation/input/diagnostics and physical frame dump integrated; game acquisition/release and successful-frame handoff pending. |
-| G15 | TODO | Napojit fractional world dispatch | smooth.cpp, Screen, neutral.cpp | Sprity, pozadí, terén, počasí využívají společný vizuální stav. | — |
-| G16 | TODO | Napojit world/HUD scope a input | game.cpp, 1sp_vdrv.cpp, my.cpp | Native CPU zoom/HUD/aim používá stejnou projekční politiku jako GPU. | — |
-| G17 | TODO | Přidat explicitní opt-in | Renderer config, native mission gate | Běžná native CPU mise je volitelná, legacy CPU default; jasný unsupported failure. | — |
+| G15 | VERIFYING | Napojit fractional world dispatch | smooth.cpp, Screen, neutral.cpp | Sprity, pozadí, terén, počasí využívají společný vizuální stav. | — |
+| G16 | IN_PROGRESS | Napojit world/HUD scope a input | game.cpp, 1sp_vdrv.cpp, my.cpp | Native CPU zoom/HUD/aim používá stejnou projekční politiku jako GPU. | — |
+| G17 | IN_PROGRESS | Přidat explicitní opt-in | Renderer config, native mission gate | Běžná native CPU mise je volitelná, legacy CPU default; jasný unsupported failure. | — |
 | G18 | TODO | Ověřit native CPU lifecycle | Desktop a dostupný web | Mise, smrt/restart, resize, pause/menu, capture; žádné stale pixely. | — |
 | G19 | TODO | Ověřit CPU/GPU paritu | Společné indexed fixtures, screenshoty a replay | Shoda tam, kde je definována přesná parita; každá odchylka zdokumentována a vysvětlena. | — |
 

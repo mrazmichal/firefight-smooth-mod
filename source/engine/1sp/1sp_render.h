@@ -531,6 +531,9 @@ public:
     if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.storage->authority()!=Authority::cpu || physical_.storage->authority()!=Authority::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
     current_=this;
   }
+  static bool expandedWorld(const SurfaceView& view) {
+    return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
+  }
   static bool nativeCpuOwns(const SurfaceView& view) { return current_ && current_->cpuNative_ && view.aliases(current_->root_); }
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
     root_.validate();

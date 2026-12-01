@@ -86,17 +86,20 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   const bool exact=scr.type==Spr::hires && doit!=UPcoll &&
     (doit!=UPshcopy || shadow_source) &&
     scr.fine_on && scr.fine_exact && scr.ox==scr.fine_refx &&
-    scr.oy==scr.fine_refy && ff_render::ScopedRenderTarget::nativeOwns(scr.render_view());
+    scr.oy==scr.fine_refy && (ff_render::ScopedRenderTarget::nativeOwns(scr.render_view()) ||
+      ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view()));
+  const bool cpuNative=ff_render::ScopedRenderTarget::nativeCpuOwns(scr.render_view());
+  const bool expanded=cpuNative && ff_render::ScopedRenderTarget::expandedWorld(scr.render_view()) && doit!=UPcoll;
   int64_t x16=0,y16=0;
   if(exact) {
     x16=ff_render::exact_picture_origin(rle.x,scr.fine_x,scr.fine_x16);
     y16=ff_render::exact_picture_origin(rle.y,scr.fine_y,scr.fine_y16,Video::upside_down!=0);
-    if(!ff_gpu::sprite_intersects_picture(x16,y16,rle.sx,rle.sy,
+    if(!expanded && !ff_gpu::sprite_intersects_picture(x16,y16,rle.sx,rle.sy,
                                           scr.real_sx,scr.real_sy)) return;
   }
   rle.eos=0;
 
-  if(!exact) {
+  if(!exact && !expanded) {
   if (rle.x>=scr.real_sx) return;
   if (rle.x>=0) rle.eos++;
   if (rle.y>=scr.real_sy) return;
@@ -123,7 +126,12 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   {
     ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
     c.area={rle.x,rle.y,rle.sx,rle.sy};
-    if(exact) {
+    if(exact && cpuNative) {
+      c.coordinates=ff_render::Coordinates::fractional16; c.cpuFractionalGeometry=true;
+      c.cpuX16=x16; c.cpuY16=y16;
+      c.w16=int64_t(rle.sx)*65536; c.h16=int64_t(rle.sy)*65536;
+      c.texelWidth=t->real_r-t->real_l;
+    } else if(exact) {
       c.logicalSpriteOrigin=true;
       c.logicalX16=x16; c.logicalY16=y16;
     }
@@ -348,12 +356,32 @@ int Screen::checknc (int x, int y, int mask)
   return(cpu_read()[y*real_llen+x]&mask);
 }
 
+static bool native_fractional_rectangle(const Screen& screen,ff_render::Command& c,int x,int y,int w,int h)
+{
+  if(screen.type!=Spr::hires || !ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) return false;
+  const bool fine=screen.fine_on && screen.fine_exact && screen.ox==screen.fine_refx && screen.oy==screen.fine_refy;
+  if(!fine && !ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) return false;
+  if(w<=0 || h<=0) return true;
+  c.coordinates=ff_render::Coordinates::fractional16; c.cpuFractionalGeometry=true;
+  c.cpuX16=fine?ff_render::exact_picture_origin(x,screen.fine_x,screen.fine_x16):int64_t(x)*65536;
+  c.cpuY16=fine?ff_render::exact_picture_origin(y,screen.fine_y,screen.fine_y16,Video::upside_down!=0):int64_t(y)*65536;
+  c.w16=int64_t(w)*65536; c.h16=int64_t(h)*65536;
+  ff_render::executeScreenCommand(c);
+  return true;
+}
+
 void Screen::rectangle (int color,int x,int y,int w,int h)
 {
   w=convert(w);
   h=convert(h);
   x=convert(x)+real_ox;
   y=Video::upside_down ?(real_sy-convert(y)-h-real_oy) :(convert(y)+real_oy);
+
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view())) {
+    ff_render::Command c(ff_render::Operation::rectangle,render_view());
+    c.color=(unsigned char)color;
+    if(native_fractional_rectangle(*this,c,x,y,w,h)) return;
+  }
 
   if(x<0)
   {
@@ -384,6 +412,12 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
   h=convert(h);
   x=convert(x)+real_ox;
   y=Video::upside_down ?(real_sy-convert(y)-h-real_oy) :(convert(y)+real_oy);
+
+  if(ff_render::ScopedRenderTarget::nativeCpuOwns(render_view())) {
+    ff_render::Command c(ff_render::Operation::effect,render_view());
+    c.lut.assign(t.conv,t.conv+256);
+    if(native_fractional_rectangle(*this,c,x,y,w,h)) return;
+  }
 
   if(x<0)
   {

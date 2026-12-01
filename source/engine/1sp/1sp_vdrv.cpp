@@ -546,6 +546,14 @@ void vd_sdl_end_gameplay_redraw() noexcept
 // A temporary GPU token has no backing CPU pixels or extra GL scene.
 bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context)
 {
+  if(draw && &stock==&last_screen && ff_render::ScopedRenderTarget::nativeCpuOwns(stock.render_view())) {
+    const auto z=ff_render::zoom_extent(stock.sx,stock.sy,int(Cmd_line::get_int("zoom",100)));
+    if(!z.valid() || z.percent==100 || !native_cpu_session.beginWorld(stock.render_view(),z.percent)) return false;
+    struct EndWorld { ~EndWorld() { native_cpu_session.endWorld(); } } end;
+    draw(stock,z.gatherExtraX(),z.gatherExtraY(),context);
+    native_frame_zoom=z.percent;
+    return true;
+  }
   // Experimental explicit opt-in via zoom; stock remains the default.
 #ifdef FF_GPU_ZOOM_REPLAY_TEST
   const bool test_zoom=Cmd_line::get_int("gpu_zoom_replay_test",0)==1;
@@ -589,6 +597,12 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
 // stock Screen and HUD coordinates; project once, not via a resized surface.
 void Video::draw_zoom_hud(Screen& stock,void (*draw)(Screen&))
 {
+  if(draw && &stock==&last_screen && ff_render::ScopedRenderTarget::nativeCpuOwns(stock.render_view())) {
+    if(!native_cpu_session.beginWorld(stock.render_view(),native_frame_zoom)) throw std::logic_error("native CPU HUD projection unavailable");
+    struct EndHud { Screen& screen; int x,y; ~EndHud() { native_cpu_session.endWorld(); screen.clear_fine(); screen.origin(x,y); } } end{stock,stock.ox,stock.oy};
+    draw(stock);
+    return;
+  }
   if(!native_backend || &stock!=&last_screen || !draw ||
      !ff_render::ScopedRenderTarget::nativeOwns(stock.render_view()))
     throw std::logic_error("native HUD requires stock root");
@@ -857,8 +871,8 @@ static void ensure_picture_texture(int w,int h)
 bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
   native_frame_submitted=false;
-  constexpr bool validated_native_mission=false;
-  if(!validated_native_mission || strict_indexed() || headless || mode_flag!=Spr::hires ||
+  const bool native_cpu_requested=Cmd_line::get_int("native_cpu",0)==1;
+  if(!native_cpu_requested || strict_indexed() || headless || mode_flag!=Spr::hires ||
      !sdl_window || (!gl_on && !sdl_renderer)) {
     // A rejected acquisition hands rendering back to the legacy picture.
     // Its next presentation may fail or be skipped entirely.
