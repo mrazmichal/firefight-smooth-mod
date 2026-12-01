@@ -4,6 +4,7 @@
 #include "1sp_gpu_backend.h"
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_geometry.h"
+#include "1sp_native_cpu.h"
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -843,6 +844,38 @@ static int native_shadow_commands()
 
 // A logical Screen subview is distinct from the physical target. Clear
 // affects only that subview; subsequent glyphs retain original mask size.
+// Compare actual native CPU and strict GL indexed output on the same
+// logical commands, including covered palette index zero and nested clipping.
+static int native_cpu_gpu_parity()
+{
+  using namespace ff_render;
+  SurfaceView logical(std::make_shared<SurfaceStorage>(10,8,12));
+  SurfaceView physical(std::make_shared<SurfaceStorage>(20,14,20,Role::visual));
+  NativeCpuSession session;
+  if(!session.beginFrame(logical,20,14,11)) return 230;
+  GpuBackend gpu;
+  gpu.begin(physical,11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(20,14,0,0,20,14,10,8,viewport)) return 231;
+  CpuBackend cpu;
+  auto sub=logical.subview({2,2,4,4});
+  Command clear(Operation::clear,sub); clear.color=9;
+  Command glyph(Operation::glyph,sub);
+  glyph.area={1,1,2,2}; glyph.coverage={1,0,0,1}; glyph.color=0;
+  for(const Command* c: {&clear,&glyph}) {
+    ScopedRenderTarget::execute(*c,cpu);
+    Command projected(Operation::rectangle,physical);
+    if(!project_native_legacy_command(*c,physical,viewport,10,8,projected)) return 232;
+    gpu.execute(projected);
+  }
+  const auto actual=ScopedRenderTarget::capturePhysical(logical);
+  const auto expected=gpu.capture();
+  gpu.end();
+  session.endFrame(false);
+  if(actual.size()!=280 || actual!=expected) return 233;
+  return 0;
+}
+
 static int native_logical_commands()
 {
   using namespace ff_render;
@@ -2117,6 +2150,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_sampled_commands(); if(result) std::cerr<<"native_sampled_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_copy_commands(); if(result) std::cerr<<"native_copy_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
+    if (!result) { result=native_cpu_gpu_parity(); if(result) std::cerr<<"native_cpu_gpu_parity failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
