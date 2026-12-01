@@ -531,7 +531,10 @@ static int native_parallax_boundary_coverage()
   const SurfaceView l(logical),p(physical);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 254;
-  GpuBackend backend;
+  // Keep the edge rule identical through immediate, atlas, and batched draws.
+  for(int pipeline=0;pipeline<3;++pipeline) {
+  const bool atlas=pipeline!=0,batch=pipeline==2;
+  GpuBackend backend(atlas,batch);
   backend.begin(p,11);
   // Odd logical origins at 5/2 projection land exactly on pixel centers.
   // Signed camera offsets move both axes through such boundaries.
@@ -570,6 +573,7 @@ static int native_parallax_boundary_coverage()
   }
   backend.end();
   vd_gl_asset_invalidate(0x6ffff540,4);
+  }
   return 0;
 }
 

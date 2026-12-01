@@ -151,7 +151,10 @@ const char *sprite_vertex_src =
   "out vec2 uv;\n"
   "void main() {\n"
   "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
-  "  vec2 p = (origin + uv * extent) / view;\n"
+  // Rasterize one half pixel beyond each edge so a sample exactly on the
+  // half-open left/top boundary is generated on every GL implementation.
+  // Fragments are clipped back to the original quad in each fragment shader.
+  "  vec2 p = (origin + uv * extent + (uv * 2.0 - 1.0) * sign(extent) * 0.5) / view;\n"
   "  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
   "}\n";
 const char *atlas_batch_vertex =
@@ -163,7 +166,7 @@ const char *atlas_batch_vertex =
   "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
   "  vec4 q = quads[gl_InstanceID];\n"
   "  region = regions[gl_InstanceID]; quad = q;\n"
-  "  vec2 p = (q.xy + uv * q.zw) / view;\n"
+  "  vec2 p = (q.xy + uv * q.zw + (uv * 2.0 - 1.0) * sign(q.zw) * 0.5) / view;\n"
   "  gl_Position = vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
   "}\n";
 const char *atlas_batch_fragment =
@@ -176,6 +179,8 @@ const char *atlas_batch_fragment =
   "  ivec2 n=ivec2(region.zw);\n"
   "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
   "  vec2 low=min(quad.xy,quad.xy+quad.zw);\n"
+  "  vec2 high=max(quad.xy,quad.xy+quad.zw);\n"
+  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
   "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(quad.zw))),ivec2(0),n-1);\n"
   "  if(quad.w<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 p=ivec2(region.xy)+sample_pos;\n"
@@ -186,11 +191,15 @@ const char *atlas_batch_fragment =
 const char *sprite_fragment_src =
   "uniform usampler2D sprite;\n"
   "uniform sampler2D palette;\n"
-  "in vec2 uv;\n"
+  "uniform vec2 origin, extent, view;\n"
   "out vec4 color;\n"
   "void main() {\n"
   "  ivec2 n = textureSize(sprite, 0);\n"
-  "  ivec2 p = clamp(ivec2(floor(uv * vec2(n))), ivec2(0), n - 1);\n"
+  "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
+  "  vec2 low=min(origin,origin+extent), high=max(origin,origin+extent);\n"
+  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
+  "  ivec2 p = clamp(ivec2(floor((center-low)*vec2(n)/abs(extent))), ivec2(0), n - 1);\n"
+  "  if(extent.y<0.0) p.y=n.y-1-p.y;\n"
   "  uvec2 t = texelFetch(sprite, p, 0).rg;\n"
   "  if (t.g == 0u) discard;\n"
   "  color = texelFetch(palette, ivec2(int(t.r), 0), 0);\n"
@@ -258,6 +267,8 @@ const char *scene_fragment =
   "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
   "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
   "  vec2 low=min(origin,origin+extent);\n"
+  "  vec2 high=max(origin,origin+extent);\n"
+  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
   "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(extent))),ivec2(0),n-1);\n"
   "  if(extent.y<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 p=ivec2(atlas_origin)+sample_pos;\n"
@@ -280,6 +291,8 @@ const char *scene_effect_fragment =
   "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
   "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
   "  vec2 low=min(origin,origin+extent);\n"
+  "  vec2 high=max(origin,origin+extent);\n"
+  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
   "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(extent))),ivec2(0),n-1);\n"
   "  if(extent.y<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 atlas_p=ivec2(atlas_origin)+sample_pos;\n"
