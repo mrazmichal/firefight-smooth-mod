@@ -1,0 +1,43 @@
+name: GPU snow acceptance
+on:
+  push:
+    branches: [cpuGpuIntegrationMerge]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snow:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gpu-snow]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Validate snow framebuffer checker
+        run: |
+          python3 -m py_compile tests/check_gpu_snow_visual.py
+          git diff --check
+      - name: Build firefight
+        run: |
+          cmake --preset linux-gcc
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Capture white1 snow2 CPU and native GPU gameplay
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1920x1080x24' cmake \
+            -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" \
+            -DDATA="$PWD/data" -DPREF="$PWD/build/snow-evidence" \
+            -DDEMO_FILE="$PWD/data/demo/demo_003.rec" \
+            -P tests/check_gpu_snow.cmake
+      - name: Preserve snow evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: white1-snow2-gameplay-evidence
+          path: build/snow-evidence/
+          if-no-files-found: warn
