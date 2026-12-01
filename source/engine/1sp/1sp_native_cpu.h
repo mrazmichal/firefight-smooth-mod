@@ -323,6 +323,8 @@ public:
   bool beginFrame(const SurfaceView& picture,int w,int h,uint8_t clearIndex=0) {
     if(ScopedRenderTarget::active())
       throw std::logic_error("nested native frame");
+    // A new frame attempt supersedes the previous submission even if allocation fails.
+    invalidateCompleted();
     prepare(picture,w,h);
     // A suspended acquisition lets the caller draw into the legacy picture.
     // Retain the allocation, but never restore a preceding native frame.

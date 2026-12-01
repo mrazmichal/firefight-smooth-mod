@@ -56,6 +56,11 @@ int main() {
     require(picture.cpuRead()[1]==12 && picture.cpuRead()[6]==12);
     require(picture.cpuRead()[3]==88 && picture.cpuRead()[4]==88 &&
             picture.cpuRead()[8]==88 && picture.cpuRead()[9]==88);
+    require(session.beginFrame(picture,5,3,4));
+    session.endFrame(true);
+    rejects([&]{session.beginFrame(picture,32767,32767);});
+    require(!session.restoreLegacy(picture));
+    require(!ScopedRenderTarget::active());
     require(session.beginFrame(picture,5,3,7));
     require(ScopedRenderTarget::cpuPresentation(picture).aliases(physical));
     require(ScopedRenderTarget::capturePhysical(picture)==std::vector<uint8_t>(15,7));
