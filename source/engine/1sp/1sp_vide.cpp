@@ -34,13 +34,11 @@ static void choose_wide (void)
   screen_sx=sx;
   Video::wide_extra=(sx-320)/2;
   SYSINFO("mods: widescreen %dx400 (%d columns each side)",sx*2,Video::wide_extra*2);
-  // Mods: [Mods] fullscreen=1 (default) starts in desktop full screen like the 1996 game, as in
-  // Ma77i7yahu/fire-fight-port-mods; 0 starts in a window. --fullscreen always asks for it.
-  int fs=(int)Registry::get_int("Mods","fullscreen",1);
-  Registry::set_int("Mods","fullscreen",(unsigned)(fs!=0));
 #ifndef __EMSCRIPTEN__
-  if(fs&&!Comm::headless)
-    Video::fullscreen=1;
+  // Apply the one-run override before opening the window, without saving it.
+  const bool saved_fullscreen=Registry::get_int("Mods","fullscreen",1)!=0;
+  Registry::set_int("Mods","fullscreen",saved_fullscreen);
+  Video::fullscreen=!Comm::headless && Cmd_line::get_int("fullscreen",saved_fullscreen)!=0;
 #endif
   vd_sdl_fit_window();
   // Mods: scale. Settings [Mods] scale: 0 = what fits the window or the screen (default), or

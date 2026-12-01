@@ -106,13 +106,14 @@ function show(text, withButtons) {
 }
 
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
-// ?demo=level1&stretch gives --demo level1 --stretch. ?asyncify is the page's own: it picks the
-// Asyncify build even where JSPI works.
-const pageOptions = ['asyncify'];
+// ?demo=level1&stretch gives --demo level1 --stretch. The page handles
+// runtime selection and full screen separately from the engine switches.
+const startupOptions = new URLSearchParams(location.search);
+const pageOptions = ['asyncify', 'fullscreen'];
 
 function argumentsFromUrl() {
   const args = [];
-  for (const [key, value] of new URLSearchParams(location.search)) {
+  for (const [key, value] of startupOptions) {
     if (pageOptions.includes(key))
       continue;
     args.push('--' + key);
@@ -136,7 +137,10 @@ function start(fullscreen) {
   Module.callMain(argumentsFromUrl());
 }
 
-document.getElementById('play').addEventListener('click', () => start(false));
+document.getElementById('play').addEventListener('click', () => {
+  const fullscreen = startupOptions.get('fullscreen');
+  start(fullscreen === '' || fullscreen === '1');
+});
 document.getElementById('play-fullscreen').addEventListener('click', () => start(true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -226,7 +230,7 @@ function loadScripts(names) {
 const hasWasm = typeof WebAssembly === 'object';
 const hasJspi = hasWasm && typeof WebAssembly.Suspending === 'function';
 const hasExceptions = hasWasm && typeof WebAssembly.Tag === 'function';
-if (hasJspi && !new URLSearchParams(location.search).has('asyncify')) {
+if (hasJspi && !startupOptions.has('asyncify')) {
   console.log('Fire Fight: the JSPI build');
   loadScripts(['firefight-data.js', 'firefight.js']);
 } else if (hasExceptions) {

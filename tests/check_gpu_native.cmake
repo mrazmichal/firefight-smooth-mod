@@ -254,8 +254,7 @@ foreach(backend IN ITEMS cpu native)
     continue()
   endif()
   file(MAKE_DIRECTORY "${PREF}/${backend}")
-  # choose_wide reads fullscreen from the registry; fullscreen=0 alone
-  # does not override its default-on setting. These are isolated test prefs.
+  # Keep the test preferences explicitly windowed.
   file(WRITE "${PREF}/${backend}/settings.ini" "[Mods]\nfullscreen=dword:0\n")
   message(STATUS "Native replay: backend=${backend}, gpu_native=${native_enabled}, smooth=${SMOOTH_MODE}, window=${window_args}")
   file(WRITE "${PREF}/${backend}/configuration.txt"

@@ -11,8 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def desktop(exe):
     with tempfile.TemporaryDirectory() as pref:
+        settings = Path(pref) / "settings.ini"
+        settings.write_text("[Mods]\nfullscreen=dword:1\n", encoding="utf-8")
         p = subprocess.run([str(exe.resolve()), "--data", str(ROOT / "data"), "--pref", pref,
-                            "--fast", "--demo", "level1", "gl=1", "fullscreen=0"],
+                            "--fast", "--demo", "level1", "--gl", "1", "--fullscreen", "0"],
                            capture_output=True, text=True, errors="replace", timeout=240)
         log = p.stdout + p.stderr
         print(log)
@@ -20,6 +22,10 @@ def desktop(exe):
             raise RuntimeError("desktop GL presentation demo failed")
         if "using the SDL renderer" in log or "video: SDL renderer" in log:
             raise RuntimeError("desktop GL presentation fallback")
+        if not re.search(r"video: OpenGL [^\n]+, window", log):
+            raise RuntimeError("desktop windowed startup override not applied")
+        if "fullscreen=dword:1" not in settings.read_text(encoding="utf-8"):
+            raise RuntimeError("desktop windowed startup override was persisted")
 
 def record_http_failure(response, failed):
     """HTTP errors are responses, not Playwright requestfailed events."""

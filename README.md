@@ -29,14 +29,23 @@ For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or
 | `renderer=auto` | Conservatively selects legacy CPU. |
 | `renderer=gpu` | Experimental strict native GPU drawing; requires a working GL drawable (WebGL 2 in a browser). Does not silently fall back to CPU. |
 | `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
-| `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
+| `zoom=100–150` | Stock view at 100 (default) or expanded gameplay view with Native GPU and Native CPU. Legacy CPU and menus use their normal projection. |
 | `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |
-| `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
+| `fullscreen=0/1` | On desktop, `--fullscreen 0` starts in a window and `--fullscreen` or `--fullscreen 1` requests full screen. In the browser, `?fullscreen=1` makes **Play** request full screen. **Play full screen** always requests it. |
 | `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
 | `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
 | `presentation=2` | Experimental local prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Web prediction remains gated. |
 
-The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
+The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini. Renderer, OpenGL, smooth scrolling, widescreen and desktop full screen accept one-run overrides of their saved `[Mods]` settings. Desktop full screen defaults to 1. Browser full screen requires a click and browser permission.
+
+| Startup configuration | Smooth and prediction | Gameplay zoom | Display |
+|---|---|---|---|
+| Legacy CPU (`renderer=cpu` or `auto`) | `smooth=0/1/2`. Local desktop prediction with `smooth=2 presentation=2`. | Stock | Graphical desktop and web, SDL or GL |
+| Native CPU (`renderer=cpu native_cpu=1`) | Same presentation options as Legacy CPU. | `100–150` | Graphical hires session, SDL or GL |
+| Native GPU (`renderer=gpu gl=1`) | Same presentation options as Legacy CPU. Web uses interpolation with `smooth=2`. | `100–150` | Graphical desktop GL or WebGL 2 |
+| Node or headless | No timed interpolation or prediction. | Stock | Legacy CPU. A saved GPU preference is ignored. Explicit GPU or Native CPU requests are rejected. Stock width by default, with explicit `widescreen` available for diagnostics. |
+
+All graphical modes allow stock, automatic or explicit widescreen independently of full screen. On desktop, for example:
 
 ```sh
 firefight --renderer cpu --gl 0 --smooth 2
@@ -47,7 +56,7 @@ firefight --renderer gpu --gpu_atlas 1 --gpu_batch 1
 
 The legacy `gpu_indexed=1` (indexed GPU parity) and `gpu_native=1` (native GPU) switches are diagnostics; do not combine them with explicit `renderer=cpu`. `native_cpu=1` is an explicit run-time opt-in, not a saved renderer preference; it defaults to 0 and cannot be combined with GPU drawing or headless execution. Node/headless reference runs use legacy CPU; explicit GPU requests without a drawable are rejected. `frame_trace=1` enables frame diagnostics; `gpu_perf_stats=1` and `gpu_transfer_stats=1` request GPU statistics. Use `?asyncify` to select the fallback browser build where provided.
 
-These options describe the current implementation, not a guarantee of acceptance on every platform. Native CPU physical rendering is planned but not selectable yet. Legacy CPU remains the default.
+Native CPU physical rendering is selectable for experimental gameplay. Legacy CPU remains the default.
 
 ## Credits & upstream project
 

@@ -2,7 +2,7 @@
 // original game (game_main in game.cpp, formerly WinMain).
 //
 //   firefight [--data <dir>] [--pref <dir>] [--music <dir>] [--headless] [--sound]
-//             [--quit-after <s>] [--fullscreen] [--stretch] [--shots <s>] [--fast]
+//             [--quit-after <s>] [--fullscreen [0|1]] [--stretch] [--shots <s>] [--fast]
 //             [--shot-every <n>] [--quit-frames <n>] [--demo <name>] [--input <file>]
 //             [--host <players> | --join <address>] [--port <port>] [--relay <relay>]
 //             [--code <code>] [switch ...]
@@ -18,7 +18,7 @@
 //   --sound           with --headless, keep the sound (drop sos_none=1); for tests with SDL's
 //                     dummy or disk audio driver
 //   --quit-after <s>  act as if the window were closed after s seconds (quit_after=<ms>)
-//   --fullscreen      desktop full screen (fullscreen=1)
+//   --fullscreen [n]  desktop windowed (0) or full screen (1, also when n is omitted)
 //   --stretch         show the 640x400 picture at 4:3 like a CRT (stretch=1); default: square pixels
 //   --shots <s>       save the displayed frame every s seconds as frame_NNNN.bmp in the
 //                     preferences directory (shots=<ms>)
@@ -175,12 +175,6 @@ int main(int argc, char *argv[])
       line += " fast=1";
     else if (arg == "--shot-every" && i + 1 < argc)
       line += " shot_every=" + std::string(argv[++i]);
-    else if (arg == "--smooth" && i + 1 < argc)  // mods: smooth scrolling (smooth.h)
-      line += " smooth=" + std::string(argv[++i]);
-    else if (arg == "--fill" && i + 1 < argc)  // mods: full screen fill (1sp_vdrv.cpp)
-      line += " fill=" + std::string(argv[++i]);
-    else if (arg == "--gl" && i + 1 < argc)  // mods: the picture through OpenGL (1sp_gl.cpp)
-      line += " gl=" + std::string(argv[++i]);
     else if (arg == "--quit-frames" && i + 1 < argc)
       line += " quit_frames=" + std::string(argv[++i]);
     else if (arg == "--demo" && i + 1 < argc)
@@ -198,13 +192,18 @@ int main(int argc, char *argv[])
     else if (arg == "--code" && i + 1 < argc)
       line += " net_code=" + std::string(argv[++i]);
     else if (arg == "--fullscreen")
-      line += " fullscreen=1";
+    {
+      if (i + 1 < argc && (std::string(argv[i + 1]) == "0" || std::string(argv[i + 1]) == "1"))
+        line += " fullscreen=" + std::string(argv[++i]);
+      else
+        line += " fullscreen=1";
+    }
     else if (arg == "--stretch")
       line += " stretch=1";
-    // URL options arrive as --key value pairs; preserve native key=value
-    // syntax and forward only explicit renderer and diagnostic switches.
-    else if ((arg=="--renderer" || arg=="--gpu_native" ||
+    // Desktop flags and browser URL options use the same engine switches.
+    else if ((arg=="--renderer" || arg=="--native_cpu" || arg=="--gpu_native" ||
               arg=="--gpu_indexed" || arg=="--gpu_atlas" || arg=="--gpu_batch" ||
+              arg=="--gl" || arg=="--gl_check" || arg=="--fill" || arg=="--smooth" ||
               arg=="--zoom" || arg=="--presentation" || arg=="--prediction_stats" ||
               arg=="--widescreen" || arg=="--frame_trace" || arg=="--gpu_perf_stats" ||
               arg=="--gpu_transfer_stats" ||

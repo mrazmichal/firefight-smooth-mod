@@ -180,7 +180,6 @@ void Cwe::init (Cwe_param *param)
     {
       // Port: an SDL window (none when headless); was a Win32 window class and window.
       Video::headless   = Comm::headless;
-      Video::fullscreen = Cmd_line::get_int("fullscreen",0);
       Video::stretch_43 = Cmd_line::get_int("stretch",0);
       Video::shot_interval = Cmd_line::get_int("shots",0);
       Video::shot_every    = Cmd_line::get_int("shot_every",0);
