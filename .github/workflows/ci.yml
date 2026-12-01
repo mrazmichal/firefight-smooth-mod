@@ -315,6 +315,7 @@ jobs:
         with:
           preset: linux-gcc
       - name: Build ordinary desktop prediction binary
+        id: prediction_build
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg x11-utils
@@ -370,7 +371,7 @@ jobs:
           done
           exit "$result"
       - name: Record visual prediction resets in ordinary gameplay
-        if: success()
+        if: ${{ always() && steps.prediction_build.conclusion == 'success' }}
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           PREDICTION_CAPTURE_FPS: '30'

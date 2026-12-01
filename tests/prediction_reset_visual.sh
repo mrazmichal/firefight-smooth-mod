@@ -33,6 +33,7 @@ printf 'video=%s\ncapture_fps=%s\nbackend=%s\n' "$video" "$capture_fps" "$expect
 "$@" >"$log" 2>&1 &
 game=$!
 capture_pid=""
+focus_helper_pid=""
 cleanup() {
   local status=$?
   if [[ -n "$capture_pid" ]]; then
@@ -40,6 +41,10 @@ cleanup() {
     wait "$capture_pid" 2>/dev/null || true
   fi
   xdotool keyup Up Left Right Pause Escape 2>/dev/null || true
+  if [[ -n "$focus_helper_pid" ]]; then
+    kill "$focus_helper_pid" 2>/dev/null || true
+    wait "$focus_helper_pid" 2>/dev/null || true
+  fi
   kill "$game" 2>/dev/null || true
   wait "$game" 2>/dev/null || true
   if ((status)); then
@@ -132,17 +137,31 @@ record_transition resume Pause 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focus
 record_transition menu Escape 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=1 focused=1 forecast=[01]'
 record_transition menu_back Escape 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=1 forecast=[01]'
 
-root=$(xwininfo -root | awk '/Window id:/ { print $4; exit }')
-[[ "$root" =~ ^0x[0-9a-fA-F]+$ ]]
+# Focusing the X root does not reliably produce SDL_WINDOWEVENT_FOCUS_LOST.
+# Use a real second top-level window so X11 delivers a normal focus transition.
+xmessage -name prediction-focus-target -geometry 240x80+10+10 \
+  -buttons OK -default OK 'Focus target' >/dev/null 2>&1 &
+focus_helper_pid=$!
+focus_window=""
+for ((i=0;i<100;i++)); do
+  kill -0 "$focus_helper_pid" 2>/dev/null || { echo "Focus helper exited early" >&2; exit 1; }
+  focus_window=$(xdotool search --onlyvisible --pid "$focus_helper_pid" 2>/dev/null | head -n 1) || true
+  [[ -z "$focus_window" ]] || break
+  sleep .1
+done
+[[ -n "$focus_window" ]] || { echo "No mapped focus helper window" >&2; exit 1; }
 before=$(wc -l <"$log")
 offset=$(( $(date +%s%3N) - video_start_ms ))
-printf 'event=focus_loss key=windowfocus-root offset_ms=%s log_line_before=%s\n' \
+printf 'event=focus_loss key=windowfocus-helper offset_ms=%s log_line_before=%s\n' \
   "$offset" "$before" >>"$events"
-xdotool windowfocus --sync "$root"
+xdotool windowfocus --sync "$focus_window"
 wait_reset_state 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=0 forecast=[01]' "$before"
 marker=$(tail -n "+$((before+1))" "$log" | grep -E -m 1 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=0 forecast=[01]')
 printf 'marker=%s\n' "$marker" >>"$events"
 sleep .75
+kill "$focus_helper_pid" 2>/dev/null || true
+wait "$focus_helper_pid" 2>/dev/null || true
+focus_helper_pid=""
 
 before=$(wc -l <"$log")
 offset=$(( $(date +%s%3N) - video_start_ms ))
