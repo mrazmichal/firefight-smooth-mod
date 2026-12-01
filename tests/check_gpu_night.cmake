@@ -72,6 +72,7 @@ foreach(spec IN LISTS scenarios)
     set(dir "${PREF}/${mission}/${label}")
     file(MAKE_DIRECTORY "${dir}")
     set(demo_arg "!${demo}")
+    # The test-only zoom replay guard requires both deterministic fast mode and disabled SFX.
     execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${dir}"
       --fast --demo "${demo_arg}" --shot-every 60
       fast=1 sos_none=1 gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1
