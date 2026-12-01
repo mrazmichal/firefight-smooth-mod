@@ -22,6 +22,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-pil
+      - name: Validate night and lightning screenshot checker
+        run: python3 -m unittest discover -s tests -p 'check_night_capture_test.py' -v
       - name: Build test-only expanded world capture path
         run: |
           cmake --preset linux-gcc -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_ZOOM_REPLAY_TEST=ON
