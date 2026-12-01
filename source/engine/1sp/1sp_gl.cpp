@@ -15,6 +15,7 @@
 #include <algorithm>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/html5_webgl.h>
+#include <emscripten.h>
 #endif
 
 #ifndef APIENTRY
@@ -103,6 +104,19 @@ unsigned char rgba[256*4];
 int    palette_valid;
 char   info[256];
 char   error_text[512];
+bool scene_glcheck_enabled=true;
+bool scene_gl_error_pending=false;
+
+#ifdef __EMSCRIPTEN__
+EM_JS(int, vd_gl_url_glcheck_enabled, (), {
+  const value = new URLSearchParams(location.search).get('glcheck');
+  return value === '0' ? 0 : 1;
+});
+#endif
+
+// Scene operations report success after queuing GL commands. The frame boundary
+// checks the accumulated command stream once, avoiding a GPU synchronization per draw.
+static bool scene_gl_commands_queued() { return true; }
 
 // A triangle strip over the viewport; uv (0,0) is the top left of the picture.
 const char *vertex_src =
@@ -379,6 +393,10 @@ static int rebuild_presentation();
 
 int vd_gl_init (SDL_Window *window, const char **error)
 {
+#ifdef __EMSCRIPTEN__
+  scene_glcheck_enabled=vd_gl_url_glcheck_enabled()!=0;
+#endif
+  scene_gl_error_pending=false;
   error_text[0] = 0;
   *error = error_text;
   context = SDL_GL_CreateContext(window);
@@ -695,6 +713,14 @@ bool vd_gl_cpu_submission_ok()
 
 void vd_gl_swap (SDL_Window *window)
 {
+  if(scene_glcheck_enabled && gl.GetError) {
+    const GLenum error=gl.GetError();
+    if(error!=GL_NO_ERROR) {
+      scene_gl_error_pending=true;
+      snprintf(error_text,sizeof(error_text),"GL error at frame boundary: 0x%x",unsigned(error));
+      SDL_LogError(SDL_LOG_CATEGORY_RENDER,"%s",error_text);
+    }
+  }
   SDL_GL_SwapWindow(window);
 }
 
@@ -871,7 +897,7 @@ int vd_gl_scene_seed(const unsigned char* pixels, int w, int h)
   gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bottom_up.data());
   gl.PixelStorei(GL_UNPACK_ALIGNMENT,4);
   gl.BindTexture(GL_TEXTURE_2D,image);
-  return gl.GetError()==GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 
 // Both cleared and resumed passes establish the same raster state.
@@ -889,8 +915,8 @@ static void bind_indexed_scene()
 int vd_gl_scene_begin_seeded()
 {
   if (!context || !scene_fbo || scene_active) return 0;
+  if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
-  if (gl.GetError()!=GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER,0); return 0; }
   scene_active=true;
   return 1;
 }
@@ -898,10 +924,10 @@ int vd_gl_scene_begin_seeded()
 int vd_gl_scene_begin(unsigned color)
 {
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
+  if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
   const GLuint value[4] = {color, 0, 0, 0};
   gl.ClearBufferuiv(GL_COLOR, 0, value);
-  if (gl.GetError() != GL_NO_ERROR) { gl.BindFramebuffer(GL_FRAMEBUFFER, 0); return 0; }
   scene_active = true;
   return 1;
 }
@@ -924,7 +950,7 @@ static int scene_sprite_region(unsigned texture, float x, float y, float w, floa
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
-  return gl.GetError() == GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 
 int vd_gl_scene_sprite(unsigned texture,float x,float y,float w,float h)
@@ -945,10 +971,7 @@ static unsigned atlas_create(int w,int h)
   gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
   gl.TexImage2D(GL_TEXTURE_2D,0,GL_RG8UI,w,h,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D,image);
-  if(gl.GetError()!=GL_NO_ERROR) {
-    if(texture) gl.DeleteTextures(1,&texture);
-    return 0;
-  }
+  // Allocation failures surface at the frame boundary; don't block each draw.
   return texture;
 }
 static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned char* bytes)
@@ -961,7 +984,7 @@ static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned
   performance.atlas_bytes+=std::uint64_t(w)*h*2;
   gl.TexSubImage2D(GL_TEXTURE_2D,0,x,y,w,h,GL_RG_INTEGER,GL_UNSIGNED_BYTE,bytes);
   gl.BindTexture(GL_TEXTURE_2D,image);
-  return gl.GetError()==GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 
 // Immediate submission: the handle is consumed before any subsequent cache
@@ -974,7 +997,7 @@ static unsigned atlas_asset(std::uint64_t id,std::uint64_t revision,
   if(!packed_assets) {
     GLint limit=0;
     gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
-    if(gl.GetError()!=GL_NO_ERROR||limit<=0) return 0;
+    if(limit<=0) return 0;
     packed_assets=std::make_unique<ff_gpu::PackedSpriteCache>(
       1024,limit,16u*1024u*1024u,atlas_create,atlas_upload,vd_gl_sprite_free);
   }
@@ -1021,7 +1044,7 @@ static int draw_atlas_batch(unsigned texture,const float* quads,const float* reg
   gl.Disable(GL_SCISSOR_TEST);
   gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
-  return gl.GetError()==GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
                            int cx,int cy,int cw,int ch)
@@ -1103,6 +1126,7 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
   else gl.ReadPixels(0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bytes.data());
   gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
   gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  // Readback is an explicit diagnostic path and is not part of gameplay draws.
   if(gl.GetError()!=GL_NO_ERROR) return 0;
   for(int y=0;y<h;++y) {
     const auto offset=std::size_t(h-1-y)*w;
@@ -1131,7 +1155,7 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
-  return gl.GetError() == GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 
 namespace {
@@ -1191,8 +1215,8 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     if(!name || bytes.size()!=required || !std::equal(bytes.begin(),bytes.end(),lut)) {
       bytes.clear();
       effect_texture(name,256,required==65536?256:1,lut);
-      // Cache only after successful upload. A GL error must fail this draw.
-      if(gl.GetError()!=GL_NO_ERROR || !name) {
+      // Cache after issuing the upload; frame-boundary error checking reports GL failures.
+      if(!name) {
         gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
         gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
         gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
@@ -1203,7 +1227,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   }
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
-  bool ok = gl.GetError()==GL_NO_ERROR;
+  bool ok = true;
   if (ok) {
     gl.UseProgram(scene_effect_program);
     gl.BindVertexArray(vao);
@@ -1222,7 +1246,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"view"),float(scene_w),float(scene_h));
     ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
-    ok=gl.GetError()==GL_NO_ERROR;
+    ok=true;
   }
   gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
   gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
@@ -1252,7 +1276,7 @@ int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size);
   gl.Disable(GL_SCISSOR_TEST);
-  return ok && gl.GetError()==GL_NO_ERROR;
+  return ok && scene_gl_commands_queued();
 }
 
 // Atlas regions are valid only for sprite-coverage operations. Copy modes
@@ -1278,7 +1302,7 @@ int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
     scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1,0,0,
                  region.x,region.y,region.w,region.h);
   gl.Disable(GL_SCISSOR_TEST);
-  return ok && gl.GetError()==GL_NO_ERROR;
+  return ok && scene_gl_commands_queued();
 }
 
 int vd_gl_scene_clear(unsigned color)
@@ -1286,7 +1310,7 @@ int vd_gl_scene_clear(unsigned color)
   if (!scene_active || color>255) return 0;
   const GLuint value[4]={color,0,0,0};
   gl.ClearBufferuiv(GL_COLOR,0,value);
-  return gl.GetError()==GL_NO_ERROR;
+  return scene_gl_commands_queued();
 }
 
 // All constant-coverage primitives share one immutable texture per scene.
@@ -1455,7 +1479,7 @@ int vd_gl_scene_copy_scaled(unsigned source,float x,float y,float w,float h,
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=scene_effect(source,x,y,w,h,10,0,nullptr,0,0,0,transparent);
   gl.Disable(GL_SCISSOR_TEST);
-  return ok && gl.GetError()==GL_NO_ERROR;
+  return ok && scene_gl_commands_queued();
 }
 
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
