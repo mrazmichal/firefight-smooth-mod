@@ -11,7 +11,8 @@ static bool live_lost=false;
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE emscripten_webgl_get_current_context() { return handle; }
 int emscripten_is_webgl_context_lost(EMSCRIPTEN_WEBGL_CONTEXT_HANDLE h) { assert(h!=0); return live_lost; }
 double emscripten_get_now() { return now; }
-void wait_for_frame() { ++frames; }
+static void (*on_wait)()=nullptr;
+void wait_for_frame() { ++frames; if(on_wait) on_wait(); }
 void yield_to_browser() { ++polls; }
 void show_status(const char*) { ++statuses; }
 void first_frame() { ++first; }
@@ -99,7 +100,26 @@ int main(int argc, char**)
   assert(!browser_gl_context_lost());
   loss_epoch=4; restored_epoch=4; lost=1;
   assert(browser_gl_context_lost());
+  // A restored generation is returned without suspension or acknowledgment.
+  assert(browser_gl_wait_for_restoration(100)==4);
+  assert(browser_gl_context_lost());
+  assert(frames==3);
+  restored_epoch=3; live_lost=true;
+  const int before=frames;
+  on_wait=[] { now+=25; };
+  assert(browser_gl_wait_for_restoration(50)==0);
+  assert(frames==before+2 && browser_gl_context_lost());
+  on_wait=[] { now+=25; restored_epoch=4; live_lost=false; };
+  assert(browser_gl_wait_for_restoration(100)==4);
+  assert(frames==before+3 && browser_gl_context_lost());
+  // A stalled clock still cannot spin indefinitely.
+  restored_epoch=3; live_lost=true; on_wait=nullptr;
+  assert(browser_gl_wait_for_restoration(100)==0);
+  assert(frames==before+603);
+  restored_epoch=4; live_lost=false;
+  const int shutdown_frames=frames;
   browser_begin_shutdown();
+  assert(browser_gl_wait_for_restoration(100)==0);
   assert(!browser_gl_acknowledge_restoration(4));
   assert(browser_gl_context_lost());
   browser_message("WebGL context lost; restart required");
@@ -110,7 +130,7 @@ int main(int argc, char**)
     browser_poll();
     browser_status("cleanup");
   }
-  assert(first==1 && frames==3 && polls==1 && statuses==1);
+  assert(first==1 && frames==shutdown_frames && polls==1 && statuses==1);
   assert(message=="WebGL context lost; restart required");
   browser_pref_written();
   assert(prefs==1);

@@ -48,3 +48,8 @@ bool browser_gl_restoration_ready(unsigned expected_loss);
 // authorize presentation; the renderer still requires a complete redraw.
 // Each loss epoch may be acknowledged once, never during shutdown.
 bool browser_gl_acknowledge_restoration(unsigned expected_loss);
+
+// At a safe frame boundary only. Wait for a live restored generation using
+// the existing browser suspension primitive. Zero means unavailable/timeout.
+// Does not clear sticky loss or authorize rendering.
+unsigned browser_gl_wait_for_restoration(unsigned max_wait_ms);

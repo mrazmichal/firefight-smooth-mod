@@ -107,6 +107,23 @@ bool browser_gl_context_lost()
 
 static double last_wait = 0;  // when the game last let the browser run (ms)
 
+// Reuse the existing suspension primitive: no nested animation loop and
+// no game work while waiting. Bound both elapsed time and suspension count.
+unsigned browser_gl_wait_for_restoration(unsigned max_wait_ms)
+{
+  if(exiting || !browser_gl_context_lost()) return 0;
+  const double start=emscripten_get_now();
+  for(unsigned waits=0;;++waits) {
+    if(exiting) return 0;
+    const auto epochs=browser_gl_epochs();
+    if(epochs.loss!=acknowledged_epoch &&
+       browser_gl_restoration_ready(epochs.loss)) return epochs.loss;
+    if(waits>=600 || emscripten_get_now()-start>=max_wait_ms) return 0;
+    wait_for_frame();
+    last_wait=emscripten_get_now();
+  }
+}
+
 void browser_next_frame()
 {
   static bool shown = false;
@@ -159,6 +176,11 @@ void browser_exit(int code)
 }
 
 #else
+
+unsigned browser_gl_wait_for_restoration(unsigned)
+{
+  return 0;
+}
 
 bool browser_gl_acknowledge_restoration(unsigned)
 {
