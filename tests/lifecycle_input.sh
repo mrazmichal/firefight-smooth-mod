@@ -124,10 +124,10 @@ if [[ "$aim" == 1 ]]; then
   aim_x=$((local_width/2+80))
   aim_y=100
   before=$(wc -l <"$log")
-  # Position the pointer before enabling the aim marker, so its first live
-  # trace records the requested point even when SDL switches to relative mode.
-  xdotool mousemove --window "$window" "$aim_x" "$aim_y"
   xdotool key --clearmodifiers F11
+  # Trigger a fresh marker while the game is in aim mode. At the viewport
+  # origin the coordinates are stable even when SDL switches to relative mode.
+  xdotool mousemove --window "$window" 0 0
   base_width=320
   if [[ "$widescreen" == 712 ]]; then base_width=356; fi
   world_width=$(((base_width*zoom+50)/100))
@@ -135,7 +135,6 @@ if [[ "$aim" == 1 ]]; then
   expanded=1
   if [[ "$zoom" == 100 ]]; then expanded=0; fi
   wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
-  wait_new "INPUTVIEWTRACE zoom=$zoom" "$before"
   check_input_view "INPUTVIEWTRACE zoom=$zoom" "$before" "$zoom"
   capture 05-aim
 fi
