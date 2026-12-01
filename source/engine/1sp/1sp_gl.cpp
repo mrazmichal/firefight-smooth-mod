@@ -2,6 +2,9 @@
 // against a GL library on the desktop (Windows' opengl32.dll exports only GL 1.1 anyway).
 
 #include "1sp_gl.h"
+#ifdef FF_BROWSER
+#include <compat/browser.h>
+#endif
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_atlas.h"
 #include <memory>
@@ -77,6 +80,20 @@ struct Gl { FF_GL_FUNCTIONS(FF_GL_DECLARE) } gl;
 #undef FF_GL_DECLARE
 
 SDL_GLContext context;
+
+// Resource destruction may run before the next video frame boundary. The
+// sticky event also covers a context restored before C++ resumes.
+bool can_release_gl_resources()
+{
+  if(!context) return false;
+#ifdef FF_BROWSER
+  if(browser_gl_context_lost()) return false;
+#endif
+#ifdef __EMSCRIPTEN__
+  if(vd_gl_context_lost()) return false;
+#endif
+  return true;
+}
 GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
@@ -479,6 +496,10 @@ void vd_gl_asset_abandon()
 
 void vd_gl_quit (void)
 {
+  if(context && !can_release_gl_resources()) {
+    vd_gl_quit_lost();
+    return;
+  }
   if (context)
   {
     packed_assets.reset();
@@ -587,7 +608,7 @@ int vd_gl_texture (int w, int h)
 
 void vd_gl_free_texture (void)
 {
-  if (image && gl.DeleteTextures)
+  if (image && gl.DeleteTextures && can_release_gl_resources())
     gl.DeleteTextures(1, &image);
   image = 0;
   tex_w = tex_h = 0;
@@ -673,7 +694,7 @@ unsigned vd_gl_sprite_create(int w, int h, const unsigned char *index_coverage)
 
 void vd_gl_sprite_free(unsigned texture)
 {
-  if (context && texture) gl.DeleteTextures(1, &texture);
+  if (texture && can_release_gl_resources()) gl.DeleteTextures(1, &texture);
 }
 
 int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
@@ -740,14 +761,15 @@ unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,
 void vd_gl_scene_free()
 {
   ++scene_generation;
-  if (context && scene_fbo && gl.DeleteFramebuffers)
+  const bool release=can_release_gl_resources();
+  if (release && scene_fbo && gl.DeleteFramebuffers)
   {
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl.DeleteFramebuffers(1, &scene_fbo);
   }
-  if (context && scene_image && gl.DeleteTextures)
+  if (release && scene_image && gl.DeleteTextures)
     gl.DeleteTextures(1, &scene_image);
-  if (context && gl.DeleteTextures) {
+  if (release && gl.DeleteTextures) {
     if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
     if (scene_lut) gl.DeleteTextures(1, &scene_lut);
     if (scene_lut_large) gl.DeleteTextures(1, &scene_lut_large);
@@ -1025,7 +1047,7 @@ VdGlPerformance vd_gl_performance() {
 void vd_gl_scene_end()
 {
   if (!scene_active) return;
-  gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  if(can_release_gl_resources()) gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
   scene_active = false;
 }
 
