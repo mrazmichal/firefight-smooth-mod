@@ -107,6 +107,12 @@ static RendererConfig::Backend selected_backend()
   static const auto backend=resolve_backend();
   return backend;
 }
+static bool native_cpu_enabled() {
+  static const auto mode=RendererConfig::native_cpu(Cmd_line::get_int("native_cpu",0),selected_backend(),Video::headless||Comm::headless);
+  if(mode==RendererConfig::NativeCpu::invalid)
+    throw std::logic_error("native_cpu=1 requires CPU renderer and a graphical session");
+  return mode==RendererConfig::NativeCpu::enabled;
+}
 static bool native_indexed() { return selected_backend()==RendererConfig::Backend::native; }
 static bool strict_indexed (void)
 {
@@ -492,7 +498,7 @@ static bool refresh_native_target(int picture_w,int picture_h)
 // recover in arbitrary UI/partial-screen drawing or resume a lost command stream.
 void vd_sdl_begin_gameplay_redraw()
 {
-  if(gl_loss_pending() && !strict_indexed() && Cmd_line::get_int("native_cpu",0)==1) {
+  if(gl_loss_pending() && !strict_indexed() && native_cpu_enabled()) {
     native_cpu_session.invalidateCompleted();
     const auto started=SDL_GetTicks();
     while(!browser_gl_context_restored() || vd_gl_context_lost()) {
@@ -887,9 +893,10 @@ static void ensure_picture_texture(int w,int h)
 bool Video::begin_native_frame(Screen& picture,int clear_index)
 {
   native_frame_submitted=false;
-  const bool native_cpu_requested=Cmd_line::get_int("native_cpu",0)==1;
-  if(!native_cpu_requested || strict_indexed() || headless || mode_flag!=Spr::hires ||
-     !sdl_window || (!gl_on && !sdl_renderer)) {
+  const bool native_cpu_requested=native_cpu_enabled();
+  if(native_cpu_requested && (mode_flag!=Spr::hires || !sdl_window || (!gl_on && !sdl_renderer)))
+    throw std::logic_error("native CPU mission requires a hires graphical drawable");
+  if(!native_cpu_requested) {
     // A rejected acquisition hands rendering back to the legacy picture.
     // Its next presentation may fail or be skipped entirely.
     native_cpu_session.invalidateCompleted();
@@ -925,7 +932,7 @@ void Video::restore_legacy_frame()
 void    VD_sdl::present (void)
 {
   native_frame_submitted=false;
-  if(gameplay_redraw && !strict_indexed() && Cmd_line::get_int("native_cpu",0)==1 && gl_loss_pending()) {
+  if(gameplay_redraw && !strict_indexed() && native_cpu_enabled() && gl_loss_pending()) {
     native_cpu_session.invalidateCompleted(); browser_next_frame(); return;
   }
   check_browser_gl_loss("present-before");

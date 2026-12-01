@@ -26,6 +26,12 @@ inline Prediction prediction(int presentation,int smooth,bool validated,bool hea
   return validated?Prediction::enabled:Prediction::pending_validation;
 }
 enum class Backend { cpu, parity, native, invalid };
+enum class NativeCpu { disabled, enabled, invalid };
+inline NativeCpu native_cpu(int requested,Backend backend,bool headless) {
+  if(requested==0) return NativeCpu::disabled;
+  if(requested!=1 || backend!=Backend::cpu || headless) return NativeCpu::invalid;
+  return NativeCpu::enabled;
+}
 // Explicit CLI selection takes precedence over preferences. Legacy GPU flags
 // remain independent diagnostics; conflicting explicit CPU requests fail.
 // Auto deliberately remains CPU until native acceptance is established.

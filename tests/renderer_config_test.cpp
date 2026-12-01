@@ -27,5 +27,12 @@ int main() {
         validated?Prediction::enabled:Prediction::pending_validation;
       if(actual!=expected) return 18;
     }
+  for(int request=-1;request<=2;++request)
+    for(auto backend:{Backend::cpu,Backend::parity,Backend::native,Backend::invalid})
+      for(bool headless:{false,true}) {
+        const auto expected=request==0?NativeCpu::disabled:
+          request==1 && backend==Backend::cpu && !headless?NativeCpu::enabled:NativeCpu::invalid;
+        if(native_cpu(request,backend,headless)!=expected) return 19;
+      }
   return 0;
 }

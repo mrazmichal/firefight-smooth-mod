@@ -281,7 +281,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | G14 | IN_PROGRESS | Napojit frame lifecycle | game.cpp, 1sp_vdrv.cpp | Clear, draw, capture, present, release v jednom scope; restore jen dokončený frame. | Shared presentation/input/diagnostics and physical frame dump integrated; game acquisition/release and successful-frame handoff pending. |
 | G15 | VERIFYING | Napojit fractional world dispatch | smooth.cpp, Screen, neutral.cpp | Sprity, pozadí, terén, počasí využívají společný vizuální stav. | — |
 | G16 | IN_PROGRESS | Napojit world/HUD scope a input | game.cpp, 1sp_vdrv.cpp, my.cpp | Native CPU zoom/HUD/aim používá stejnou projekční politiku jako GPU. | — |
-| G17 | IN_PROGRESS | Přidat explicitní opt-in | Renderer config, native mission gate | Běžná native CPU mise je volitelná, legacy CPU default; jasný unsupported failure. | — |
+| G17 | IN_PROGRESS | Přidat explicitní opt-in | Renderer config, native mission gate | Běžná native CPU mise je volitelná, legacy CPU default; jasný unsupported failure. | native_cpu=1 explicit CPU-only graphical opt-in; invalid values, GPU conflicts and headless rejected; config matrix fixture added. Live mission validation pending. |
 | G18 | TODO | Ověřit native CPU lifecycle | Desktop a dostupný web | Mise, smrt/restart, resize, pause/menu, capture; žádné stale pixely. | — |
 | G19 | TODO | Ověřit CPU/GPU paritu | Společné indexed fixtures, screenshoty a replay | Shoda tam, kde je definována přesná parita; každá odchylka zdokumentována a vysvětlena. | — |
 
