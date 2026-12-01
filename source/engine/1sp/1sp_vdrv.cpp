@@ -129,8 +129,11 @@ static void retire_browser_gl()
 
 static void check_browser_gl_loss()
 {
-  if(ff_render::retire_lost_context(browser_gl_context_lost(),gl_on,retire_browser_gl))
-    FAILURE("WebGL context lost; restart required");
+  if(!browser_gl_context_lost()) return;
+  browser_begin_shutdown();
+  browser_message("WebGL context lost; restart required");
+  ff_render::retire_lost_context(true,gl_on,retire_browser_gl);
+  FAILURE("WebGL context lost; restart required");
 }
 
 static void yield_browser_frame()

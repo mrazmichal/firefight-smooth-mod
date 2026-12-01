@@ -253,7 +253,9 @@ int Comm::show_message_box (char *text, int ask)
 {
   fprintf(stderr,"[chaos works engine] %s\n",text);
   browser_message(text);  // port: the browser's page shows it when the game ends
-  if(headless)
+  // The browser page displays the engine error on exit. Do not enter a
+  // modal SDL dialog during lost-context shutdown (which cannot suspend).
+  if(headless || browser_gl_context_lost())
     return(1);
   static const SDL_MessageBoxButtonData buttons[]={
     {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,"Yes"},

@@ -18,6 +18,8 @@ void browser_status(const char *text);
 
 // Ends the game: exit(code), which runs the static destructors and the quits and tells the page.
 // From here on nothing waits for the browser: the game can't be suspended inside exit().
+// Disable browser suspension before exceptional engine cleanup begins.
+void browser_begin_shutdown();
 [[noreturn]] void browser_exit(int code);
 
 // The engine's last error message, which the page shows when the game ends.

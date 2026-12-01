@@ -77,6 +77,8 @@ void browser_poll()
 
 void browser_status(const char *text)
 {
+  if (exiting)
+    return;
   show_status(text);
   wait_for_frame();
 }
@@ -91,13 +93,22 @@ void browser_message(const char *text)
   set_message(text);
 }
 
-void browser_exit(int code)
+void browser_begin_shutdown()
 {
   exiting = true;
+}
+
+void browser_exit(int code)
+{
+  browser_begin_shutdown();
   exit(code);
 }
 
 #else
+
+void browser_begin_shutdown()
+{
+}
 
 bool browser_gl_context_lost()
 {
