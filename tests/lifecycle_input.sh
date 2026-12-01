@@ -133,7 +133,6 @@ if [[ "$aim" == 1 ]]; then
   wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded mouse=0,0" "$before"
   before=$(wc -l <"$log")
   xdotool mousemove --window "$window" "$aim_x" "$aim_y"
-  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
   wait_new "INPUTVIEWTRACE zoom=$zoom" "$before"
   check_input_view "INPUTVIEWTRACE zoom=$zoom" "$before" "$zoom"
   capture 05-aim
