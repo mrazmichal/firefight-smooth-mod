@@ -19,6 +19,7 @@ class ReconstructionGuardTest(unittest.TestCase):
         guard=source[start:source.index("  if((!sdl_texture",start)]
         tail_start=source.index("  // In a browser the frame shows only",start)
         tail=source[tail_start:source.index("\n}",tail_start)+2]
+        tail=tail.replace("check_browser_gl_loss();", "check_browser_gl_loss_after_yield();")
         stubs=r"""
 #include "1sp_context_loss.h"
 #include <cassert>
@@ -29,7 +30,8 @@ static int retire_calls=0, abandon_calls=0, checks=0, submissions=0, resets=0, i
 static int gl_on=1, clears=0;
 static unsigned indexed_submission_serial=0;
 static bool indexed_submitted=true, yield_lost=false;
-static void yield_browser_frame() { if(yield_lost) throw std::logic_error("loss during yield"); }
+static void browser_next_frame() { if(yield_lost) throw std::logic_error("loss during yield"); }
+static bool browser_gl_context_lost() { return yield_lost; }
 static bool clear_ok=true, bound=true, active=true;
 static bool vd_gl_scene_active() { return active; }
 struct Owner { void reset() { assert(retire_calls+abandon_calls>0); ++resets; } explicit operator bool() const { return bound; } };
@@ -44,7 +46,8 @@ static void vd_gl_quit_lost() { ++retire_calls; ++generation; }
 static void vd_gl_abandon_generation() { ++abandon_calls; ++generation; }
 static unsigned long long vd_gl_scene_generation() { return generation; }
 static void check_browser_gl_loss() { ++checks; }
-struct VD_sdl { void present(); };
+static void check_browser_gl_loss_after_yield() { assert(!yield_lost); }
+struct VD_sdl { void present(); bool try_gameplay_reconstruction() { assert(false); return false; } };
 """
         driver=r"""
 int main() {

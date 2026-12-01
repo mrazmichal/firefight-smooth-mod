@@ -32,6 +32,8 @@ static bool lost=false, paused=false, menu=false, fade=false;
 static int capt=0, recoveries=0;
 enum { IDLE=0 };
 static bool browser_gl_context_lost() { return lost; }
+static bool present_recovery=false;
+static void vd_sdl_set_gameplay_present_recovery(bool eligible) { present_recovery=eligible; }
 struct Menu { static bool in_use(){return menu;} };
 struct Fade { static bool in_use(int){return fade;} };
 struct World { int get_current_displayed(){return 1;} };
@@ -59,6 +61,7 @@ double Video::t_convert=10, Video::t_present=20;
 struct Display {
     static int screen() { return 0; }
     static void copy2vga() {
+        assert(present_recovery==(!paused && capt==IDLE && !menu && !fade));
         ++presents; Video::t_convert+=.002; Video::t_present+=.004;
         clock_value+=.006;
     }
@@ -95,7 +98,7 @@ int main() {
     capt=1; Game::render_frame(0); capt=IDLE;
     assert(recoveries==0);
     Game::render_frame(0);
-    assert(recoveries==1);
+    assert(recoveries==1 && !present_recovery);
 }
 """
         with tempfile.TemporaryDirectory() as temp:

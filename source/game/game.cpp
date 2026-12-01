@@ -7,6 +7,7 @@ extern bool vd_sdl_begin_reconstruction_redraw();
 extern bool vd_sdl_complete_reconstruction_redraw();
 extern void vd_sdl_abort_reconstruction_redraw();
 extern void vd_sdl_prepare_gameplay_reconstruction(bool complete_gameplay);
+extern void vd_sdl_set_gameplay_present_recovery(bool eligible);
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -608,7 +609,14 @@ void Game::render_frame(int stepped)
   const auto submission_before=vd_sdl_indexed_submission_serial();
   const double convert_before=frame_trace_enabled?Video::t_convert:0;
   const double present_before=frame_trace_enabled?Video::t_present:0;
-  Display::copy2vga();
+  {
+    struct GameplayPresentScope {
+      explicit GameplayPresentScope(bool eligible) { vd_sdl_set_gameplay_present_recovery(eligible); }
+      ~GameplayPresentScope() { vd_sdl_set_gameplay_present_recovery(false); }
+    } scope(!paused && capt==IDLE && !Menu::in_use() &&
+      !Fade::in_use(0) && !Fade::in_use(world->get_current_displayed()));
+    Display::copy2vga();
+  }
   if(frame_trace_enabled) {
     const double interval=frame_trace_seq?trace_start-frame_trace_previous:0;
     fprintf(stdout,"FRAMETRACE %u %d %u %.6f %.6f %.6f %.6f %.6f %.6f\n",
