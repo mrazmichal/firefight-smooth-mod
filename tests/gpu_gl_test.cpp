@@ -876,6 +876,49 @@ static int native_cpu_gpu_parity()
   return 0;
 }
 
+static int native_cpu_gpu_fractional_parity()
+{
+  using namespace ff_render;
+  SurfaceView logical(std::make_shared<SurfaceStorage>(10,10,12));
+  SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
+  NativeCpuSession session;
+  if(!session.beginFrame(logical,19,13,11)) return 234;
+  GpuBackend gpu;
+  gpu.begin(physical,11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,10,10,viewport)) return 235;
+  CpuBackend cpu;
+  Command rect(Operation::rectangle,logical);
+  rect.coordinates=Coordinates::fractional16; rect.cpuFractionalGeometry=true;
+  rect.cpuX16=-65536; rect.cpuY16=81920; rect.w16=475136; rect.h16=458752;
+  rect.color=37;
+  ScopedRenderTarget::execute(rect,cpu);
+  Command projected(Operation::rectangle,physical); projected.color=37;
+  if(!project_native_rectangle(projected,viewport,-1,1.25,6.25,8.25)) return 236;
+  gpu.execute(projected);
+  Command effect(Operation::effect,logical);
+  effect.coordinates=Coordinates::fractional16; effect.cpuFractionalGeometry=true;
+  effect.cpuX16=278528; effect.cpuY16=0; effect.w16=507904; effect.h16=278528;
+  effect.lut.resize(256);
+  for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
+  ScopedRenderTarget::execute(effect,cpu);
+  Command lut(Operation::effect,physical); lut.lut=effect.lut;
+  if(!project_native_rectangle(lut,viewport,4.25,0,12,4.25)) return 237;
+  gpu.execute(lut);
+  const auto actual=ScopedRenderTarget::capturePhysical(logical);
+  const auto expected=gpu.capture();
+  gpu.end();
+  session.endFrame(false);
+  if(actual.size()!=247 || actual!=expected) return 238;
+  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+    const int wx=20*(2*x+1), wy=20*(2*y+1);
+    unsigned index=wx<25*19 && wy>=5*13 && wy<33*13?37:11;
+    if(wx>=17*19 && wy<17*13) index=255-index;
+    if(actual[size_t(y)*19+x]!=index) return 239;
+  }
+  return 0;
+}
+
 static int native_logical_commands()
 {
   using namespace ff_render;
@@ -2151,6 +2194,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_copy_commands(); if(result) std::cerr<<"native_copy_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_cpu_gpu_parity(); if(result) std::cerr<<"native_cpu_gpu_parity failed: "<<result<<"\n"; }
+    if (!result) { result=native_cpu_gpu_fractional_parity(); if(result) std::cerr<<"native_cpu_gpu_fractional_parity failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
