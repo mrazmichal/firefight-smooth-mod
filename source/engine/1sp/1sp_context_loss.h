@@ -47,6 +47,14 @@ public:
     state=State::ready;
     return true;
   }
+  // Consume recovery protection only after a successful submission of
+  // the reconstructed generation. Future ordinary resizes are then legal.
+  bool presented(unsigned long long current) {
+    if(state!=State::ready || current!=generation) return false;
+    state=State::normal;
+    generation=0;
+    return true;
+  }
   bool can_present(unsigned long long current) const {
     return state==State::normal || (state==State::ready && current==generation);
   }

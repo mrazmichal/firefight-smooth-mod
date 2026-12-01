@@ -885,7 +885,10 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   yield_browser_frame();
-  if(indexed_submitted) ++indexed_submission_serial;
+  if(indexed_submitted) {
+    reconstruction_gate.presented(vd_gl_scene_generation());
+    ++indexed_submission_serial;
+  }
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.

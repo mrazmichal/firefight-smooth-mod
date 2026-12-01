@@ -17,6 +17,8 @@ class ReconstructionGuardTest(unittest.TestCase):
         complete=source[start:source.index("\n}",start)+2]
         start=source.index("void    VD_sdl::present (void)")
         guard=source[start:source.index("  if((!sdl_texture",start)]
+        tail_start=source.index("  // In a browser the frame shows only",start)
+        tail=source[tail_start:source.index("\n}",tail_start)+2]
         stubs=r"""
 #include "1sp_context_loss.h"
 #include <cassert>
@@ -25,6 +27,9 @@ class ReconstructionGuardTest(unittest.TestCase):
 static unsigned long long generation=1;
 static int retire_calls=0, abandon_calls=0, checks=0, submissions=0, resets=0, invalidations=0;
 static int gl_on=1, clears=0;
+static unsigned indexed_submission_serial=0;
+static bool indexed_submitted=true, yield_lost=false;
+static void yield_browser_frame() { if(yield_lost) throw std::logic_error("loss during yield"); }
 static bool clear_ok=true, bound=true, active=true;
 static bool vd_gl_scene_active() { return active; }
 struct Owner { void reset() { assert(retire_calls+abandon_calls>0); ++resets; } explicit operator bool() const { return bound; } };
@@ -79,12 +84,21 @@ int main() {
     assert(vd_sdl_begin_reconstruction_redraw());
     assert(clears==4);
     assert(vd_sdl_complete_reconstruction_redraw());
+    indexed_submitted=false;
     device.present();
-    assert(submissions==2 && checks==16);
-    ++generation;
+    assert(indexed_submission_serial==1);
+    assert(!reconstruction_gate.can_present(generation+1));
+    indexed_submitted=true; yield_lost=true;
     bool caught=false;
     try { device.present(); } catch(const std::logic_error&) { caught=true; }
-    assert(caught && submissions==2 && checks==17);
+    assert(caught && indexed_submission_serial==1);
+    assert(!reconstruction_gate.can_present(generation+1));
+    yield_lost=false;
+    device.present();
+    assert(indexed_submission_serial==2);
+    ++generation;
+    device.present();
+    assert(indexed_submission_serial==3 && checks==19);
     assert(!native_root.storage && indexed_root.storage==&logical);
     native_root.storage=&physical;
     vd_sdl_retire_reconstruction_owners();
@@ -97,7 +111,7 @@ int main() {
         with tempfile.TemporaryDirectory() as temp:
             cpp=Path(temp)/"guard.cpp"
             exe=Path(temp)/"guard"
-            cpp.write_text(stubs+retire+"\n"+begin+"\n"+complete+"\n"+guard+"  ++submissions;\n}\n"+driver)
+            cpp.write_text(stubs+retire+"\n"+begin+"\n"+complete+"\n"+guard+"  ++submissions;\n"+tail+"\n"+driver)
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             "-I",str(root/"source/engine/1sp"),str(cpp),"-o",str(exe)],check=True)
