@@ -318,6 +318,13 @@ static void open_window (void)
     const char *error=SDL_GetError();
     if(sdl_window&&vd_gl_init(sdl_window,&error))
     {
+#ifndef __EMSCRIPTEN__
+#ifdef NDEBUG
+      vd_gl_set_checks(Cmd_line::get_int("gl_check",0)!=0);
+#else
+      vd_gl_set_checks(Cmd_line::get_int("gl_check",1)!=0);
+#endif
+#endif
       gl_on=1;
       SYSINFO("video: OpenGL %s, %s", (char*)vd_gl_info(), Video::fullscreen ?"full screen" :"window");
     }

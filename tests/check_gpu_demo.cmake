@@ -34,7 +34,7 @@ foreach(backend IN LISTS backends)
   execute_process(
     COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
       --fast --demo "${DEMO}" --shot-every 60
-      gl=1 gpu_indexed=${strict} gpu_atlas=${atlas} gpu_batch=${batch}
+      gl=1 gl_check=1 gpu_indexed=${strict} gpu_atlas=${atlas} gpu_batch=${batch}
       gpu_perf_stats=${strict} shot_indices=1 replay_capture_summary=1 gpu_transfer_stats=1 fullscreen=0
       scale=1 smooth=0 widescreen=0 sos_none=1 replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 mission_render_every=${RENDER_EVERY}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT 240)

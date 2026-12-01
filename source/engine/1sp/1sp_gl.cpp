@@ -335,7 +335,32 @@ const char *scene_present_fragment =
   "  color = texelFetch(palette, ivec2(int(texelFetch(scene,p,0).r),0),0);\n"
   "}\n";
 
-GLuint link_scene_program(const char *vertex, const char *fragment)
+// Uniform locations cached once per linked scene program; samplers are set at link time.
+struct SceneLocs {
+  GLint sprite=-1,atlas_origin=-1,atlas_extent=-1,origin=-1,extent=-1,view=-1,previous=-1,lut=-1,
+        mode=-1,transparent_index=-1,copy_delta=-1,external_origin=-1,constant_color=-1,
+        quads=-1,regions=-1,scene=-1,palette=-1;
+};
+SceneLocs draw_loc, effect_loc, batch_loc, present_loc;
+
+static void fill_locs(GLuint p, SceneLocs& l)
+{
+  auto u=[&](const char* n){ return gl.GetUniformLocation(p,n); };
+  l.sprite=u("sprite"); l.atlas_origin=u("atlas_origin"); l.atlas_extent=u("atlas_extent");
+  l.origin=u("origin"); l.extent=u("extent"); l.view=u("view"); l.previous=u("previous");
+  l.lut=u("lut"); l.mode=u("mode"); l.transparent_index=u("transparent_index");
+  l.copy_delta=u("copy_delta"); l.external_origin=u("external_origin");
+  l.constant_color=u("constant_color"); l.quads=u("quads[0]"); l.regions=u("regions[0]");
+  l.scene=u("scene"); l.palette=u("palette");
+  gl.UseProgram(p);
+  if(l.sprite>=0) gl.Uniform1i(l.sprite,0);
+  if(l.previous>=0) gl.Uniform1i(l.previous,2);
+  if(l.lut>=0) gl.Uniform1i(l.lut,3);
+  if(l.scene>=0) gl.Uniform1i(l.scene,0);
+  if(l.palette>=0) gl.Uniform1i(l.palette,1);
+}
+
+GLuint link_scene_program(const char *vertex, const char *fragment, SceneLocs* locs)
 {
   GLuint vs = compile(GL_VERTEX_SHADER, vertex);
   if (!vs) return 0;
@@ -353,6 +378,7 @@ GLuint link_scene_program(const char *vertex, const char *fragment)
     gl.GetProgramInfoLog(p, sizeof(error_text), NULL, error_text);
     gl.DeleteProgram(p); return 0;
   }
+  if(locs) { fill_locs(p,*locs); gl.UseProgram(program); }
   return p;
 }
 
@@ -365,6 +391,8 @@ int fail (const char *what)
 }
 
 } // namespace
+
+void vd_gl_set_checks(bool on) { scene_glcheck_enabled=on; }
 
 void vd_gl_attributes (void)
 {
@@ -714,6 +742,7 @@ bool vd_gl_cpu_submission_ok()
 void vd_gl_swap (SDL_Window *window)
 {
   if(scene_glcheck_enabled && gl.GetError) {
+    ++performance.gl_error_checks;
     const GLenum error=gl.GetError();
     if(error!=GL_NO_ERROR) {
       scene_gl_error_pending=true;
@@ -856,9 +885,9 @@ int vd_gl_scene_resize(int w, int h)
   if (!context || w <= 0 || h <= 0 || scene_active) return 0;
   if (scene_fbo && w == scene_w && h == scene_h) return 1;
   if (!scene_draw_program)
-    scene_draw_program = link_scene_program(sprite_vertex_src, scene_fragment);
+    scene_draw_program = link_scene_program(sprite_vertex_src, scene_fragment, &draw_loc);
   if (!scene_present_program)
-    scene_present_program = link_scene_program(vertex_src, scene_present_fragment);
+    scene_present_program = link_scene_program(vertex_src, scene_present_fragment, &present_loc);
   if (!scene_draw_program || !scene_present_program) return 0;
   vd_gl_scene_free();
   gl.ActiveTexture(GL_TEXTURE0);
@@ -940,12 +969,11 @@ static int scene_sprite_region(unsigned texture, float x, float y, float w, floa
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, texture);
-  gl.Uniform1i(gl.GetUniformLocation(scene_draw_program, "sprite"), 0);
-  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program,"atlas_origin"),float(ax),float(ay));
-  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program,"atlas_extent"),float(aw),float(ah));
-  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "origin"), x, y);
-  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "extent"), w, h);
-  gl.Uniform2f(gl.GetUniformLocation(scene_draw_program, "view"), float(scene_w), float(scene_h));
+  gl.Uniform2f(draw_loc.atlas_origin,float(ax),float(ay));
+  gl.Uniform2f(draw_loc.atlas_extent,float(aw),float(ah));
+  gl.Uniform2f(draw_loc.origin, x, y);
+  gl.Uniform2f(draw_loc.extent, w, h);
+  gl.Uniform2f(draw_loc.view, float(scene_w), float(scene_h));
   ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
@@ -1024,16 +1052,15 @@ static int draw_atlas_batch(unsigned texture,const float* quads,const float* reg
                             int count,int cx,int cy,int cw,int ch)
 {
   if(!atlas_batch_program)
-    atlas_batch_program=link_scene_program(atlas_batch_vertex,atlas_batch_fragment);
+    atlas_batch_program=link_scene_program(atlas_batch_vertex,atlas_batch_fragment,&batch_loc);
   if(!atlas_batch_program) return 0;
   gl.UseProgram(atlas_batch_program);
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
-  gl.Uniform1i(gl.GetUniformLocation(atlas_batch_program,"sprite"),0);
-  gl.Uniform2f(gl.GetUniformLocation(atlas_batch_program,"view"),float(scene_w),float(scene_h));
-  gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"quads[0]"),count,quads);
-  gl.Uniform4fv(gl.GetUniformLocation(atlas_batch_program,"regions[0]"),count,regions);
+  gl.Uniform2f(batch_loc.view,float(scene_w),float(scene_h));
+  gl.Uniform4fv(batch_loc.quads,count,quads);
+  gl.Uniform4fv(batch_loc.regions,count,regions);
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   ++performance.scene_draws;
@@ -1149,8 +1176,6 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
   gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, scene_image);
-  gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "scene"), 0);
-  gl.Uniform1i(gl.GetUniformLocation(scene_present_program, "palette"), 1);
   ++performance.present_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   gl.BindTexture(GL_TEXTURE_2D, image);
@@ -1182,7 +1207,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   const unsigned required = (mode==1 || mode==4 || mode==8 || mode==10) ? 0 : (mode<=3 || mode==9 ? 256 : 65536);
   if (lut_size!=required || (required && !lut)) return 0;
   if (!scene_effect_program)
-    scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment);
+    scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment,&effect_loc);
   if (!scene_effect_program) return 0;
   // Always bind complete integer textures for all active samplers (WebGL validation).
   gl.ActiveTexture(GL_TEXTURE2);
@@ -1231,19 +1256,16 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   if (ok) {
     gl.UseProgram(scene_effect_program);
     gl.BindVertexArray(vao);
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"sprite"),0);
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"atlas_origin"),float(ax),float(ay));
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"atlas_extent"),float(aw),float(ah));
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"previous"),2);
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"lut"),3);
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"mode"),mode);
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"transparent_index"),transparent);
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"copy_delta"),float(dx),float(dy));
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"external_origin"),float(ex),float(ey));
-    gl.Uniform1i(gl.GetUniformLocation(scene_effect_program,"constant_color"),int(color));
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"origin"),x,y);
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"extent"),w,h);
-    gl.Uniform2f(gl.GetUniformLocation(scene_effect_program,"view"),float(scene_w),float(scene_h));
+    gl.Uniform2f(effect_loc.atlas_origin,float(ax),float(ay));
+    gl.Uniform2f(effect_loc.atlas_extent,float(aw),float(ah));
+    gl.Uniform1i(effect_loc.mode,mode);
+    gl.Uniform1i(effect_loc.transparent_index,transparent);
+    gl.Uniform2f(effect_loc.copy_delta,float(dx),float(dy));
+    gl.Uniform2f(effect_loc.external_origin,float(ex),float(ey));
+    gl.Uniform1i(effect_loc.constant_color,int(color));
+    gl.Uniform2f(effect_loc.origin,x,y);
+    gl.Uniform2f(effect_loc.extent,w,h);
+    gl.Uniform2f(effect_loc.view,float(scene_w),float(scene_h));
     ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
     ok=true;

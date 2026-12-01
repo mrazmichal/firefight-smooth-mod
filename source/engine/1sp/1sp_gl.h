@@ -155,5 +155,8 @@ struct VdGlPerformance {
   std::uint64_t atlas_hits=0, atlas_misses=0, atlas_uploads=0, atlas_bytes=0;
   std::uint64_t sprite_uploads=0, sprite_bytes=0, scratch_copies=0, scratch_bytes=0;
   std::uint64_t atlas_resident=0, atlas_peak=0;
+  std::uint64_t gl_error_checks=0;
 };
 VdGlPerformance vd_gl_performance();
+// Frame-boundary glGetError polling (one per frame). Off removes it entirely.
+void vd_gl_set_checks(bool on);

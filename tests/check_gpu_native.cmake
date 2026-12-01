@@ -265,7 +265,7 @@ foreach(backend IN ITEMS cpu native)
     set(replay_args frame_trace=1 gpu_perf_stats=1 gpu_atlas=0 gpu_batch=0)
   endif()
   execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}/${backend}"
-    --demo level1 gl=1 gpu_native=${native_enabled} gpu_indexed=0
+    --demo level1 gl=1 gl_check=1 gpu_native=${native_enabled} gpu_indexed=0
     gpu_transfer_stats=1 fullscreen=0 scale=${ART_SCALE} smooth=${SMOOTH_MODE} widescreen=0
     sos_none=1 replay_interpolation_probe=${interpolation_probe} replay_sync_trace=1 simulation_state_trace=1 mission_render_every=${render_every} ${window_args} ${replay_args}
     RESULT_VARIABLE result OUTPUT_VARIABLE stdout_log ERROR_VARIABLE stderr_log TIMEOUT ${replay_timeout})
