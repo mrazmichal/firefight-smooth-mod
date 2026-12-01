@@ -16,7 +16,7 @@ The main goal is to make the game feel smoother on modern hardware and displays,
 
 ## Features & improvements
 
-The integration branch has a legacy CPU renderer and an experimental native GPU renderer. Both preserve the original simulation tick and game rules. For current acceptance status, see [the integration checklist](implementation_plan.md).
+The integration branch implements legacy CPU drawing, experimental Native CPU drawing, and experimental native GPU drawing. All are intended to preserve the original simulation tick and game rules; native gameplay acceptance is still in progress. For current acceptance status, see [the integration checklist](implementation_plan.md).
 
 ### Rendering and presentation options
 
@@ -25,6 +25,7 @@ For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or
 | Option | Current behavior |
 |---|---|
 | `renderer=cpu` | Legacy indexed CPU drawing (default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
+| `renderer=cpu native_cpu=1` | Experimental Native CPU mission drawing into a physical indexed framebuffer; SDL (`gl=0`) or OpenGL (`gl=1`) presentation. Menus retain legacy CPU drawing. Graphical hires session only; runtime acceptance pending. |
 | `renderer=auto` | Conservatively selects legacy CPU. |
 | `renderer=gpu` | Experimental strict native GPU drawing; requires a working GL drawable (WebGL 2 in a browser). Does not silently fall back to CPU. |
 | `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
@@ -39,11 +40,12 @@ The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in setti
 
 ```sh
 firefight --renderer cpu --gl 0 --smooth 2
+firefight --renderer cpu --native_cpu 1 --gl 1 --smooth 2 --zoom 125
 firefight --renderer gpu --zoom 125 --widescreen 712
 firefight --renderer gpu --gpu_atlas 1 --gpu_batch 1
 ```
 
-The legacy `gpu_indexed=1` (indexed GPU parity) and `gpu_native=1` (native GPU) switches are diagnostics; do not combine them with explicit `renderer=cpu`. Node/headless reference runs use CPU; explicit GPU requests without a drawable are rejected. `frame_trace=1` enables frame diagnostics; `gpu_perf_stats=1` and `gpu_transfer_stats=1` request GPU statistics. Use `?asyncify` to select the fallback browser build where provided.
+The legacy `gpu_indexed=1` (indexed GPU parity) and `gpu_native=1` (native GPU) switches are diagnostics; do not combine them with explicit `renderer=cpu`. `native_cpu=1` is an explicit run-time opt-in, not a saved renderer preference; it defaults to 0 and cannot be combined with GPU drawing or headless execution. Node/headless reference runs use legacy CPU; explicit GPU requests without a drawable are rejected. `frame_trace=1` enables frame diagnostics; `gpu_perf_stats=1` and `gpu_transfer_stats=1` request GPU statistics. Use `?asyncify` to select the fallback browser build where provided.
 
 These options describe the current implementation, not a guarantee of acceptance on every platform. Native CPU physical rendering is planned but not selectable yet. Legacy CPU remains the default.
 

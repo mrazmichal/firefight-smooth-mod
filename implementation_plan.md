@@ -291,7 +291,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 |---|---|---|---|---|---|
 | H01 | TODO | Uzavřít donor inventář | A03, merge_plan.md | Každý rozdíl má finální rozhodnutí a důkaz či důvod; žádné nezařazené položky. | — |
 | H02 | TODO | Odstranit prokazatelné duplicity | Společné geometry/phase/command helpers | Žádné používané rozhraní odstraněno; build a relevantní fixtures. | — |
-| H03 | TODO | Aktualizovat uživatelskou dokumentaci | docs/README.md a existující integrační plán | Skutečné podporované volby, omezení, stav milestone; žádné konkurenční checklisty. | — |
+| H03 | VERIFYING | Aktualizovat uživatelskou dokumentaci | docs/README.md a existující integrační plán | Skutečné podporované volby, omezení, stav milestone; žádné konkurenční checklisty. | Public README and documentation index describe existing Native CPU opt-in, presentation choices, restrictions and pending acceptance; final milestone wording pending. |
 | H04 | TODO | Spustit závěrečnou regresní matici | Existující CI/presety, původní goldens | Výsledky všech dostupných jobs na jedné revizi; selhání nejsou skryta. | Otevřené ověření Windows wide_level3 timeout viz F15; nezaměňovat dílčí PASS za celý workflow. |
 | H05 | TODO | Zopakovat finální gameplay matici | Legacy CPU / Native GPU / Native CPU, desktop a browser | Mise, restart, HUD, počasí, zoom, prediction, resize, cadence a replay ověřeny. | — |
 | H06 | TODO | Uzavřít integraci | Tento checklist a merge_plan.md | Všechny kroky A–H DONE včetně Native CPU; žádné změny main/deployment. | — |

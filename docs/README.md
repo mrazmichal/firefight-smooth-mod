@@ -10,6 +10,10 @@
 - [CLAUDE.md](../CLAUDE.md) — detailed engine, build and repository rules.
 - [Render/gameplay extraction checklist](render-gameplay-extraction.md) — reference inventory of gameplay mutations and render paths; not a competing roadmap.
 
+## Renderer configuration
+
+See the [public README](../README.md) for the existing renderer switches, Native CPU opt-in, SDL/OpenGL presentation and restrictions. Native CPU mission lifecycle and visual parity remain under validation; the implementation plan is authoritative for acceptance. No additional renderer preference is introduced.
+
 ## Port and original game references
 
 - [Porting](porting.md) — provenance, build, data, sprites and music.
