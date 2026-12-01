@@ -5,6 +5,7 @@
 #include "1sp_gpu_backend.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_renderer_config.h"
+#include "1sp_context_loss.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -114,17 +115,28 @@ static char          window_title[256];
 // A browser can lose WebGL while C++ is suspended in frame/event pacing.
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
 // Full scene reconstruction is a separate lifecycle step.
-static void check_browser_gl_loss()
+static void retire_browser_gl()
 {
-  if(!gl_on || !browser_gl_context_lost()) return;
+  // Retire the scene generation before destroying its owners, so backend
+  // destructors cannot issue commands using the previous context.
   vd_gl_quit_lost();
   indexed_binding.reset();
   native_backend.reset();
   indexed_backend.reset();
   if(native_root.storage && indexed_root.storage)
     indexed_root.storage->invalidateGpu();
-  gl_on=0;
-  throw std::logic_error("WebGL context lost; restart required");
+}
+
+static void check_browser_gl_loss()
+{
+  if(ff_render::retire_lost_context(browser_gl_context_lost(),gl_on,retire_browser_gl))
+    FAILURE("WebGL context lost; restart required");
+}
+
+static void yield_browser_frame()
+{
+  browser_next_frame();
+  check_browser_gl_loss();
 }
 
 static void open_window (void);
@@ -248,10 +260,9 @@ void    VD_sdl::create_window (const char *title)
 
 static void open_window (void)
 {
+  check_browser_gl_loss();
   if(sdl_window||!window_wanted)
     return;
-  if(browser_gl_context_lost())
-    throw std::logic_error("WebGL context lost; restart required");
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
   int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
   int scale=2;
@@ -470,13 +481,12 @@ void    VD_sdl::quit(int changemode)
 {
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
-  const bool lost=gl_on && browser_gl_context_lost();
-  if(lost) vd_gl_quit_lost();
+  const bool lost=ff_render::retire_lost_context(browser_gl_context_lost(),gl_on,retire_browser_gl);
   indexed_binding.reset();
   native_backend.reset();
   indexed_backend.reset();
   if(native_root.storage) {
-    indexed_root.storage->invalidateGpu();
+    if(!lost && indexed_root.storage) indexed_root.storage->invalidateGpu();
     native_root=ff_render::SurfaceView();
   }
   if(indexed_root.storage) {
@@ -662,7 +672,7 @@ void    VD_sdl::present (void)
     // to the browser: skipping the swap must not skip its frame pacing.
     if(native_root.storage && (out_w<=0||out_h<=0)) {
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
-      browser_next_frame();
+      yield_browser_frame();
       return;
     }
     layout(width,height,out_w,out_h,&dst,&sharp);
@@ -671,7 +681,7 @@ void    VD_sdl::present (void)
     if(native_root.storage &&
        (dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) {
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
-      browser_next_frame();
+      yield_browser_frame();
       return;
     }
     if(indexed) {
@@ -785,11 +795,8 @@ void    VD_sdl::present (void)
     }
   }
   // In a browser the frame shows only when the game waits for the next one.
-  browser_next_frame();
-  if(indexed_submitted) {
-    check_browser_gl_loss();
-    ++indexed_submission_serial;
-  }
+  yield_browser_frame();
+  if(indexed_submitted) ++indexed_submission_serial;
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
@@ -897,6 +904,7 @@ void    VD_sdl::show_screen (HDC hdc)
 void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
+  check_browser_gl_loss();
   if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
     ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
     ff_render::executeScreenCommand(clear);
