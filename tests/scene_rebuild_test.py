@@ -19,7 +19,8 @@ static bool gl_on=true, strict=true, eligible=true, restore_ok=true, lose_on_acq
 static bool indexed_backend=false,indexed_binding=false,native_backend=false;
 struct Root { bool storage=false; };
 static Root indexed_root{true},native_root;
-static unsigned generation=10,restores=0,acquisitions=0;
+static unsigned generation=10,restores=0,acquisitions=0,acknowledgments=0;
+static bool ack_ok=true;
 static unsigned palette[256];
 static bool strict_indexed() { return strict; }
 static bool browser_gl_restoration_ready(unsigned epoch) { return eligible && epoch==3; }
@@ -32,6 +33,13 @@ static void acquire_indexed_backend(int w,int h) {
     if(lose_on_acquire) eligible=false;
 }
 static unsigned vd_gl_scene_generation() { return generation; }
+static bool browser_gl_acknowledge_restoration(unsigned epoch) {
+    assert(epoch==3 && indexed_backend && indexed_binding);
+    assert(reconstruction_gate.needs_redraw(generation));
+    assert(!reconstruction_gate.can_present(generation));
+    ++acknowledgments;
+    return ack_ok;
+}
 """
         driver=r"""
 int main() {
@@ -49,10 +57,10 @@ int main() {
     assert(restores==0 && acquisitions==0);
     restore_ok=false;
     assert(!vd_sdl_rebuild_indexed_scene(3,640,400,palette));
-    assert(restores==1 && acquisitions==0);
+    assert(restores==1 && acquisitions==0 && acknowledgments==0);
     restore_ok=true;
     assert(vd_sdl_rebuild_indexed_scene(3,640,400,palette));
-    assert(restores==2 && acquisitions==1 && generation==11);
+    assert(restores==2 && acquisitions==1 && generation==11 && acknowledgments==1);
     assert(reconstruction_gate.needs_redraw(generation));
     assert(!reconstruction_gate.can_present(generation));
     assert(!vd_sdl_rebuild_indexed_scene(3,640,400,palette));
@@ -61,6 +69,15 @@ int main() {
     lose_on_acquire=true;
     assert(!vd_sdl_rebuild_indexed_scene(3,640,400,palette));
     assert(reconstruction_gate.awaiting_rebuild());
+    assert(!reconstruction_gate.can_present(generation));
+    assert(acknowledgments==1);
+    // Simulate fresh owner retirement and restoration, but failed acknowledgment.
+    indexed_backend=indexed_binding=false;
+    eligible=true; lose_on_acquire=false; ack_ok=false;
+    assert(!vd_sdl_rebuild_indexed_scene(3,640,400,palette));
+    assert(acknowledgments==2);
+    assert(reconstruction_gate.awaiting_rebuild());
+    assert(!reconstruction_gate.needs_redraw(generation));
     assert(!reconstruction_gate.can_present(generation));
 }
 """

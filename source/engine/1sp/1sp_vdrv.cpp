@@ -457,7 +457,14 @@ bool vd_sdl_rebuild_indexed_scene(unsigned expected_loss,int picture_w,int pictu
   if(!vd_gl_restore_presentation(colors)) return false;
   acquire_indexed_backend(picture_w,picture_h);
   if(!browser_gl_restoration_ready(expected_loss)) return false;
-  return reconstruction_gate.rebuilt(vd_gl_scene_generation());
+  if(!reconstruction_gate.rebuilt(vd_gl_scene_generation())) return false;
+  // Acknowledge only after all resource acquisition and generation checks.
+  // The scene remains unpresentable until a complete redraw succeeds.
+  if(!browser_gl_acknowledge_restoration(expected_loss)) {
+    reconstruction_gate.lost();
+    return false;
+  }
+  return true;
 }
 
 // World coordinates remain relative to the stock camera. The expanded
