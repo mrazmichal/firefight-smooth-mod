@@ -9,6 +9,7 @@ The objective is to protect actual game behavior, not to preserve a particular e
 ## Priorities
 
 - **Audit all tests:** identify their actual value, coverage, and the regressions they can detect.
+- **Validate test effectiveness:** use targeted mutation testing to demonstrate that tests detect realistic defects and preserve this capability during consolidation.
 - **Remove unnecessary duplication:** preserve coverage while reducing repeated work. Keep checks that provide distinct compiler, sanitizer, platform or backend coverage.
 - **Refactor unclear tests:** use named scenarios and actionable failure messages instead of unexplained numeric exit codes.
 - **Test the real game:** menus, missions, camera movement, zoom, effects and multiplayer, using actual gameplay and rendered output.
@@ -59,6 +60,22 @@ For each existing test, identify:
 
 Then decide whether to retain, consolidate, refactor or remove it. Remove a test only when its intended coverage is demonstrably redundant or replaced. Preserve original v1.1 simulation, replay, multiplayer and input compatibility, CPU/GPU parity, rendering invariants and transfer constraints. Do not weaken assertions, change goldens or disable checks merely to obtain green CI.
 
+## Targeted mutation testing (high priority)
+
+Verify that the test suite detects realistic defects, rather than relying on passing tests or code coverage alone. Start with a small set of targeted mutations (roughly 10–20) using existing infrastructure; a dedicated mutation testing framework is not required.
+
+Representative mutations should include:
+
+- Disable interpolation or use an incorrect interpolation phase; motion and presentation tests should detect the resulting regression.
+- Offset terrain or sprite placement, or break mouse coordinate mapping at non-default zoom; geometry, visual or input tests should fail.
+- Modify simulation state or RNG during rendering; determinism and replay tests should fail.
+- Force a silent GPU-to-CPU fallback or an unexpected full-frame upload/readback; strict backend and transfer checks should fail.
+- Omit a projectile or effect from rendering, retain stale state across mission restart, or truncate a replay/capture sequence; the corresponding gameplay, lifecycle or completeness checks should fail.
+
+Run the unmodified baseline first, then introduce one mutation at a time in an isolated temporary worktree or build. Run the relevant tests and confirm that failures are attributable to the intended defect, not compilation errors, unrelated timeouts or infrastructure failures. Record the mutation, expected detecting tests, actual outcome and diagnostic quality. Distinguish detected, surviving, equivalent and invalid mutations; investigate meaningful survivors and strengthen or add focused regression tests.
+
+Repeat the representative mutations before and after consolidating tests to demonstrate that defect-detection capability is preserved. Keep goldens unchanged and remove all temporary mutations afterwards. Prefer focused, on-demand execution during the future consolidation phase rather than adding an expensive mutation matrix to every CI run. Use the results to prioritize improvements, not to enforce an arbitrary mutation-score target.
+
 ## Real gameplay and performance
 
 Exercise actual game startup, menus, mission loading, unit movement, firing, explosions, camera movement, zoom, mission restart and multiplayer. Use deterministic inputs or existing replays when practical; verify both simulation state and rendered frames. Check smooth motion across successive frames, not only isolated screenshots. Keep synthetic fixtures and test-tool self-tests separate from actual gameplay evidence.
@@ -69,7 +86,7 @@ Use exact comparisons for deterministic contracts where appropriate; any visual 
 
 1. Establish an inventory and baseline: coverage, runtime, recurring failures, flakiness and duplicated checks.
 2. Define categories and common helpers; migrate in small batches without changing production behavior.
-3. Compare coverage and timings before and after each meaningful batch; verify equivalent detection of known regressions where practical.
+3. Compare coverage and timings before and after each meaningful batch; use representative targeted mutations to verify equivalent detection of known regressions where practical.
 4. Add missing real-game and hardware checks where justified by risk.
 5. Run the existing full regression matrix and compare results against the baseline before accepting consolidation.
 
