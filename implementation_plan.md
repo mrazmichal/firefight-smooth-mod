@@ -4,9 +4,9 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 58; TODO: 5; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 28; DEFERRED: 0.
+- Celkem: 101 kroků; DONE: 59; TODO: 5; IN_PROGRESS: 6; BLOCKED: 0; IMPLEMENTED: 4; VERIFYING: 27; DEFERRED: 0.
 - Implementační progres: 90/101 (89.1%).
-- Akceptovaný progres: 58/101 (57.4%); A–F: 52/76 (68.4%).
+- Akceptovaný progres: 59/101 (58.4%); A–F: 53/76 (69.7%).
 - Obě role začínají lokálním desktop buildem a akceptací A–F ve hře; Native CPU zůstává součástí integrace po G01.
 
 ## Pravidla práce a aktualizace
@@ -82,7 +82,7 @@ Obě role prioritizují BATCH-01 až BATCH-05 podle skutečných závislostí: l
 | A03 | DONE | Inventarizovat všechny donor-only změny | Git diff 6396392 vs cílový HEAD, merge_plan.md | Každý změněný soubor má kategorii převzít / již přítomno / adaptovat / odložit / odmítnout; nevyřešené rozdíly přiřazené ID. | Všech 51 donor-only cest je klasifikováno podle společného předka `df3491a`, donoru `6396392` a cílové revize inventáře `b2ba0d9` ([podklady](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md#evidence-a03--inventář-donor-only-změn-2026-11-30)). |
 | A04 | DONE | Prověřit portability a dekodéry | 1sp_lev.cpp, 1sp_lreb.cpp, 1sp_gpu_rle.h, FLC testy | Chybějící bezpečnostní opravy integrovány; existující FLC/RLE fixtures projdou. | FLC/RLE fixtures na `0a84c36` prošly na GCC a Clang s ASan/UBSan ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894745)). |
 | A05 | DONE | Sjednotit build registraci | source/CMakeLists.txt, ci.yml | CPU i GPU targety zachovány, žádné ztracené existující testy. | Linux GCC na `900e2ac` sestavil CPU i GPU cíle a prošel 80/80 testy v Debug i Release ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46548806165)). |
-| A06 | VERIFYING | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | Linux Debug/Release, strict GPU test a desktop GL smoke na `5de110d` prošly; lokální build a zbývající desktop platformy ještě ověřit ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46600997466)). |
+| A06 | DONE | Sestavit desktop | Existující desktop preset dle CLAUDE.md | Úspěšný configure a build; log a revize. | Linux Debug/Release sestavení a strict GPU smoke prošly; aktuální configure a Release build na `cd51ad1` i změněný weather překladový modul v obou konfiguracích prošly ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46625041911)). |
 | A07 | DONE | Ověřit legacy CPU start | Renderer config, běžná mise | Title a mise skutečně vykresleny; CPU zůstává default. | Legacy CPU na `0a84c36` zůstal výchozí a prošel desktop smoke i capture titulku a první mise ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752)). |
 | A08 | DONE | Ověřit strict GPU start | 1sp_renderer_config.h, 1sp_gl.cpp | Title a mise se strict GPU, bez tichého fallbacku. | Strict GPU na `0a84c36` prošel capture titulku a první mise bez legacy transferů na softwarovém GL ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752)). |
 | A09 | DONE | Zachytit referenční replay | Existující demo, GPU cadence test | Uložené tick/sync/RNG výsledky a příkaz pro opakování; bez změn goldens. | Referenční CPU/GPU replay na `0a84c36` má 4278 souvislých ticků a shodné SHA-256 stop sync a state ([CI](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46428894752)). |
