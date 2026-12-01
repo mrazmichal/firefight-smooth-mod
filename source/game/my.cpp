@@ -2741,9 +2741,10 @@ void Myship::draw_object(Screen& screen,int plane)
           if(marker_trace_width!=view.rect.w || marker_trace_height!=view.rect.h ||
              marker_trace_mouse_x!=mouse_x || marker_trace_mouse_y!=mouse_y)
           {
+            const int zoom=Cmd_line::get_int("zoom",100);
             MESSAGE("WORLD_MARKERTRACE radar=%d aim=1 view=%dx%d expanded=%d mouse=%d,%d",
               id==NoNet::get_this_id()?1:0,view.rect.w,view.rect.h,
-              ff_render::ScopedRenderTarget::expandedWorld(view)?1:0,mouse_x,mouse_y);
+              zoom>100?1:0,mouse_x,mouse_y);
             marker_trace_width=view.rect.w;
             marker_trace_height=view.rect.h;
             marker_trace_mouse_x=mouse_x;

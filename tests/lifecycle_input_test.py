@@ -43,11 +43,10 @@ case "${0##*/}" in
             mousemove)
                 printf '%s\n' "${@: -2}" > "$root/pointer.txt"
                 if [[ ${LIFECYCLE_AIM:-0} == 1 ]]; then
-                    base=320
                     width=640
-                    if [[ ${MOCK_WIDESCREEN:-0} == 712 ]]; then base=356; width=712; fi
-                    world_width=$width
-                    world_height=400
+                    if [[ ${MOCK_WIDESCREEN:-0} == 712 ]]; then width=712; fi
+                    world_width=$(( (width*zoom+50)/100 ))
+                    world_height=$(( (400*zoom+50)/100 ))
                     expanded=1
                     if [[ $zoom == 100 ]]; then expanded=0; fi
                     read -r mouse_x mouse_y <<< "${@: -2}"
