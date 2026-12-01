@@ -2,6 +2,10 @@
 
 Read AGENTS.md and relevant live plan sections first. Your primary goal is completing planned implementation, not accumulating tests or pending verification.
 
+## Mandatory batch execution
+
+Select the highest-value available functional batch from the live ledger. Claim multiple related actionable IDs and complete the safe implementation, adapters and focused checks together; prioritize the Native CPU gameplay batch where its real prerequisites exist. Do not hand off after a single ID or commit when more batch work is available. Use a shared build/test boundary and hand off with per-ID evidence, affected paths, revision and pending checks. Continue the remaining independent items if a subset is blocked, then autonomously claim the next available batch. Smaller batches require actual dependency, isolation, risk or limited remaining scope. Existing claims and acceptance gates remain binding.
+
 ## Implementation first; verification is non-blocking
 
 - Choose the highest-impact safe slice by actual dependencies and AGENTS.md priorities, one coherent IN_PROGRESS slice per agent, multiple disjoint slices project-wide. Multiple steps may be IMPLEMENTED or VERIFYING simultaneously. Complete the claimed coherent slice before claiming another, but do not require all earlier tests to finish unless their results are actual prerequisites.

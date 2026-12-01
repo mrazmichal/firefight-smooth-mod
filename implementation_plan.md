@@ -34,6 +34,24 @@
 - Rutinní implementační detaily, parametry jednotlivých testů, průběh auditu a historii CI ponechat v kódu, Gitu a CI. U vizuálních kontrol zachovat konfiguraci, scénu a dostupný log/screenshot; u lokálních testů přesný příkaz nebo reprodukovatelný odkaz. Zachovat nevyřešená rizika, omezení důkazů a akceptační kritéria. Psát česky s původními technickými termíny.
 - Před commitem ověřit, že evidence není duplicitní, nadpisy mají správnou hierarchii a checklist zůstává čitelný. Historické podrobnosti před konsolidací: [původní evidence](https://github.com/mrazmichal/firefight-smooth-mod/blob/e5a0ded3150ee74ac1d47051c5ced51425e81e18/implementation_plan.md).
 
+## Funkční balíky (závazná jednotka práce)
+
+Balíky jsou pracovní seskupení existujících ID, nikoli nový checklist. Stav a důkazy zůstávají výhradně v řádcích níže. Zpracovat všechna bezpečně proveditelná otevřená ID v balíku v jednom cyklu; již DONE nereimplementovat ani rutinně znovu netestovat. Typicky 5–15 souvisejících ID, menší balík jen při skutečné závislosti, izolaci, riziku nebo malém zbytku práce. Rozsah lze bezpečně rozšířit o související ID při respektování claims.
+
+| Balík | Oblast | ID | Závislosti a společné ověření |
+|---|---|---|---|
+| BATCH-01 | Lifecycle a startup | A06, F10 | Priorita potvrzených runtime regresí; společný build a startup/lifecycle scénáře. |
+| BATCH-02 | GPU geometrie a plynulost | C07, C10–C15 | Stabilní relevantní lifecycle; kamera, sprites, terrain, parallax, replay. |
+| BATCH-03 | Zoom, HUD, počasí a aiming | D04–D14 | Relevantní projekční kontrakt; společná zoom/gameplay matice. |
+| BATCH-04 | Aktivní predikce | E01–E12 | Vstup, forecast, kamera a reset; společné gameplay a deterministické replay ověření. |
+| BATCH-05 | GPU atlas a batching | F06–F07 | Relevantní GPU ownership; společné transfer/performance scénáře. |
+| BATCH-06 | Native CPU renderer a prezentace | G02–G13 | Raster, authority, capture, SDL/GL; společné fixtures a cílená prezentace. |
+| BATCH-07 | Native CPU gameplay integrace | G14–G17 | Skutečná rozhraní G02–G13, nikoli jejich plošná akceptace; lifecycle, dispatch, HUD/input, opt-in. |
+| BATCH-08 | Native CPU lifecycle a parita | G18–G19 | Funkční opt-in G14–G17; společné gameplay, capture, indexed parity a replay. |
+| BATCH-09 | Finální konsolidace | G01, H01–H06 | G01 až po A–F DONE; H po G, finální matice na integrované revizi. |
+
+Pořadí není sériová fronta. Implementátor prioritně dokončuje BATCH-07, akceptační agent souběžně BATCH-01 až BATCH-05 a dostupné G kontroly podle skutečných závislostí a aktuálních stavů. Ostatní ID zůstávají platná; při reopen či nové práci přiřadit k nejbližšímu funkčnímu balíku. Při blokované části pokračovat zbytkem balíku a následně dalším nezávislým balíkem. Nečekat na CI. Předání a evidence po funkčním celku, nikoli po jednotlivém ID; jednotlivé bezpečné commity jsou povoleny, drahé CI seskupovat. Claims uvádějí balík, skutečně převzatá ID, cesty a base SHA; existující claims nepřebírat bez koordinace. Všechna původní kritéria, finální brány a omezení zůstávají závazná.
+
 ## Milestones
 
 | Etapa | Priorita | Progres | Výsledek |

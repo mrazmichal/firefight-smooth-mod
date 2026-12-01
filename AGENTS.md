@@ -42,6 +42,15 @@
 - Update counts, next actionable ID and any blockers in the same ledger. Keep architecture/strategy documents as references; no competing task queues or per-commit diaries.
 - End each work cycle with concise actual changes, verification results/pending items, and the next step. Do not claim execution if only source inspection or remote edits were possible.
 
+## Mandatory batch-oriented autonomous execution
+
+- The execution unit is a functional batch from implementation_plan.md, not an individual checklist ID. Prefer 5–15 related IDs; smaller batches only for actual dependencies, isolation, significant risk or a small remaining scope.
+- Each agent owns one coherent active batch (multiple related IDs) at a time under the existing concurrency protocol. Claim batch name, actual IDs, paths and base SHA; coordinate existing claims before expanding scope. Complete all safe actionable work in that batch, including related donor integration, repairs and checks, before handoff.
+- Do not stop or return control merely because one ID is complete, a commit was created, CI was requested or a partial result arrived. If part of a batch is blocked, finish independent items and automatically continue to the next safe batch without asking the user.
+- Group edits, evidence reconciliation and verification by feature/scenario. Prefer shared focused checks and expensive CI at batch boundaries, with earlier checks only when actual risk or dependencies require them. Multiple reviewable commits within a batch are allowed; never wait for CI or duplicate runs.
+- Update the live ledger at batch claim/handoff and meaningful evidence changes, maintaining individual IDs, criteria, evidence, status and counts. Report batch-level progress with individual unresolved criteria; reuse sufficient evidence, never turn partial or pending results into PASS.
+- Stop only at session budget exhaustion, when no safe actionable work remains, or when user intervention is genuinely necessary. All existing safety, architecture, acceptance, concurrency and final-gate rules remain mandatory.
+
 ## Documentation and implementation plan maintenance
 
 - Keep active plans concise, current and actionable. They are current-state checklists, not development journals; Git, test code and CI retain historical details.
