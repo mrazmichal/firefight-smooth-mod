@@ -60,7 +60,7 @@ jobs:
         run: |
           result=0
           for scenario in restart death; do
-            xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --timeout 180 --restart-output "diagnostics/desktop-$scenario" || result=1
+            xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --debugger --timeout 180 --restart-output "diagnostics/desktop-$scenario" || { result=1; cat "diagnostics/desktop-$scenario/restart.log"; }
           done
           exit "$result"
       - name: Diagnose native level1 replay
