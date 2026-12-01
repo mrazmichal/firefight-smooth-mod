@@ -200,6 +200,8 @@ int main() {
     auto physical=ScopedRenderTarget::cpuPresentation(picture);
     require(!physical.aliases(picture));
     rejects([&]{ScopedRenderTarget::legacyRead(physical);});
+    rejects([&]{ScopedRenderTarget::capture(physical);});
+    rejects([&]{ScopedRenderTarget::capturePhysical(physical);});
     rejects([&]{ScopedRenderTarget::legacyWrite(picture);});
     SurfaceView work(std::make_shared<SurfaceStorage>(2,2,2));
     Command workRect(Operation::rectangle,work);

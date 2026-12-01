@@ -662,7 +662,7 @@ public:
       current_->root_.validate();
       return current_->backend_.captureView(view);
     }
-    const auto* src=view.cpuRead();
+    const auto* src=legacyRead(view);
     std::vector<uint8_t> out(size_t(view.rect.w)*view.rect.h);
     for(int y=0;y<view.rect.h;++y)
       std::memcpy(out.data()+size_t(y)*view.rect.w,
