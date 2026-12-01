@@ -8,7 +8,7 @@ import unittest
 class IndexedAcquisitionTest(unittest.TestCase):
     def test_acquisition(self):
         source = (Path(__file__).resolve().parents[1] / "source/engine/1sp/1sp_vdrv.cpp").read_text()
-        start = source.index("static void acquire_indexed_backend()")
+        start = source.index("static void acquire_indexed_backend(")
         helper = source[start:source.index("\n}", start)+2]
         stubs = r"""
 #include <cassert>
@@ -35,7 +35,7 @@ static ff_render::Surface indexed_root,native_root;
 static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
 static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
-static int width=640,height=400,refreshes=0;
+static int refreshes=0;
 static bool native=false,drawable=true;
 struct Cmd_line {
     static int get_int(const char* key,int) { return std::string(key)=="gpu_atlas" || std::string(key)=="gpu_batch"; }
@@ -43,7 +43,7 @@ struct Cmd_line {
 #define MESSAGE(...) ((void)0)
 static bool native_indexed() { return native; }
 static bool refresh_native_target(int w,int h) {
-    assert(w==width && h==height && indexed_backend && indexed_root.storage==&token);
+    assert(w==640 && h==400 && indexed_backend && indexed_root.storage==&token);
     ++refreshes;
     if(!drawable) return false;
     native_root.storage=&physical;
@@ -56,7 +56,7 @@ static bool refresh_native_target(int w,int h) {
         driver = r"""
 static void reject() {
     bool caught=false;
-    try { acquire_indexed_backend(); } catch(const std::logic_error&) { caught=true; }
+    try { acquire_indexed_backend(640,400); } catch(const std::logic_error&) { caught=true; }
     assert(caught);
 }
 static void retire() {
@@ -65,7 +65,7 @@ static void retire() {
 int main() {
     reject();
     indexed_root.storage=&token;
-    acquire_indexed_backend();
+    acquire_indexed_backend(640,400);
     assert(indexed_backend->atlas && indexed_backend->batch && indexed_backend->begins==1);
     assert(indexed_binding && !native_backend && refreshes==0);
     auto* owner=indexed_backend.get();
@@ -77,7 +77,7 @@ int main() {
     assert(!indexed_backend);
     native_root={};
     native=true;
-    acquire_indexed_backend();
+    acquire_indexed_backend(640,400);
     assert(native_backend && indexed_binding && refreshes==1 && indexed_root.storage==&token);
     retire();
     drawable=false;

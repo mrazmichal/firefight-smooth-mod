@@ -380,7 +380,7 @@ static bool refresh_native_target(int picture_w,int picture_h)
   return true;
 }
 
-static void acquire_indexed_backend()
+static void acquire_indexed_backend(int picture_w,int picture_h)
 {
   if(!indexed_root.storage || indexed_backend || indexed_binding || native_backend || native_root.storage)
     throw std::logic_error("indexed acquisition requires a logical root and no existing GPU owners");
@@ -390,7 +390,7 @@ static void acquire_indexed_backend()
   if(batch) MESSAGE("experimental GPU sprite batching active");
   if(atlas) MESSAGE("experimental GPU sprite atlas active");
   if(native_indexed()) {
-    if(!refresh_native_target(width,height))
+    if(!refresh_native_target(picture_w,picture_h))
       throw std::logic_error("native indexed renderer requires positive drawable");
     MESSAGE("experimental native indexed GPU scene active");
   } else {
@@ -474,7 +474,7 @@ void    VD_sdl::init(int x, int y)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
-    acquire_indexed_backend();
+    acquire_indexed_backend(width,height);
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,Video::mode_flag);
     MESSAGE("strict indexed GPU scene active");
   } else {
