@@ -71,10 +71,25 @@ int main() {
     session.endFrame(true);
     require(session.restoreLegacy(picture));
     require(picture.cpuRead()[1]==9 && picture.cpuRead()[4]==0);
+    require(!session.restoreLegacy(picture));
     require(!session.prepare(picture,8,4));
+    require(session.beginFrame(picture,8,4,5));
+    require(ScopedRenderTarget::cpuPresentation(picture).aliases(physical));
+    rejects([&]{session.beginFrame(picture,8,4);});
+    rejects([&]{session.restoreLegacy(picture);});
+    rejects([&]{ScopedRenderTarget::legacyWrite(physical.subview({0,0,1,1}));});
+    session.endFrame(false);
+    require(!session.restoreLegacy(picture));
+    require(session.beginFrame(picture,8,4,6));
+    session.endFrame(true);
     require(!session.beginFrame(picture,0,4));
+    require(!session.restoreLegacy(picture));
     require(session.prepare(picture,12,6));
+    require(session.beginFrame(picture,12,6,7));
+    require(!ScopedRenderTarget::cpuPresentation(picture).aliases(physical));
     session.reset();
+    require(!ScopedRenderTarget::active());
+    require(!session.restoreLegacy(picture));
   }
   {
     SurfaceView v(std::make_shared<SurfaceStorage>(6,1,8));
