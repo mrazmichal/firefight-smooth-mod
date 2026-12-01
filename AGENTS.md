@@ -19,6 +19,7 @@ Full former rules: [docs/agents-reference.md](docs/agents-reference.md) (read on
 ## CI
 
 - Day to day: `[ci]` in the commit message (Linux GCC build, CTest, GL smoke) and the standalone fixtures. Gameplay lifecycle suite: `[ci-gameplay]`. `[ci-windows]`, `[ci-macos]`, `[ci-web]` only for a specific risk.
+- Render parity is mandatory only in pairs: Legacy CPU = Strict GPU and Native CPU = Native GPU (byte-exact, smooth 0/1/2); Native GPU vs Legacy CPU is informational, 1 px tolerance on object edges.
 - `[full-ci]` (all platforms) once, before the merge (H04). `[gpu-parity]`, `[gpu-browser]`, `[gpu-zoom]` only at a feature boundary.
 - Don't poll or sleep on CI, don't dispatch duplicates, don't cancel others' runs. Web previews are throttled to one per 20 minutes.
 - Before requesting CI, check recent runs for the same SHA and reuse valid evidence.
