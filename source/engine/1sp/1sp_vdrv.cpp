@@ -1,3 +1,4 @@
+#include "1sp_native_cpu.h"
 #include "1sp_viewport.h"
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
@@ -80,6 +81,7 @@ static ff_render::SurfaceView indexed_root;
 static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
 // Per-acquired-frame presentation state, never serialized into game input.
+static ff_render::NativeCpuSession native_cpu_session;
 static int native_frame_zoom=100;
 static bool native_world_aim=false;
 void Video::native_world_input(bool aiming) noexcept { native_world_aim=aiming; }
@@ -652,6 +654,7 @@ void    VD_sdl::init(int x, int y)
 
 void    VD_sdl::quit(int changemode)
 {
+  native_cpu_session.reset();
   context_redraw_pending=false;
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.

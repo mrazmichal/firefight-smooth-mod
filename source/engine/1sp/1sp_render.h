@@ -596,14 +596,36 @@ public:
   static const uint8_t* legacyRead(const SurfaceView& view) {
     if(owns(view) || (current_ && current_->physical_.storage &&
                      view.aliases(current_->physical_)))
-      throw std::logic_error("raw read of bound GPU picture");
+      throw std::logic_error("raw read of bound visual picture");
     return view.cpuRead();
   }
   static uint8_t* legacyWrite(const SurfaceView& view) {
     if(owns(view) || (current_ && current_->physical_.storage &&
                      view.aliases(current_->physical_)))
-      throw std::logic_error("raw write of bound GPU picture");
+      throw std::logic_error("raw write of bound visual picture");
     return view.cpuWrite();
+  }
+  static uint8_t sample(const SurfaceView& view,int x,int y) {
+    view.validate();
+    if(!contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
+      throw std::out_of_range("visual sample");
+    if(nativeCpuOwns(view)) return current_->backend_.sampleView(view,x,y);
+    return legacyRead(view)[size_t(y)*view.storage->stride()+x];
+  }
+  static SurfaceView cpuPresentation(const SurfaceView& view) {
+    view.validate();
+    if(!nativeCpuOwns(view)) throw std::logic_error("no native CPU presentation target");
+    return current_->backend_.cpuPresentationView(view);
+  }
+  static Rect physicalCaptureBounds(const SurfaceView& view) {
+    view.validate();
+    if(nativeCpuOwns(view)) return current_->backend_.captureBounds(view);
+    return {0,0,view.rect.w,view.rect.h};
+  }
+  static std::vector<uint8_t> capturePhysical(const SurfaceView& view) {
+    view.validate();
+    if(nativeCpuOwns(view)) return current_->backend_.capturePhysicalView(view);
+    return capture(view);
   }
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {

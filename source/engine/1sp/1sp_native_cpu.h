@@ -136,6 +136,7 @@ public:
       throw std::logic_error("invalid native point sample");
     const auto p=project((int64_t(view.rect.x)+x)*65536+32768,
                          (int64_t(view.rect.y)+y)*65536+32768,0,0);
+    if(p.x<0 || p.y<0 || p.x>=int64_t(root_.rect.w)*65536 || p.y>=int64_t(root_.rect.h)*65536) throw std::out_of_range("native sample outside physical target");
     return root_.cpuRead()[size_t(p.y/65536)*root_.storage->stride()+size_t(p.x/65536)];
   }
   // Existing Screen::capture and diagnostic consumers expect picture-sized

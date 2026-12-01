@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 52; TODO: 19; IN_PROGRESS: 1; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 27; DEFERRED: 0.
-- Implementační progres: 81/101 (80.2 %).
+- Celkem: 101 kroků; DONE: 52; TODO: 15; IN_PROGRESS: 4; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 28; DEFERRED: 0.
+- Implementační progres: 82/101 (81.2 %).
 - Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2, nezávislá implementace a opt-in testy mohou běžet souběžně s akceptací A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
@@ -270,12 +270,12 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | G03 | VERIFYING | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | Převzat donor 6396392: bounded RLE, pixel-center sampling, LUT a ordered shadow; explicitní CPU-only view-local geometry oddělená od GPU kontraktu. Donor fixtures adaptovány; CI vyžádáno, výsledek zatím nedoložen. G02 širší kontrakt zůstává otevřený. |
 | G04 | VERIFYING | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | Donor fractional rectangle/glyph/LUT and adapted fixture. CI pending. |
 | G05 | VERIFYING | Převzít snapshot copy a sampled LUT | 1sp_render.h | Aliasy a source identity, nearest sampling a pořadí ověřeny. | Donor fractional copy/sampled LUT and overlap fixture. CI pending. |
-| G06 | TODO | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | — |
+| G06 | VERIFYING | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | Ordered shadow donor raster and overlap/invalid source fixtures already ported in G03; acceptance pending. |
 | G07 | VERIFYING | Integrovat NativeCpuTarget | 1sp_native_cpu.h | Fyzická allocation, root identity, nested clip, projected command fixtures. | Donor NativeCpuTarget adapted to current CPU geometry and isolated scope; projection fixture. CI pending. |
-| G08 | IN_PROGRESS | Integrovat NativeCpuSession | 1sp_native_cpu.h, 1sp_vdrv.cpp | Reuse, resize transaction, zero-size a teardown fixtures. | NativeCpuSession donor core and isolated fixture ported; driver 1sp_vdrv.cpp integration remains. |
-| G09 | TODO | Sjednotit scoped authority | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | CPU/GPU scope jsou výlučné; nezávislé work/collision plochy fungují. | — |
-| G10 | TODO | Integrovat point sampling a capture | 1sp_scr2.cpp, 1sp_render.h | Logická a fyzická capture, bounds, packed screenshot; žádné stale reads. | — |
-| G11 | TODO | Auditovat raw přístupy a FLC handoff | Screen, FLC, game.cpp | Všechny native visual raw accesses migrovány či explicitně zdůvodněny; guard test. | — |
+| G08 | IN_PROGRESS | Integrovat NativeCpuSession | 1sp_native_cpu.h, 1sp_vdrv.cpp | Reuse, resize transaction, zero-size a teardown fixtures. | Driver owns isolated session and resets it at teardown; frame acquisition/presentation integration still pending. |
+| G09 | IN_PROGRESS | Sjednotit scoped authority | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | CPU/GPU scope jsou výlučné; nezávislé work/collision plochy fungují. | Exclusive native CPU scope and independent work surface fixture; Screen call-site audit remains. |
+| G10 | IN_PROGRESS | Integrovat point sampling a capture | 1sp_scr2.cpp, 1sp_render.h | Logická a fyzická capture, bounds, packed screenshot; žádné stale reads. | Scoped point sample, physical bounds/capture and BMP integration; remaining Screen point-read migration pending. |
+| G11 | IN_PROGRESS | Auditovat raw přístupy a FLC handoff | Screen, FLC, game.cpp | Všechny native visual raw accesses migrovány či explicitně zdůvodněny; guard test. | Raw access guard covers native logical and physical surfaces; full FLC/game call-site audit remains. |
 | G12 | TODO | Integrovat SDL prezentaci | 1sp_vdrv.cpp | Physical indexed/ARGB target, resize a skutečné submission; bez legacy upscale. | — |
 | G13 | TODO | Integrovat GL prezentaci | 1sp_gl.cpp/.h | Physical CPU upload a palette resolve, správná velikost a obnova kontextu. | — |
 | G14 | TODO | Napojit frame lifecycle | game.cpp, 1sp_vdrv.cpp | Clear, draw, capture, present, release v jednom scope; restore jen dokončený frame. | — |
