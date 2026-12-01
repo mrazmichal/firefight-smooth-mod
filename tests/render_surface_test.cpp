@@ -102,6 +102,35 @@ int main() {
     c.op=Operation::sampledEffect; c.sourceArea={1,0,1,1}; c.lut.resize(256,7);
     cpu.execute(c); require(v.cpuRead()[1]==7 && v.cpuRead()[4]==7);
   }
+  // G07: nested view and explicit clip at noninteger physical scale.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,4,6));
+    NativeCpuTarget target(picture,7,5);
+    require(target.view().rect.w==7 && target.view().rect.h==5);
+    require(!target.view().aliases(picture));
+    std::memset(target.view().cpuWrite(),3,35);
+    auto nested=picture.subview({1,1,3,3}).subview({1,0,2,2});
+    Command rect(Operation::rectangle,nested);
+    rect.area={0,0,2,2}; rect.clip={0,0,1,2}; rect.color=17;
+    target.execute(rect);
+    // Independent pixel-center oracle: logical [2,3) x [1,3).
+    for(int y=0;y<5;++y) for(int x=0;x<7;++x) {
+      const bool covered=(2*x+1)*4>=2*2*7 && (2*x+1)*4<2*3*7 &&
+                         (2*y+1)*4>=2*1*5 && (2*y+1)*4<2*3*5;
+      require(target.view().cpuRead()[y*7+x]==(covered?17:3));
+    }
+    auto before=target.capturePhysicalView(picture);
+    SurfaceView foreign(std::make_shared<SurfaceStorage>(4,4,6));
+    Command bad(Operation::rectangle,foreign);
+    bad.area={0,0,4,4}; bad.color=42;
+    rejects([&]{target.execute(bad);});
+    rejects([&]{target.capturePhysicalView(foreign);});
+    rejects([&]{target.cpuPresentationView(nested);});
+    rect.clip={0,0,3,2};
+    rejects([&]{target.execute(rect);});
+    require(target.capturePhysicalView(picture)==before);
+    for(int i=0;i<24;++i) require(picture.storage->cpuRead()[i]==0);
+  }
   // G05: independent source identity, scaled nearest sampling, snapshot and LUT order.
   {
     SurfaceView src(std::make_shared<SurfaceStorage>(5,2,7));
