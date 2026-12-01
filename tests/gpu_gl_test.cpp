@@ -926,6 +926,55 @@ static int native_cpu_gpu_fractional_parity()
   return 0;
 }
 
+static int native_cpu_gpu_sprite_parity()
+{
+  using namespace ff_render;
+  SurfaceView logical(std::make_shared<SurfaceStorage>(19,13,21));
+  SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 240;
+  for(int mirror: {0,2}) {
+    NativeCpuSession session;
+    if(!session.beginFrame(logical,19,13,11)) return 241;
+    GpuBackend gpu; gpu.begin(physical,11);
+    CpuBackend cpu;
+    Command c(Operation::sprite,logical);
+    c.asset=0x6ffff900; c.revision=1; c.artworkType=0x100;
+    c.rows=2; c.scale=1; c.area={0,0,2,2}; c.mirror=mirror;
+    c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+    c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
+    c.cpuX16=86016; c.cpuY16=143360; c.w16=7*65536; c.h16=5*65536;
+    c.texelWidth=2; c.clip={2,3,6,5};
+    ScopedRenderTarget::execute(c,cpu);
+    Command g=c; g.destination=physical; g.coordinates=Coordinates::parity;
+    g.cpuFractionalGeometry=false;
+    const ff_gpu::NativeSpriteGeometry geometry{86016,143360,7,5,{2,3,6,5}};
+    if(!apply_native_sprite_geometry(g,viewport,geometry)) return 242;
+    gpu.execute(g);
+    const auto a=ScopedRenderTarget::capturePhysical(logical), b=gpu.capture();
+    gpu.end(); session.endFrame(false);
+    if(a.size()!=247 || b.size()!=247) return 243;
+    for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
+      const double sx=(x+0.5-1.3125)*2/7;
+      const double sy=(mirror?7.1875-y-0.5:y+0.5-2.1875)*2/5;
+      unsigned expected=11;
+      if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
+        if(sy<1) expected=sx<1?0:7;
+        else if(sx>=1) expected=9;
+      }
+      const size_t offset=size_t(y)*19+x;
+      if(a[offset]!=expected || b[offset]!=expected) {
+        std::cerr<<"sprite parity mirror="<<mirror<<" pixel "<<x<<","<<y
+                 <<" CPU="<<unsigned(a[offset])<<" GPU="<<unsigned(b[offset])
+                 <<" oracle="<<expected<<"\n";
+        return 244;
+      }
+    }
+    vd_gl_asset_invalidate(c.asset,6);
+  }
+  return 0;
+}
+
 static int native_logical_commands()
 {
   using namespace ff_render;
@@ -2202,6 +2251,7 @@ int main(int argc, char** argv)
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_cpu_gpu_parity(); if(result) std::cerr<<"native_cpu_gpu_parity failed: "<<result<<"\n"; }
     if (!result) { result=native_cpu_gpu_fractional_parity(); if(result) std::cerr<<"native_cpu_gpu_fractional_parity failed: "<<result<<"\n"; }
+    if (!result) { result=native_cpu_gpu_sprite_parity(); if(result) std::cerr<<"native_cpu_gpu_sprite_parity failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
