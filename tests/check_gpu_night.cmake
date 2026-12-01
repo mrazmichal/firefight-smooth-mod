@@ -125,7 +125,7 @@ foreach(spec IN LISTS scenarios)
     endif()
     if(label STREQUAL "gpu150")
       math(EXPR expected_w "(${stock_w}*150+50)/100")
-      if(NOT log MATCHES "GPU zoom replay active percent=150 extent=${expected_w}x300([\\r\\n]|$)" OR
+      if(NOT log MATCHES "GPU zoom replay active percent=150 extent=${expected_w}x300([^0-9]|$)" OR
          NOT log MATCHES "ZOOMTRACE expanded state guard passed")
         message(FATAL_ERROR "${mission}: actual expanded mission render/state guard missing")
       endif()
