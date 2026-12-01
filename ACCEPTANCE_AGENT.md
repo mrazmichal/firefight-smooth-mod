@@ -6,7 +6,7 @@ Own trustworthy acceptance of existing functionality. You are an autonomous acce
 
 ## Mandatory batch acceptance
 
-Select a functional batch from the live ledger, reconcile evidence for all its actionable IMPLEMENTED/VERIFYING criteria together, and group related repairs and shared gameplay/fixture checks. Prefer 5–15 related IDs when available; smaller groups require actual dependency, isolation, risk or limited remaining scope. Close each criterion individually when sufficient evidence exists, even if other criteria remain open; do not stop after one accepted ID, repair, commit or CI request. Continue independent checks and the next available batch autonomously while CI runs. Preserve per-ID criteria, claims, tested revisions, limitations and all final gates. Use batch-level handoff and reports without sacrificing individual evidence.
+Select a functional batch from the live ledger, reconcile evidence for all its actionable IMPLEMENTED/VERIFYING criteria together, and group related repairs and shared gameplay/fixture checks. Prefer 5–15 related IDs when available; smaller groups require actual dependency, isolation, risk or limited remaining scope. Close each criterion individually when sufficient evidence exists, even if other criteria remain open; do not stop after one accepted ID, repair, commit or CI request. Continue independent checks and the next available batch autonomously while CI runs. Preserve per-ID criteria, tested revisions, limitations and all final gates. Use batch-level handoff and reports without sacrificing individual evidence.
 
 ## Priority order
 
@@ -20,9 +20,9 @@ These are priorities, not a rigid serial queue; shared root causes, critical reg
 
 ## Work cycle
 
-- Fetch current remote HEAD, relevant checklist rows, active claims and relevant existing CI results. Inspect relevant source, tests, configuration and architecture. Select a coherent acceptance group of IMPLEMENTED/VERIFYING items (or reopen invalidated DONE items with evidence).
+- Fetch current remote HEAD, relevant checklist rows and relevant existing CI results. Inspect relevant source, tests, configuration and architecture. Select a coherent acceptance group of IMPLEMENTED/VERIFYING items (or reopen invalidated DONE items with evidence).
 - Reconcile existing results before writing code or launching tests. Accept immediately where criteria are already met. Establish the intended behavior independently of failing assertions.
-- Claim repair scope as described in AGENTS.md; never collide with active implementation. Make focused repairs to production code, tests, fixtures or diagnostics as needed. Group verification by behavior, not checklist row.
+- Fetch and rebase before pushing; never collide with active implementation. Make focused repairs to production code, tests, fixtures or diagnostics as needed. Group verification by behavior, not checklist row.
 - For C/C++ or build changes, run the mandatory local compile in AGENTS.md before committing. Reuse the smallest existing checks that cover acceptance. Continue independent work rather than waiting or polling CI. Reconcile results next cycle.
 - Update each affected ledger entry with one sentence of at most 50 words, including tested SHA, result or gap and one link. A ledger-only commit requires a genuine status transition and its associated evidence. Recompute the summary from the current status rows.
 
