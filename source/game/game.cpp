@@ -741,6 +741,9 @@ void Game::render_frame(int stepped)
     lifecycle_presented_state=lifecycle_drawn_state;
     const char* state=lifecycle_drawn_state==2?"menu":lifecycle_drawn_state==1?"paused":"gameplay";
     MESSAGE("LIFECYCLETRACE %s-present %d",state,Pilot::get_level());
+    if(lifecycle_drawn_state==0)
+      MESSAGE("LIFECYCLEBACKENDTRACE gameplay backend=%s",
+        (char*)vd_sdl_presentation_submission_backend());
     if(mission_transition_test && lifecycle_drawn_state==0)
       MESSAGE("MISSIONTRANSITIONTRACE gameplay-present %d backend=%s",
         Pilot::get_level(),(char*)vd_sdl_presentation_submission_backend());

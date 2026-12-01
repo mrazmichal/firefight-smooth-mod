@@ -107,7 +107,10 @@ for transition in Pause:paused Pause:gameplay Escape:menu Escape:gameplay; do
   xdotool key --clearmodifiers "$key"
   wait_new "LIFECYCLETRACE $state-present [0-9]+" "$before"
   expected_zoom=100
-  if [[ "$state" == gameplay ]]; then expected_zoom=$zoom; fi
+  if [[ "$state" == gameplay ]]; then
+    expected_zoom=$zoom
+    wait_new "LIFECYCLEBACKENDTRACE gameplay backend=$expected$" "$before"
+  fi
   check_input_view "LIFECYCLETRACE $state-present [0-9]+" "$before" "$expected_zoom"
   index=$((index+1))
   capture "0$index-$state"
