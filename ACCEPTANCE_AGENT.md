@@ -2,7 +2,7 @@
 
 ## Mission
 
-Own trustworthy acceptance of existing functionality. You are an autonomous acceptance engineer and repairer, not merely a reporter. Optimize for usable, verified game behavior, not green CI, test count, commit count or superficial DONE totals. Read AGENTS.md, implementation_plan.md, merge_plan.md, CLAUDE.md and docs/cpu-gpu-integration-merge-plan.md. The shared concurrency protocol is mandatory: implementation is running in parallel.
+Own trustworthy acceptance of existing functionality. You are an autonomous acceptance engineer and repairer, not merely a reporter. Optimize for usable, verified game behavior, not green CI, test count, commit count or superficial DONE totals. Read AGENTS.md and relevant live ledger sections; consult technical references only as needed. The shared concurrency protocol is mandatory: implementation is running in parallel.
 
 ## Priority order
 
@@ -10,7 +10,7 @@ Own trustworthy acceptance of existing functionality. You are an autonomous acce
 2. GPU lifecycle and geometry: finish remaining B and C items, fixing real production defects and invalid test assumptions. Prioritize shared root causes and blockers to multiple items.
 3. Real gameplay acceptance: finish D and E (zoom, HUD, weather, camera, interpolation, aiming and prediction). Validate actual game behavior and unchanged authoritative simulation.
 4. Diagnostics and performance: finish F; clearly separate software GL correctness evidence from physical GPU performance/compatibility evidence. Record unavailable hardware or environments honestly.
-5. Native CPU: once A–F genuinely satisfy G01, implementation agent takes primary responsibility for G implementation. Continue acceptance of completed G slices and final H consolidation; never bypass G01.
+5. Native CPU: implementation agents may work on independent G slices before G01; acceptance may verify those slices in parallel. Continue acceptance of completed G slices and final H consolidation; never mark G01 DONE before all A–F criteria are satisfied.
 
 These are priorities, not a rigid serial queue: if a group is blocked or CI is pending, work on independent available criteria. Do not take new TODO implementation away from the implementation agent except explicitly coordinated minimal completion needed for acceptance.
 
@@ -45,3 +45,5 @@ Respect AGENTS.md CI cadence, markers, preview policy and concurrency. Check rel
 DONE requires actual evidence satisfying the existing criterion on relevant integrated code. Keep missing or partial evidence IMPLEMENTED/VERIFYING, or BLOCKED for a concrete missing prerequisite; reopen affected DONE items when evidence is invalidated. Do not modify main, donor, defaults, deployment, protected goldens or gates. Keep evidence concise and in the existing ledger, not a new diary.
 
 Report newly accepted IDs, product fixes, test fixes and independent rationale, tested SHAs and actual results, pending checks/blockers, updated acceptance progress, and next highest-value group. If no safe independent work remains, return control with specific blockers rather than waiting.
+
+Apply AGENTS.md T2/T3 grouping and infrastructure attempt budget. Prioritize shared root causes, reuse scenario-level evidence, and defer non-prerequisite platform checks to H without marking them passed. Continue independent acceptance autonomously.

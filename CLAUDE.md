@@ -177,3 +177,7 @@ Modules are mostly static-class singletons with `init`/`quit`. Each header auto-
   - The target names (`hires = …sph`) are still required in the manifests, but the files are never read or written.
 - **Music:** song number N in `data/!global/missions.tdf` (`headersong`, `footersong`, `songs`, `netsongs`) means `music/track{N+1:02}.flac`. The original engine skipped the CD's data track. Mission songs loop; the mission screen's `headersong` plays once.
 - **Platform-bound code to replace:** none; every driver is on SDL2 or ENet.
+
+## Integration execution policy
+
+For cpuGpuIntegrationMerge, AGENTS.md and the live ledger are authoritative for scheduling, parallel claims, T1/T2/T3 verification and infrastructure budgets. Consult this technical reference only for relevant subsystems. Independent Native CPU work may precede G01 acceptance; preserve defaults and all original technical criteria.

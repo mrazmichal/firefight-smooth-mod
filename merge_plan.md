@@ -193,3 +193,7 @@ Porovnány obě větve, seznamy změněných souborů, integrační plány a vyb
 - [CPU plán](https://github.com/mrazmichal/firefight-smooth-mod/blob/6396392/docs/cpu-integration-plan.md)
 - [CPU zdrojová revize](https://github.com/mrazmichal/firefight-smooth-mod/tree/6396392a4a5d0bf94e277a3ca3b03ee8bca44113)
 - [Auditovaná cílová revize](https://github.com/mrazmichal/firefight-smooth-mod/tree/0a84c3697dd2cbd57d7a4a48411c79557ebcec37)
+
+## Current execution policy
+
+AGENTS.md and the live ledger govern scheduling: independent Native CPU slices may proceed alongside A–F acceptance when actual dependencies exist. Prefer compatible coherent donor components and focused adapters, never wholesale merge. All original acceptance criteria remain mandatory for final integrated approval.

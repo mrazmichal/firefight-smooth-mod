@@ -2,7 +2,7 @@
 
 ## Start here (ChatGPT, Codex and other agents)
 
-1. Read [implementation_plan.md](implementation_plan.md), the single live task/status ledger; [merge_plan.md](merge_plan.md), the donor extraction strategy; [the CPU + GPU architecture plan](docs/cpu-gpu-integration-merge-plan.md); and [CLAUDE.md](CLAUDE.md), the technical reference. Historical plans do not define current task order.
+1. Read AGENTS.md and your role instructions at session start; read the live ledger summary, active claims and relevant IDs/dependencies. Consult merge_plan.md, architecture and CLAUDE.md only for relevant subsystems. Reload instructions when their blobs change. Historical plans do not define current task order.
 2. At every new session fetch current HEAD and checklist; inspect current source and any relevant local instructions. Never rely on stale conversation state.
 3. Work only on cpuGpuIntegrationMerge, with pinned donor 6396392 and common ancestor df3491a. No changes to main, donor, defaults, deployment or goldens without explicit authorization. No wholesale merge or mass cherry-pick.
 
@@ -23,11 +23,11 @@
 ## Concurrent work (both agents)
 
 - Use separate local worktrees/checkouts if available, with isolated build outputs and preferences. The only integration/push target is cpuGpuIntegrationMerge; local temporary branches are allowed solely for isolation. Never force-push, reset another agent's work, or overwrite remote changes.
-- The implementation agent owns the single IN_PROGRESS slot for new implementation. The acceptance agent works on IMPLEMENTED/VERIFYING items without taking that slot; record a short `Acceptance active: <IDs>; <paths>; <base SHA>` claim in the existing Evidence fields before overlapping-risk edits. Implementation agent records its active slice and relevant paths in its IN_PROGRESS evidence. Claims are coordination hints, not proof or a new status. Remove your claim when handing off or finishing; if ownership is unclear, choose independent work and report the collision.
-- At each cycle start and immediately before editing/committing/pushing, refresh remote HEAD, current checklist, role instructions and active claims. Do not edit the other agent's active IDs or overlapping source/test paths without coordination. If a necessary repair overlaps, record the dependency and work on another group; no passive waiting.
+- Each implementation agent may own one coherent IN_PROGRESS slice (multiple IDs); multiple disjoint slices are allowed. Start with at most two implementation and two acceptance agents; coordinate expansion explicitly. The acceptance agent works on IMPLEMENTED/VERIFYING items without claiming new implementation; record a short `Acceptance active: <IDs>; <paths>; <base SHA>` claim in the existing Evidence fields before overlapping-risk edits. Implementation agent records its active slice and relevant paths in its IN_PROGRESS evidence. Claims are coordination hints, not proof or a new status. Remove your claim when handing off or finishing; if ownership is unclear, choose independent work and report the collision.
+- At each cycle start and immediately before editing/committing/pushing, refresh remote HEAD, relevant checklist rows and active claims; reload role instructions if changed. Do not edit the other agent's active IDs or overlapping source/test paths without coordination. If a necessary repair overlaps, record the dependency and work on another group; no passive waiting.
 - Commit small coherent changes. Before publishing, integrate latest remote changes, inspect overlapping diffs, and revalidate affected evidence. Use normal fast-forward pushes or a non-forced ref update with expected HEAD; if rejected, refresh and reapply only your changes. Never publish a stale whole-file checklist. Merge by stable ID, preserve other agent's evidence and recompute totals/milestones/next actionable ID from the merged ledger. If a semantic conflict cannot be safely resolved, report it and leave the remote intact.
 - Before requesting CI, inspect queued/running and recent completed runs for relevant SHA, scope and inputs. Reuse valid evidence and avoid duplicate dispatches across roles. Do not cancel the other agent's CI. Keep tested SHA distinct from current HEAD.
-- An acceptance repair can invalidate earlier evidence; reopen only affected criteria with rationale. A new commit alone does not invalidate unrelated evidence. G01 must be genuinely satisfied on integrated code before G work starts.
+- An acceptance repair can invalidate earlier evidence; reopen only affected criteria with rationale. A new commit alone does not invalidate unrelated evidence. Independent G implementation and isolated opt-in tests may start when actual interfaces and prerequisites exist. G01 retains all A–F acceptance requirements before final integrated approval; do not mark it DONE prematurely.
 
 ## Web previews and CI cadence
 
@@ -37,7 +37,7 @@
 
 ## Persistent handoff
 
-- For new implementation mark current ID IN_PROGRESS when starting; acceptance uses existing IMPLEMENTED/VERIFYING states and coordination claims; after implementation record commit/revision, checks actually run and outstanding evidence in implementation_plan.md. Use IMPLEMENTED for code awaiting checks, VERIFYING for submitted checks, DONE only for satisfied acceptance, BLOCKED for real dependencies and DEFERRED for explicitly approved scope deferral.
+- For new implementation mark current slice IDs IN_PROGRESS when starting; acceptance uses existing IMPLEMENTED/VERIFYING states and coordination claims; after implementation record commit/revision, checks actually run and outstanding evidence in implementation_plan.md. Use IMPLEMENTED for code awaiting checks, VERIFYING for submitted checks, DONE only for satisfied acceptance, BLOCKED for real dependencies and DEFERRED for explicitly approved scope deferral.
 - Track test/run URL or ID, tested SHA and result when available. Queued/cancelled/skipped are not passes; a newer run may replace an older one only if it covers the relevant changes. Do not attribute tests on one SHA to unrelated later code.
 - Update counts, next actionable ID and any blockers in the same ledger. Keep architecture/strategy documents as references; no competing task queues or per-commit diaries.
 - End each work cycle with concise actual changes, verification results/pending items, and the next step. Do not claim execution if only source inspection or remote edits were possible.
@@ -50,3 +50,10 @@
 - Use subordinate Markdown headings for exceptional evidence sections within the relevant phase. Preserve unique inventories, reproduction data and architectural decisions; avoid duplicate detail across documents.
 - Remove superseded evidence and resolved blockers unless they have lasting significance. Do not create additional progress diaries or evidence files unless explicitly requested or needed to preserve otherwise unavailable information.
 - Before committing, check heading hierarchy, stable checklist IDs, counts, milestones and acceptance criteria; make sure the next agent can identify actionable work without reading historical logs.
+
+## Throughput and verification policy
+
+- Work autonomously through safe independent slices until the session budget or a real blocker is reached. Prefer compatible donor components with focused adapters; no unrelated refactoring or wholesale merge.
+- T1: focused build/smoke for implementation risk. T2: group functional acceptance by lifecycle, geometry, weather, zoom/HUD, prediction, performance and Native CPU. T3: platform-specific HiDPI/Wayland, physical GPU and full regression matrix primarily in H unless needed earlier for a real dependency. Preserve every original criterion and evidence requirement; unavailable checks remain open, not PASS.
+- For test infrastructure, stop after two unsuccessful focused attempts or roughly 15 minutes, whichever comes first; record classification, reproduction and missing evidence, then switch to independent work. Exception only for a documented shared high-value blocker with a concrete next hypothesis. No retry without new information. Product defects are not subject to this cap.
+- Keep ledger evidence normally 300–500 characters per ID: tested SHA, actual result, CI/artifact link and remaining gap. Preserve unique technical evidence and rationale; consolidate only redundant history. Do not truncate existing unique evidence. Reuse valid scenario-level evidence across criteria. Track completed functional slices, accepted criteria and blockers rather than commit/test counts.

@@ -7,13 +7,13 @@
 - Celkem: 101 kroků; DONE: 52; TODO: 25; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 22; DEFERRED: 0.
 - Implementační progres: 76/101 (75.2 %).
 - Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
-- Aktuální krok: **E11 / akceptace A–F** (G01 až po GPU-first gate). E10 DONE: běžný desktop CPU/GPU opt-in PASS; E11 DONE: CPU/GPU 30/60 FPS gameplay a reset captures PASS; 30 FPS CPU/GPU sidecary korelují pause/menu/focus-loss/refocus s reset trace, 270 snímků/backend; E12 A09 a lokální stav PASS; F02 trace runtime PASS; F01 CPU/GPU runtime producer PASS. A01 je pouze ověřená identita blobů, nikoli build nebo runtime akceptace. B11 context recovery PASS; B09 lifecycle včetně distinct mission PASS; B10 GL/GLES a X11 A→B→A PASS; C03–C05 GL/GLES PASS. C09 midpoint/replay PASS; C15 A09 PASS, vizuální akceptace pending. C08 timed 1080p/1440p GPU gameplay PASS; C14 DONE: CPU/GPU timed cadence 28/28 pětisekundových oken >30 Hz v Xvfb/Mesa; fyzický high-refresh hardware není dostupný; C06 capture 1080/1440/2160 PASS; další forward skupina C07/C13/D04 dle dostupných runtime scénářů.
-- GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2 po akceptaci A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
+- Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
+- GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2, nezávislá implementace a opt-in testy mohou běžet souběžně s akceptací A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
 
 ## Pravidla práce a aktualizace
 
-1. Číst AGENTS.md, instrukce zvolené role, CLAUDE.md a oba nadřazené plány. Při souběhu rolí platí koordinační protokol AGENTS.md; akceptace pracuje s IMPLEMENTED/VERIFYING mimo jediný implementační IN_PROGRESS slot. Pracovat pouze na cílové větvi. Tento seznam je detailní rozpad, nikoli paralelní fronta úkolů; v nadřazeném plánu udržovat jen souhrn milestone.
-2. Implementátor dodržuje pořadí implementace, nikoli pořadí dokončení CI; akceptační agent volí skupiny podle ACCEPTANCE_AGENT.md. Nejvýše jeden IN_PROGRESS, více IMPLEMENTED/VERIFYING současně. Po dokončení kódu pokračovat nejbližším bezpečným krokem, pokud jeho skutečné závislosti existují a výsledek čekajícího testu není nutný. Důvod pokračování zaznamenat pouze při netriviální závislosti nebo riziku. Nepřeskakovat chybějící implementační závislosti; schválené odložení G zůstává výjimkou. Při skutečném blockeru zastavit jen závislou práci.
+1. Číst AGENTS.md a instrukce role; z ledgeru souhrn, claims a relevantní ID. Technické plány podle potřeby. Pracovat pouze na cílové větvi; koordinace podle AGENTS.md.
+2. Implementátor dodržuje pořadí implementace, nikoli pořadí dokončení CI; akceptační agent volí skupiny podle ACCEPTANCE_AGENT.md. Jeden koherentní IN_PROGRESS slice na agenta, více nekolizních slices, více IMPLEMENTED/VERIFYING současně. Po dokončení kódu pokračovat nejbližším bezpečným krokem, pokud jeho skutečné závislosti existují a výsledek čekajícího testu není nutný. Důvod pokračování zaznamenat pouze při netriviální závislosti nebo riziku. Nepřeskakovat chybějící implementační závislosti; nezávislé G lze zahájit před G01. Při skutečném blockeru zastavit jen závislou práci.
 3. Před změnou porovnat aktuální implementaci s donorem. Pokud již splňuje kritéria, nepsat duplicitní kód; doložit a označit DONE.
 4. Stav: TODO = nezačato; IN_PROGRESS = rozpracováno; IMPLEMENTED = kód existuje, akceptace ještě neprošla; VERIFYING = ověřování bylo zadáno a čeká na výsledek; DONE = splněné kritérium a skutečný důkaz; BLOCKED = konkrétní překážka; DEFERRED = výslovně odloženo, nezapočítává se jako hotovo.
 5. Každý řádek má stabilní ID, stav a pole Evidence. Při změně stavu aktualizovat stejný řádek podle pravidel evidence níže; přepočítat souhrn, milestone progres a aktuální ID.
@@ -23,7 +23,7 @@
 
 9. Na začátku pracovního cyklu jednou zkontrolovat dostupné předchozí výsledky CI. Žádné pasivní čekání, polling smyčky ani duplicitní ruční dispatch. Rychlé cílené fixtures automaticky při relevantních změnách; náročné CI a GPU parity spouštět jen podle skutečné potřeby po funkčním celku pomocí značek v commit message podle AGENTS.md. Priorita podle zvolené role: implementátor dokončuje plán, akceptační agent uzavírá doloženou akceptaci a opravuje kód/testy. `[ci]` a výchozí ruční CI znamenají Linux GCC + Mesa software GL; `[ci-windows]`, `[ci-macos]`, `[ci-web]` pouze při konkrétním platformovém riziku. Samostatné GPU parity/zoom/browser kontroly zachovat. `[full-ci]` až při závěrečné konsolidaci H po implementaci, nikoli při průběžných milestone. Historické commity rutinně znovu netestovat, pokud novější evidence pokrývá jejich kritéria. Nové commity nesmí rušit běžící ani čekající CI. Evidovat run ID/URL, testovaný SHA a skutečný stav; cancelled/skipped nejsou PASS. Novější běh může nahradit starší pouze při pokrytí relevantních změn.
 10. Selhání testu nejdřív klasifikovat: potvrzená regrese kódu, chybný/zastaralý test, infrastruktura, nevyjasněné. Ověřit očekávané chování podle kontraktu hry, fixture a konfigurace. Opravit prokázanou relevantní regresi před závislou prací. Chybný test opravit pouze s nezávislým zdůvodněním a zachováním pokrytí; neměnit goldens, neoslabovat assertions ani nevypínat testy jen kvůli zelenému CI. Podezřelé či nesouvisející selhání evidovat a pokračovat bezpečnou nezávislou prací; povinný nevyřešený test není akceptován.
-11. Akceptace etapy zůstává podmíněna důkazy; čekající CI samo o sobě neblokuje implementaci další nezávislé etapy. G01 a finální H mají výslovné akceptační brány. Pokud bezpečná práce nezbývá, zapsat blocker a ukončit pracovní cyklus bez čekání.
+11. Akceptace etapy zůstává podmíněna důkazy; čekající CI samo o sobě neblokuje implementaci další nezávislé etapy. G01 a finální H mají výslovné akceptační brány, nikoli plošný zákaz nezávislé implementace. Pokud bezpečná práce nezbývá, zapsat blocker a ukončit pracovní cyklus bez čekání.
 12. Měřit odděleně implementační progres (IMPLEMENTED + VERIFYING + DONE) a akceptovaný progres (DONE). Kroky čistě ověřovací mohou být VERIFYING bez změny kódu. Aktuální ID je nejbližší bezpečně proveditelný krok; čekající ověření zůstávají viditelná.
 
 ### Pravidla evidence a údržby checklistu
@@ -94,12 +94,12 @@ Výchozí HEAD `b2ba0d9bbef0b3d0effd74d2c52dd7aba0e78040`, donor `6396392a4a5d0b
 | `source/engine/1sp/1sp_flic.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
 | `source/engine/1sp/1sp_flic_decode.h` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
 | `source/engine/1sp/1sp_gl.cpp` | adaptovat | B10, B11, C06, G13 | GPU lifecycle zachovat; CPU upload jen v G. |
-| `source/engine/1sp/1sp_gl.h` | odložit | G13 | Native CPU rozhraní až po G01. |
+| `source/engine/1sp/1sp_gl.h` | odložit | G13 | Native CPU rozhraní podle skutečných závislostí. |
 | `source/engine/1sp/1sp_gpu_geometry.h` | adaptovat | C01–C05 | Porovnat fractional geometry. |
 | `source/engine/1sp/1sp_gpu_rle.h` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
 | `source/engine/1sp/1sp_lev.cpp` | adaptovat | A04, C11, D02, D04 | Bounds gather, kapacita a prezentace bez změn builderů. |
 | `source/engine/1sp/1sp_lreb.cpp` | již přítomno | A01 / A04 / F04 | Shodný Git blob a mode; nepřenášet. |
-| `source/engine/1sp/1sp_native_cpu.h` | odložit | G07, G08 | Native CPU target/session po G01. |
+| `source/engine/1sp/1sp_native_cpu.h` | odložit | G07, G08 | Native CPU target/session podle skutečných závislostí. |
 | `source/engine/1sp/1sp_render.h` | adaptovat | B01–B03, C02–C05, G02–G06, G09 | Společný kontrakt; CPU raster až G. |
 | `source/engine/1sp/1sp_scr1.cpp` | adaptovat | B02, C11, G09, G15 | Canonical dispatch a fractional anchor. |
 | `source/engine/1sp/1sp_scr2.cpp` | adaptovat | B01, B02, G09–G11 | Raw access, capture a scope. |
@@ -265,7 +265,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
-| G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE; rozhodnutí o aktivaci P2 již schváleno uživatelem, do splnění brány nezačínat. | — |
+| G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE před finální integrovanou akceptací; nezávislá G implementace a izolované opt-in testy povoleny dříve při splnění skutečných závislostí. | — |
 | G02 | TODO | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | — |
 | G03 | TODO | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | — |
 | G04 | TODO | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | — |
@@ -307,3 +307,7 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 - Další krok:
 
 Reference: [CPU donor](https://github.com/mrazmichal/firefight-smooth-mod/tree/6396392a4a5d0bf94e277a3ca3b03ee8bca44113), [přehled extrakce](merge_plan.md), [aktivní plán](docs/cpu-gpu-integration-merge-plan.md).
+
+### Procesní pravidla (schválená optimalizace)
+
+T1/T2/T3, limit infrastruktury a koordinace dle AGENTS.md. Evidence běžně 300–500 znaků: SHA, výsledek, odkaz a zbývající mezera; zachovat unikátní důkazy. Platformní kontroly bez přímé závislosti plánovat do H, původní ID a kritéria zůstávají otevřená do doložení. G01 je akceptační brána, nikoli předpoklad všech G02–G19; před každým slice ověřit skutečné rozhraní a závislosti.
