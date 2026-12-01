@@ -33,7 +33,7 @@ jobs:
             "-DFIREFIGHT=$PWD/build/linux-gcc/source/Release/firefight" \
             "-DDATA=$PWD/build/rain-evidence/rain-data" \
             "-DPREF=$PWD/build/rain-evidence/record" \
-            "-DSCRIPT=$PWD/tests/demos/gray1.txt" -DSKILL=normal -DFRAMES=2400 \
+            "-DSCRIPT=$PWD/tests/demos/gray1.txt" -DSKILL=normal -DFRAMES=12000 \
             "-DOUT=$PWD/build/rain-evidence/rain3.rec" \
             -P tests/record_demo.cmake
       - name: Capture actual CPU rain3 gameplay
