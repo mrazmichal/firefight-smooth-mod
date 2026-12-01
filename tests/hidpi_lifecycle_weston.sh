@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the real SDL/OpenGL game on a 2x-scales Wayland output provided by Weston.
+# Run the real SDL/OpenGL game on a 2x-scaled headless Wayland output.
 set -euo pipefail
 out=$1
 exe=$2
@@ -14,10 +14,21 @@ mkdir -p "$runtime_dir"
 chmod 700 "$runtime_dir"
 export XDG_RUNTIME_DIR="$runtime_dir"
 export WAYLAND_DISPLAY=firefight-hidpi
-weston --backend=headless-backend.so --renderer=pixman --width=1280 --height=800 \
-  --scale=2 --socket="$WAYLAND_DISPLAY" --idle-time=0 --no-config \
-  >"$out/weston.log" 2>&1 &
-weston_pid=$!
+compositor="${HIDPI_COMPOSITOR:-weston}"
+if [[ "$compositor" == sway ]]; then
+  export SWAYSOCK="$runtime_dir/sway-ipc.sock"
+  cat >"$out/sway.conf" <<'EOF'
+output * mode 1280x800 scale 2
+seat * fallback true
+EOF
+  WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman \
+    sway --config "$out/sway.conf" --debug >"$out/sway.log" 2>&1 &
+else
+  weston --backend=headless-backend.so --renderer=pixman --width=1280 --height=800 \
+    --scale=2 --socket="$WAYLAND_DISPLAY" --idle-time=0 --no-config \
+    >"$out/weston.log" 2>&1 &
+fi
+compositor_pid=$!
 game_pid=""
 cleanup() {
   local status=$?
@@ -25,18 +36,18 @@ cleanup() {
     kill "$game_pid" 2>/dev/null || true
     wait "$game_pid" 2>/dev/null || true
   fi
-  kill "$weston_pid" 2>/dev/null || true
-  wait "$weston_pid" 2>/dev/null || true
+  kill "$compositor_pid" 2>/dev/null || true
+  wait "$compositor_pid" 2>/dev/null || true
   if ((status)); then
     tail -n 100 "$out/run.log" 2>/dev/null || true
-    tail -n 100 "$out/weston.log" 2>/dev/null || true
+    tail -n 100 "$out/$compositor.log" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT
 
 ready=0
 for ((i=0;i<200;i++)); do
-  kill -0 "$weston_pid" 2>/dev/null || { echo "Weston exited before creating output" >&2; exit 1; }
+  kill -0 "$compositor_pid" 2>/dev/null || { echo "$compositor exited before creating output" >&2; exit 1; }
   if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && wayland-info >"$out/wayland-info.txt" 2>&1 && \
      grep -Eq 'scale:[[:space:]]*2([,[:space:]]|$)' "$out/wayland-info.txt"; then
     ready=1
@@ -46,8 +57,8 @@ for ((i=0;i<200;i++)); do
 done
 ((ready)) || { echo "No Wayland output reporting scale 2" >&2; exit 1; }
 
-if ! SDL_VIDEODRIVER=wayland LIBGL_ALWAYS_SOFTWARE=1 timeout 100s "$exe" \
-  --data "$data" --pref "$pref" --quit-after 60 \
+if ! SDL_VIDEODRIVER=wayland LIBGL_ALWAYS_SOFTWARE=1 timeout 20s "$exe" \
+  --data "$data" --pref "$pref" --quit-after 12 \
   renderer=gpu gl=1 smooth=2 presentation=2 fullscreen=0 widescreen=0 sos_none=1 \
   restart_trace=1 restart_test_autostart=1 restart_test_tick=120 \
   resize_trace=1 lifecycle_trace=1 hidpi_lifecycle_test=1 >"$out/run.log" 2>&1; then

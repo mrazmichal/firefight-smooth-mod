@@ -353,6 +353,7 @@ static void output_size (int *w, int *h)
 // creates a 2x Wayland output so the same SDL window has distinct logical and
 // drawable dimensions. Keep platform operations on the render/event thread.
 static int hidpi_lifecycle_stage=0;
+static Uint32 hidpi_lifecycle_wait_started=0;
 static bool hidpi_lifecycle_test(void)
 {
   return Cmd_line::get_int("hidpi_lifecycle_test",0)==1 &&
@@ -400,7 +401,16 @@ static void hidpi_lifecycle_after_present(void)
       if(win_w!=480||win_h!=300) return;
       hidpi_lifecycle_trace("resized");
       hidpi_lifecycle_stage=4;
+      hidpi_lifecycle_wait_started=SDL_GetTicks();
       SDL_MinimizeWindow(sdl_window);
+      break;
+    case 4:
+      if(SDL_TICKS_PASSED(SDL_GetTicks(),hidpi_lifecycle_wait_started+5000))
+        throw std::runtime_error("HiDPI probe: compositor did not acknowledge minimize within 5 seconds");
+      break;
+    case 5:
+      if(SDL_TICKS_PASSED(SDL_GetTicks(),hidpi_lifecycle_wait_started+5000))
+        throw std::runtime_error("HiDPI probe: compositor did not acknowledge restore within 5 seconds");
       break;
     case 6:
       if((SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_MINIMIZED)||win_w!=480||win_h!=300) return;
@@ -425,6 +435,7 @@ void vd_sdl_hidpi_lifecycle_event(int event)
   {
     hidpi_lifecycle_trace("minimized");
     hidpi_lifecycle_stage=5;
+    hidpi_lifecycle_wait_started=SDL_GetTicks();
     SDL_RestoreWindow(sdl_window);
   }
   else if(hidpi_lifecycle_stage==5 && event==SDL_WINDOWEVENT_RESTORED)
