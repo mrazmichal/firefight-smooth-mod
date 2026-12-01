@@ -48,6 +48,15 @@ jobs:
             native "$PWD/build/linux-gcc/source/Release/firefight" \
             "$PWD/build/rain-evidence/rain-data" "$PWD/build/rain-evidence/rain3.rec" \
             "$PWD/build/rain-evidence/native"
+      - name: Preserve rain visual samples
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rain3-visual-samples
+          path: |
+            build/rain-evidence/cpu/rain3-wide-zoom150-*.png
+            build/rain-evidence/native/rain3-wide-zoom150-*.png
+          if-no-files-found: warn
       - name: Verify rain and authoritative CPU/native parity
         run: python3 tests/check_rain_capture.py build/rain-evidence
       - name: Preserve rain gameplay evidence
