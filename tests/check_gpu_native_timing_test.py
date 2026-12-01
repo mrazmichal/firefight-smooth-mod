@@ -142,9 +142,11 @@ class NativeTimingTest(unittest.TestCase):
         self.assertIn("replay differs from A09", result.stderr)
         for backend in ("cpu", "native"):
             args = (self.root / f"{backend}.args").read_text().splitlines()
-            shot_every = args.index("--shot-every")
-            self.assertEqual(args[shot_every + 1], "0")
-            self.assertIn("shot_downscale=0", args)
+            self.assertNotIn("--shot-every", args)
+            self.assertFalse(any(arg.startswith("shot_downscale=") for arg in args))
+            config = (self.pref / backend / "configuration.txt").read_text()
+            self.assertIn("shot_every=0\n", config)
+            self.assertIn("shot_downscale=0\n", config)
 
 
 if __name__ == "__main__":
