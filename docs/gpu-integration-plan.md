@@ -89,6 +89,12 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - f4eebd1 adds mocked subprocess regression tests for direct/GDB restart and death, debugger arguments, nonzero child exit, missing gameplay-present marker, SDL fallback rejection and preserved log contents. No production changes. The real GDB diagnostic run 46658689799 was still installing dependencies at inspection; no crash backtrace yet.
 - Next: verify the runner selftests and inspect the real crash diagnostic output. Do not infer a gameplay fix from mocked tests.
 
+### Zoom replay failure progress evidence (2026-12-01)
+
+- f4eebd1 standalone run [46658896510](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46658896510) passed all four jobs including restart runner regression. GDB run 46658689799 passed instrumented build/title and was building release at inspection; no restart backtrace yet.
+- fbfb8a3 adds per-case progress.txt (sync/state row counts, last rows, exit result) and includes it in failed native zoom replay output. Preserve 360 s timeout, full replay and all existing acceptance checks; no feature gate changes. Local CMake 3.31.6 isolated copy of the changed diagnostic block with fake executables passed four cases: no trace/nonzero exit, partial trace/nonzero exit, successful process across six cases, and actual timeout with a shortened local one-second budget. This verifies reporting, not real GPU replay or simulation parity. Repository could not be cloned in local sandbox (DNS unavailable).
+- Next: use real wide replay evidence to distinguish slow progress from a stall; inspect desktop GDB backtrace before production fixes. Do not mark zoom accepted.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
