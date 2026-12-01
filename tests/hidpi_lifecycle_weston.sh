@@ -38,7 +38,7 @@ ready=0
 for ((i=0;i<200;i++)); do
   kill -0 "$weston_pid" 2>/dev/null || { echo "Weston exited before creating output" >&2; exit 1; }
   if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && wayland-info >"$out/wayland-info.txt" 2>&1 && \
-     grep -Eq 'scale:[[:space:]]*2([[:space:]]|$)' "$out/wayland-info.txt"; then
+     grep -Eq 'scale:[[:space:]]*2([,[:space:]]|$)' "$out/wayland-info.txt"; then
     ready=1
     break
   fi
