@@ -26,9 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        id: setup
         with:
           preset: linux-gcc
       - name: Install software GL and debugger
+        id: gl_tools
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri gdb
@@ -48,19 +50,26 @@ jobs:
           xvfb-run -a build/linux-gcc/source/Debug/firefight --data "$PWD/data" --pref "$PWD/diagnostics/title" --fast --shot-every 20 --quit-frames 200 gl=1 gpu_indexed=1 shot_indices=1 gpu_transfer_stats=1 fullscreen=0 scale=1 smooth=0 widescreen=0 sos_none=1 2>&1 | tee diagnostics/title.log
       - name: Build unsanitized release with symbols
         id: debugger_build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.gl_tools.outcome == 'success' }}
         run: |
           cmake --preset linux-gcc -DCMAKE_CXX_FLAGS="" -DCMAKE_C_FLAGS="" -DCMAKE_EXE_LINKER_FLAGS="" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O2 -g -DNDEBUG"
           cmake --build --preset linux-gcc-release --target firefight
       - name: Desktop native GPU restart and death
         if: ${{ !cancelled() && (steps.debugger_build.outcome == 'success') }}
-        timeout-minutes: 8
+        timeout-minutes: 14
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           result=0
           for scenario in restart death; do
-            xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --debugger --timeout 180 --restart-output "diagnostics/desktop-$scenario" || { result=1; cat "diagnostics/desktop-$scenario/restart.log"; }
+            # Test the normal executable first; GDB can change scheduling.
+            if ! xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --timeout 180 --restart-output "diagnostics/desktop-$scenario-direct"; then
+              result=1
+              cat "diagnostics/desktop-$scenario-direct/restart.log" || true
+              # Keep the original failure even if it cannot be reproduced under GDB.
+              xvfb-run -a python3 tests/renderer_smoke.py desktop --exe build/linux-gcc/source/Release/firefight --automatic-"$scenario" --debugger --timeout 180 --restart-output "diagnostics/desktop-$scenario-gdb" || true
+              cat "diagnostics/desktop-$scenario-gdb/restart.log" || true
+            fi
           done
           exit "$result"
       - name: Diagnose native level1 replay
