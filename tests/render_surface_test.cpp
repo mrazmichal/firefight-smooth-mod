@@ -102,6 +102,40 @@ int main() {
     c.op=Operation::sampledEffect; c.sourceArea={1,0,1,1}; c.lut.resize(256,7);
     cpu.execute(c); require(v.cpuRead()[1]==7 && v.cpuRead()[4]==7);
   }
+  // G05: independent source identity, scaled nearest sampling, snapshot and LUT order.
+  {
+    SurfaceView src(std::make_shared<SurfaceStorage>(5,2,7));
+    SurfaceView dst(std::make_shared<SurfaceStorage>(8,2,10));
+    std::memset(src.cpuWrite(),91,14);
+    std::memset(dst.cpuWrite(),99,20);
+    auto s=src.subview({1,1,3,1});
+    s.cpuWrite()[0]=10; s.cpuWrite()[1]=20; s.cpuWrite()[2]=30;
+    auto d=dst.subview({1,0,6,1});
+    Command c(Operation::copy,d);
+    c.source=s; c.sourceArea={0,0,3,1};
+    c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
+    c.cpuX16=32768; c.w16=5*65536; c.h16=65536;
+    CpuBackend cpu; cpu.execute(c);
+    const int expected[]={10,10,20,20,30,99};
+    for(int x=0;x<6;++x) require(d.cpuRead()[x]==expected[x]);
+    require(dst.cpuRead()[0]==99 && dst.cpuRead()[7]==99 && dst.cpuRead()[8]==99);
+    require(s.cpuRead()[0]==10 && s.cpuRead()[1]==20 && s.cpuRead()[2]==30);
+    c.source=d; c.sourceArea={0,0,3,1};
+    c.cpuX16=65536; c.w16=5*65536;
+    cpu.execute(c);
+    const int overlap[]={10,10,10,10,20,20};
+    for(int x=0;x<6;++x) require(d.cpuRead()[x]==overlap[x]);
+    Command effect=c; effect.op=Operation::sampledEffect;
+    effect.sourceArea={4,0,1,1}; effect.lut.resize(256);
+    for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+3);
+    Queue q; q.submit(effect); q.submit(effect); q.flush(cpu);
+    for(int x=1;x<6;++x) require(d.cpuRead()[x]==26);
+    require(d.cpuRead()[0]==10);
+    auto before=ScopedRenderTarget::capture(dst);
+    effect.source=s; effect.sourceArea={0,0,1,1};
+    rejects([&]{cpu.execute(effect);});
+    require(ScopedRenderTarget::capture(dst)==before);
+  }
   // Fractional sprite: two rows, [covered 0, transparent, covered 7],
   // [covered 9, covered 9, transparent]. Distinct coverage and index zero.
   {
