@@ -78,6 +78,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'gameplay_redraw_test.py'
+      - name: Exercise indexed reconstruction orchestration
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'scene_rebuild_test.py'
   browser-event-tracking:
     runs-on: ubuntu-24.04
     steps:

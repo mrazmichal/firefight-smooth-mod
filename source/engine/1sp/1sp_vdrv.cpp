@@ -444,6 +444,22 @@ static void acquire_indexed_backend(int picture_w,int picture_h)
   }
 }
 
+// Recovery-only operation at a retired ownership boundary. A successful
+// rebuild still requires an explicitly initialized and completed redraw.
+bool vd_sdl_rebuild_indexed_scene(unsigned expected_loss,int picture_w,int picture_h,
+                                 const unsigned* colors)
+{
+  if(!reconstruction_gate.awaiting_rebuild() || !gl_on || !strict_indexed() ||
+     !indexed_root.storage || indexed_backend || indexed_binding || native_backend ||
+     native_root.storage || !colors || picture_w<=0 || picture_h<=0 ||
+     !browser_gl_restoration_ready(expected_loss))
+    return false;
+  if(!vd_gl_restore_presentation(colors)) return false;
+  acquire_indexed_backend(picture_w,picture_h);
+  if(!browser_gl_restoration_ready(expected_loss)) return false;
+  return reconstruction_gate.rebuilt(vd_gl_scene_generation());
+}
+
 // World coordinates remain relative to the stock camera. The expanded
 // Screen adds exact half-margins in hires pixels (including odd world extents).
 // A temporary GPU token has no backing CPU pixels or extra GL scene.

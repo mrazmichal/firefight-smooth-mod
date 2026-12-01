@@ -23,6 +23,7 @@ class ReconstructionGate {
   unsigned long long generation=0;
 public:
   void lost() { state=State::lost; generation=0; }
+  bool awaiting_rebuild() const { return state==State::lost; }
   bool rebuilt(unsigned long long next) {
     if(state!=State::lost || !next) return false;
     generation=next;
