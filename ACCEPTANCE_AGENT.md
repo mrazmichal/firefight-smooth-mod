@@ -10,11 +10,11 @@ Select a functional batch from the live ledger, reconcile evidence for all its a
 
 ## Priority order
 
-1. Reconciliation: inspect existing CI jobs, individual scenarios, logs and artifacts; close criteria already supported by sufficient evidence, including passing scenarios in partially failing workflows.
+1. Local Linux GCC build and reconciliation: start with A06 and strict GPU startup, restart and return from menu; inspect existing CI jobs, individual scenarios, logs and artifacts; close criteria already supported by sufficient evidence, including passing scenarios in partially failing workflows.
 2. GPU lifecycle and geometry: finish remaining B and C items, fixing real production defects and invalid test assumptions. Prioritize shared root causes and blockers to multiple items.
 3. Real gameplay acceptance: finish D and E (zoom, HUD, weather, camera, interpolation, aiming and prediction). Validate actual game behavior and unchanged authoritative simulation.
 4. Diagnostics and performance: finish F; clearly separate software GL correctness evidence from physical GPU performance/compatibility evidence. Record unavailable hardware or environments honestly.
-5. Native CPU: implementation agents may work on independent G slices before G01; acceptance may verify those slices in parallel. Continue acceptance of completed G slices and final H consolidation; never mark G01 DONE before all A–F criteria are satisfied.
+5. Native CPU: before G01, work only on isolated G tasks outside shared lifecycle, projection and GPU acceptance, except to fix confirmed GPU regressions introduced by G. Resume BATCH-07 and BATCH-08 once all A–F criteria are DONE and G01 passes, then finish H.
 
 These are priorities, not a rigid serial queue; shared root causes, critical regressions and actual dependencies take precedence: if a group is blocked or CI is pending, work on independent available criteria. Do not take new TODO implementation away from the implementation agent except explicitly coordinated minimal completion needed for acceptance.
 
@@ -23,8 +23,8 @@ These are priorities, not a rigid serial queue; shared root causes, critical reg
 - Fetch current remote HEAD, relevant checklist rows, active claims and relevant existing CI results. Inspect relevant source, tests, configuration and architecture. Select a coherent acceptance group of IMPLEMENTED/VERIFYING items (or reopen invalidated DONE items with evidence).
 - Reconcile existing results before writing code or launching tests. Accept immediately where criteria are already met. Establish the intended behavior independently of failing assertions.
 - Claim repair scope as described in AGENTS.md; never collide with active implementation. Make focused repairs to production code, tests, fixtures or diagnostics as needed. Group verification by behavior, not checklist row.
-- Run or request the smallest meaningful existing checks that actually cover acceptance. Continue independent work rather than waiting or polling CI. Reconcile results next cycle.
-- Update the single live implementation_plan.md with concise actual evidence, tested revision, run URL/ID, limitations and outstanding work; recompute counts on the latest merged ledger.
+- For C/C++ or build changes, run the mandatory local compile in AGENTS.md before committing. Reuse the smallest existing checks that cover acceptance. Continue independent work rather than waiting or polling CI. Reconcile results next cycle.
+- Update each affected ledger entry with one sentence of at most 50 words, including tested SHA, result or gap and one link. A ledger-only commit requires a genuine status transition and its associated evidence. Recompute the summary from the current status rows.
 
 ## Failure classification and repair authority
 
@@ -40,7 +40,7 @@ Use suggestionsForFutureTestReorganization.md immediately as guidance for target
 
 Reuse existing CTest, replay, renderer smoke/verify/visual, browser and gameplay infrastructure. Verify relevant title/mission, pause/menu, death/restart, mission transitions, camera and object motion across successive frames, zoom, HUD, weather, aiming, prediction, renderer selection, context recovery, native viewport, transfer counters, replay determinism and multiplayer behavior as required by the criteria. A nonuniform screenshot, static audit or synthetic fixture alone is not proof of correct gameplay. Preserve original v1.1 simulation, 33 ms ticks, RNG, collision, activation, input assignment, demos/network, legacy CPU default, Node/headless CPU, strict GPU without fallback, canonical ff_render/Smooth, indexed palette order, clipping, aliases, revisions, generations and GPU ownership; no routine whole-frame transfers. No unrelated features or architectural redesign.
 
-Use deterministic inputs and exact checks where appropriate; justify visual tolerances independently. For physical GPU performance record hardware, driver, resolution, configuration and relevant FPS/frame-time/transfer measurements. Mesa software GL is not physical GPU evidence. If required hardware or interactive access is unavailable, record the specific blocker and reproduction steps; do not silently substitute weaker evidence.
+Run the ordinary strict GPU 100/125/150 × stock/wide matrix and inspect world extent, HUD, aim and rain/snow seams while the camera crosses a wrap boundary. For prediction, correlate sequences of rendered frames with frame traces and tick/sync/RNG, and keep E11/E12 open until E01–E08 are DONE and the integrated evidence meets both criteria. Use deterministic inputs and exact checks where appropriate; justify visual tolerances independently. For physical GPU performance record hardware, driver, resolution, configuration and relevant FPS/frame-time/transfer measurements. Mesa software GL is not physical GPU evidence. If required hardware or interactive access is unavailable, record the specific blocker and reproduction steps; do not silently substitute weaker evidence.
 
 ## CI, evidence and completion
 
