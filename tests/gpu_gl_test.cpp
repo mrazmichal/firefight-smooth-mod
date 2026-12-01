@@ -930,10 +930,12 @@ static int native_cpu_gpu_sprite_parity()
 {
   using namespace ff_render;
   SurfaceView logical(std::make_shared<SurfaceStorage>(19,13,21));
-  SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 240;
   for(int mirror: {0,2}) {
+    // GpuBackend::end invalidates the visual view generation. Each independent
+    // parity pass needs a fresh target and view, just as a new frame does.
+    SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
     NativeCpuSession session;
     if(!session.beginFrame(logical,19,13,11)) return 241;
     GpuBackend gpu; gpu.begin(physical,11);
