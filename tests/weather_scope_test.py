@@ -136,6 +136,7 @@ struct ScopedRenderTarget {
     inline static int masks=0;
     static bool nativeOwns(int) { return native; }
     static bool expandedWorld(int) { return cpu_expanded; }
+    static void worldMargins(int,int& x,int& y) { x=160; y=100; }
     static bool nativeCpuOwns(int) { return cpu_expanded; }
     static void reflectedNightMask(int,int,int,const char*,bool) { ++masks; }
 };
@@ -160,12 +161,12 @@ struct Screen {
     int fx=0,fy=0;
     int real_ox=0,real_oy=0,real_sy=400,real_sx=640;
     std::vector<std::tuple<int,int,int>> plots;
-    int convert(int v) { return v*Smooth::scale; }
+    int convert(int v) const { return v*Smooth::scale; }
     void plot(int color,int x,int y) { plots.emplace_back(x,y,color); }
     long long dx=0,dy=0;
     struct Draw { int x,y,phase,fx,fy; long long dx,dy; };
     std::vector<Draw> draws;
-    int render_view() { return 1; }
+    int render_view() const { return 1; }
     void origin(int x,int y) { ox=x; oy=y; }
     void set_fine(int,int,int x,int y) { fx=x; fy=y; dx=dy=0; }
     void set_fine_exact(int,int,int x,int y,long long a,long long b) {

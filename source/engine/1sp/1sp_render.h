@@ -177,6 +177,7 @@ public:
   virtual void beginHalfHud(const SurfaceView&) { throw std::logic_error("half HUD unavailable"); }
   virtual void endHalfHud() noexcept {}
   virtual bool expandedWorld(const SurfaceView&) const { return false; }
+  virtual void worldMargins(const SurfaceView&,int& x,int& y) const { x=y=0; }
   virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) { throw std::logic_error("night mask unavailable"); }
   virtual SurfaceView cpuPresentationView(const SurfaceView&) { throw std::logic_error("CPU presentation unavailable"); }
   virtual Rect captureBounds(const SurfaceView&) { throw std::logic_error("capture bounds unavailable"); }
@@ -534,6 +535,10 @@ public:
   static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
     if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
     current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
+  }
+  static void worldMargins(const SurfaceView& view,int& x,int& y) {
+    x=y=0;
+    if(expandedWorld(view)) current_->backend_.worldMargins(view,x,y);
   }
   static bool expandedWorld(const SurfaceView& view) {
     return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);

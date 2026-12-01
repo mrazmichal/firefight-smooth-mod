@@ -68,6 +68,10 @@ public:
     halfHud_=true;
   }
   void endHalfHud() noexcept override { halfHud_=false; }
+  void worldMargins(const SurfaceView& v,int& x,int& y) const override {
+    x=y=0;
+    if(expandedWorld(v)) { x=(worldZoom_.width-picture_.rect.w+1)/2; y=(worldZoom_.height-picture_.rect.h+1)/2; }
+  }
   bool expandedWorld(const SurfaceView& v) const override {
     return worldPass_ && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
            v.rect.w==picture_.rect.w && v.rect.h==picture_.rect.h;

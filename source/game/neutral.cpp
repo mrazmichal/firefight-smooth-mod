@@ -9,6 +9,12 @@ static void weather_margins(const Screen& screen,int& ex,int& ey)
 {
   ex=Video::wide_extra;
   ey=0;
+  if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
+    int x,y; ff_render::ScopedRenderTarget::worldMargins(screen.render_view(),x,y);
+    const int unit=screen.convert(1);
+    ex+=(x+unit-1)/unit; ey=(y+unit-1)/unit;
+    return;
+  }
   if(screen.visual_offset_x || screen.visual_offset_y) {
     ex+=(screen.sx-Mp::SX-2*Video::wide_extra+1)/2;
     ey=(screen.sy-Mp::SY+1)/2;
@@ -696,7 +702,7 @@ void Background::prepare_visual(void)
 void Background::set_visual_origin(Screen& screen,int refx,int refy)
 {
   const bool trace=weather_trace_enabled();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
     const double s=Smooth::pixels_per_unit()*65536.0;
     const double lim=s*smooth_margin;
     const double dx=-s*Smooth::parallax_delta(mx,wx,0);
@@ -887,7 +893,7 @@ void Fog::draw_object(Screen& screen,int plane)
   long long dx=0,dy=0;
   if (Smooth::active()) {
     fx=visual_fx; fy=visual_fy;
-    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
       const double s=Smooth::pixels_per_unit()*65536.0;
       dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
       dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
@@ -903,7 +909,7 @@ void Fog::draw_object(Screen& screen,int plane)
     weather_trace_copy(trace,"fog",screen,0,i,px,py,fx,fy,dx,dy,xsize,ysize);
   };
   int ex,ey; weather_margins(screen,ex,ey);
-  if((screen.visual_offset_x || screen.visual_offset_y) && xsize>0 && ysize>0) {
+  if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) && xsize>0 && ysize>0) {
     for(int i=0;i<get_phases_num();++i) {
       const auto& phase=get_sprite()[i];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
@@ -1301,7 +1307,9 @@ void Rain::draw_object(Screen& screen,int plane)
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
     Tool& flash=*tool[ltime>75?0:1];
-    if(screen.visual_offset_x || screen.visual_offset_y) {
+    if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
+      screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
+    } else if(screen.visual_offset_x || screen.visual_offset_y) {
       // The exact expanded root, not rounded gather margins, is the flash
       // domain. Apply the LUT once to every pixel, including odd half units.
       ff_render::Command c(ff_render::Operation::effect,screen.render_view());
@@ -1688,7 +1696,7 @@ void Cloud::draw_object(Screen& screen,int plane)
     if (Smooth::active()) {
       const auto& offset=visual_offsets[i];
       fx=offset.fx; fy=offset.fy;
-      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
         const double s=Smooth::pixels_per_unit()*65536.0;
         dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
         dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
@@ -1701,7 +1709,7 @@ void Cloud::draw_object(Screen& screen,int plane)
         Mp::SX+2*overscan,Mp::SY+2*overscan);
     };
     int ex,ey; weather_margins(screen,ex,ey);
-    if((screen.visual_offset_x || screen.visual_offset_y) &&
+    if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) &&
        (ex>overscan || ey>overscan)) {
       const auto& phase=get_sprite()[t->spr];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
