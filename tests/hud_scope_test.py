@@ -30,7 +30,9 @@ struct Screen {
 namespace ff_render {
 struct ScopedRenderTarget {
     inline static bool owns=true;
-    static bool nativeOwns(int) { return owns; }
+    inline static bool cpu=false;
+    static bool nativeOwns(int) { return owns && !cpu; }
+    static bool nativeCpuOwns(int) { return cpu; }
 };
 enum class NativeProjectionScope { hud };
 struct NativeCommandBackend {
@@ -43,6 +45,10 @@ struct NativeCommandBackend {
 };
 }
 ff_render::NativeCommandBackend backend;
+struct CpuSession {
+    bool beginWorld(int,int z) { assert(!backend.projection); backend.projection=z; return true; }
+    void endWorld() { backend.projection=0; }
+} native_cpu_session;
 std::vector<int> calls;
 int expected_zoom=150;
 struct World { int get_current_displayed() { return 2; } } world_value;
@@ -92,7 +98,9 @@ int main() {
     View::space[2]={&selected,-1}; View::space[3]={&selected_again,-1};
     View::begin[9][1]=0; View::begin[9][2]=3;
     auto& screen=Video::last_screen;
-    for(int zoom=100;zoom<=150;++zoom) {
+    for(bool cpu:{false,true}) {
+    ff_render::ScopedRenderTarget::cpu=cpu;
+    for(int zoom=101;zoom<=150;++zoom) {
       Video::native_frame_zoom=expected_zoom=zoom;
       for(int x:{-100,0,123}) for(int y:{-77,0,91}) {
         screen.origin(x,y); screen.fine=17; calls.clear();
@@ -109,6 +117,8 @@ int main() {
         assert(screen.ox==x && screen.oy==y && !screen.fine && !backend.projection);
       }
     }
+    }
+    ff_render::ScopedRenderTarget::cpu=false;
     // Reject invalid ownership before touching screen state or invoking a callback.
     auto callback=[](Screen&) { assert(false && "invalid HUD callback executed"); };
     auto rejects=[&](Screen& target,void (*draw)(Screen&)) {

@@ -600,6 +600,8 @@ void Video::draw_zoom_hud(Screen& stock,void (*draw)(Screen&))
   if(draw && &stock==&last_screen && ff_render::ScopedRenderTarget::nativeCpuOwns(stock.render_view())) {
     if(!native_cpu_session.beginWorld(stock.render_view(),native_frame_zoom)) throw std::logic_error("native CPU HUD projection unavailable");
     struct EndHud { Screen& screen; int x,y; ~EndHud() { native_cpu_session.endWorld(); screen.clear_fine(); screen.origin(x,y); } } end{stock,stock.ox,stock.oy};
+    stock.clear_fine();
+    stock.origin(0,0);
     draw(stock);
     return;
   }
@@ -1021,7 +1023,7 @@ void    VD_sdl::present (void)
 
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
-    SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
+    const int color_result=SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
     // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
     if(native_cpu) sharp=0;
     int k=sharp;
@@ -1051,7 +1053,8 @@ void    VD_sdl::present (void)
       draw_ok=SDL_RenderClear(sdl_renderer)==0;
       draw_ok=(SDL_RenderCopy(sdl_renderer,sdl_texture,NULL,&dst)==0) && draw_ok;
     }
-    SDL_RenderPresent(sdl_renderer);
+    if(native_cpu) draw_ok=draw_ok && color_result==0;
+    if(!native_cpu || draw_ok) SDL_RenderPresent(sdl_renderer);
     cpu_submitted=draw_ok && out_w>0 && out_h>0 && dst.w>0 && dst.h>0;
   }
   Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
