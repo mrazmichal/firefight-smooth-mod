@@ -369,6 +369,26 @@ jobs:
             ) || result=1
           done
           exit "$result"
+      - name: Record visual prediction resets in ordinary gameplay
+        if: success()
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          PREDICTION_CAPTURE_FPS: '30'
+        shell: bash
+        run: |
+          for renderer in cpu gpu; do
+            pref="$PWD/prediction-diagnostics/reset-visual-$renderer"
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            expected="$renderer-gl"
+            timeout 120s xvfb-run -a bash tests/prediction_reset_visual.sh \
+              "$pref/run.log" "$expected" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 35 \
+              renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
+              prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
+              fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
+              restart_test_autostart=1 restart_test_tick=120
+          done
       - name: Verify A09 reference replay on ordinary desktop build
         if: success()
         run: |
