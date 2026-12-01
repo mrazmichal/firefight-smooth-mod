@@ -135,7 +135,11 @@ class NativeTimingTest(unittest.TestCase):
         self.replay("cpu", trace=trace)
         self.replay("native", trace=trace)
         result = self.run_harness()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # These synthetic rows intentionally do not match A09; both launches must
+        # still reach the replay validator so their timing arguments are observable.
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Performance replay failed for: cpu;native", result.stderr)
+        self.assertIn("replay differs from A09", result.stderr)
         for backend in ("cpu", "native"):
             args = (self.root / f"{backend}.args").read_text().splitlines()
             shot_every = args.index("--shot-every")
