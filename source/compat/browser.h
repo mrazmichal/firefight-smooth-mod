@@ -31,3 +31,19 @@ void browser_pref_written();
 bool browser_gl_context_lost();
 bool browser_gl_context_restored();
 void browser_gl_acknowledge_restored();
+
+// Observed canvas event epochs (the n-th loss; the loss the last restore answered).
+// Zero on native/Node builds. Reading them never acknowledges anything.
+struct BrowserGlEpochs {
+  unsigned loss;
+  unsigned restored;
+};
+BrowserGlEpochs browser_gl_epochs();
+
+// Bounded wait (existing frame suspension, no game work) until the loss in progress
+// is restored. Returns that loss epoch, or 0 on timeout or shutdown. Never acknowledges.
+unsigned browser_gl_wait_for_restoration(unsigned max_wait_ms);
+
+// Acknowledges the restore of loss epoch `expected_loss` only. False (and sticky loss
+// stays) when a newer loss arrived meanwhile or that epoch was already acknowledged.
+bool browser_gl_acknowledge_restoration(unsigned expected_loss);

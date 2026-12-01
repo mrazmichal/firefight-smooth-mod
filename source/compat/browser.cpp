@@ -54,6 +54,29 @@ EM_JS(void, gl_acknowledge_restored, (), {
   Module.ffGlContextRestored = false;
 });
 
+EM_JS(unsigned, gl_loss_epoch, (), {
+  return Module.ffGlLossEpoch >>> 0;
+});
+
+EM_JS(unsigned, gl_restored_epoch, (), {
+  return Module.ffGlRestoredEpoch >>> 0;
+});
+
+// Single-use per epoch, and refused while a newer loss is unanswered.
+EM_JS(int, gl_acknowledge_epoch, (unsigned expected), {
+  if ((Module.ffGlLossEpoch >>> 0) !== (expected >>> 0) ||
+      (Module.ffGlRestoredEpoch >>> 0) !== (expected >>> 0))
+    return 0;
+  Module.ffGlContextLost = false;
+  Module.ffGlContextRestored = false;
+  return 1;
+});
+
+BrowserGlEpochs browser_gl_epochs()
+{
+  return {gl_loss_epoch(), gl_restored_epoch()};
+}
+
 bool browser_gl_context_lost()
 {
   return gl_context_lost() != 0;
@@ -71,6 +94,29 @@ void browser_gl_acknowledge_restored()
 
 static double last_wait = 0;  // when the game last let the browser run (ms)
 static bool   exiting = false;
+static unsigned acknowledged_epoch = 0;
+
+bool browser_gl_acknowledge_restoration(unsigned expected_loss)
+{
+  if(exiting || !expected_loss || expected_loss==acknowledged_epoch) return false;
+  if(!gl_acknowledge_epoch(expected_loss)) return false;
+  acknowledged_epoch=expected_loss;
+  return true;
+}
+
+unsigned browser_gl_wait_for_restoration(unsigned max_wait_ms)
+{
+  if(exiting || !browser_gl_context_lost()) return 0;
+  const double start=emscripten_get_now();
+  for(unsigned waits=0;;++waits) {
+    if(exiting) return 0;
+    const auto e=browser_gl_epochs();
+    if(e.loss && e.loss!=acknowledged_epoch && e.restored==e.loss) return e.loss;
+    if(waits>=600 || emscripten_get_now()-start>=max_wait_ms) return 0;
+    wait_for_frame();
+    last_wait=emscripten_get_now();
+  }
+}
 
 void browser_next_frame()
 {
@@ -117,6 +163,21 @@ void browser_exit(int code)
 }
 
 #else
+
+BrowserGlEpochs browser_gl_epochs()
+{
+  return {0,0};
+}
+
+unsigned browser_gl_wait_for_restoration(unsigned)
+{
+  return 0;
+}
+
+bool browser_gl_acknowledge_restoration(unsigned)
+{
+  return false;
+}
 
 bool browser_gl_context_lost()
 {

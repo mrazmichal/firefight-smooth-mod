@@ -508,26 +508,21 @@ void vd_sdl_begin_gameplay_redraw()
 {
   if(gl_loss_pending() && !strict_indexed() && native_cpu_enabled()) {
     native_cpu_session.invalidateCompleted();
-    const auto started=SDL_GetTicks();
-    while(!browser_gl_context_restored() || vd_gl_context_lost()) {
-      if(SDL_GetTicks()-started>=10000u)
-        throw std::logic_error("WebGL CPU context restoration timed out");
-      browser_next_frame();
-    }
+    const unsigned loss_epoch=browser_gl_wait_for_restoration(10000u);
+    if(!loss_epoch || vd_gl_context_lost())
+      throw std::logic_error("WebGL CPU context restoration timed out");
     if(!vd_gl_restore_presentation())
       throw std::logic_error("cannot restore CPU presentation resources");
     texture_w=texture_h=0;
-    browser_gl_acknowledge_restored();
+    if(!browser_gl_acknowledge_restoration(loss_epoch))
+      throw std::logic_error("WebGL context lost again during recovery");
     MESSAGE("WebGL native CPU presentation restored");
   }
   if(gl_loss_pending() && native_indexed()) {
-    const auto started=SDL_GetTicks();
     MESSAGE("CONTEXTTRACE lost");
-    while(!browser_gl_context_restored() || vd_gl_context_lost()) {
-      if(SDL_GetTicks()-started>=10000u)
-        throw std::logic_error("WebGL context restoration timed out");
-      browser_next_frame();
-    }
+    const unsigned loss_epoch=browser_gl_wait_for_restoration(10000u);
+    if(!loss_epoch || vd_gl_context_lost())
+      throw std::logic_error("WebGL context restoration timed out");
     const int picture_w=indexed_root.rect.w,picture_h=indexed_root.rect.h;
     const auto old_generation=vd_gl_scene_generation();
     const auto transfers=vd_gl_frame_transfers();
@@ -554,7 +549,8 @@ void vd_sdl_begin_gameplay_redraw()
     const auto after=vd_gl_frame_transfers();
     if(!same_frame_transfers(after,transfers))
       throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");
-    browser_gl_acknowledge_restored();
+    if(!browser_gl_acknowledge_restoration(loss_epoch))
+      throw std::logic_error("WebGL context lost again during recovery");
     context_transfer_baseline=transfers;
     context_redraw_pending=true;
     MESSAGE("CONTEXTTRACE restored");

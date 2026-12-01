@@ -128,6 +128,13 @@ jobs:
           cmake --build --preset linux-gcc-release --target gpu_gl_test
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl$' --no-tests=error --output-on-failure
 
+      - name: WebGL recovery epochs (mocked browser boundary)
+        if: matrix.preset == 'linux-gcc'
+        run: |
+          node tests/browser_gl_events_test.js
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DFF_BROWSER -I tests/browser_mock -I source source/compat/browser.cpp tests/browser_gl_recovery_test.cpp -o /tmp/browser_gl_recovery_test
+          /tmp/browser_gl_recovery_test
+
       - name: Desktop GL presentation smoke
         if: matrix.preset == 'linux-gcc'
         run: |

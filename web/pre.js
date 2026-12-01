@@ -80,13 +80,21 @@ addEventListener('visibilitychange', () => {
 // the renderer must abandon old names and rebuild before acknowledging it.
 Module.ffGlContextLost = false;
 Module.ffGlContextRestored = false;
+// Event epochs are observations only: the n-th loss and the loss the last
+// restore event answered. Recovery acknowledges a restore for its own epoch.
+Module.ffGlLossEpoch = 0;
+Module.ffGlRestoredEpoch = 0;
 if (Module.canvas) {
   Module.canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     Module.ffGlContextLost = true;
     Module.ffGlContextRestored = false;
+    ++Module.ffGlLossEpoch;
   });
   Module.canvas.addEventListener('webglcontextrestored', () => {
-    if (Module.ffGlContextLost) Module.ffGlContextRestored = true;
+    if (Module.ffGlContextLost) {
+      Module.ffGlContextRestored = true;
+      Module.ffGlRestoredEpoch = Module.ffGlLossEpoch;
+    }
   });
 }
