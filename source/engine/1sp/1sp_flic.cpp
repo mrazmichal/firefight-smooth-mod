@@ -114,6 +114,7 @@ void open_flic (char *name)
   }
 }
 
+// Decode into caller-owned asset/palette scratch, never a bound visual target.
 void get_frame (void *frame_buffer, void *palette)
 {
   byte *buf;

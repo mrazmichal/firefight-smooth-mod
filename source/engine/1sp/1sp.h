@@ -202,7 +202,7 @@ class Screen: public Heap_object
 public:
 
   //----- zmienne
-  // Immediate CPU borrows; GPU-owned storage rejects access.
+  // Immediate CPU borrows; active CPU/GPU visual targets reject raw access.
   const unsigned char *cpu_read() const { return ff_render::ScopedRenderTarget::legacyRead(surface_); }
   unsigned char *cpu_write() { return ff_render::ScopedRenderTarget::legacyWrite(surface_); }
   const ff_render::SurfaceView &render_view() const { return surface_; }

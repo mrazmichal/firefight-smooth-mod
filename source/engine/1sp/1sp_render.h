@@ -528,7 +528,7 @@ public:
   ScopedRenderTarget(SurfaceView root,SurfaceView physical,Backend& backend,Kind):root_(std::move(root)),backend_(backend),physical_(std::move(physical)),cpuNative_(true) {
     root_.validate(); physical_.validate();
     const auto r=root_.storage->bounds(),p=physical_.storage->bounds();
-    if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
+    if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.storage->authority()!=Authority::cpu || physical_.storage->authority()!=Authority::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
     current_=this;
   }
   static bool nativeCpuOwns(const SurfaceView& view) { return current_ && current_->cpuNative_ && view.aliases(current_->root_); }
@@ -609,12 +609,16 @@ public:
     view.validate();
     if(!contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
       throw std::out_of_range("visual sample");
-    if(nativeCpuOwns(view)) return current_->backend_.sampleView(view,x,y);
+    if(nativeCpuOwns(view)) {
+      current_->root_.validate(); current_->physical_.validate();
+      return current_->backend_.sampleView(view,x,y);
+    }
     return legacyRead(view)[size_t(y)*view.storage->stride()+x];
   }
   static SurfaceView cpuPresentation(const SurfaceView& view) {
     view.validate();
     if(!nativeCpuOwns(view)) throw std::logic_error("no native CPU presentation target");
+    current_->root_.validate(); current_->physical_.validate();
     return current_->backend_.cpuPresentationView(view);
   }
   static Rect physicalCaptureBounds(const SurfaceView& view) {

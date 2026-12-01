@@ -711,7 +711,7 @@ void Game::render_frame(int stepped)
     bool bound;
     bool presented=false;
     ~NativeFrameGuard() { if(bound) Video::end_native_frame(presented); }
-  } native{Video::begin_native_frame(Display::screen(),0)};
+  } native{Video::begin_native_frame(Display::screen(),world->get_cls_color())};
   display_service(Display::screen());
   double draw_t1=Smooth::now();
   const auto submission_before=vd_sdl_presentation_submission_serial();
