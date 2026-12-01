@@ -50,6 +50,7 @@ public:
   virtual void    show_screen (HDC hdc);
   virtual void    clear_screen (HDC hdc);
   static  void    create_window (const char *title);
+  bool try_gameplay_reconstruction();
 private:
   void            present (void);
   void            dump_frame (void);

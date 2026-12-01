@@ -467,6 +467,18 @@ bool vd_sdl_rebuild_indexed_scene(unsigned expected_loss,int picture_w,int pictu
   return true;
 }
 
+// Called only at a complete gameplay frame boundary by the active device.
+// The caller retains the existing shutdown policy on failure.
+bool VD_sdl::try_gameplay_reconstruction()
+{
+  if(!browser_gl_context_lost() || !gl_on || !strict_indexed() ||
+     !indexed_root.storage) return false;
+  const auto epochs=browser_gl_epochs();
+  if(!browser_gl_restoration_ready(epochs.loss)) return false;
+  vd_sdl_retire_reconstruction_owners();
+  return vd_sdl_rebuild_indexed_scene(epochs.loss,width,height,argb);
+}
+
 // World coordinates remain relative to the stock camera. The expanded
 // Screen adds exact half-margins in hires pixels (including odd world extents).
 // A temporary GPU token has no backing CPU pixels or extra GL scene.

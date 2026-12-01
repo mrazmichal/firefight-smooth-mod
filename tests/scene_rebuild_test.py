@@ -11,6 +11,8 @@ class SceneRebuildTest(unittest.TestCase):
         source=(root/"source/engine/1sp/1sp_vdrv.cpp").read_text()
         start=source.index("bool vd_sdl_rebuild_indexed_scene(")
         helper=source[start:source.index("\n}",start)+2]
+        start=source.index("bool VD_sdl::try_gameplay_reconstruction()")
+        device=source[start:source.index("\n}",start)+2]
         stubs=r"""
 #include "1sp_context_loss.h"
 #include <cassert>
@@ -22,10 +24,26 @@ static Root indexed_root{true},native_root;
 static unsigned generation=10,restores=0,acquisitions=0,acknowledgments=0;
 static bool ack_ok=true;
 static unsigned palette[256];
+static const unsigned* expected_palette=palette;
+static bool sticky_loss=true;
+static bool browser_gl_context_lost() { return sticky_loss; }
+struct Epochs { unsigned loss; };
+static Epochs browser_gl_epochs() { return {3}; }
+struct VD_sdl {
+    bool try_gameplay_reconstruction();
+    int width=640,height=400;
+    unsigned argb[256]={0x123456};
+};
+static unsigned retirements=0;
+static void vd_sdl_retire_reconstruction_owners() {
+    ++retirements; reconstruction_gate.lost();
+    indexed_backend=indexed_binding=native_backend=false;
+    native_root.storage=false;
+}
 static bool strict_indexed() { return strict; }
 static bool browser_gl_restoration_ready(unsigned epoch) { return eligible && epoch==3; }
 static bool vd_gl_restore_presentation(const unsigned* colors) {
-    assert(colors==palette); ++restores; return restore_ok;
+    assert(colors==expected_palette); ++restores; return restore_ok;
 }
 static void acquire_indexed_backend(int w,int h) {
     assert(w==640 && h==400 && restores>acquisitions);
@@ -79,12 +97,22 @@ int main() {
     assert(reconstruction_gate.awaiting_rebuild());
     assert(!reconstruction_gate.needs_redraw(generation));
     assert(!reconstruction_gate.can_present(generation));
+    VD_sdl device;
+    sticky_loss=false;
+    assert(!device.try_gameplay_reconstruction());
+    sticky_loss=true; eligible=false;
+    assert(!device.try_gameplay_reconstruction());
+    assert(retirements==0);
+    eligible=true; ack_ok=true; expected_palette=device.argb;
+    assert(device.try_gameplay_reconstruction());
+    assert(retirements==1 && reconstruction_gate.needs_redraw(generation));
+    assert(!reconstruction_gate.can_present(generation));
 }
 """
         with tempfile.TemporaryDirectory() as temp:
             cpp=Path(temp)/"rebuild.cpp"
             exe=Path(temp)/"rebuild"
-            cpp.write_text(stubs+helper+"\n"+driver)
+            cpp.write_text(stubs+helper+"\n"+device+"\n"+driver)
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             "-I",str(root/"source/engine/1sp"),str(cpp),"-o",str(exe)],check=True)
