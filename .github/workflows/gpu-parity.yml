@@ -45,6 +45,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure
+      - name: Native telemetry on/off replay parity
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 14
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/telemetry_replay.py --exe build/linux-gcc/source/Release/firefight --data data --output build/linux-gcc/telemetry-replay
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -87,6 +92,7 @@ jobs:
           name: gpu-parity-evidence
           path: |
             build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/telemetry-replay/
             build/linux-gcc/**/gpu_native_level1*/
             build/linux-gcc/**/gpu_title_parity/
             build/linux-gcc/**/gpu_demo_*_parity/
