@@ -121,17 +121,16 @@ if [[ "$aim" == 1 ]]; then
   aim_y=100
   before=$(wc -l <"$log")
   xdotool key --clearmodifiers F11
-  # The Xvfb pointer can start at the requested destination. Move elsewhere
-  # first so the following destination always produces a fresh marker trace.
-  intermediate_x=$((local_width/2+20))
-  xdotool mousemove --window "$window" "$intermediate_x" "$aim_y"
+  # The Xvfb pointer can start at the requested destination. Move to the
+  # origin and wait for its trace before moving to the tested aim point.
+  xdotool mousemove --window "$window" 0 0
   base_width=320
   if [[ "$widescreen" == 712 ]]; then base_width=356; fi
   world_width=$(((base_width*zoom+50)/100))
   world_height=$(((200*zoom+50)/100))
   expanded=1
   if [[ "$zoom" == 100 ]]; then expanded=0; fi
-  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
+  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded mouse=0,0" "$before"
   before=$(wc -l <"$log")
   xdotool mousemove --window "$window" "$aim_x" "$aim_y"
   wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
