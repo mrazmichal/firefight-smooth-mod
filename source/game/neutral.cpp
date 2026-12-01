@@ -1006,6 +1006,53 @@ void Night::draw_object(Screen& screen,int plane)
     return;
   }
 
+  if(ff_render::ScopedRenderTarget::nightSetsAvailable(screen.render_view())) {
+    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY),unit=screen.convert(1);
+    const int phases=get_phases_num()-status;
+    if(phases<=0) { screen.origin(ox,oy); return; }
+    const int key[5]={status,w,h,unit,get_phases_num()};
+    if(memcmp(key,set_key,sizeof(key))) {
+      memcpy(set_key,key,sizeof(key));
+      set_ok=false;
+      std::vector<unsigned char> storage(size_t(w)*h);
+      Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
+      mask.origin(0,0);
+      Tool mark;
+      memset(mark.conv,1,sizeof(mark.conv));
+      std::vector<unsigned> bits(size_t(w)*h,0u);
+      for(int i=0;i<phases;i++) {
+        mask.cls(0);
+        mask.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)&mark);
+        for(size_t p=0;p<bits.size();++p) if(storage[p]) bits[p]|=1u<<i;
+      }
+      // Pixels covered by the same phases share one set; the LUTs compose in phase order.
+      std::vector<unsigned> sets(1,0u);
+      set_map.assign(bits.size(),0);
+      bool fits=true;
+      for(size_t p=0;p<bits.size()&&fits;++p) if(bits[p]) {
+        size_t s=1;
+        while(s<sets.size() && sets[s]!=bits[p]) ++s;
+        if(s==sets.size()) { if(sets.size()>=256) { fits=false; break; } sets.push_back(bits[p]); }
+        set_map[p]=(unsigned char)s;
+      }
+      if(fits) {
+        set_table.assign(65536,0);
+        for(size_t s=0;s<sets.size();++s) for(int c=0;c<256;++c) {
+          unsigned v=c;
+          for(int i=0;i<phases;++i) if(sets[s]&(1u<<i)) v=tools[i+status]->conv[v];
+          set_table[s*256+c]=(unsigned char)v;
+        }
+        set_ok=true;
+      }
+    }
+    if(set_ok) {
+      ff_render::ScopedRenderTarget::reflectedNightSets(screen.render_view(),
+        set_map.data(),w,h,unit,set_table.data());
+      screen.origin(ox,oy);
+      return;
+    }
+  }
+
   if(screen.visual_offset_x || screen.visual_offset_y) {
     const int block=screen.convert(1);
     const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);

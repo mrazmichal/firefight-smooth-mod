@@ -177,6 +177,10 @@ public:
   virtual bool expandedWorld(const SurfaceView&) const { return false; }
   virtual void worldMargins(const SurfaceView&,int& x,int& y) const { x=y=0; }
   virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) { throw std::logic_error("night mask unavailable"); }
+  // GPU backends: apply composed night LUTs selected by a per-pixel set map
+  // (stock picture pixels, 0 = untouched); table is 256 rows of 256 entries.
+  virtual bool nightSetsAvailable(const SurfaceView&) const { return false; }
+  virtual void reflectedNightSets(const SurfaceView&,const uint8_t*,int,int,int,const uint8_t*) { throw std::logic_error("night sets unavailable"); }
   virtual SurfaceView cpuPresentationView(const SurfaceView&) { throw std::logic_error("CPU presentation unavailable"); }
   virtual Rect captureBounds(const SurfaceView&) { throw std::logic_error("capture bounds unavailable"); }
   virtual std::vector<uint8_t> capturePhysicalView(const SurfaceView&) { throw std::logic_error("physical capture unavailable"); }
@@ -533,6 +537,13 @@ public:
   static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
     if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
     current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
+  }
+  static bool nightSetsAvailable(const SurfaceView& view) {
+    return nativeOwns(view) && current_->backend_.nightSetsAvailable(view);
+  }
+  static void reflectedNightSets(const SurfaceView& view,const uint8_t* sets,int w,int h,int unit,const uint8_t* table) {
+    if(!nightSetsAvailable(view)) throw std::logic_error("night sets require expanded GPU world");
+    current_->backend_.reflectedNightSets(view,sets,w,h,unit,table);
   }
   static void worldMargins(const SurfaceView& view,int& x,int& y) {
     x=y=0;

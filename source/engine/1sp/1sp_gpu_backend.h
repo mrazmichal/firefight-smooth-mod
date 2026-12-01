@@ -532,6 +532,19 @@ public:
                   full.data()+size_t(view.rect.y+y)*root_.rect.w+view.rect.x,view.rect.w);
     return out;
   }
+  // One scene copy and one draw: out = table[set][previous]. pixels are RG8
+  // (set, coverage) top-down at physical root size; table is 256x256 bytes.
+  void nightSets(const std::vector<uint8_t>& pixels,int w,int h,const uint8_t* table) {
+    validatePass();
+    if(w!=root_.rect.w||h!=root_.rect.h||pixels.size()!=size_t(w)*h*2)
+      throw std::logic_error("invalid GPU night set map");
+    flushBatch();
+    const unsigned texture=vd_gl_sprite_create(w,h,pixels.data());
+    if(!texture) throw std::logic_error("GPU night set upload failed");
+    const int ok=vd_gl_scene_effect(texture,0,0,float(w),float(h),5,0,table,65536);
+    vd_gl_sprite_free(texture);
+    if(!ok) throw std::logic_error("GPU night set draw failed");
+  }
   void execute(const Command& c) override {
     validatePass();
     try {
@@ -804,6 +817,41 @@ public:
     } catch(const std::logic_error& e) {
       throw std::logic_error(describe(e.what()));
     }
+  }
+  bool nightSetsAvailable(const SurfaceView& view) const override {
+    return expanded_ && scope_==NativeProjectionScope::world && view.aliases(logical_);
+  }
+  // Same pixel-center reflection contract as NativeCpuTarget::reflectedNightMask.
+  void reflectedNightSets(const SurfaceView& view,const uint8_t* sets,int w,int h,int unit,
+                          const uint8_t* table) override {
+    validate(view);
+    if(!nightSetsAvailable(view)||!sets||!table||unit<=0||w/unit<5||h/unit<5||w%unit||h%unit||
+       w>logical_.rect.w||h>logical_.rect.h)
+      throw std::logic_error("invalid reflected night sets");
+    const int ow=physical_.rect.w,oh=physical_.rect.h;
+    const auto map=[](int pixel,int output,int expanded,int stock,int unit) {
+      int64_t fixed=(int64_t(2)*pixel+1)*expanded*32768/output-int64_t(expanded-stock)*32768;
+      int p=int(fixed>=0?fixed/65536:-((-fixed+65535)/65536));
+      if(p>=0&&p<stock) return p;
+      const bool low=p<0;
+      const int d=low?-1-p:p-stock;
+      const int j=night_edge_column(d/unit);
+      const int sub=((p%unit)+unit)%unit;
+      return (low?j*unit:stock-(j+1)*unit)+sub;
+    };
+    std::vector<int> xs(ow),ys(oh);
+    for(int x=0;x<ow;++x) xs[x]=map(x,ow,logical_.rect.w,w,unit);
+    for(int y=0;y<oh;++y) ys[y]=map(y,oh,logical_.rect.h,h,unit);
+    std::vector<uint8_t> pixels(size_t(ow)*oh*2,0);
+    for(int y=0;y<oh;++y) {
+      const uint8_t* row=sets+size_t(ys[y])*w;
+      uint8_t* out=pixels.data()+size_t(y)*ow*2;
+      for(int x=0;x<ow;++x) {
+        const uint8_t s=row[xs[x]];
+        if(s) { out[2*x]=s; out[2*x+1]=1; }
+      }
+    }
+    gpu_.nightSets(pixels,ow,oh,table);
   }
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);

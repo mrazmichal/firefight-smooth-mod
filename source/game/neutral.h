@@ -258,6 +258,10 @@ public Visible
    static int light_level;
    static int distance_param;
    static int light_mult;
+   // GPU reflected night: stock set map and composed LUT table, cached by status.
+   std::vector<unsigned char> set_map,set_table;
+   int set_key[5]={-1,-1,-1,-1,-1};
+   bool set_ok=false;
   public:
    Night(char* type);
    virtual ~Night(void);
