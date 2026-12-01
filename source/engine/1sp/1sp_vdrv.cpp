@@ -153,6 +153,17 @@ bool vd_sdl_begin_reconstruction_redraw()
   return reconstruction_gate.begin_redraw(vd_gl_scene_generation());
 }
 
+// Called only after a complete gameplay redraw has returned successfully.
+bool vd_sdl_complete_reconstruction_redraw()
+{
+  check_browser_gl_loss();
+  if(!gl_on || !indexed_binding || !vd_gl_scene_active()) {
+    reconstruction_gate.abort_redraw();
+    return false;
+  }
+  return reconstruction_gate.complete_redraw(vd_gl_scene_generation());
+}
+
 static void yield_browser_frame()
 {
   browser_next_frame();
