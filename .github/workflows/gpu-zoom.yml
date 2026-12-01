@@ -5,6 +5,7 @@ on:
     branches: [gpuConversionIntegration]
     paths:
       - '.github/workflows/gpu-zoom.yml'
+      - 'tests/check_gpu_zoom.cmake'
 concurrency:
   group: gpu-zoom-${{ github.ref }}
   cancel-in-progress: false
