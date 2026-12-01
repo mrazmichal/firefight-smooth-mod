@@ -141,13 +141,14 @@ record_transition menu_back Escape 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 f
 # still shows the running frame while SDL receives a normal focus transition.
 # Focusing the X root does not reliably produce SDL_WINDOWEVENT_FOCUS_LOST.
 # Use a real second top-level window so X11 delivers a normal focus transition.
-xmessage -name prediction-focus-target -geometry 240x80+10+10 \
+xmessage -name prediction-focus-target -title prediction-focus-target \
+  -geometry 240x80+10+10 \
   -buttons OK -default OK 'Focus target' >/dev/null 2>&1 &
 focus_helper_pid=$!
 focus_window=""
 for ((i=0;i<100;i++)); do
   kill -0 "$focus_helper_pid" 2>/dev/null || { echo "Focus helper exited early" >&2; exit 1; }
-  focus_window=$(xdotool search --onlyvisible --pid "$focus_helper_pid" 2>/dev/null | head -n 1) || true
+  focus_window=$(xdotool search --onlyvisible --name '^prediction-focus-target$' 2>/dev/null | head -n 1) || true
   [[ -z "$focus_window" ]] || break
   sleep .1
 done
