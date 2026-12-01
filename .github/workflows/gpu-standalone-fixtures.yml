@@ -4,6 +4,7 @@ on:
     branches: [gpuConversionIntegration]
     paths:
       - 'source/engine/1sp/**'
+      - 'source/compat/browser.*'
       - 'tests/**'
       - '.github/workflows/gpu-standalone-fixtures.yml'
   workflow_dispatch:
@@ -33,6 +34,12 @@ jobs:
             "/tmp/${fixture}_test"
             echo "::endgroup::"
           done
+      - name: Exercise browser shutdown boundary with mocked Emscripten
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          "$CXX" -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DFF_BROWSER -I tests/browser_mock -I source source/compat/browser.cpp tests/browser_shutdown_test.cpp -o /tmp/browser_shutdown_test
+          /tmp/browser_shutdown_test
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
