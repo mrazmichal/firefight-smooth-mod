@@ -48,6 +48,14 @@ trap cleanup EXIT
 ready=0
 for ((i=0;i<200;i++)); do
   kill -0 "$compositor_pid" 2>/dev/null || { echo "$compositor exited before creating output" >&2; exit 1; }
+  if [[ "$compositor" == sway ]]; then
+    for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+      if [[ -S "$socket" ]]; then
+        export WAYLAND_DISPLAY="${socket##*/}"
+        break
+      fi
+    done
+  fi
   if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]] && wayland-info >"$out/wayland-info.txt" 2>&1 && \
      grep -Eq 'scale:[[:space:]]*2([,[:space:]]|$)' "$out/wayland-info.txt"; then
     ready=1
