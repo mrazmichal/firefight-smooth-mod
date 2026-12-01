@@ -44,3 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s tests -p 'renderer_smoke_test.py'
+
+  zoom-harness-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'gpu_zoom_harness_test.py'
