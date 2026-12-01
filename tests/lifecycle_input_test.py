@@ -40,7 +40,21 @@ case "${0##*/}" in
     xdotool)
         case "$1" in
             search) echo 123 ;;
+            mousemove) printf '%s\n' "${@: -2}" > "$root/pointer.txt" ;;
             key)
+                if [[ ${@: -1} == F11 ]]; then
+                    base=320
+                    width=640
+                    if [[ ${MOCK_WIDESCREEN:-0} == 712 ]]; then base=356; width=712; fi
+                    world_width=$(( (base*zoom+50)/100 ))
+                    world_height=$(( (200*zoom+50)/100 ))
+                    expanded=1
+                    if [[ $zoom == 100 ]]; then expanded=0; fi
+                    trace "$zoom" >> "$root/run.log"
+                    printf 'WORLD_MARKERTRACE radar=1 aim=1 view=%sx%s expanded=%s mouse=%s,%s\n' \
+                        "$world_width" "$world_height" "$expanded" "$((width/2+80))" 100 >> "$root/run.log"
+                    exit 0
+                fi
                 i=0
                 if [[ -e "$root/counter" ]]; then read -r i < "$root/counter"; fi
                 states=(paused gameplay menu gameplay)
@@ -70,7 +84,7 @@ esac
 
 
 class LifecycleInputTest(unittest.TestCase):
-    def run_driver(self, backend, request, zoom, extra=(), fault='', widescreen=None):
+    def run_driver(self, backend, request, zoom, extra=(), fault='', widescreen=None, aim=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             executable = root / 'mock'
@@ -80,11 +94,14 @@ class LifecycleInputTest(unittest.TestCase):
                 (root / name).symlink_to(executable)
             env = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}',
                        MOCK_DIR=tmp, MOCK_ZOOM=str(zoom), MOCK_BACKEND=backend,
-                       MOCK_FAULT=fault)
+                       MOCK_FAULT=fault, MOCK_WIDESCREEN=widescreen or '0')
             env.pop('LIFECYCLE_ZOOM', None)
             env.pop('LIFECYCLE_WIDESCREEN', None)
+            env.pop('LIFECYCLE_AIM', None)
             if widescreen is not None:
                 env['LIFECYCLE_WIDESCREEN'] = widescreen
+            if aim:
+                env['LIFECYCLE_AIM'] = '1'
             if request is not None:
                 env['LIFECYCLE_ZOOM'] = request
             result = subprocess.run(
@@ -126,6 +143,15 @@ class LifecycleInputTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('Unsupported lifecycle widescreen', result.stderr)
         self.assertIsNone(args)
+
+    def test_aim_capture_is_opt_in(self):
+        plain, _, plain_images = self.run_driver('gpu-gl', '125', 125)
+        self.assertEqual(plain.returncode, 0, plain.stderr + plain.stdout)
+        self.assertNotIn('05-aim.png', plain_images)
+        aimed, _, aimed_images = self.run_driver('gpu-gl', '125', 125,
+                                                 widescreen='712', aim=True)
+        self.assertEqual(aimed.returncode, 0, aimed.stderr + aimed.stdout)
+        self.assertIn('05-aim.png', aimed_images)
 
     def test_reject_overrides_before_launch(self):
         for request, extra in (('default', ('zoom=125',)),

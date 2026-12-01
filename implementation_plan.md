@@ -38,7 +38,7 @@
 |---|---|---|---|
 | Acceptance Middle | C10 | tests/prediction_input.sh, tests/prediction_input_test.py, .github/workflows/gpu-standalone-fixtures.yml | `9ecf309` |
 | Acceptance Forward | C13,D04 | tests/check_gpu_weather.cmake, tests/check_gpu_weather_test.py, tests/check_gpu_cloud.cmake, .github/workflows/gpu-weather.yml | `c3a8e79` |
-| Acceptance Zoom | D10,D14 | tests/check_zoom_hud_capture.py, tests/zoom_hud_visual.sh, source/game/my.cpp, source/game/view.cpp, .github/workflows/gpu-zoom.yml | `a90d0b4` |
+| Acceptance Zoom | D10,D14 | tests/check_zoom_aim_capture.py, tests/check_zoom_aim_capture_test.py, tests/check_zoom_hud_capture.py, tests/lifecycle_input.sh, tests/zoom_hud_visual.sh, source/game/my.cpp, .github/workflows/gpu-aim.yml | `bd1754b` |
 | Acceptance. Linux CTest step 4 passed for Debug/Release in [CI 46600997466](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46600997466), SHA `5de110d`; `keyboard_live` is included and its source/fixture match current `6665740`. Focused held-key plus event-to-tick assignment still unproven | E01,E02 | source/engine/1ee/1ee_kbrd.cpp, source/engine/1ee/1ee_mous.cpp, source/engine/1ee/1ee_virt.cpp, tests/keyboard_live_test.cpp | `03ffe1e` |
 | Acceptance Backward | F10 | source/game/main.cpp, source/engine/1sp/1sp_vide.cpp, README.md | `b5aede6` |
 

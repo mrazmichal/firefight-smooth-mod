@@ -23,7 +23,8 @@ run_case() {
   local -a base_args=(--data "$data" --pref "$pref" --quit-after 30
     "renderer=$renderer" gl=1 smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1
     restart_trace=1 restart_test_autostart=1 restart_test_tick=120)
-  LIFECYCLE_ZOOM="$zoom" LIFECYCLE_WIDESCREEN="$widescreen" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a \
+  LIFECYCLE_ZOOM="$zoom" LIFECYCLE_WIDESCREEN="$widescreen" \
+    LIFECYCLE_AIM="${LIFECYCLE_AIM:-0}" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a \
     bash tests/lifecycle_input.sh "$pref/run.log" "$backend" "$exe" \
     "${base_args[@]}"
   python3 - "$pref" "$backend" "$zoom" "$source_commit" "$exe" \
@@ -36,6 +37,8 @@ image,log=pref/'00-gameplay.png',pref/'run.log'
 meta={'backend':backend,'zoom':zoom,'source_commit':commit,'replay_override':False,
       'executable_sha256':digest(pathlib.Path(exe)),'game_args':sys.argv[6:],
       'image_sha256':digest(image),'log_sha256':digest(log)}
+aim=pref/'05-aim.png'
+if aim.is_file(): meta['aim_image_sha256']=digest(aim)
 (pref/'capture.json').write_text(json.dumps(meta,indent=2,sort_keys=True)+'\n')
 PY
 }
@@ -48,3 +51,6 @@ run_case gpu 100 712
 run_case gpu 125 712
 run_case gpu 150 712
 python3 tests/check_zoom_hud_capture.py --root "$out" --source-commit "$source_commit"
+if [[ "${LIFECYCLE_AIM:-0}" == 1 ]]; then
+  python3 tests/check_zoom_aim_capture.py --root "$out" --source-commit "$source_commit"
+fi

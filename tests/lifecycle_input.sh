@@ -13,6 +13,8 @@ for arg in "$@"; do
   esac
 done
 requested=${LIFECYCLE_ZOOM:-}
+aim=${LIFECYCLE_AIM:-0}
+case "$aim" in 0|1) ;; *) echo "Unsupported lifecycle aim: $aim" >&2; exit 2 ;; esac
 if [[ -z "$requested" ]]; then
   requested=100
   if [[ "$expected" == gpu-gl ]]; then requested=150; fi
@@ -112,6 +114,25 @@ capture() {
 wait_new "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" 0
 check_input_view "RESTARTTRACE gameplay-present [0-9]+ backend=$expected" 0 "$zoom"
 capture 00-gameplay
+if [[ "$aim" == 1 ]]; then
+  local_width=640
+  if [[ "$widescreen" == 712 ]]; then local_width=712; fi
+  aim_x=$((local_width/2+80))
+  aim_y=100
+  before=$(wc -l <"$log")
+  xdotool key --clearmodifiers F11
+  xdotool mousemove --window "$window" "$aim_x" "$aim_y"
+  base_width=320
+  if [[ "$widescreen" == 712 ]]; then base_width=356; fi
+  world_width=$(((base_width*zoom+50)/100))
+  world_height=$(((200*zoom+50)/100))
+  expanded=1
+  if [[ "$zoom" == 100 ]]; then expanded=0; fi
+  wait_new "WORLD_MARKERTRACE radar=1 aim=1 view=${world_width}x${world_height} expanded=$expanded" "$before"
+  wait_new "INPUTVIEWTRACE zoom=$zoom" "$before"
+  check_input_view "INPUTVIEWTRACE zoom=$zoom" "$before" "$zoom"
+  capture 05-aim
+fi
 index=0
 for transition in Pause:paused Pause:gameplay Escape:menu Escape:gameplay; do
   key=${transition%:*}
