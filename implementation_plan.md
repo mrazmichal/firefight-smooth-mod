@@ -4,8 +4,8 @@
 
 ## Aktuální stav
 
-- Celkem: 101 kroků; DONE: 52; TODO: 24; IN_PROGRESS: 0; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 23; DEFERRED: 0.
-- Implementační progres: 77/101 (76.2 %).
+- Celkem: 101 kroků; DONE: 52; TODO: 19; IN_PROGRESS: 1; BLOCKED: 0; IMPLEMENTED: 2; VERIFYING: 27; DEFERRED: 0.
+- Implementační progres: 81/101 (80.2 %).
 - Akceptovaný progres: 52/101 (51.5 %). V etapách A–F je DONE 52/76 (68.4 %). Jde o počet kroků, nikoli odhad zbývající práce.
 - Aktuální krok: paralelně dokončovat akceptaci A–F a zahájit nezávislé G slices podle skutečných závislostí; G01 zůstává otevřená finální akceptační brána. Podrobné důkazy jsou u jednotlivých ID.
 - GPU-first: A–F. Rozhodnutí uživatele 2026-11-30: Native CPU (G) je schválenou součástí cílové integrace pro akademické zkoumání, porovnání backendů a referenční rasterizaci. G zůstává P2, nezávislá implementace a opt-in testy mohou běžet souběžně s akceptací A–F, ale není volitelným rozsahem k odložení; H následuje po G. Zachovat legacy CPU jako default.
@@ -266,13 +266,13 @@ Cíl: jeden společný Game/Smooth/Viewport a ff_render kontrakt, dva nativní r
 | ID | Stav | Úkol | Soubory / zdroj | Akceptační kritérium | Evidence / blocker |
 |---|---|---|---|---|---|
 | G01 | TODO | Uzavřít GPU-first milestone | A–F | Všechny A–F DONE před finální integrovanou akceptací; nezávislá G implementace a izolované opt-in testy povoleny dříve při splnění skutečných závislostí. | — |
-| G02 | TODO | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | — |
+| G02 | VERIFYING | Převzít fractional command kontrakt | 1sp_render.h | Fractional16 a společná metadata bez změny existujících GPU příkazů. | Explicit CPU view-local fixed-point metadata shared by CPU raster operations; existing GPU fields unchanged. CI pending. |
 | G03 | VERIFYING | Převzít fractional sprite raster | 1sp_render.h, render_surface_test.cpp | Coverage, mirror, clip, padded stride a malformed input fixtures projdou. | Převzat donor 6396392: bounded RLE, pixel-center sampling, LUT a ordered shadow; explicitní CPU-only view-local geometry oddělená od GPU kontraktu. Donor fixtures adaptovány; CI vyžádáno, výsledek zatím nedoložen. G02 širší kontrakt zůstává otevřený. |
-| G04 | TODO | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | — |
-| G05 | TODO | Převzít snapshot copy a sampled LUT | 1sp_render.h | Aliasy a source identity, nearest sampling a pořadí ověřeny. | — |
+| G04 | VERIFYING | Převzít fractional primitiva | 1sp_render.h | Solid, glyph a destination LUT fixtures projdou. | Donor fractional rectangle/glyph/LUT and adapted fixture. CI pending. |
+| G05 | VERIFYING | Převzít snapshot copy a sampled LUT | 1sp_render.h | Aliasy a source identity, nearest sampling a pořadí ověřeny. | Donor fractional copy/sampled LUT and overlap fixture. CI pending. |
 | G06 | TODO | Převzít ordered shadow | 1sp_render.h, RLE metadata | Mode 4 overlap a validace source span testy projdou. | — |
-| G07 | TODO | Integrovat NativeCpuTarget | 1sp_native_cpu.h | Fyzická allocation, root identity, nested clip, projected command fixtures. | — |
-| G08 | TODO | Integrovat NativeCpuSession | 1sp_native_cpu.h, 1sp_vdrv.cpp | Reuse, resize transaction, zero-size a teardown fixtures. | — |
+| G07 | VERIFYING | Integrovat NativeCpuTarget | 1sp_native_cpu.h | Fyzická allocation, root identity, nested clip, projected command fixtures. | Donor NativeCpuTarget adapted to current CPU geometry and isolated scope; projection fixture. CI pending. |
+| G08 | IN_PROGRESS | Integrovat NativeCpuSession | 1sp_native_cpu.h, 1sp_vdrv.cpp | Reuse, resize transaction, zero-size a teardown fixtures. | NativeCpuSession donor core and isolated fixture ported; driver 1sp_vdrv.cpp integration remains. |
 | G09 | TODO | Sjednotit scoped authority | 1sp_render.h, 1sp_scr1.cpp, 1sp_scr2.cpp | CPU/GPU scope jsou výlučné; nezávislé work/collision plochy fungují. | — |
 | G10 | TODO | Integrovat point sampling a capture | 1sp_scr2.cpp, 1sp_render.h | Logická a fyzická capture, bounds, packed screenshot; žádné stale reads. | — |
 | G11 | TODO | Auditovat raw přístupy a FLC handoff | Screen, FLC, game.cpp | Všechny native visual raw accesses migrovány či explicitně zdůvodněny; guard test. | — |

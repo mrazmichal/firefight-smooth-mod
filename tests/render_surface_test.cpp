@@ -1,4 +1,5 @@
 #include "1sp_render.h"
+#include "1sp_native_cpu.h"
 #include <cstdlib>
 using namespace ff_render;
 static void require(bool b) { if(!b) std::abort(); }
@@ -7,6 +8,72 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // Fractional primitive composition in a clipped, padded nested view.
+  {
+    auto storage=std::make_shared<SurfaceStorage>(8,5,11);
+    SurfaceView full(storage);
+    auto v=full.subview({1,1,6,3});
+    std::memset(storage->cpuWrite(),99,55);
+    CpuBackend cpu;
+    Queue q;
+    Command rect(Operation::rectangle,v);
+    rect.coordinates=Coordinates::fractional16; rect.cpuFractionalGeometry=true;
+    rect.cpuX16=-32768; rect.cpuY16=32768; rect.w16=4*65536; rect.h16=2*65536;
+    rect.color=7; rect.clip={1,0,4,3};
+    q.submit(rect);
+    Command effect=rect; effect.op=Operation::effect;
+    effect.cpuX16=2*65536+32768; effect.w16=65536;
+    effect.lut.resize(256);
+    for(int i=0;i<256;++i) effect.lut[i]=uint8_t(i+1);
+    q.submit(effect);
+    Command glyph(Operation::glyph,v);
+    glyph.coordinates=Coordinates::fractional16; glyph.cpuFractionalGeometry=true;
+    glyph.cpuX16=32768; glyph.cpuY16=32768; glyph.w16=3*65536; glyph.h16=2*65536;
+    glyph.texelWidth=2; glyph.rows=2; glyph.coverage={1,0,0,1}; glyph.color=0;
+    glyph.mirror=2;
+    q.submit(glyph); q.flush(cpu);
+    const int expected[3][6]={{99,7,0,99,99,99},{0,0,8,99,99,99},{99,99,99,99,99,99}};
+    // Pixel centers at x=.5,1.5,2.5 sample the 2-column glyph as 0,0,1.
+    for(int y=0;y<5;++y) for(int x=0;x<11;++x)
+      require(storage->cpuRead()[y*11+x]==
+        (y>=1&&y<4&&x>=1&&x<7?expected[y-1][x-1]:99));
+    auto before=ScopedRenderTarget::capture(full);
+    glyph.coverage.pop_back();
+    rejects([&]{cpu.execute(glyph);});
+    require(ScopedRenderTarget::capture(full)==before);
+    rect.w16=-1;
+    rejects([&]{cpu.execute(rect);});
+    require(ScopedRenderTarget::capture(full)==before);
+  }
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(4,2,7));
+    NativeCpuSession session;
+    require(session.beginFrame(picture,8,4,3));
+    CpuBackend cpu;
+    Command rect(Operation::rectangle,picture.subview({1,0,2,1}));
+    rect.area={0,0,2,1}; rect.color=9;
+    ScopedRenderTarget::execute(rect,cpu);
+    require(ScopedRenderTarget::capture(picture)==std::vector<uint8_t>({3,9,9,3,3,3,3,3}));
+    rejects([&]{ScopedRenderTarget::legacyRead(picture);});
+    session.endFrame(true);
+    require(session.restoreLegacy(picture));
+    require(picture.cpuRead()[1]==9 && picture.cpuRead()[4]==0);
+    require(!session.prepare(picture,8,4));
+    require(!session.beginFrame(picture,0,4));
+    require(session.prepare(picture,12,6));
+    session.reset();
+  }
+  {
+    SurfaceView v(std::make_shared<SurfaceStorage>(6,1,8));
+    for(int i=0;i<6;++i) v.cpuWrite()[i]=uint8_t(i+1);
+    Command c(Operation::copy,v);
+    c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
+    c.cpuX16=65536; c.w16=4*65536; c.h16=65536; c.sourceArea={0,0,4,1};
+    CpuBackend cpu; cpu.execute(c);
+    require(v.cpuRead()[1]==1 && v.cpuRead()[4]==4);
+    c.op=Operation::sampledEffect; c.sourceArea={1,0,1,1}; c.lut.resize(256,7);
+    cpu.execute(c); require(v.cpuRead()[1]==7 && v.cpuRead()[4]==7);
+  }
   // Fractional sprite: two rows, [covered 0, transparent, covered 7],
   // [covered 9, covered 9, transparent]. Distinct coverage and index zero.
   {

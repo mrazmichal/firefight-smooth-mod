@@ -174,6 +174,14 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
+  virtual void beginHalfHud(const SurfaceView&) { throw std::logic_error("half HUD unavailable"); }
+  virtual void endHalfHud() noexcept {}
+  virtual bool expandedWorld(const SurfaceView&) const { return false; }
+  virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) { throw std::logic_error("night mask unavailable"); }
+  virtual SurfaceView cpuPresentationView(const SurfaceView&) { throw std::logic_error("CPU presentation unavailable"); }
+  virtual Rect captureBounds(const SurfaceView&) { throw std::logic_error("capture bounds unavailable"); }
+  virtual std::vector<uint8_t> capturePhysicalView(const SurfaceView&) { throw std::logic_error("physical capture unavailable"); }
+  virtual uint8_t sampleView(const SurfaceView&,int,int) { throw std::logic_error("sample unavailable"); }
   virtual void presentView(const SurfaceView&,const unsigned*,int,int,Rect) {
     throw std::logic_error("backend presentation unavailable");
   }
@@ -328,6 +336,92 @@ inline void executeFractionalSprite(const Command& c) {
     }
   }
 }
+// Fractional solid and destination-LUT rectangles use identical edge rules
+// as sprite quads. Glyph masks use nearest sampling, independently of ink.
+inline void executeFractionalPrimitive(const Command& c) {
+  const auto& d=c.destination;
+  const auto a=fractionalBounds(c);
+  if(c.op==Operation::effect && c.lut.size()!=256)
+    throw std::logic_error("fractional rectangle LUT size");
+  if(c.op==Operation::glyph) {
+    if(c.texelWidth<=0 || c.rows<=0 || c.texelWidth>32767 || c.rows>32767 ||
+       (c.mirror&~2) || c.w16<=0 || c.h16<=0 ||
+       c.coverage.size()!=size_t(c.texelWidth)*c.rows)
+      throw std::logic_error("invalid fractional glyph");
+  } else if(c.op!=Operation::rectangle && c.op!=Operation::effect)
+    throw std::logic_error("unsupported fractional primitive");
+  if(!a.w || !a.h) return;
+  auto* dst=d.cpuWrite();
+  const int stride=d.storage->stride();
+  if(c.op==Operation::rectangle) {
+    fillRows(dst+size_t(a.y)*stride+a.x,stride,a.w,a.h,c.color);
+    return;
+  }
+  for(int64_t y=a.y;y<int64_t(a.y)+a.h;++y) {
+    for(int64_t x=a.x;x<int64_t(a.x)+a.w;++x) {
+      auto& v=dst[size_t(y)*stride+size_t(x)];
+      if(c.op==Operation::effect) v=c.lut[v];
+      else {
+        const int64_t sx=((x*65536+32768-c.cpuX16)*c.texelWidth)/c.w16;
+        int64_t sy=((y*65536+32768-c.cpuY16)*c.rows)/c.h16;
+        if(c.mirror&2) sy=c.rows-1-sy;
+        if(c.coverage[size_t(sy)*c.texelWidth+size_t(sx)]) v=c.color;
+      }
+    }
+  }
+}
+// Fractional copies sample an explicit integer source rectangle. Snapshot
+// preserves overlapping copies. Legacy copies snapshot one source row for
+// opaque writes, or observe preceding pixel writes for keyed copies.
+inline void executeFractionalCopy(const Command& c) {
+  const auto a=fractionalBounds(c);
+  const auto b=c.sourceArea;
+  const auto& s=c.source;
+  const auto& d=c.destination;
+  if(!contains({0,0,s.rect.w,s.rect.h},b) || b.w<=0 || b.h<=0 ||
+     b.w>32767 || b.h>32767)
+    throw std::logic_error("unsupported fractional copy");
+  if(!a.w || !a.h) return;
+  const auto* src=s.cpuRead()+size_t(b.y)*s.storage->stride()+b.x;
+  std::vector<uint8_t> snapshot;
+  int stride=s.storage->stride();
+  const bool alias=s.aliases(d);
+  const bool ordered=alias && c.copyOrder==CopyOrder::legacyRows;
+  const bool rowSnapshot=ordered && !c.keyedCopy && c.transparent<0;
+  std::vector<uint8_t> row;
+  if(rowSnapshot) row.resize(b.w);
+  if(alias && !ordered) {
+    snapshot.resize(size_t(b.w)*b.h);
+    for(int y=0;y<b.h;++y)
+      std::memcpy(snapshot.data()+size_t(y)*b.w,src+size_t(y)*stride,b.w);
+    src=snapshot.data(); stride=b.w;
+  }
+  auto* dst=d.cpuWrite();
+  for(int64_t y=a.y;y<int64_t(a.y)+a.h;++y) {
+    const auto sy=((y*65536+32768-c.cpuY16)*b.h)/c.h16;
+    const auto* sourceRow=src+size_t(sy)*stride;
+    if(rowSnapshot) {
+      std::memcpy(row.data(),sourceRow,b.w);
+      sourceRow=row.data();
+    }
+    for(int64_t x=a.x;x<int64_t(a.x)+a.w;++x) {
+      const auto sx=((x*65536+32768-c.cpuX16)*b.w)/c.w16;
+      const auto v=sourceRow[size_t(sx)];
+      if(int(v)!=c.transparent) dst[size_t(y)*d.storage->stride()+size_t(x)]=v;
+    }
+  }
+}
+inline void executeFractionalSampledEffect(const Command& c) {
+  const auto a=fractionalBounds(c),b=c.sourceArea;
+  if(c.lut.size()!=256 || !c.source.aliases(c.destination) ||
+     b.w!=1 || b.h!=1 || !contains({0,0,c.source.rect.w,c.source.rect.h},b))
+    throw std::logic_error("invalid fractional sampled LUT");
+  if(!a.w || !a.h) return;
+  const auto value=c.lut[c.source.cpuRead()[size_t(b.y)*c.source.storage->stride()+b.x]];
+  auto* dst=c.destination.cpuWrite();
+  const int stride=c.destination.storage->stride();
+  fillRows(dst+size_t(a.y)*stride+a.x,stride,a.w,a.h,value);
+}
 class CpuBackend final: public Backend {
   using SpriteExecutor=void(*)(const Command&);
   SpriteExecutor sprite_;
@@ -344,6 +438,12 @@ public:
       }
       if(!sprite_) throw std::logic_error("sprite executor unavailable");
       sprite_(c); return;
+    }
+    if(c.coordinates==Coordinates::fractional16 && c.cpuFractionalGeometry) {
+      if(c.op==Operation::copy) executeFractionalCopy(c);
+      else if(c.op==Operation::sampledEffect) executeFractionalSampledEffect(c);
+      else executeFractionalPrimitive(c);
+      return;
     }
     if(c.op==Operation::glyph) {
       const auto a=c.area;
@@ -421,8 +521,17 @@ class ScopedRenderTarget {
   SurfaceView root_;
   Backend& backend_;
   SurfaceView physical_;
+  bool cpuNative_=false;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
+  enum class Kind { nativeCpu };
+  ScopedRenderTarget(SurfaceView root,SurfaceView physical,Backend& backend,Kind):root_(std::move(root)),backend_(backend),physical_(std::move(physical)),cpuNative_(true) {
+    root_.validate(); physical_.validate();
+    const auto r=root_.storage->bounds(),p=physical_.storage->bounds();
+    if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
+    current_=this;
+  }
+  static bool nativeCpuOwns(const SurfaceView& view) { return current_ && current_->cpuNative_ && view.aliases(current_->root_); }
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
     root_.validate();
     const auto bounds=root_.storage->bounds();
@@ -457,7 +566,7 @@ public:
     NativeRootScope(Backend& backend,const SurfaceView& expected,SurfaceView next)
       :binding_(current_) {
       next.validate();
-      if(!binding_ || &binding_->backend_!=&backend ||
+      if(!binding_ || binding_->cpuNative_ || &binding_->backend_!=&backend ||
          !binding_->physical_.storage || !binding_->root_.aliases(expected) ||
          next.aliases(binding_->physical_) || next.aliases(binding_->root_) ||
          next.storage->role()!=Role::visual || next.storage->authority()!=Authority::gpu ||
@@ -476,7 +585,7 @@ public:
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
   static bool nativeOwns(const SurfaceView& view) {
-    return current_ && current_->physical_.storage && view.aliases(current_->root_);
+    return current_ && !current_->cpuNative_ && current_->physical_.storage && view.aliases(current_->root_);
   }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
@@ -520,18 +629,18 @@ public:
     c.destination.validate(); c.source.validate();
     if(owns(c.destination)) {
       current_->root_.validate();
-      if(current_->root_.storage->authority()!=Authority::gpu)
+      if(current_->root_.storage->authority()!=(current_->cpuNative_?Authority::cpu:Authority::gpu))
         throw std::logic_error("bound render target lost GPU authority");
       if(current_->physical_.storage) {
         current_->physical_.validate();
-        if(current_->physical_.storage->authority()!=Authority::gpu)
+        if(current_->physical_.storage->authority()!=(current_->cpuNative_?Authority::cpu:Authority::gpu))
           throw std::logic_error("native physical target lost GPU authority");
       }
       current_->backend_.execute(c);
     } else {
       if(c.destination.storage->role()==Role::visual ||
          c.destination.storage->authority()==Authority::gpu ||
-         owns(c.source))
+         owns(c.source) || (current_ && current_->physical_.storage && (c.destination.aliases(current_->physical_) || c.source.aliases(current_->physical_))))
         throw std::logic_error("unbound GPU target or source");
       cpu.execute(c);
     }
