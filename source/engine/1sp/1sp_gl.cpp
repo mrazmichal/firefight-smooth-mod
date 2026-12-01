@@ -558,11 +558,11 @@ bool vd_gl_context_lost()
 
 // Only at an unbound frame boundary after restoration. Never delete old
 // names in the restored context: they belong to its previous generation.
-bool vd_gl_restore_presentation()
+bool vd_gl_restore_presentation(const unsigned *argb)
 {
   // A bound scene still has an owner using this generation. The caller must
   // finish or abandon that scope before rebuilding any presentation resources.
-  if(!context || scene_active || vd_gl_context_lost()) return false;
+  if(!argb || !context || scene_active || vd_gl_context_lost()) return false;
   const auto saved=context;
   context=nullptr;
   if(packed_assets) packed_assets->abandon();
@@ -574,7 +574,13 @@ bool vd_gl_restore_presentation()
   palette=vao=program=image=sprite_program=0;
   tex_w=tex_h=0;
   palette_valid=0;
-  return rebuild_presentation()!=0;
+  if(!rebuild_presentation()) return false;
+  vd_gl_palette(argb);
+  if(gl.GetError()!=GL_NO_ERROR || vd_gl_context_lost()) {
+    palette_valid=0;
+    return false;
+  }
+  return true;
 }
 
 const char *vd_gl_info (void)

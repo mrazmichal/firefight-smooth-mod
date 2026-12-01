@@ -19,7 +19,8 @@ void vd_gl_quit (void);                       // the context and everything in i
 void vd_gl_quit_lost();
 bool vd_gl_context_lost();
 // Caller must first retire all bound scene owners; rebuild after restoration only.
-bool vd_gl_restore_presentation();
+// Supply the authoritative 256-entry palette; success does not imply a redrawn scene.
+bool vd_gl_restore_presentation(const unsigned *argb);
 const char *vd_gl_info (void);                // the GL version and renderer, for the log
 void vd_gl_drawable_size (SDL_Window *window, int *w, int *h);
 int  vd_gl_texture (int w, int h);            // the framebuffer texture (again after a mode change)

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class GlRestoreTest(unittest.TestCase):
     def test_restore_boundary(self):
         source = (ROOT / "source/engine/1sp/1sp_gl.cpp").read_text()
-        start = source.index("bool vd_gl_restore_presentation()")
+        start = source.index("bool vd_gl_restore_presentation(const unsigned *argb)")
         helper = source[start:source.index("\n}", start)+2]
         stubs = r"""
 #include <cassert>
@@ -24,6 +24,15 @@ static int scene_draw_program=1,scene_present_program=2,scene_effect_program=3,a
 static int palette=5,vao=6,program=7,image=8,sprite_program=9;
 static int tex_w=320,tex_h=200,palette_valid=1;
 static std::vector<int> calls;
+static unsigned authoritative[256]={0x123456};
+static bool upload_ok=true;
+constexpr int GL_NO_ERROR=0;
+struct { int GetError() { return upload_ok?0:1; } } gl;
+static void vd_gl_palette(const unsigned* p) {
+    assert(context==&wrapper && program==10 && !palette_valid);
+    assert(p==authoritative && p[0]==0x123456);
+    calls.push_back(5); palette_valid=1;
+}
 struct Cache {
     bool abandoned=false;
     void abandon() { assert(!context); abandoned=true; calls.push_back(1); }
@@ -52,23 +61,28 @@ static int rebuild_presentation() {
         driver = r"""
 int main() {
     packed_assets=std::make_unique<Cache>();
+    assert(!vd_gl_restore_presentation(nullptr));
     context=nullptr;
-    assert(!vd_gl_restore_presentation());
+    assert(!vd_gl_restore_presentation(authoritative));
     context=&wrapper; lost=true;
-    assert(!vd_gl_restore_presentation());
+    assert(!vd_gl_restore_presentation(authoritative));
     lost=false; scene_active=true;
-    assert(!vd_gl_restore_presentation());
+    assert(!vd_gl_restore_presentation(authoritative));
     assert(calls.empty() && generation==1 && packed_assets && program==7);
     scene_active=false;
-    assert(vd_gl_restore_presentation());
-    assert((calls==std::vector<int>{1,2,3,4}));
-    assert(generation==2 && program==10 && !palette_valid);
+    assert(vd_gl_restore_presentation(authoritative));
+    assert((calls==std::vector<int>{1,2,3,4,5}));
+    assert(generation==2 && program==10 && palette_valid);
+    calls.clear(); upload_ok=false;
+    assert(!vd_gl_restore_presentation(authoritative));
+    assert((calls==std::vector<int>{2,3,4,5}));
+    assert(generation==3 && !palette_valid);
     calls.clear(); rebuild_ok=false;
-    assert(!vd_gl_restore_presentation());
+    assert(!vd_gl_restore_presentation(authoritative));
     assert((calls==std::vector<int>{2,3,4}));
-    assert(generation==3 && !context && !palette_valid);
+    assert(generation==4 && !context && !palette_valid);
     calls.clear();
-    assert(!vd_gl_restore_presentation());
+    assert(!vd_gl_restore_presentation(authoritative));
     assert(calls.empty());
 }
 """
