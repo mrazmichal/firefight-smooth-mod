@@ -18,7 +18,7 @@ printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
 
 native=0
 if [[ "$backend" == native ]]; then native=1; fi
-"$firefight" --data "$data" --pref "$pref" --demo "!$demo" \
+"$firefight" --data "$data" --pref "$pref" --fast --demo "!$demo" \
   gl=1 gpu_native="$native" gpu_indexed=0 gpu_transfer_stats=1 \
   fullscreen=0 scale=1 smooth=2 widescreen=1 zoom=150 sos_none=1 \
   replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1 \
