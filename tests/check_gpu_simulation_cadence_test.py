@@ -195,7 +195,7 @@ class GpuReplayValidatorTest(unittest.TestCase):
         for defect, diagnostic in (
             ("missing", "non-contiguous simulation trace"),
             ("duplicate", "non-contiguous simulation trace"),
-            ("tail", "simulation traces differ"),
+            ("tail", "scalar state trace differs"),
             ("checksum", "simulation traces differ"),
             ("capture_gpu", "missing or unequal capture frame sets"),
             ("pixels", "frame pairs x 2 formats differ"),
