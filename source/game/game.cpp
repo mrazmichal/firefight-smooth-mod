@@ -1,4 +1,5 @@
 #include "headers.h"
+#include <compat/browser.h>
 
 // SDL indexed presentation evidence; the private device header is not part of 1cw.h.
 extern unsigned long vd_sdl_indexed_submission_serial(void);
@@ -475,7 +476,9 @@ void Game::loop_quit(void)
   }
   Rand::lock();
   SManager::unlock();
-  Display::clear_vga(9);
+  // Mission resources still need normal teardown after a lost WebGL context,
+  // but there is no valid display on which to clear the final frame.
+  if(!browser_gl_context_lost()) Display::clear_vga(9);
 }
 
 void Game::main_loop(void)
@@ -620,9 +623,11 @@ __attribute__((noinline))
 #endif
 int Game::play_mission(void)
 {
+  bool mission_initialized=false;
   try
   {
     Game::loop_init();
+    mission_initialized=true;
     Game::main_loop();
   }
   catch (Eem_net_sync_failure)  {return by_net_sync;}
@@ -630,6 +635,16 @@ int Game::play_mission(void)
   catch (TerminateMission)      {return by_mission_end;}
   catch (TerminateGame)         {return by_game_end;}
   catch (Closed)                {}
+  catch (Failure)
+  {
+    // Do not tear down a partially initialized mission or alter the existing
+    // failure path for unrelated errors. Preserve the original failure.
+    if(mission_initialized && browser_gl_context_lost()) {
+      Smooth::in_main_loop=0;
+      Game::loop_quit();
+    }
+    throw;
+  }
   return by_close;  // main_loop only ends with an exception
 }
 
