@@ -541,7 +541,9 @@ void vd_gl_quit_lost()
   asset_cache().abandon();
   vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
+  fprintf(stderr,"GLLOSSTRACE SDL context delete begin\n"); fflush(stderr);
   SDL_GL_DeleteContext(lost);
+  fprintf(stderr,"GLLOSSTRACE SDL context delete end\n"); fflush(stderr);
 }
 
 bool vd_gl_context_lost()

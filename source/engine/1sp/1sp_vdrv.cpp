@@ -119,7 +119,9 @@ static void retire_browser_gl()
 {
   // Retire the scene generation before destroying its owners, so backend
   // destructors cannot issue commands using the previous context.
+  fprintf(stderr,"GLLOSSTRACE retire begin\n"); fflush(stderr);
   vd_gl_quit_lost();
+  fprintf(stderr,"GLLOSSTRACE context retired\n"); fflush(stderr);
   indexed_binding.reset();
   native_backend.reset();
   indexed_backend.reset();
@@ -485,6 +487,7 @@ void    VD_sdl::quit(int changemode)
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
   const bool lost=ff_render::retire_lost_context(browser_gl_context_lost(),gl_on,retire_browser_gl);
+  if(lost) { fprintf(stderr,"GLLOSSTRACE device quit begin\n"); fflush(stderr); }
   indexed_binding.reset();
   native_backend.reset();
   indexed_backend.reset();
@@ -562,13 +565,17 @@ void    VD_sdl::quit(int changemode)
     }
     if(sdl_window)
     {
+      if(lost) { fprintf(stderr,"GLLOSSTRACE destroy window begin\n"); fflush(stderr); }
       SDL_DestroyWindow(sdl_window);
+      if(lost) { fprintf(stderr,"GLLOSSTRACE destroy window end\n"); fflush(stderr); }
       sdl_window=NULL;
     }
     if(window_wanted)
     {
       window_wanted=0;
+      if(lost) { fprintf(stderr,"GLLOSSTRACE video quit begin\n"); fflush(stderr); }
       SDL_QuitSubSystem(SDL_INIT_VIDEO);
+      if(lost) { fprintf(stderr,"GLLOSSTRACE video quit end\n"); fflush(stderr); }
     }
   }
 }
