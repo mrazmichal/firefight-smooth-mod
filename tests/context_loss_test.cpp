@@ -22,4 +22,27 @@ int main()
   assert(discarded==1);
   assert(!retire_lost_context(false,sdl_active,retire));
   assert(discarded==1);
+
+  ff_render::ReconstructionGate gate;
+  assert(gate.can_present(1));
+  assert(!gate.complete_redraw(1));
+  gate.lost();
+  assert(!gate.can_present(1));
+  assert(!gate.rebuilt(0));
+  assert(gate.rebuilt(2));
+  assert(!gate.rebuilt(3));
+  assert(!gate.can_present(2));
+  assert(!gate.complete_redraw(1));
+  assert(!gate.can_present(2));
+  assert(gate.complete_redraw(2));
+  assert(gate.can_present(2));
+  assert(!gate.can_present(3));
+  gate.lost();
+  assert(!gate.can_present(2));
+  assert(!gate.complete_redraw(2));
+  assert(gate.rebuilt(3));
+  assert(!gate.can_present(3));
+  gate.lost(); // loss during reconstruction
+  assert(!gate.complete_redraw(3));
+  assert(!gate.can_present(3));
 }
