@@ -228,7 +228,7 @@ Pinned donor `6396392a4a5d0bf94e277a3ca3b03ee8bca44113`, common ancestor `df3491
 | `source/engine/1sp/1sp_native_cpu.h` | Donor retained with integration adapters; full line diff reviewed at `a153674`: CPU-local fractional fields, logical shadow metadata, explicit physical authority, world margins, sample bounds and failed-frame invalidation. No donor method removed; runtime G14/G16/G18 pending. |
 | `source/engine/1sp/1sp_render.h` | Engine/render semantic review pending (§4–5) |
 | `source/engine/1sp/1sp_scr1.cpp` | Engine/render semantic review pending (§4–5) |
-| `source/engine/1sp/1sp_scr2.cpp` | Engine/render semantic review pending (§4–5) |
+| `source/engine/1sp/1sp_scr2.cpp` | Full donor diff reviewed at `560dd95`: physical screenshot dimensions, capture and size validation retained; typed glyph dispatch uses shared scope ownership for CPU and GPU. Only local variable naming and formatting differ. Runtime screenshot acceptance pending. |
 | `source/engine/1sp/1sp_vdrv.cpp` | Engine/render semantic review pending (§4–5) |
 | `source/engine/1sp/1sp_vide.cpp` | Engine/render semantic review pending (§4–5) |
 | `source/engine/1sp/1sp_viewport.h` | Engine/render semantic review pending (§4–5) |
