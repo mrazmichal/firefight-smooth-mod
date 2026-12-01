@@ -115,8 +115,11 @@ static char          window_title[256];
 // A browser can lose WebGL while C++ is suspended in frame/event pacing.
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
 // Full scene reconstruction is a separate lifecycle step.
+static ff_render::ReconstructionGate reconstruction_gate;
+
 static void retire_browser_gl()
 {
+  reconstruction_gate.lost();
   // Retire the scene generation before destroying its owners, so backend
   // destructors cannot issue commands using the previous context.
   fprintf(stderr,"GLLOSSTRACE retire begin\n"); fflush(stderr);
@@ -667,6 +670,8 @@ unsigned long vd_sdl_indexed_submission_serial(void)
 void    VD_sdl::present (void)
 {
   check_browser_gl_loss();
+  if(!reconstruction_gate.can_present(vd_gl_scene_generation()))
+    throw std::logic_error("indexed scene reconstruction requires complete redraw");
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
