@@ -6,6 +6,7 @@ on:
       - 'source/engine/1sp/**'
       - 'source/compat/browser.*'
       - 'source/game/game.cpp'
+      - 'source/engine/1ee/**'
       - 'tests/**'
       - '.github/workflows/gpu-standalone-fixtures.yml'
   workflow_dispatch:
@@ -50,6 +51,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'frame_trace_producer_test.py'
+      - name: Exercise live input accessors with controlled SDL state
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'live_input_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:
