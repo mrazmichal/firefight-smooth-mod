@@ -137,6 +137,8 @@ record_transition resume Pause 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focus
 record_transition menu Escape 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=1 focused=1 forecast=[01]'
 record_transition menu_back Escape 'PREDRESETTRACE tick=[0-9]+ paused=0 menu=0 focused=1 forecast=[01]'
 
+# Keep the focus target separate from the captured game window so the recording
+# still shows the running frame while SDL receives a normal focus transition.
 # Focusing the X root does not reliably produce SDL_WINDOWEVENT_FOCUS_LOST.
 # Use a real second top-level window so X11 delivers a normal focus transition.
 xmessage -name prediction-focus-target -geometry 240x80+10+10 \
