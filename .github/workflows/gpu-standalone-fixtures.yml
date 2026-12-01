@@ -65,6 +65,10 @@ jobs:
         env:
           CXX: ${{ matrix.compiler }}
         run: python3 -m unittest discover -s tests -p 'gl_restore_test.py'
+      - name: Exercise indexed backend acquisition with ownership stubs
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: python3 -m unittest discover -s tests -p 'indexed_acquisition_test.py'
   frame-trace-analysis:
     runs-on: ubuntu-24.04
     steps:

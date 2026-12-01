@@ -377,6 +377,26 @@ static bool refresh_native_target(int picture_w,int picture_h)
   return true;
 }
 
+static void acquire_indexed_backend()
+{
+  if(!indexed_root.storage || indexed_backend || indexed_binding || native_backend || native_root.storage)
+    throw std::logic_error("indexed acquisition requires a logical root and no existing GPU owners");
+  const bool atlas=Cmd_line::get_int("gpu_atlas",0)!=0;
+  const bool batch=Cmd_line::get_int("gpu_batch",0)!=0;
+  indexed_backend=std::make_unique<ff_render::GpuBackend>(atlas,batch);
+  if(batch) MESSAGE("experimental GPU sprite batching active");
+  if(atlas) MESSAGE("experimental GPU sprite atlas active");
+  if(native_indexed()) {
+    if(!refresh_native_target(width,height))
+      throw std::logic_error("native indexed renderer requires positive drawable");
+    MESSAGE("experimental native indexed GPU scene active");
+  } else {
+    indexed_backend->begin(indexed_root,0);
+    indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+      indexed_root,*indexed_backend);
+  }
+}
+
 // World coordinates remain relative to the stock camera. The expanded
 // Screen adds exact half-margins in hires pixels (including odd world extents).
 // A temporary GPU token has no backing CPU pixels or extra GL scene.
@@ -451,20 +471,7 @@ void    VD_sdl::init(int x, int y)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
-    const bool atlas=Cmd_line::get_int("gpu_atlas",0)!=0;
-    const bool batch=Cmd_line::get_int("gpu_batch",0)!=0;
-    indexed_backend=std::make_unique<ff_render::GpuBackend>(atlas,batch);
-    if(batch) MESSAGE("experimental GPU sprite batching active");
-    if(atlas) MESSAGE("experimental GPU sprite atlas active");
-    if(native_indexed()) {
-      if(!refresh_native_target(width,height))
-        throw std::logic_error("native indexed renderer requires positive drawable");
-      MESSAGE("experimental native indexed GPU scene active");
-    } else {
-      indexed_backend->begin(indexed_root,0);
-      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
-        indexed_root,*indexed_backend);
-    }
+    acquire_indexed_backend();
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,Video::mode_flag);
     MESSAGE("strict indexed GPU scene active");
   } else {
