@@ -62,20 +62,33 @@ foreach(spec IN LISTS scenarios)
     message(FATAL_ERROR "${mission} recording header points at another mission: ${header_mission}")
   endif()
 
-  set(configs "cpu100|0|100|0" "gpu100|1|100|0" "gpu150|1|150|1")
+  # Strict parity and native rendering are different backends. The expanded
+  # world zoom path exists only in native mode; keep stock CPU/GPU parity and
+  # exercise the native renderer for the 150% captures.
+  set(configs "cpu100|cpu|100|0" "gpu100|parity|100|0" "gpu150|native|150|1")
   foreach(config IN LISTS configs)
     string(REPLACE "|" ";" config_fields "${config}")
     list(GET config_fields 0 label)
-    list(GET config_fields 1 strict)
+    list(GET config_fields 1 backend)
     list(GET config_fields 2 zoom)
     list(GET config_fields 3 zoom_guard)
     set(dir "${PREF}/${mission}/${label}")
     file(MAKE_DIRECTORY "${dir}")
     set(demo_arg "!${demo}")
+    if(backend STREQUAL "parity")
+      set(backend_args gpu_indexed=1)
+      set(backend_marker "strict indexed GPU scene active")
+    elseif(backend STREQUAL "native")
+      set(backend_args gpu_native=1)
+      set(backend_marker "experimental native indexed GPU scene active")
+    else()
+      set(backend_args "")
+      set(backend_marker "")
+    endif()
     # The test-only zoom replay guard requires both deterministic fast mode and disabled SFX.
     execute_process(COMMAND "${FIREFIGHT}" --data "${DATA}" --pref "${dir}"
       --fast --demo "${demo_arg}" --shot-every 60
-      fast=1 sos_none=1 gl=1 gpu_indexed=${strict} shot_indices=1 gpu_transfer_stats=1
+      fast=1 sos_none=1 gl=1 ${backend_args} shot_indices=1 gpu_transfer_stats=1
       fullscreen=0 scale=1 smooth=2 widescreen=1 zoom=${zoom}
       replay_visual_clock=1 replay_sync_trace=1 simulation_state_trace=1
       mission_render_every=1 lifecycle_trace=1 gpu_zoom_replay_test=${zoom_guard}
@@ -96,8 +109,8 @@ foreach(spec IN LISTS scenarios)
       endif()
       message(FATAL_ERROR "${mission}/${label} replay failed (${result}); see ${dir}. Final process output:\n${log_tail}")
     endif()
-    if(strict AND NOT log MATCHES "strict indexed GPU scene active")
-      message(FATAL_ERROR "${mission}/${label}: strict GPU backend not active")
+    if(NOT backend STREQUAL "cpu" AND NOT log MATCHES "${backend_marker}")
+      message(FATAL_ERROR "${mission}/${label}: ${backend} GPU backend not active")
     endif()
     if(NOT log MATCHES "mods: widescreen ([0-9]+)x400 \\(([0-9]+) columns each side\\)")
       message(FATAL_ERROR "${mission}/${label}: widescreen viewport was not confirmed")
@@ -148,7 +161,7 @@ foreach(spec IN LISTS scenarios)
         message(FATAL_ERROR "${mission}/${label}: ${kind} changed across renderer/zoom")
       endif()
     endforeach()
-    if(strict)
+    if(NOT backend STREQUAL "cpu")
       string(REGEX MATCHALL "GPU frame transfers:[^\r\n]*" transfers "${log}")
       if(NOT transfers)
         message(FATAL_ERROR "${mission}/${label}: invalid GPU transfer evidence")
