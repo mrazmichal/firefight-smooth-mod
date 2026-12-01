@@ -122,7 +122,7 @@ jobs:
         shell: bash
         run: |
           ccache --zero-stats
-          cmake --preset web-emscripten -DFF_REUSE_WEB_ASSETS="$REUSE_WEB_ASSETS" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --preset web-emscripten -DFF_GPU_CONTEXT_RECOVERY_TEST=ON -DFF_REUSE_WEB_ASSETS="$REUSE_WEB_ASSETS" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build --preset web-emscripten-release
           ccache --show-stats
 

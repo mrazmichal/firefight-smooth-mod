@@ -5,6 +5,7 @@ enum { screen_sy=200 };
 int  vd_sdl_auto_wide_sx (void);  // mods: framebuffer width (half-res) matching the desktop aspect
 void vd_sdl_fit_window (void);    // mods: the window's width to the framebuffer's
 unsigned long vd_sdl_indexed_submission_serial(void); // successful indexed GPU submissions
+bool vd_sdl_context_recovery_enabled();
 int  vd_sdl_fill (void);          // mods: [Mods] fill
 int  vd_sdl_auto_scale (void);    // mods: the scale (Screen::k) that fits the window or screen
 

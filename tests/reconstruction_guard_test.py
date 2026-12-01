@@ -30,6 +30,11 @@ static int retire_calls=0, abandon_calls=0, checks=0, submissions=0, resets=0, i
 static int gl_on=1, clears=0;
 static unsigned indexed_submission_serial=0;
 static bool indexed_submitted=true, yield_lost=false;
+struct Cmd_line {
+    static int value;
+    static int get_int(const char*,int) { return value; }
+};
+int Cmd_line::value=0;
 static void browser_next_frame() { if(yield_lost) throw std::logic_error("loss during yield"); }
 static bool browser_gl_context_lost() { return yield_lost; }
 static bool clear_ok=true, bound=true, active=true;
@@ -52,6 +57,16 @@ struct VD_sdl { void present(); bool try_gameplay_reconstruction() { assert(fals
         driver=r"""
 int main() {
     VD_sdl device;
+    assert(!vd_sdl_context_recovery_enabled());
+    Cmd_line::value=1;
+#ifdef FF_GPU_CONTEXT_RECOVERY_TEST
+    assert(vd_sdl_context_recovery_enabled());
+#else
+    assert(!vd_sdl_context_recovery_enabled());
+#endif
+    Cmd_line::value=2;
+    assert(!vd_sdl_context_recovery_enabled());
+    Cmd_line::value=0;
     device.present();
     assert(submissions==1 && checks==1);
     retire_browser_gl();
@@ -115,7 +130,8 @@ int main() {
             cpp=Path(temp)/"guard.cpp"
             exe=Path(temp)/"guard"
             cpp.write_text(stubs+retire+"\n"+begin+"\n"+complete+"\n"+guard+"  ++submissions;\n"+tail+"\n"+driver)
-            subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
-                            "-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                            "-I",str(root/"source/engine/1sp"),str(cpp),"-o",str(exe)],check=True)
-            subprocess.run([str(exe)],check=True)
+            for flags in ([], ["-DFF_GPU_CONTEXT_RECOVERY_TEST=1"]):
+                subprocess.run([os.environ.get("CXX","c++"),"-std=c++17","-Wall","-Wextra","-Werror",
+                                "-fsanitize=address,undefined","-fno-sanitize-recover=all",
+                                *flags,"-I",str(root/"source/engine/1sp"),str(cpp),"-o",str(exe)],check=True)
+                subprocess.run([str(exe)],check=True)

@@ -116,6 +116,14 @@ static char          window_title[256];
 // Fail explicitly rather than use stale handles or silently upload CPU bytes.
 // Full scene reconstruction is a separate lifecycle step.
 static ff_render::ReconstructionGate reconstruction_gate;
+bool vd_sdl_context_recovery_enabled()
+{
+#ifdef FF_GPU_CONTEXT_RECOVERY_TEST
+  return Cmd_line::get_int("gpu_context_recovery_test",0)==1;
+#else
+  return false;
+#endif
+}
 static bool gameplay_present_recovery=false;
 void vd_sdl_set_gameplay_present_recovery(bool eligible)
 {
@@ -903,8 +911,7 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
-  constexpr bool validated_recovery=false;
-  if(validated_recovery && gameplay_present_recovery && indexed_submitted &&
+  if(vd_sdl_context_recovery_enabled() && gameplay_present_recovery && indexed_submitted &&
      browser_gl_context_lost() && try_gameplay_reconstruction()) {
     // The interrupted submission belongs to the old generation. Do not
     // consume the redraw gate or increment the submission serial.

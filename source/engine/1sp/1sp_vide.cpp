@@ -259,8 +259,7 @@ int Video::closest (Color &c)
 // until the real browser recovery matrix establishes the complete lifecycle.
 void vd_sdl_prepare_gameplay_reconstruction(bool complete_gameplay)
 {
-  constexpr bool validated_recovery=false;
-  if(!validated_recovery || !complete_gameplay || screen_busy || changing_mode ||
+  if(!vd_sdl_context_recovery_enabled() || !complete_gameplay || screen_busy || changing_mode ||
      Video::current_mode!=Video::next_mode || video_device!=&vd_sdl) return;
   vd_sdl.try_gameplay_reconstruction();
 }

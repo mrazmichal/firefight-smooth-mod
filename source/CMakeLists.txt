@@ -79,6 +79,12 @@ if(FF_GPU_ZOOM_REPLAY_TEST AND NOT EMSCRIPTEN)
   target_compile_definitions(cwengine PRIVATE FF_GPU_ZOOM_REPLAY_TEST=1)
 endif()
 
+# Browser diagnostic builds only. Normal builds retain fail-closed behavior.
+option(FF_GPU_CONTEXT_RECOVERY_TEST "Build opt-in browser GPU recovery diagnostics" OFF)
+if(FF_GPU_CONTEXT_RECOVERY_TEST AND FF_BROWSER)
+  target_compile_definitions(cwengine PRIVATE FF_GPU_CONTEXT_RECOVERY_TEST=1)
+endif()
+
 # --- regdata: settings model shared with the original launcher ----------------------------
 add_library(regdata STATIC regdata/1regdata.cpp)
 target_include_directories(regdata PUBLIC regdata)
