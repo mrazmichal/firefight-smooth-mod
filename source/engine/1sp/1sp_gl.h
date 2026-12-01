@@ -26,6 +26,7 @@ int  vd_gl_texture (int w, int h);            // the framebuffer texture (again 
 void vd_gl_free_texture (void);
 // The framebuffer and its palette (0xAARRGGBB; uploaded only when it changes).
 void vd_gl_upload (const unsigned char *buf, const unsigned *argb);
+bool vd_gl_cpu_submission_ok();
 // The picture into dst (window pixels, from the top left) of an out_w x out_h drawable, black
 // around it. sharp>=2: scaled up by whole pixels to sharp times the framebuffer, then bilinear to
 // dst; otherwise nearest.

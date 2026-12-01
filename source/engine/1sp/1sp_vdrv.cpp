@@ -64,8 +64,7 @@ void    VD_none::clear_screen (HDC hdc)
 static SDL_Window   *sdl_window;
 static SDL_Renderer *sdl_renderer;
 static SDL_Texture  *sdl_texture;
-static SDL_Texture *native_cpu_texture=nullptr;
-static int native_cpu_texture_w=0,native_cpu_texture_h=0;
+static int texture_w=0,texture_h=0;
 static RECT          mouse_rect;   // the picture's area in the window, as last given to the mouse
 // Mods: fill. Settings [Mods] fill: 1 = the picture fills the window or screen (default), 0 = whole
 // multiples only, with black borders (as before). Filling scales the picture up by whole pixels to
@@ -650,6 +649,7 @@ void    VD_sdl::init(int x, int y)
     if(!sdl_texture)
       FAILURE2(Spr_error::ddraw_failure,"cannot create texture: %s",(char*)SDL_GetError());
   }
+  if(!strict_indexed()) { texture_w=x; texture_h=y; }
   for (int i=0; i<256; i++)
     argb[i]=::argb(0,0,0);
 }
@@ -657,9 +657,7 @@ void    VD_sdl::init(int x, int y)
 void    VD_sdl::quit(int changemode)
 {
   native_cpu_session.reset();
-  if(native_cpu_texture) SDL_DestroyTexture(native_cpu_texture);
-  native_cpu_texture=nullptr;
-  native_cpu_texture_w=native_cpu_texture_h=0;
+  texture_w=texture_h=0;
   context_redraw_pending=false;
   // Exit/mode changes can follow a lost-context event without another
   // render boundary. Never issue deletes against that context.
@@ -835,66 +833,29 @@ unsigned long vd_sdl_presentation_submission_serial(void)
   return presentation_submission_serial;
 }
 
-// Present only a completed physical CPU composition; no legacy scaling pass.
-static bool present_native_cpu_pixels(const ff_render::SurfaceView& physical,
-                                     int out_w,int out_h,SDL_Rect dst)
+static void ensure_picture_texture(int w,int h)
 {
-  const int w=physical.rect.w,h=physical.rect.h;
-  if(out_w<=0 || out_h<=0 || dst.w!=w || dst.h!=h) return false;
-  if(physical.storage->stride()!=w) throw std::logic_error("native CPU presentation requires packed pixels");
-  const auto* frame=physical.cpuRead();
+  if(texture_w==w && texture_h==h && (gl_on || sdl_texture))
+    return;
   if(gl_on) {
-    // Restore legacy texture dimensions after this isolated submission.
-    // The existing GL context lifecycle remains authoritative.
-    if(!vd_gl_texture(w,h)) return false;
-    vd_gl_upload(frame,argb);
-    const auto before=vd_gl_performance().present_draws;
-    vd_gl_draw(out_w,out_h,dst.x,dst.y,w,h,0);
-    const bool submitted=vd_gl_performance().present_draws!=before;
-#ifndef __EMSCRIPTEN__
-    if(submitted) vd_gl_swap(sdl_window);
-#endif
-    if(!vd_gl_texture(width,height)) throw std::logic_error("cannot restore legacy CPU texture");
-    return submitted;
+    texture_w=texture_h=0;
+    if(!vd_gl_texture(w,h))
+      throw std::logic_error("cannot resize indexed presentation texture");
+  } else {
+    SDL_Texture* replacement=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,
+                                                SDL_TEXTUREACCESS_STREAMING,w,h);
+    if(!replacement)
+      throw std::logic_error("cannot resize SDL presentation texture");
+    SDL_SetTextureScaleMode(replacement,SDL_ScaleModeNearest);
+    if(sdl_texture) SDL_DestroyTexture(sdl_texture);
+    sdl_texture=replacement;
   }
-  if(!native_cpu_texture || native_cpu_texture_w!=w || native_cpu_texture_h!=h) {
-    auto* next=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,w,h);
-    if(!next) return false;
-    SDL_SetTextureScaleMode(next,SDL_ScaleModeNearest);
-    if(native_cpu_texture) SDL_DestroyTexture(native_cpu_texture);
-    native_cpu_texture=next; native_cpu_texture_w=w; native_cpu_texture_h=h;
-  }
-  void* pixels=nullptr; int pitch=0;
-  if(SDL_LockTexture(native_cpu_texture,NULL,&pixels,&pitch)!=0) return false;
-  for(int y=0;y<h;++y) {
-    auto* row=reinterpret_cast<unsigned*>(static_cast<char*>(pixels)+size_t(y)*pitch);
-    for(int x=0;x<w;++x) row[x]=argb[frame[size_t(y)*w+x]];
-  }
-  SDL_UnlockTexture(native_cpu_texture);
-  if(SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255)!=0 ||
-     SDL_RenderClear(sdl_renderer)!=0 ||
-     SDL_RenderCopy(sdl_renderer,native_cpu_texture,NULL,&dst)!=0) return false;
-  SDL_RenderPresent(sdl_renderer);
-  return true;
+  texture_w=w; texture_h=h;
 }
 
 void    VD_sdl::present (void)
 {
   check_browser_gl_loss("present-before");
-  if(ff_render::ScopedRenderTarget::nativeCpuOwns(last_screen.render_view())) {
-    int ow,oh,sharp; SDL_Rect dst;
-    output_size(&ow,&oh);
-    if(ow<=0 || oh<=0) { native_cpu_session.invalidateCompleted(); browser_next_frame(); return; }
-    layout(width,height,ow,oh,&dst,&sharp);
-    const bool submitted=present_native_cpu_pixels(ff_render::ScopedRenderTarget::cpuPresentation(last_screen.render_view()),ow,oh,dst);
-    browser_next_frame();
-    if(submitted && !gl_loss_pending()) {
-      presentation_submission_backend=gl_on?"native-cpu-gl":"native-cpu-sdl";
-      ++presentation_submission_serial;
-    } else native_cpu_session.invalidateCompleted();
-    return;
-  }
-  native_cpu_session.invalidateCompleted();
   if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
@@ -903,13 +864,31 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   bool indexed_submitted=false;
   bool cpu_submitted=false;
+  const auto picture=last_screen.render_view();
+  const bool native_cpu=ff_render::ScopedRenderTarget::nativeCpuOwns(picture);
+  if(!native_cpu) native_cpu_session.invalidateCompleted();
+  const bool indexed=ff_render::ScopedRenderTarget::owns(picture) && !native_cpu;
+  ff_render::SurfaceView physical;
+  const unsigned char* frame=screen_buf;
+  int frame_w=width,frame_h=height,frame_stride=width;
+  if(native_cpu) {
+    physical=ff_render::ScopedRenderTarget::cpuPresentation(picture);
+    frame_w=physical.rect.w; frame_h=physical.rect.h; frame_stride=physical.storage->stride();
+    if(frame_stride!=frame_w) throw std::logic_error("native CPU presentation requires packed pixels");
+    frame=physical.cpuRead();
+    output_size(&out_w,&out_h);
+    layout(width,height,out_w,out_h,&dst,&sharp);
+    if(out_w<=0 || out_h<=0 || dst.w!=frame_w || dst.h!=frame_h) {
+      native_cpu_session.invalidateCompleted(); browser_next_frame(); return;
+    }
+  }
+  if(!indexed) ensure_picture_texture(frame_w,frame_h);
   if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
   {
-    const bool indexed=ff_render::ScopedRenderTarget::owns(last_screen.render_view());
     if(!indexed) {
-      if(strict_indexed()||!screen_buf)
+      if(strict_indexed()||!frame)
         throw std::logic_error("strict indexed presentation requires GPU scene");
-      vd_gl_upload(screen_buf,argb);
+      vd_gl_upload(frame,argb);
     }
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
@@ -950,9 +929,10 @@ void    VD_sdl::present (void)
         throw std::logic_error("invalid indexed presentation viewport");
     } else {
       const auto draws_before=vd_gl_performance().present_draws;
-      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,native_cpu?0:sharp);
       cpu_submitted=out_w>0 && out_h>0 && dst.w>0 && dst.h>0 &&
-        vd_gl_performance().present_draws!=draws_before;
+        vd_gl_performance().present_draws!=draws_before &&
+        (!native_cpu || vd_gl_cpu_submission_ok());
     }
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
@@ -962,18 +942,18 @@ void    VD_sdl::present (void)
   }
   else
   {
-    if(ff_render::ScopedRenderTarget::owns(last_screen.render_view()))
+    if(indexed)
       throw std::logic_error("GPU scene requires GL presentation");
     void *pixels;
     int pitch;
     if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
       return;
-    for (int y=0; y<height; y++)
+    for (int y=0; y<frame_h; y++)
     {
-      const unsigned char *src=screen_buf+y*width;
+      const unsigned char *src=frame+size_t(y)*frame_stride;
       unsigned *row=(unsigned*)((char*)pixels+y*pitch);
       int x=0;
-      for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
+      for (; x+4<=frame_w; x+=4)  // mods: four pixels a step (one 32-bit read)
       {
         unsigned int four;
         memcpy(&four,src+x,4);
@@ -982,7 +962,7 @@ void    VD_sdl::present (void)
         row[x+2]=argb[(four>>16)&255];
         row[x+3]=argb[four>>24];
       }
-      for (; x<width; x++)
+      for (; x<frame_w; x++)
         row[x]=argb[src[x]];
     }
     SDL_UnlockTexture(sdl_texture);
@@ -993,6 +973,7 @@ void    VD_sdl::present (void)
     layout(width,height,out_w,out_h,&dst,&sharp);
     SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
     // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+    if(native_cpu) sharp=0;
     int k=sharp;
     if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
     {
@@ -1041,7 +1022,7 @@ void    VD_sdl::present (void)
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
     const int input_zoom=ff_render::input_zoom_percent(
-      indexed_submitted && native_root.storage!=nullptr,gameplay_redraw && native_world_aim,native_frame_zoom);
+      (indexed_submitted && native_root.storage!=nullptr) || (native_cpu && cpu_submitted),gameplay_redraw && native_world_aim,native_frame_zoom);
     if(input_zoom>100) {
       const auto aim=ff_render::stock_input_viewport({dst.x,dst.y,dst.w,dst.h,0},
         screen_sx,screen_sy,320,screen_sy,input_zoom,out_w,out_h,win_w,win_h);
@@ -1064,7 +1045,7 @@ void    VD_sdl::present (void)
        gl_loss_pending()) return;
     check_browser_gl_loss("present-after");
     presentation_submission_backend=indexed_submitted?
-      (native_root.storage?"gpu-gl":"indexed-gl"):(gl_on?"cpu-gl":"cpu-sdl");
+      (native_root.storage?"gpu-gl":"indexed-gl"):(native_cpu?(gl_on?"native-cpu-gl":"native-cpu-sdl"):(gl_on?"cpu-gl":"cpu-sdl"));
     ++presentation_submission_serial;
     if(Cmd_line::get_int("lifecycle_trace",0)==1) {
       MESSAGE("INPUTVIEWTRACE zoom=%d rect=%d,%d,%d,%d dst=%d,%d,%d,%d drawable=%d,%d window=%d,%d",
@@ -1099,6 +1080,7 @@ void    VD_sdl::present (void)
       MESSAGE("CONTEXTTRACE gameplay-present");
     }
   }
+  if(native_cpu && (!cpu_submitted || gl_loss_pending())) native_cpu_session.invalidateCompleted();
   if(indexed_submitted&&gameplay_redraw)
     hidpi_lifecycle_after_present();
 }
