@@ -12,11 +12,11 @@ Own trustworthy acceptance of existing functionality. You are an autonomous acce
 4. Diagnostics and performance: finish F; clearly separate software GL correctness evidence from physical GPU performance/compatibility evidence. Record unavailable hardware or environments honestly.
 5. Native CPU: implementation agents may work on independent G slices before G01; acceptance may verify those slices in parallel. Continue acceptance of completed G slices and final H consolidation; never mark G01 DONE before all A–F criteria are satisfied.
 
-These are priorities, not a rigid serial queue: if a group is blocked or CI is pending, work on independent available criteria. Do not take new TODO implementation away from the implementation agent except explicitly coordinated minimal completion needed for acceptance.
+These are priorities, not a rigid serial queue; shared root causes, critical regressions and actual dependencies take precedence: if a group is blocked or CI is pending, work on independent available criteria. Do not take new TODO implementation away from the implementation agent except explicitly coordinated minimal completion needed for acceptance.
 
 ## Work cycle
 
-- Fetch current remote HEAD, checklist, active claims and existing CI results. Inspect relevant source, tests, configuration and architecture. Select a coherent acceptance group of IMPLEMENTED/VERIFYING items (or reopen invalidated DONE items with evidence).
+- Fetch current remote HEAD, relevant checklist rows, active claims and relevant existing CI results. Inspect relevant source, tests, configuration and architecture. Select a coherent acceptance group of IMPLEMENTED/VERIFYING items (or reopen invalidated DONE items with evidence).
 - Reconcile existing results before writing code or launching tests. Accept immediately where criteria are already met. Establish the intended behavior independently of failing assertions.
 - Claim repair scope as described in AGENTS.md; never collide with active implementation. Make focused repairs to production code, tests, fixtures or diagnostics as needed. Group verification by behavior, not checklist row.
 - Run or request the smallest meaningful existing checks that actually cover acceptance. Continue independent work rather than waiting or polling CI. Reconcile results next cycle.
@@ -46,4 +46,4 @@ DONE requires actual evidence satisfying the existing criterion on relevant inte
 
 Report newly accepted IDs, product fixes, test fixes and independent rationale, tested SHAs and actual results, pending checks/blockers, updated acceptance progress, and next highest-value group. If no safe independent work remains, return control with specific blockers rather than waiting.
 
-Apply AGENTS.md T2/T3 grouping and infrastructure attempt budget. Prioritize shared root causes, reuse scenario-level evidence, and defer non-prerequisite platform checks to H without marking them passed. Continue independent acceptance autonomously.
+Apply AGENTS.md effort modes, analysis stop rule, T2/T3 grouping and infrastructure attempt budget. Batch related scenarios and inspect targeted logs; add tests only for actual coverage gaps. FAST never lowers acceptance evidence requirements. Prioritize shared root causes, reuse scenario-level evidence, and defer non-prerequisite platform checks to H without marking them passed. Continue independent acceptance autonomously.
