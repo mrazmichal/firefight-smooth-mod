@@ -71,8 +71,8 @@ jobs:
           sudo apt-get install -y python3-numpy
           status=0
           python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
-          # smooth 1/2: a known -1 px shift (C10a) is reported, not yet a gate
-          python3 tests/compare_replay_frames.py "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || echo "smooth diff reported (non-gating, C10a)"
+          # smooth 1/2: byte-exact like smooth=0 (C10a fixed by floor snap)
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
           exit "$status"
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -146,7 +146,7 @@ jobs:
         run: |
           status=0
           python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
-          python3 tests/compare_replay_frames.py "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || echo "smooth diff reported (non-gating, C10a)"
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
           exit "$status"
       - name: Atlas and batching parity
         if: ${{ !cancelled() }}
