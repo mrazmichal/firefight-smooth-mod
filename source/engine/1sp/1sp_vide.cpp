@@ -14,6 +14,7 @@ static void choose_wide (void)
   static int chosen=0;
   if(chosen)
     return;
+  vd_validate_native_cpu_config();
   chosen=1;
   int req=(int)Registry::get_int("Mods","widescreen",1);
   Registry::set_int("Mods","widescreen",(unsigned)req);

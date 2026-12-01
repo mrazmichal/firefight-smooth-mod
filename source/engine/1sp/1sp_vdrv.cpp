@@ -113,6 +113,7 @@ static bool native_cpu_enabled() {
     throw std::logic_error("native_cpu=1 requires CPU renderer and a graphical session");
   return mode==RendererConfig::NativeCpu::enabled;
 }
+void vd_validate_native_cpu_config() { (void)native_cpu_enabled(); }
 static bool native_indexed() { return selected_backend()==RendererConfig::Backend::native; }
 static bool strict_indexed (void)
 {
