@@ -623,6 +623,16 @@ char Kbd::upper_scan(char ch)
     }
   }         
 }
-//---------------------------------------------------------------------------                        
+//---------------------------------------------------------------------------
 
-                                                                                                      
+// Read the current SDL state without polling events or touching tick input.
+int Kbd::live_scan(unsigned char scan)
+{
+  if (!scan || !SDL_GetKeyboardFocus()) return 0;
+  int count=0;
+  const Uint8 *keys=SDL_GetKeyboardState(&count);
+  if (!keys) return 0;
+  for (const auto &entry : set1_codes)
+    if ((entry.set1&127)==(scan&127) && entry.sdl>=0 && entry.sdl<count && keys[entry.sdl]) return 1;
+  return 0;
+}

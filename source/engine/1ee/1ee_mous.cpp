@@ -439,3 +439,11 @@ void Mouse::complete (void)
   st->y = (short)my;
 }
 //===========================================================================
+
+void Mouse::live_xy(int *x,int *y)
+{
+  *x=*y=0;
+  if (!clip_rect || cr.right<=cr.left || cr.bottom<=cr.top) return;
+  *x=ff_input::logical_pointer(pointer_x,cr.left,cr.right,screen_sx);
+  *y=ff_input::logical_pointer(pointer_y,cr.top,cr.bottom,screen_sy);
+}
