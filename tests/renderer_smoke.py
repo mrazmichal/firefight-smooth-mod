@@ -72,7 +72,7 @@ def restart_completed(logs, death):
             index = 0
     return False
 
-def desktop_restart(exe, death, output, timeout):
+def desktop_restart(exe, death, output, timeout, debugger=False):
     """Run the real game with a fresh pilot and a bounded timed mission."""
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -83,6 +83,10 @@ def desktop_restart(exe, death, output, timeout):
                 "fullscreen=0", "sos_none=1", "restart_trace=1",
                 "restart_test_autostart=1", "restart_test_tick=120",
                 "restart_test_death=" + str(int(death))]
+        if debugger:
+            # Keep the same scenario and assertions; capture the fault before GDB exits.
+            args = ["gdb", "-batch", "-return-child-result", "-ex", "set pagination off",
+                    "-ex", "run", "-ex", "thread apply all bt full", "--args"] + args
         with log_path.open("w", encoding="utf-8") as log:
             result = subprocess.run(args, stdout=log, stderr=subprocess.STDOUT,
                                     timeout=timeout)
@@ -160,12 +164,15 @@ def main():
     scenario.add_argument("--automatic-death", action="store_true")
     p.add_argument("--restart-output", type=Path, default=Path("restart-diagnostics"))
     p.add_argument("--timeout", type=int, default=300)
+    p.add_argument("--debugger", action="store_true", help="Run desktop restart under GDB")
     a = p.parse_args()
+    if a.debugger and (a.mode != "desktop" or not (a.automatic_restart or a.automatic_death)):
+        p.error("--debugger requires a desktop restart or death scenario")
     if a.mode == "desktop":
         if not a.exe:
             p.error("--exe required")
         if a.automatic_restart or a.automatic_death:
-            return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout)
+            return desktop_restart(a.exe, a.automatic_death, a.restart_output, a.timeout, a.debugger)
         desktop(a.exe)
         return 0
     if not a.url:
