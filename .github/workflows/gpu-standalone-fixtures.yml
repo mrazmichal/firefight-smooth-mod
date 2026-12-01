@@ -29,7 +29,7 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: |
           set -eu
-          for fixture in render_surface gpu_geometry gpu_rle gpu_cache gpu_optimization renderer_config flic_decode context_loss; do
+          for fixture in render_surface gpu_geometry gpu_rle gpu_cache gpu_optimization renderer_config flic_decode context_loss prediction_policy; do
             echo "::group::$fixture"
             "$CXX" -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -I source/engine/1sp "tests/${fixture}_test.cpp" -o "/tmp/${fixture}_test"
             "/tmp/${fixture}_test"
