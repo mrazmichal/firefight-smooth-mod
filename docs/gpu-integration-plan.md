@@ -118,6 +118,12 @@ P0-5 first slice: CPU donor unchanged at 6396392. Adapt dc35585/023c189: separat
 - Local bash syntax check and four mocked xvfb-run execution cases passed: both direct success, restart failure/GDB success, death failure/GDB failure, both direct failures. Verified exit codes and exact direct/GDB call sequence. These are control-flow tests, not actual GPU gameplay acceptance.
 - Radar repair browser build succeeded in 46660486352; browser scenarios still running at inspection. Previous desktop run 46660486257 failed setup. New desktop diagnostic run 46660948607 observed. Next require direct restart/death results, inspect failed logs if needed, and retain all parity/zoom gates.
 
+### Current restart acceptance status (2026-12-01)
+
+- Radar repair 2fd1f10: browser restart workflow [46660486352](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46660486352) completed successfully. Desktop run 46660486257 did not test the repair successfully: setup download returned HTTP 618, GL/debugger installation was skipped, and subsequent diagnostic commands failed because GDB was missing. The prerequisite guard in 173cf0f prevents that misleading cascade.
+- Replacement desktop run [46660948607](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46660948607) has reached direct restart/death execution; zoom run [46660744441](https://github.com/mrazmichal/firefight-smooth-mod/actions/runs/46660744441) has reached the native replay matrix. Both are in progress at inspection. Full parity remains pending.
+- Next acceptance decision: inspect direct desktop results first. If successful, retain the Radar repair and proceed to native drawable/midpoint acceptance; if failed, use the direct log and conditional GDB backtrace for a targeted fix. Do not duplicate diagnostic changes or stack speculative production changes while the current evidence is pending.
+
 ### Current evidence and gates
 
 - Donor code still explicitly declares validated_prediction=false in smooth.cpp and validated_native_mission=false / validated_zoom=false in 1sp_vdrv.cpp. Thus prediction/native CPU/zoom are implemented candidates, not accepted runtime features. Do not open gates simply because donor has code.
