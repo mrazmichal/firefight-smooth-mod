@@ -103,6 +103,37 @@ int main() {
     session.endFrame(false);
     require(!session.restoreLegacy(picture));
   }
+  // G16: the same stock rectangle projects differently in world and HUD
+  // passes, with a centered expanded world and no projection leakage.
+  for(int percent: {100,125,150}) {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(8,8,10));
+    NativeCpuSession session;
+    require(session.beginFrame(picture,24,24,3));
+    CpuBackend cpu;
+    const bool world=session.beginWorld(picture,percent);
+    require(world==(percent>100));
+    Command r(Operation::rectangle,picture);
+    r.area={0,0,8,8}; r.color=10;
+    ScopedRenderTarget::execute(r,cpu);
+    if(world) {
+      rejects([&]{session.beginWorld(picture,percent);});
+      rejects([&]{ScopedRenderTarget::capturePhysical(picture);});
+    }
+    session.endWorld();
+    r.area={0,0,2,2}; r.color=42;
+    ScopedRenderTarget::execute(r,cpu);
+    const auto pixels=ScopedRenderTarget::capturePhysical(picture);
+    require(pixels.size()==576);
+    const int extent=8*percent/100;
+    for(int y=0;y<24;++y) for(int x=0;x<24;++x) {
+      const int lx=(2*x+1)*extent-24*(extent-8);
+      const int ly=(2*y+1)*extent-24*(extent-8);
+      const bool stock=lx>=0 && lx<384 && ly>=0 && ly<384;
+      require(pixels[y*24+x]==(x<6&&y<6?42:stock?10:3));
+    }
+    session.endFrame(false);
+    require(!session.restoreLegacy(picture));
+  }
   // Fractional primitive composition in a clipped, padded nested view.
   {
     auto storage=std::make_shared<SurfaceStorage>(8,5,11);
