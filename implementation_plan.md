@@ -32,6 +32,14 @@
 - Aktivní claim patří jednou do tabulky níže při převzetí práce; při předání ho odstranit v rámci funkčního commitu nebo skutečné změny stavu.
 - Původní inventáře, reprodukce, hashe a historie běhů jsou v [archivované revizi ledgeru](https://github.com/mrazmichal/firefight-smooth-mod/blob/772f585ca8c582f279f1efd39b5dbeb1a29c7ab9/implementation_plan.md).
 
+### Zjednodušená akceptace (schválil Michal 2026-12-01)
+
+Platí přednostně před dřívějšími požadavky na důkaz po jednotlivých ID.
+
+1. **Po blocích:** C (C07, C10, C11, C13, C15), D (D04, D06, D07) a E (E01, E02, E04–E08, E11, E12) se uzavírají jedním playtestem na blok, 10–15 minut, podle [checklistů](docs/playtest-checklists.md). PASS celého bloku převádí jeho ID na DONE. FAIL bodu znovu otevře jen ID uvedená u něj.
+2. **Automaticky:** kamera, replay a geometrie se ověřují deterministickými replayi se screenshot diffem v CI. Ruční hraní je potřeba jen pro predikci (E) a pro subjektivní plynulost (C body 1–2).
+3. **CI:** průběžně jen Linux build a rychlé testy (`[ci]` nebo standalone fixtures). `[full-ci]` na všech platformách se spouští jen jednou, před mergem (H04).
+
 ## Aktivní claims
 
 | Role | ID | Cesty | Výchozí SHA |
