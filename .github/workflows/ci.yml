@@ -210,7 +210,7 @@ jobs:
           done
 
       - name: Native CPU ordinary gameplay lifecycle
-        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full' || github.event_name == 'pull_request')
         shell: bash
         run: |
           sudo apt-get install -y xdotool imagemagick
