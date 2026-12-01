@@ -909,12 +909,19 @@ static int native_cpu_gpu_fractional_parity()
   const auto expected=gpu.capture();
   gpu.end();
   session.endFrame(false);
-  if(actual.size()!=247 || actual!=expected) return 238;
+  if(actual.size()!=247 || expected.size()!=247) return 238;
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
     const int wx=20*(2*x+1), wy=20*(2*y+1);
     unsigned index=wx<25*19 && wy>=5*13 && wy<33*13?37:11;
     if(wx>=17*19 && wy<17*13) index=255-index;
-    if(actual[size_t(y)*19+x]!=index) return 239;
+    const size_t offset=size_t(y)*19+x;
+    if(actual[offset]!=index || expected[offset]!=index) {
+      std::cerr<<"fractional parity pixel "<<x<<","<<y
+               <<" CPU="<<unsigned(actual[offset])
+               <<" GPU="<<unsigned(expected[offset])
+               <<" oracle="<<index<<"\n";
+      return 239;
+    }
   }
   return 0;
 }
