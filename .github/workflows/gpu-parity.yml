@@ -65,6 +65,15 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure
+      - name: Replay screenshot diff, CPU vs native GPU
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          sudo apt-get install -y python3-numpy
+          status=0
+          python3 tests/compare_replay_frames.py --exact build/linux-gcc/gpu_native_level1 || status=1
+          # smooth 1/2: a known -1 px shift (C10a) is reported, not yet a gate
+          python3 tests/compare_replay_frames.py build/linux-gcc/gpu_native_level1_smooth build/linux-gcc/gpu_native_level1_midpoint || echo "smooth diff reported (non-gating, C10a)"
+          exit "$status"
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
