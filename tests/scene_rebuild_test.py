@@ -27,8 +27,7 @@ static unsigned palette[256];
 static const unsigned* expected_palette=palette;
 static bool sticky_loss=true;
 static bool browser_gl_context_lost() { return sticky_loss; }
-struct Epochs { unsigned loss; };
-static Epochs browser_gl_epochs() { return {3}; }
+static unsigned waits=0;
 struct VD_sdl {
     bool try_gameplay_reconstruction();
     int width=640,height=400;
@@ -39,6 +38,13 @@ static void vd_sdl_retire_reconstruction_owners() {
     ++retirements; reconstruction_gate.lost();
     indexed_backend=indexed_binding=native_backend=false;
     native_root.storage=false;
+}
+static unsigned browser_gl_wait_for_restoration(unsigned max_wait_ms) {
+    assert(max_wait_ms==5000 && retirements==waits+1);
+    assert(reconstruction_gate.awaiting_rebuild());
+    assert(!indexed_backend && !indexed_binding && !native_backend && !native_root.storage);
+    ++waits;
+    return eligible?3:0;
 }
 static bool strict_indexed() { return strict; }
 static bool browser_gl_restoration_ready(unsigned epoch) { return eligible && epoch==3; }
@@ -102,10 +108,13 @@ int main() {
     assert(!device.try_gameplay_reconstruction());
     sticky_loss=true; eligible=false;
     assert(!device.try_gameplay_reconstruction());
-    assert(retirements==0);
+    assert(retirements==1 && waits==1);
+    assert(reconstruction_gate.awaiting_rebuild());
+    assert(!reconstruction_gate.can_present(generation));
+    assert(!indexed_backend && !indexed_binding);
     eligible=true; ack_ok=true; expected_palette=device.argb;
     assert(device.try_gameplay_reconstruction());
-    assert(retirements==1 && reconstruction_gate.needs_redraw(generation));
+    assert(retirements==2 && waits==2 && reconstruction_gate.needs_redraw(generation));
     assert(!reconstruction_gate.can_present(generation));
 }
 """

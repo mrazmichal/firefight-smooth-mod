@@ -473,10 +473,11 @@ bool VD_sdl::try_gameplay_reconstruction()
 {
   if(!browser_gl_context_lost() || !gl_on || !strict_indexed() ||
      !indexed_root.storage) return false;
-  const auto epochs=browser_gl_epochs();
-  if(!browser_gl_restoration_ready(epochs.loss)) return false;
+  // Retire obsolete owners before suspending; no GL work during the wait.
   vd_sdl_retire_reconstruction_owners();
-  return vd_sdl_rebuild_indexed_scene(epochs.loss,width,height,argb);
+  const unsigned epoch=browser_gl_wait_for_restoration(5000);
+  if(!epoch) return false;
+  return vd_sdl_rebuild_indexed_scene(epoch,width,height,argb);
 }
 
 // World coordinates remain relative to the stock camera. The expanded
