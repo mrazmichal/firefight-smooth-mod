@@ -8,6 +8,60 @@ template<class F> static void rejects(F f) {
   require(caught);
 }
 int main() {
+  // G02: queue snapshots CPU geometry without changing GPU geometry metadata.
+  {
+    SurfaceView v(std::make_shared<SurfaceStorage>(4,4,4));
+    struct Probe final: Backend {
+      int count=0;
+      void execute(const Command& c) override {
+        require(c.coordinates==Coordinates::fractional16);
+        require(c.x16==-12345 && c.y16==67890 && c.nativeW==2.5 && c.nativeH==3.25);
+        require(c.area.w==3 && c.area.h==4 && c.sequence==uint64_t(count+1));
+        require(c.cpuFractionalGeometry==(count==1));
+        require(c.cpuX16==(count==1?-32768:0));
+        require(c.cpuY16==(count==1?16384:0));
+        require(c.w16==(count==1?131072:0) && c.h16==(count==1?65536:0));
+        ++count;
+      }
+    } probe;
+    Command c(Operation::sprite,v);
+    c.coordinates=Coordinates::fractional16;
+    c.x16=-12345; c.y16=67890; c.nativeW=2.5; c.nativeH=3.25;
+    c.area={0,0,3,4};
+    Queue q; q.submit(c);
+    c.cpuFractionalGeometry=true; c.cpuX16=-32768; c.cpuY16=16384;
+    c.w16=131072; c.h16=65536; q.submit(c);
+    c.x16=0; c.cpuX16=0; q.flush(probe);
+    require(probe.count==2 && q.empty());
+  }
+  // G08/G10: failed resize retains completed frame; packed captures use native pixels.
+  {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(3,2,5));
+    std::memset(picture.cpuWrite(),88,10);
+    NativeCpuSession session;
+    require(session.beginFrame(picture,5,3,4));
+    CpuBackend cpu;
+    Command r(Operation::rectangle,picture);
+    r.area={1,0,1,2}; r.color=12;
+    ScopedRenderTarget::execute(r,cpu);
+    auto physical=ScopedRenderTarget::cpuPresentation(picture);
+    auto child=picture.subview({1,0,1,2});
+    require(ScopedRenderTarget::capture(child)==std::vector<uint8_t>({12,12}));
+    require(ScopedRenderTarget::capturePhysical(child)==std::vector<uint8_t>({12,12,12}));
+    require(ScopedRenderTarget::sample(child,0,1)==12);
+    rejects([&]{ScopedRenderTarget::sample(child,1,0);});
+    session.endFrame(true);
+    rejects([&]{session.prepare(picture,32767,32767);});
+    require(session.restoreLegacy(picture));
+    require(picture.cpuRead()[1]==12 && picture.cpuRead()[6]==12);
+    require(picture.cpuRead()[3]==88 && picture.cpuRead()[4]==88 &&
+            picture.cpuRead()[8]==88 && picture.cpuRead()[9]==88);
+    require(session.beginFrame(picture,5,3,7));
+    require(ScopedRenderTarget::cpuPresentation(picture).aliases(physical));
+    require(ScopedRenderTarget::capturePhysical(picture)==std::vector<uint8_t>(15,7));
+    session.reset();
+    require(!ScopedRenderTarget::active());
+  }
   // Fractional primitive composition in a clipped, padded nested view.
   {
     auto storage=std::make_shared<SurfaceStorage>(8,5,11);
