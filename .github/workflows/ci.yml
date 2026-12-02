@@ -341,16 +341,16 @@ jobs:
 
       # The browser build (phase 9) has no tests of its own: the node build above runs them.
       - name: Build for the browser (Debug + Release)
-        if: matrix.preset == 'node-emscripten'
+        if: ${{ !cancelled() && matrix.preset == 'node-emscripten' }}
         run: cmake --workflow --preset web-emscripten
 
       - name: Verify playable web build
-        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: ${{ !cancelled() && matrix.preset == 'node-emscripten' }}
         run: test -f build/web-emscripten/web/Release/index.html
         shell: bash
 
       - name: Upload playable web build
-        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: ${{ !cancelled() && matrix.preset == 'node-emscripten' }}
         uses: actions/upload-artifact@v7
         with:
           name: web-cpuGpuIntegrationMerge
