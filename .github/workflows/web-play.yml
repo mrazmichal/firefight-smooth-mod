@@ -1,5 +1,7 @@
 name: Web play build
 on:
+  push:
+    branches: [claude/project-thread-adky18]
   workflow_dispatch:
 permissions:
   contents: read
