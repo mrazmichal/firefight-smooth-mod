@@ -1,12 +1,22 @@
 # CLAUDE.md
 
-Short guidance loaded into every session. Agents work from [AGENTS.md](AGENTS.md) (branch scope and rules), [implementation_plan.md](implementation_plan.md) (live ledger), [merge_plan.md](merge_plan.md) and the [documentation index](docs/README.md). The full technical reference (build details, engine modules, game and data notes) is in [docs/claude-reference.md](docs/claude-reference.md): read the section for the subsystem you touch. Historical port status in the docs is context, not proof of current branch behaviour; current source and ledger evidence win. Follow AGENTS.md for branch scope, implementation order and risk-based verification.
+Short guidance loaded into every session. Rules and workflow: [AGENTS.md](AGENTS.md). Historical status in docs is context, not proof; current source and the ledger win.
+
+## Where things are
+
+- `source/game/`: game code and simulation. `source/engine/<module>/`: engine modules; `source/engine/1sp/`: video, renderer, GL.
+- `data/`, `music/`: byte-exact original data, never reformat.
+- `tests/golden/`: golden hashes and demos; don't change without approval.
+- `.github/workflows/`: CI (commit tags in AGENTS.md "CI").
+- `implementation_plan.md`: live ledger. `merge_plan.md`: donor strategy. `docs/playtest-checklists.md`: C/D/E playtests.
+- `docs/claude-reference.md`: full technical reference (build, engine, game, data); read the section for the subsystem you touch. `docs/README.md`: doc index.
+- `/mnt/project-files/analysis/` (project folder, outside the repo): handoff notes and analyses. `prompts/`: prompts. Skills in `.claude/skills/`: `replay-diff`, `ci-artifacts`, `playtest`, `handoff`.
 
 ## What this is
 
 Porting basis for **Fire Fight** (Chaos Works, 1996), a Win95/DirectX top-down shooter, moved to SDL2 + CMake for modern tools and other OSes. It holds the original v1.1 game and engine source (v1.1 only; the retail 1.2 differs only in executables, don't reproduce 1.2 behaviour), the game data with hires art, and the CD soundtrack as FLAC.
 
-- Status: phases 1–6 done; playable on keyboard, mouse and controller with sound. Phase 9 (WebAssembly, browser build) is in progress; the Node build replays every original and golden demo bit-exactly.
+- Status: phases 1–6 and 9 (WebAssembly build) done; now CPU/GPU integration (`cpuGpuIntegrationMerge`), see the ledger.
 - The original archive (1.1 exe, sprite caches, disassembly) exists only on the Windows PC. Without it, don't guess its contents: see [docs/original-archive.md](docs/original-archive.md) ("Working without the archive"). Mac checks: [docs/macos.md](docs/macos.md). Port plan and phase order: [docs/porting-plan.md](docs/porting-plan.md). Level format: [docs/level-format.md](docs/level-format.md).
 
 ## Build and test (summary)
@@ -28,20 +38,8 @@ Porting basis for **Fire Fight** (Chaos Works, 1996), a Win95/DirectX top-down s
 - **Port changes to original code** stay minimal and carry a short `// was ...` or `// MSVC 4 ...` comment. Pristine original: `d73171a`.
 - **Palette index 255 is the transparent key colour.** Sprite and palette tables are built in memory from the FLC masters; nothing is written to `data/`.
 - **Diagnostics:** `cwdiags=extended` in the environment enables the debug switches (`check`, `debugkeys`, `syncfail`, ...). Details: [docs/claude-reference.md](docs/claude-reference.md) ("Game").
-- **Lowercase** new file names. New code is 0BSD; the original 1996 code, data and music have no license and are kept for preservation.
+- **Lowercase** new file names. New code is 0BSD; the original 1996 code, data and music are unlicensed and kept for preservation.
 
-## Rules for this repo
+## Integration
 
-- **`data/` is byte-exact original data:** CP852 text with CRLF line endings, plus binaries. `.gitattributes` keeps Git from converting it.
-  - Never re-encode or reformat data files. The in-game fonts index glyphs by byte value.
-  - No data file has been edited. The manifests keep their `lores`/`lsource` lines: lores bounds count towards the phase bounds.
-- **License:** code written for the port is 0BSD (`LICENSE`). The original 1996 code, data and music have no license; they are kept for preservation (README, "About this repository").
-- **Lowercase names:** keep new file names lowercase.
-- **Path resolution:** manifest paths are mixed-case DOS paths (the original engine `strupr()`s them). Resolve them as lowercase with `\` changed to `/`, relative to `data/`.
-- **Source files** are UTF-8. Git normalises their line endings.
-- **Port changes to the original code** stay minimal and say why in a short comment (`// was ...`, `// MSVC 4 ...`). The pristine original is `d73171a`.
-- **Build caches:** the original's `*.sph`, `*.spc`, `*.spp` and `*.spl` caches are no longer written (phase 3 builds sprites in memory). They stay git-ignored in case old checkouts have them.
-
-## Integration execution policy
-
-For cpuGpuIntegrationMerge, AGENTS.md and the live ledger are authoritative for scheduling, parallel claims, T1/T2/T3 verification and infrastructure budgets. Consult this technical reference only for relevant subsystems. Independent Native CPU work may precede G01 acceptance; preserve defaults and all original technical criteria.
+Scheduling, claims and verification: AGENTS.md and the ledger.

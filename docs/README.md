@@ -6,9 +6,10 @@
 - [Implementation plan](../implementation_plan.md) — **single live execution checklist and progress ledger**.
 - [Ledger archive](ledger-archive.md) — DONE rows moved out of the live ledger, unchanged.
 - [Merge plan](../merge_plan.md) — donor extraction strategy.
+- [Test reorganization suggestions](test-reorganization-suggestions.md) — future proposal, not an active task list.
 - [CPU + GPU architecture plan](cpu-gpu-integration-merge-plan.md) — architecture and milestone acceptance.
 - [GPU integration plan](gpu-integration-plan.md) — historical GPU reference, not an active task queue.
-- [CLAUDE.md](../CLAUDE.md) — detailed engine, build and repository rules.
+- [CLAUDE.md](../CLAUDE.md) — short always-loaded guidance and a map of the repo; details in [claude-reference.md](claude-reference.md).
 - [Render/gameplay extraction checklist](render-gameplay-extraction.md) — reference inventory of gameplay mutations and render paths; not a competing roadmap.
 
 ## Renderer configuration

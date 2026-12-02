@@ -16,7 +16,7 @@ Classify: PRODUCT_BUG, TEST_BUG, TEST_INFRASTRUCTURE, MISSING_COVERAGE or UNRESO
 
 - Fix the product when it violates the contract (v1.1 behavior for compatibility, the plan's criteria for new presentation behavior). Fix a test only with an independent rationale that keeps the intended coverage.
 - Never disable tests, add unjustified tolerances, regenerate protected goldens or weaken assertions to get green. A change to the product contract or criteria needs Michal's approval.
-- Use [suggestionsForFutureTestReorganization.md](suggestionsForFutureTestReorganization.md) for targeted test improvements only, not a reorganization.
+- Use [test-reorganization-suggestions.md](docs/test-reorganization-suggestions.md) for targeted test improvements only, not a reorganization.
 
 ## Evidence
 

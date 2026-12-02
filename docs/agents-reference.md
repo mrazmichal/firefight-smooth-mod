@@ -42,10 +42,9 @@ The short rules are in [AGENTS.md](../AGENTS.md). This is the former long versio
 
 ## Persistent handoff
 
-- For new implementation mark current slice IDs IN_PROGRESS when starting; acceptance uses existing IMPLEMENTED/VERIFYING states and coordination claims; after implementation record commit/revision, checks actually run and outstanding evidence in implementation_plan.md. Use IMPLEMENTED for code awaiting checks, VERIFYING for submitted checks, DONE only for satisfied acceptance, BLOCKED for real dependencies and DEFERRED for explicitly approved scope deferral.
-- Track test/run URL or ID, tested SHA and result when available. Queued/cancelled/skipped are not passes; a newer run may replace an older one only if it covers the relevant changes. Do not attribute tests on one SHA to unrelated later code.
-- Update counts, next actionable ID and any blockers in the same ledger. Keep architecture/strategy documents as references; no competing task queues or per-commit diaries.
-- End each work cycle with concise actual changes, verification results/pending items, and the next step. Do not claim execution if only source inspection or remote edits were possible.
+- Ledger states and counts: mark slice IDs IN_PROGRESS when starting; IMPLEMENTED = code awaiting checks, VERIFYING = checks submitted, DONE only for satisfied acceptance, BLOCKED for real dependencies, DEFERRED for approved deferral. Record the commit, checks actually run and missing evidence in implementation_plan.md. Update counts, next actionable ID and blockers there.
+- Track run URL or ID, tested SHA and result. Queued, cancelled or skipped is not a pass; don't attribute tests on one SHA to later code.
+- Handoff format at the end of a cycle: see [IMPLEMENTATION_AGENT.md](../IMPLEMENTATION_AGENT.md) and the `handoff` skill.
 
 ## Mandatory batch-oriented autonomous execution
 
