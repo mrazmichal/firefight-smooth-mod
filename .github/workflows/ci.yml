@@ -361,7 +361,7 @@ jobs:
 
       # Threads download this instead of building Windows locally (needs [ci-windows] or [full-ci]).
       - name: Upload Windows build
-        if: !cancelled() && matrix.preset == 'windows-msvc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        if: ${{ !cancelled() && matrix.preset == 'windows-msvc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' }}
         uses: actions/upload-artifact@v7
         with:
           name: windows-cpuGpuIntegrationMerge
