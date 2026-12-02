@@ -394,7 +394,13 @@ int Smooth::frame_due(void)
     return 0;
   // At most one frame a display refresh. With vsync the last present has already waited for it;
   // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
+#ifdef FF_BROWSER
+  // The browser: the page's animation frame (browser_next_frame in present) sets the pace at the
+  // display's rate; SDL reports no refresh rate there, so a 1/60 s wait here capped it at ~60.
+  double wait=0;
+#else
   double wait=refresh_gap*0.85-(now_seconds()-last_frame);
+#endif
   if (wait>0)
   {
     unsigned ms=(unsigned)(wait*1000)+1;
