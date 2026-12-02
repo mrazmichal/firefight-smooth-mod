@@ -195,7 +195,8 @@ static int native_sprite_commands()
   viewport.world_w=19.0/7; viewport.world_h=13.0/5;
   ff_gpu::NativeSpriteGeometry g{};
   // Choose exact binary world coordinates and compare to an independent
-  // pixel-center oracle using the resulting physical origin (1.3125,2.1875).
+  // pixel-center oracle using the resulting physical origin (1.3125,2.1875),
+  // floored to (1,2) when drawn.
   if(!ff_gpu::native_sprite_geometry(viewport,65536+12288,65536+28672,
        65536,65536,0,0,2,2,2.0/7,3.0/5,8.0/7,8.0/5,g)) return 115;
   if(g.x16!=86016 || g.y16!=143360 ||
@@ -211,12 +212,16 @@ static int native_sprite_commands()
   backend.execute(c);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-    const double sx=(x+0.5-1.3125)*2/7,sy=(7.1875-y-0.5)*2/5;
+    // C10a: native GPU origins are floored in physical pixels (like the
+    // CPU path), so the 1.3125,2.1875 origin draws from (1,2), not exactly.
+    const double sx=(x+0.5-1.0)*2/7,sy=(7.0-y-0.5)*2/5;
     unsigned expected=11;
     if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
       // sy is already reversed by the mirrored quad: row zero has
       // two literal texels (0,7), row one has only the right texel (9).
-      if(sy<1) expected=sx<1?0:7;
+      // Floored origin puts pixel row 4 exactly on the texel edge (sy==1);
+      // the mirrored quad assigns that edge to row zero.
+      if(sy<=1) expected=sx<1?0:7;
       else if(sx>=1) expected=9;
     }
     if(raw[size_t(y)*19+x]!=expected) return 109;
@@ -267,11 +272,15 @@ static int native_fractional_effect_commands()
     if(!apply_native_sprite_geometry(c,viewport,g)) return 182;
     backend.execute(c);
     for(int py=1;py<h-1;++py) for(int px=1;px<w-1;++px) {
-      const double sx=(px+0.5-x)*2/qw;
-      const double sy=(c.mirror?y+qh-py-0.5:py+0.5-y)*2/qh;
+      // C10a: the renderer floors native origins in physical pixels.
+      const double fx=std::floor(x),fy=std::floor(y);
+      const double sx=(px+0.5-fx)*2/qw;
+      const double sy=(c.mirror?fy+qh-py-0.5:py+0.5-fy)*2/qh;
       if(sx<0||sx>=2||sy<0||sy>=2) continue;
-      if(sy>=1&&sx<1) continue;
-      const unsigned src=sy<1?(sx<1?0:7):9;
+      // A mirrored quad assigns an exact texel edge (sy==1) to row zero.
+      const bool row0=c.mirror?sy<=1:sy<1;
+      if(!row0&&sx<1) continue;
+      const unsigned src=row0?(sx<1?0:7):9;
       auto& dst=expected[py*w+px];
       const unsigned index=c.mode==3?dst:c.mode==5?src*256+dst:dst*256+src;
       dst=c.lut[index];
@@ -390,15 +399,21 @@ static int native_terrain_seams()
       const auto raw=backend.capture();
       if(raw.size()!=1200) return 173;
       for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
+        // C10a: each tile origin is floored in physical pixels; every
+        // tile (2 units * 2.5 px/unit) then spans exactly 5 pixels.
         const double delta=shift/65536.0;
-        const int tx=int(std::floor(((x+0.5)/2.5-delta)/2))+1;
-        const double wy=(y+0.5)/2.5+delta;
-        const int ty=int(std::floor(wy/2))+1;
-        if(tx<0||tx>=10||ty<0||ty>=8) return 175;
-        // Mirror=2 reverses the encoded rows, not their geometry.
-        const int row=int(std::floor(wy))-2*(ty-1);
-        const bool mirrored=(tx+ty)%2!=0;
-        const int expected=32+ty*10+tx+80*(row^(mirrored?1:0));
+        const auto origin=[&](int i,double d) { return int(std::floor(2.5*(-2+2*i+d))); };
+        int tx=-1,ty=-1;
+        for(int i=0;i<10;++i) if(x>=origin(i,delta)&&x<origin(i,delta)+5) tx=i;
+        for(int i=0;i<8;++i) if(y>=origin(i,-delta)&&y<origin(i,-delta)+5) ty=i;
+        int expected=11;
+        if(tx>=0&&ty>=0) {
+          const bool mirrored=(tx+ty)%2!=0;
+          // Pixel centers on the exact texel edge go to the second world row.
+          const double v=(y+0.5-origin(ty,-delta))/2.5;
+          const int row=v<1?0:1;
+          expected=32+ty*10+tx+80*(row^(mirrored?1:0));
+        }
         if(raw[size_t(y)*40+x]!=expected) {
           std::fprintf(stderr,"terrain seam k=%d shift=%d reverse=%d pixel=(%d,%d) expected=%d actual=%u\n",
                        k,shift,int(reverse),x,y,expected,unsigned(raw[size_t(y)*40+x]));
@@ -447,12 +462,16 @@ static int native_relative_motion()
       const auto raw=backend.capture();
       if(raw.size()!=1200) return 178;
       for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
-        const double wx=(x+0.5)/2.5+camera/65536.0;
-        const double wy=(y+0.5)/2.5-camera/65536.0;
-        const double ox=wx-motion/65536.0;
+        // C10a: native origins are floored in physical pixels; a 2-unit
+        // sprite at 2.5 px/unit then covers exactly 5 pixels from there.
+        const double cam=camera/65536.0,mot=motion/65536.0;
+        const auto covers=[&](double ox,double oy) {
+          const int l=int(std::floor(2.5*ox)),t=int(std::floor(2.5*oy));
+          return x>=l&&x<l+5&&y>=t&&y<t+5;
+        };
         unsigned expected=11;
-        if(wx>=4&&wx<6&&wy>=4&&wy<6) expected=27;
-        if(ox>=8&&ox<10&&wy>=8&&wy<10) expected=43;
+        if(covers(4-cam,4+cam)) expected=27;
+        if(covers(8-cam+mot,8+cam)) expected=43;
         if(raw[size_t(y)*40+x]!=expected) {
           std::fprintf(stderr,"native relative motion: camera=%d motion=%d pixel=(%d,%d) expected=%u actual=%u\n",
                        camera,motion,x,y,expected,unsigned(raw[size_t(y)*40+x]));
@@ -506,9 +525,10 @@ static int native_parallax_layers()
     for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
       unsigned expected=11;
       for(int layer=0;layer<4;++layer) {
-        const double wx=(x+0.5)/2.5+camera/65536.0*speeds[layer];
-        const double wy=(y+0.5)/2.5-camera/65536.0*speeds[layer];
-        if(wx>=4&&wx<6&&wy>=1+3*layer&&wy<3+3*layer) expected=50+layer;
+        // C10a: origins floor in physical pixels; 2 units cover 5 pixels.
+        const double sh=camera/65536.0*speeds[layer];
+        const int l=int(std::floor(2.5*(4-sh))),t=int(std::floor(2.5*(1+3*layer+sh)));
+        if(x>=l&&x<l+5&&y>=t&&y<t+5) expected=50+layer;
       }
       if(raw[size_t(y)*40+x]!=expected) {
         std::fprintf(stderr,"parallax camera=%d pixel=(%d,%d) expected=%u actual=%u\n",
@@ -629,10 +649,12 @@ static int native_glyph_commands()
   backend.execute(glyph);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-    const double sx=(x+0.5-1.25)*2/7,sy=(7.25-y-0.5)*2/5;
+    // C10a: the glyph origin (1.25,2.25) is floored to (1,2); the mirrored
+    // quad gives an exact vertical texel edge to the first row.
+    const double sx=(x+0.5-1.0)*2/7,sy=(7.0-y-0.5)*2/5;
     unsigned expected=11;
     if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2 &&
-       ((sx<1)==(sy<1))) expected=0;
+       ((sx<1)==(sy<=1))) expected=0;
     if(raw[size_t(y)*19+x]!=expected) return 124;
   }
   // Order-sensitive composition on the same indexed target. A solid
@@ -664,11 +686,11 @@ static int native_glyph_commands()
   if(composed.size()!=19u*13u) return 220;
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
     const double px=x+0.5,py=y+0.5;
-    const double sx=(px-1.25)*2/7,sy=(7.25-py)*2/5;
+    const double sx=(px-1.0)*2/7,sy=(7.0-py)*2/5;
     unsigned expected=raw[size_t(y)*19+x];
     if(px>=0.25&&px<9.75&&py>=2.25&&py<8.75) expected=37;
     if(x>=2&&x<8&&y>=3&&y<8&&sx>=0&&sx<2&&sy>=0&&sy<2&&
-       ((sx<1)==(sy<1))) expected=0;
+       ((sx<1)==(sy<=1))) expected=0;
     if(px>=2.25&&px<9.25&&py>=3.25&&py<8.25) expected=255-expected;
     if(px>=5.25&&px<12.25&&py>=2.25&&py<7.25) expected=30;
     if(composed[size_t(y)*19+x]!=expected) return 221;
@@ -731,10 +753,10 @@ static int native_copy_commands()
   if(!project_native_copy(c,viewport,-1,0,1,1,7,4)) return 131;
   if(c.area.x!=4||c.area.y!=2||c.area.w!=12||c.area.h!=8||
      c.sourceArea.x!=0||c.sourceArea.y!=0) return 132;
-  // Exact half tie: physical translation -1.5 samples displacement -1.
+  // C10a: physical translation -1.5 floors to -2 (was round: -1).
   Command fractional=c;
   if(!project_native_copy(fractional,viewport,0.25,0,1,1,7,4)||
-     fractional.area.x!=2||fractional.sourceArea.x!=1||
+     fractional.area.x!=2||fractional.sourceArea.x!=0||
      fractional.sourceArea.y!=0) return 133;
   const auto before=vd_gl_frame_transfers();
   backend.execute(c);
@@ -762,7 +784,8 @@ static int native_copy_commands()
       backend.execute(copy);
       auto expected=initial;
       for(int y=2;y<8;++y) for(int x=4;x<14;++x) {
-        const int source=int(std::floor(x+0.5+delta));
+        // C10a: translations floor (was round to nearest).
+        const int source=x+int(std::floor(delta));
         const auto i=size_t(y)*20+source;
         const auto v=order==CopyOrder::snapshot?initial[i]:expected[i];
         if(v) expected[size_t(y)*20+x]=v;
@@ -802,7 +825,7 @@ static int native_shadow_commands()
      before.legacy_uploads!=after.legacy_uploads) return 138;
   const auto raw=backend.capture();
   for(int y=0;y<12;++y) for(int x=0;x<16;++x) {
-    const unsigned expected=y>=3&&y<7&&x>=2&&x<7?1:x;
+    const unsigned expected=y>=3&&y<6&&x>=2&&x<7?1:x;
     if(raw[size_t(y)*16+x]!=expected) return 139;
   }
   // The RLE has two literal texels in row zero and one fill run in
@@ -828,9 +851,10 @@ static int native_shadow_commands()
       const int destRow=flip?1-row:row;
       const int runs=row==0?2:1;
       for(int run=0;run<runs;++run) {
-        const double left=2.25+(row==0?run*2.5:0.0);
+        // C10a: origin (2.25,3.25) floors to (2,3).
+        const double left=2.0+(row==0?run*2.5:0.0);
         const double right=left+(row==0?2.5:5.0);
-        const double top=3.25+destRow*1.75, bottom=top+1.75;
+        const double top=3.0+destRow*1.75, bottom=top+1.75;
         for(int y=0;y<12;++y) for(int x=0;x<16;++x)
           if(x+0.5>=left&&x+0.5<right&&y+0.5>=top&&y+0.5<bottom)
             expected[size_t(y)*16+x]=expected[size_t(y+dy)*16+x+dx];
@@ -957,11 +981,13 @@ static int native_cpu_gpu_sprite_parity()
     gpu.end(); session.endFrame(false);
     if(a.size()!=247 || b.size()!=247) return 243;
     for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-      const double sx=(x+0.5-1.3125)*2/7;
-      const double sy=(mirror?7.1875-y-0.5:y+0.5-2.1875)*2/5;
+      // C10a: CPU and GPU both floor the origin (1.3125,2.1875) to (1,2).
+      const double sx=(x+0.5-1.0)*2/7;
+      const double sy=(mirror?7.0-y-0.5:y+0.5-2.0)*2/5;
       unsigned expected=11;
       if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
-        if(sy<1) expected=sx<1?0:7;
+        // An exact texel edge goes to the first row when mirrored.
+        if(mirror?sy<=1:sy<1) expected=sx<1?0:7;
         else if(sx>=1) expected=9;
       }
       const size_t offset=size_t(y)*19+x;
@@ -1000,10 +1026,10 @@ static int native_logical_commands()
   const auto raw=backend.capture();
   for(int y=0;y<14;++y) for(int x=0;x<20;++x) {
     unsigned expected=x>=4&&x<12&&y>=3&&y<10?9:11;
-    // Glyph quad: x=[6,10), y=[5.25,8.75). No sample lies on
-    // a quad edge or an internal texel boundary.
-    if(x>=6&&x<10&&y>=5&&y<9&&
-       ((x+0.5<8)==(y+0.5<7))) expected=0;
+    // C10a: the glyph origin y=5.25 floors to 5, so the quad is
+    // x=[6,10), y=[5,8.5) with the texel boundary at y=6.75.
+    if(x>=6&&x<10&&y>=5&&y<8&&
+       ((x+0.5<8)==(y+0.5<6.75))) expected=0;
     if(raw[size_t(y)*20+x]!=expected) return 143;
   }
   backend.end();
