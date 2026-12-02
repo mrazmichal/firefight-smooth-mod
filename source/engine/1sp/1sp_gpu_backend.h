@@ -97,8 +97,8 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
   const double tx=(sx-dx)*view.pixels_per_unit_x;
   const double ty=(sy-dy)*view.pixels_per_unit_y;
   if(!std::isfinite(tx)||!std::isfinite(ty)) return false;
-  // floor, not round: match the CPU floor of fractional origins
-  const double ix=std::floor(tx),iy=std::floor(ty);
+  // Same rule R as sprites (pixel centre): round to the nearest physical pixel.
+  const double ix=std::floor(tx+0.5),iy=std::floor(ty+0.5);
   if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
   Command projected(Operation::rectangle,c.destination);
   if(!project_native_rectangle(projected,viewport,dx,dy,dx+w,dy+h)) return false;
@@ -300,7 +300,7 @@ class GpuBackend final : public Backend {
   struct PendingSprite {
     uint64_t id,revision;
     int sw,sh;
-    float x,y,w,h;
+    double x,y,w,h;
     std::vector<uint8_t> definition;
   };
   struct PendingBatch {
@@ -366,8 +366,8 @@ class GpuBackend final : public Backend {
        c.nativeW>std::numeric_limits<float>::max() ||
        c.nativeH>std::numeric_limits<float>::max()))
       throw std::logic_error("unsupported native GPU sprite geometry");
-    const double x=native?ff_render::snap_floor_physical(c.x16):double(int64_t(d.rect.x)+a.x);
-    const double y=native?ff_render::snap_floor_physical(c.y16):double(int64_t(d.rect.y)+a.y);
+    const double x=native?(double(c.x16)/65536.0):double(int64_t(d.rect.x)+a.x);
+    const double y=native?(double(c.y16)/65536.0):double(int64_t(d.rect.y)+a.y);
     const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
     if(!c.clip.w || !c.clip.h || x>=double(cx)+c.clip.w ||
        y>=double(cy)+c.clip.h || x+w<=cx || y+h<=cy) return;
@@ -409,13 +409,13 @@ class GpuBackend final : public Backend {
         pending_.cx=cx; pending_.cy=cy; pending_.cw=c.clip.w; pending_.ch=c.clip.h;
       }
       pending_.sprites.push_back({c.asset+slot,c.revision,a.w/c.scale,c.rows,
-        float(x),float(y+(flip?h:0)),float(w),flip?-float(h):float(h),c.definition});
+        x,y+(flip?h:0),w,flip?-h:h,c.definition});
       return;
     }
     if(atlas_) {
       if(!vd_gl_scene_atlas_effect_clipped(c.asset+slot,c.revision,c.definition.data(),
-         c.definition.size(),a.w/c.scale,c.rows,float(x),
-         float(y+(flip?h:0)),float(w),flip?-float(h):float(h),
+         c.definition.size(),a.w/c.scale,c.rows,x,
+         y+(flip?h:0),w,flip?-h:h,
          c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
          cx,cy,c.clip.w,c.clip.h))
         throw std::logic_error("GPU atlas sprite draw failed: asset="+std::to_string(c.asset)+
@@ -429,8 +429,8 @@ class GpuBackend final : public Backend {
         " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision)+
         " width="+std::to_string(a.w/c.scale)+" rows="+std::to_string(c.rows)+
         " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
-    if(!vd_gl_scene_effect_clipped(texture,float(x),
-       float(y+(flip?h:0)),float(w),flip?-float(h):float(h),
+    if(!vd_gl_scene_effect_clipped(texture,x,
+       y+(flip?h:0),w,flip?-h:h,
        c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
        cx,cy,c.clip.w,c.clip.h))
       throw std::logic_error("GPU sprite draw failed");
@@ -572,8 +572,8 @@ public:
            c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
            c.coverage.size()>std::numeric_limits<size_t>::max()/2)
           throw std::logic_error("invalid GPU glyph");
-        const double x=native?ff_render::snap_floor_physical(c.x16):double(d.rect.x)+a.x;
-        const double y=native?ff_render::snap_floor_physical(c.y16):double(d.rect.y)+a.y;
+        const double x=native?(double(c.x16)/65536.0):double(d.rect.x)+a.x;
+        const double y=native?(double(c.y16)/65536.0):double(d.rect.y)+a.y;
         const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
         if(native && (!c.clip.w||!c.clip.h||x>=double(c.clip.x)+c.clip.w||
           y>=double(c.clip.y)+c.clip.h||x+w<=c.clip.x||y+h<=c.clip.y)) return;
@@ -589,11 +589,11 @@ public:
         if(!texture) throw std::logic_error("GPU glyph upload failed");
         const bool flip=(c.mirror&2)!=0;
         const int ok=native
-          ?vd_gl_scene_effect_clipped(texture,float(x),float(y+(flip?h:0)),
-                 float(w),flip?-float(h):float(h),1,c.color,nullptr,0,
+          ?vd_gl_scene_effect_clipped(texture,x,y+(flip?h:0),
+                 w,flip?-h:h,1,c.color,nullptr,0,
                  c.clip.x,c.clip.y,c.clip.w,c.clip.h)
-          :vd_gl_scene_effect(texture,float(x),float(y+(flip?h:0)),
-                 float(w),flip?-float(h):float(h),1,c.color,nullptr,0);
+          :vd_gl_scene_effect(texture,x,y+(flip?h:0),
+                 w,flip?-h:h,1,c.color,nullptr,0);
         if(!cached) vd_gl_sprite_free(texture);
         if(!ok) throw std::logic_error("GPU glyph draw failed");
         return;
@@ -624,8 +624,8 @@ public:
           ?vd_gl_scene_cached_copy_source(b.w,b.h,pixels.data(),pixels.size())
           :vd_gl_sprite_create(b.w,b.h,pixels.data());
         if(!texture) throw std::logic_error("native external copy upload failed");
-        const int ok=vd_gl_scene_copy_scaled(texture,float(ff_render::snap_floor_physical(c.x16)),
-          float(ff_render::snap_floor_physical(c.y16)),float(c.nativeW),float(c.nativeH),
+        const int ok=vd_gl_scene_copy_scaled(texture,float((double(c.x16)/65536.0)),
+          float((double(c.y16)/65536.0)),float(c.nativeW),float(c.nativeH),
           c.clip.x,c.clip.y,c.clip.w,c.clip.h,c.transparent);
         if(!cached) vd_gl_sprite_free(texture);
         if(!ok) throw std::logic_error("native external copy draw failed");

@@ -96,10 +96,10 @@ inline bool native_shcopy_spans(const std::uint8_t* data,std::size_t size,
     return int(std::max(0.0,std::min(double(limit),std::ceil(v-0.5))));
   };
   auto emit=[&](int start,int finish,int row) {
-    int l=std::max(clip_x,edge(x+w*(double(start)/width),root_w));
-    int r=std::min(clip_x+clip_w,edge(x+w*(double(finish)/width),root_w));
-    int t=std::max(clip_y,edge(y+h*(double(row)/height),root_h));
-    int b=std::min(clip_y+clip_h,edge(y+h*(double(row+1)/height),root_h));
+    int l=std::max(clip_x,edge(x+(w*double(start))/width,root_w));
+    int r=std::min(clip_x+clip_w,edge(x+(w*double(finish))/width,root_w));
+    int t=std::max(clip_y,edge(y+(h*double(row))/height,root_h));
+    int b=std::min(clip_y+clip_h,edge(y+(h*double(row+1))/height,root_h));
     if(l>=r||t>=b) return true;
     using I=std::int64_t;
     if(I(l)+source_dx<0||I(r)+source_dx>root_w||

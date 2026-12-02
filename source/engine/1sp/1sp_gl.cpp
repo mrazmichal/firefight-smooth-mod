@@ -43,6 +43,8 @@
   X(GLint, GetUniformLocation, (GLuint, const GLchar*)) \
   X(void, Uniform1i, (GLint, GLint)) \
   X(void, Uniform2f, (GLint, GLfloat, GLfloat)) \
+  X(void, Uniform2i, (GLint, GLint, GLint)) \
+  X(void, Uniform4iv, (GLint, GLsizei, const GLint*)) \
   X(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
   X(void, DrawArraysInstanced, (GLenum, GLint, GLsizei, GLsizei)) \
   X(void, GenTextures, (GLsizei, GLuint*)) \
@@ -160,6 +162,22 @@ const char *fragment_src =
 
 // Prototype: draw an indexed sprite directly to the drawable, preserving fractional
 // positions and the original hard-edged texels. Not yet the scene compositor.
+// Exact nearest-texel index from 16.16 geometry (no float rounding, so CPU and
+// GPU agree on ties): floor(d*n/e) for 0<=d<e. Fast path when e is a multiple
+// of n (whole-pixel texels); otherwise restoring division over the bits of n.
+#define FF_TEXEL_FN \
+  "int texel_index(int d,int n,int e) {\n" \
+  "  if (e%n==0) return d/(e/n);\n" \
+  "  int q=0,r=0;\n" \
+  "  for (int b=14;b>=0;--b) {\n" \
+  "    q*=2; r*=2; if (((n>>b)&1)!=0) r+=d;\n" \
+  "    if (r>=e) { r-=e; ++q; } if (r>=e) { r-=e; ++q; }\n" \
+  "  }\n" \
+  "  return q;\n" \
+  "}\n" \
+  "ivec2 center16(vec2 view) {\n" \
+  "  return ivec2(int(gl_FragCoord.x)*65536+32768,(int(view.y)-1-int(gl_FragCoord.y))*65536+32768);\n" \
+  "}\n"
 const char *sprite_vertex_src =
   "uniform vec2 origin, extent, view;\n"
   "out vec2 uv;\n"
@@ -173,13 +191,15 @@ const char *sprite_vertex_src =
   "}\n";
 const char *atlas_batch_vertex =
   "uniform vec4 quads[32], regions[32];\n"
+  "uniform ivec4 quads16[32];\n"
   "uniform vec2 view;\n"
   "out vec2 uv;\n"
   "flat out vec4 region, quad;\n"
+  "flat out ivec4 quad16;\n"
   "void main() {\n"
   "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
   "  vec4 q = quads[gl_InstanceID];\n"
-  "  region = regions[gl_InstanceID]; quad = q;\n"
+  "  region = regions[gl_InstanceID]; quad = q; quad16 = quads16[gl_InstanceID];\n"
   "  vec2 p = (q.xy + uv * q.zw + (uv * 2.0 - 1.0) * sign(q.zw) * 0.5) / view;\n"
   "  gl_Position = vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
   "}\n";
@@ -187,16 +207,19 @@ const char *atlas_batch_fragment =
   "uniform usampler2D sprite;\n"
   "in vec2 uv;\n"
   "flat in vec4 region, quad;\n"
+  "flat in ivec4 quad16;\n"
   "uniform vec2 view;\n"
+  FF_TEXEL_FN
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
   "  ivec2 n=ivec2(region.zw);\n"
-  "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
-  "  vec2 low=min(quad.xy,quad.xy+quad.zw);\n"
-  "  vec2 high=max(quad.xy,quad.xy+quad.zw);\n"
-  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
-  "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(quad.zw))),ivec2(0),n-1);\n"
-  "  if(quad.w<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
+  "  ivec2 c16=center16(view);\n"
+  "  ivec2 lo=min(quad16.xy,quad16.xy+quad16.zw);\n"
+  "  ivec2 ea=abs(quad16.zw);\n"
+  "  ivec2 dd=c16-lo;\n"
+  "  if(any(lessThan(dd,ivec2(0)))||any(greaterThanEqual(dd,ea))) discard;\n"
+  "  ivec2 sample_pos=ivec2(texel_index(dd.x,n.x,ea.x),texel_index(dd.y,n.y,ea.y));\n"
+  "  if(quad16.w<0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 p=ivec2(region.xy)+sample_pos;\n"
   "  uvec2 t=texelFetch(sprite,p,0).rg;\n"
   "  if(t.g==0u) discard;\n"
@@ -275,16 +298,19 @@ const char *scene_fragment =
   "uniform usampler2D sprite;\n"
   "uniform vec2 origin, extent, view;\n"
   "uniform vec2 atlas_origin, atlas_extent;\n"
+  "uniform ivec2 origin16, extent16;\n"
+  FF_TEXEL_FN
   "in vec2 uv;\n"
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
   "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
-  "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
-  "  vec2 low=min(origin,origin+extent);\n"
-  "  vec2 high=max(origin,origin+extent);\n"
-  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
-  "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(extent))),ivec2(0),n-1);\n"
-  "  if(extent.y<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
+  "  ivec2 c16=center16(view);\n"
+  "  ivec2 lo=min(origin16,origin16+extent16);\n"
+  "  ivec2 ea=abs(extent16);\n"
+  "  ivec2 dd=c16-lo;\n"
+  "  if(any(lessThan(dd,ivec2(0)))||any(greaterThanEqual(dd,ea))) discard;\n"
+  "  ivec2 sample_pos=ivec2(texel_index(dd.x,n.x,ea.x),texel_index(dd.y,n.y,ea.y));\n"
+  "  if(extent16.y<0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 p=ivec2(atlas_origin)+sample_pos;\n"
   "  uvec2 t = texelFetch(sprite, p, 0).rg;\n"
   "  if (t.g == 0u) discard;\n"
@@ -295,6 +321,8 @@ const char *scene_effect_fragment =
   "uniform usampler2D sprite, previous, lut;\n"
   "uniform vec2 origin, extent, view;\n"
   "uniform vec2 atlas_origin, atlas_extent;\n"
+  "uniform ivec2 origin16, extent16;\n"
+  FF_TEXEL_FN
   "uniform int mode, constant_color;\n"
   "uniform vec2 copy_delta;\n"
   "uniform vec2 external_origin;\n"
@@ -303,12 +331,13 @@ const char *scene_effect_fragment =
   "layout(location=0) out uint index_out;\n"
   "void main() {\n"
   "  ivec2 n = atlas_extent.x > 0.0 ? ivec2(atlas_extent) : textureSize(sprite, 0);\n"
-  "  vec2 center=vec2(gl_FragCoord.x,view.y-gl_FragCoord.y);\n"
-  "  vec2 low=min(origin,origin+extent);\n"
-  "  vec2 high=max(origin,origin+extent);\n"
-  "  if(any(lessThan(center,low))||any(greaterThanEqual(center,high))) discard;\n"
-  "  ivec2 sample_pos=clamp(ivec2(floor((center-low)*vec2(n)/abs(extent))),ivec2(0),n-1);\n"
-  "  if(extent.y<0.0) sample_pos.y=n.y-1-sample_pos.y;\n"
+  "  ivec2 c16=center16(view);\n"
+  "  ivec2 lo=min(origin16,origin16+extent16);\n"
+  "  ivec2 ea=abs(extent16);\n"
+  "  ivec2 dd=c16-lo;\n"
+  "  if(any(lessThan(dd,ivec2(0)))||any(greaterThanEqual(dd,ea))) discard;\n"
+  "  ivec2 sample_pos=ivec2(texel_index(dd.x,n.x,ea.x),texel_index(dd.y,n.y,ea.y));\n"
+  "  if(extent16.y<0) sample_pos.y=n.y-1-sample_pos.y;\n"
   "  ivec2 atlas_p=ivec2(atlas_origin)+sample_pos;\n"
   "  uvec2 t = texelFetch(sprite, atlas_p, 0).rg;\n"
   "  if (mode == 8) { ivec2 p = ivec2(gl_FragCoord.xy); ivec2 q = ivec2(p.x, int(copy_delta.y)-1-p.y)+ivec2(external_origin); index_out=texelFetch(sprite,q,0).r; if (int(index_out)==transparent_index) discard; return; }\n"
@@ -339,7 +368,7 @@ const char *scene_present_fragment =
 struct SceneLocs {
   GLint sprite=-1,atlas_origin=-1,atlas_extent=-1,origin=-1,extent=-1,view=-1,previous=-1,lut=-1,
         mode=-1,transparent_index=-1,copy_delta=-1,external_origin=-1,constant_color=-1,
-        quads=-1,regions=-1,scene=-1,palette=-1;
+        quads=-1,regions=-1,scene=-1,palette=-1,origin16=-1,extent16=-1,quads16=-1;
 };
 SceneLocs draw_loc, effect_loc, batch_loc, present_loc;
 
@@ -351,6 +380,7 @@ static void fill_locs(GLuint p, SceneLocs& l)
   l.lut=u("lut"); l.mode=u("mode"); l.transparent_index=u("transparent_index");
   l.copy_delta=u("copy_delta"); l.external_origin=u("external_origin");
   l.constant_color=u("constant_color"); l.quads=u("quads[0]"); l.regions=u("regions[0]");
+  l.origin16=u("origin16"); l.extent16=u("extent16"); l.quads16=u("quads16[0]");
   l.scene=u("scene"); l.palette=u("palette");
   gl.UseProgram(p);
   if(l.sprite>=0) gl.Uniform1i(l.sprite,0);
@@ -961,7 +991,21 @@ int vd_gl_scene_begin(unsigned color)
   return 1;
 }
 
-static int scene_sprite_region(unsigned texture, float x, float y, float w, float h,
+// 16.16 fixed point of a quad coordinate (exact for doubles that came from x16/65536).
+// Limits keep the shader's 32-bit arithmetic exact.
+static bool fixed16(double v,int& out,double limit)
+{
+  const double f=std::floor(v*65536.0+0.5);
+  if(!(std::fabs(f)<limit)) return false;
+  out=int(f); return true;
+}
+static bool quad16(double x,double y,double w,double h,int* o)
+{
+  return fixed16(x,o[0],1073741824.0)&&fixed16(y,o[1],1073741824.0)&&
+         fixed16(w,o[2],536870912.0)&&fixed16(h,o[3],536870912.0);
+}
+
+static int scene_sprite_region(unsigned texture, double x, double y, double w, double h,
                                int ax,int ay,int aw,int ah)
 {
   if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0 || h < 0)) return 0;
@@ -971,8 +1015,12 @@ static int scene_sprite_region(unsigned texture, float x, float y, float w, floa
   gl.BindTexture(GL_TEXTURE_2D, texture);
   gl.Uniform2f(draw_loc.atlas_origin,float(ax),float(ay));
   gl.Uniform2f(draw_loc.atlas_extent,float(aw),float(ah));
-  gl.Uniform2f(draw_loc.origin, x, y);
-  gl.Uniform2f(draw_loc.extent, w, h);
+  int q[4];
+  if(!quad16(x,y,w,h,q)) return 0;
+  gl.Uniform2f(draw_loc.origin, float(x), float(y));
+  gl.Uniform2f(draw_loc.extent, float(w), float(h));
+  gl.Uniform2i(draw_loc.origin16, q[0], q[1]);
+  gl.Uniform2i(draw_loc.extent16, q[2], q[3]);
   gl.Uniform2f(draw_loc.view, float(scene_w), float(scene_h));
   ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -981,7 +1029,7 @@ static int scene_sprite_region(unsigned texture, float x, float y, float w, floa
   return scene_gl_commands_queued();
 }
 
-int vd_gl_scene_sprite(unsigned texture,float x,float y,float w,float h)
+int vd_gl_scene_sprite(unsigned texture,double x,double y,double w,double h)
 {
   return scene_sprite_region(texture,x,y,w,h,0,0,0,0);
 }
@@ -1039,7 +1087,7 @@ static unsigned atlas_asset(std::uint64_t id,std::uint64_t revision,
 }
 int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
-    float x,float y,float w,float h)
+    double x,double y,double w,double h)
 {
   ff_gpu::PackedSpriteCache::Handle handle;
   const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,handle);
@@ -1048,7 +1096,7 @@ int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
 
 // Submit only contiguous instances on one pinned page. The region array
 // is per-instance; overlapping quads retain their original primitive order.
-static int draw_atlas_batch(unsigned texture,const float* quads,const float* regions,
+static int draw_atlas_batch(unsigned texture,const float* quads,const int* quads16,const float* regions,
                             int count,int cx,int cy,int cw,int ch)
 {
   if(!atlas_batch_program)
@@ -1060,6 +1108,7 @@ static int draw_atlas_batch(unsigned texture,const float* quads,const float* reg
   gl.BindTexture(GL_TEXTURE_2D,texture);
   gl.Uniform2f(batch_loc.view,float(scene_w),float(scene_h));
   gl.Uniform4fv(batch_loc.quads,count,quads);
+  gl.Uniform4iv(batch_loc.quads16,count,quads16);
   gl.Uniform4fv(batch_loc.regions,count,regions);
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
@@ -1083,6 +1132,7 @@ int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
   unsigned page=0;
   int used=0;
   float quads[128],regions[128];
+  int quads16[128];
   // Release the pin on every exit, including allocation exceptions.
   struct PinGuard {
     Handle& handle;
@@ -1090,7 +1140,7 @@ int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
   } guard{pinned};
   auto flush=[&]() {
     if(!used) return true;
-    const bool ok=draw_atlas_batch(page,quads,regions,used,cx,cy,cw,ch)!=0;
+    const bool ok=draw_atlas_batch(page,quads,quads16,regions,used,cx,cy,cw,ch)!=0;
     packed_assets->release(pinned);
     pinned={}; used=0; page=0;
     return ok;
@@ -1112,7 +1162,8 @@ int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
       pinned=region; page=texture;
     }
     const int k=used++*4;
-    quads[k]=c.x; quads[k+1]=c.y; quads[k+2]=c.w; quads[k+3]=c.h;
+    quads[k]=float(c.x); quads[k+1]=float(c.y); quads[k+2]=float(c.w); quads[k+3]=float(c.h);
+    if(!quad16(c.x,c.y,c.w,c.h,quads16+k)) return 0;
     regions[k]=float(region.x); regions[k+1]=float(region.y);
     regions[k+2]=float(region.w); regions[k+3]=float(region.h);
   }
@@ -1196,7 +1247,7 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 }
 }
 
-static int scene_effect(unsigned texture, float x, float y, float w, float h,
+static int scene_effect(unsigned texture, double x, double y, double w, double h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
                        int dx, int dy, int transparent, int ex=0, int ey=0,
                        int ax=0,int ay=0,int aw=0,int ah=0)
@@ -1263,8 +1314,12 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
     gl.Uniform2f(effect_loc.copy_delta,float(dx),float(dy));
     gl.Uniform2f(effect_loc.external_origin,float(ex),float(ey));
     gl.Uniform1i(effect_loc.constant_color,int(color));
-    gl.Uniform2f(effect_loc.origin,x,y);
-    gl.Uniform2f(effect_loc.extent,w,h);
+    int q[4];
+    if(!quad16(x,y,w,h,q)) { gl.UseProgram(program); return 0; }
+    gl.Uniform2f(effect_loc.origin,float(x),float(y));
+    gl.Uniform2f(effect_loc.extent,float(w),float(h));
+    gl.Uniform2i(effect_loc.origin16,q[0],q[1]);
+    gl.Uniform2i(effect_loc.extent16,q[2],q[3]);
     gl.Uniform2f(effect_loc.view,float(scene_w),float(scene_h));
     ++performance.scene_draws;
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
@@ -1277,7 +1332,7 @@ static int scene_effect(unsigned texture, float x, float y, float w, float h,
   return ok;
 }
 
-int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
+int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
 {
   if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
@@ -1287,7 +1342,7 @@ int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
 
 // Root-relative top-left clip; restore the pass's unscissored state even
 // when shader setup or drawing fails.
-int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
+int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,double h,
                        int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
                        int cx,int cy,int cw,int ch)
 {
@@ -1305,7 +1360,7 @@ int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
 // keep their existing standalone addressing and destination snapshots.
 int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
-    float x,float y,float w,float h,int mode,unsigned color,
+    double x,double y,double w,double h,int mode,unsigned color,
     const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch)
 {
   if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
@@ -1489,7 +1544,7 @@ int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
 }
 
 // Independent packed source, nearest index sampling in native geometry.
-int vd_gl_scene_copy_scaled(unsigned source,float x,float y,float w,float h,
+int vd_gl_scene_copy_scaled(unsigned source,double x,double y,double w,double h,
                             int cx,int cy,int cw,int ch,int transparent)
 {
   if(!scene_active||!source||source==scene_image||source==scene_scratch||

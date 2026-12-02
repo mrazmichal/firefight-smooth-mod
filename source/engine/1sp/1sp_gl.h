@@ -62,7 +62,7 @@ VdGlFrameTransfers vd_gl_frame_transfers();
 int vd_gl_scene_begin(unsigned color);
 int vd_gl_scene_seed(const unsigned char* pixels, int w, int h);
 int vd_gl_scene_begin_seeded();
-int vd_gl_scene_sprite(unsigned texture, float x, float y, float w, float h);
+int vd_gl_scene_sprite(unsigned texture, double x, double y, double w, double h);
 void vd_gl_scene_end();
 // Diagnostic readback after end: tightly packed top-left palette indices.
 // Returns 0 on invalid size/state or GL failure; output undefined on failure.
@@ -72,12 +72,12 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
-int vd_gl_scene_effect(unsigned texture, float x, float y, float w, float h,
+int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size);
 
 // Temporary single-scene R4 adapter: coordinates are resolved picture pixels.
 // Return 0 for unsupported operations; callers must retain CPU authority.
-int vd_gl_scene_effect_clipped(unsigned texture,float x,float y,float w,float h,
+int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,double h,
                        int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
                        int cx,int cy,int cw,int ch);
 int vd_gl_scene_clear(unsigned color);
@@ -103,7 +103,7 @@ int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
 
 // Copy from an independent top-left indexed sprite texture (R channel;
 // coverage is ignored). Caller guarantees declared dimensions and lifetime.
-int vd_gl_scene_copy_scaled(unsigned source,float x,float y,float w,float h,
+int vd_gl_scene_copy_scaled(unsigned source,double x,double y,double w,double h,
                             int cx,int cy,int cw,int ch,int transparent);
 int vd_gl_scene_copy_texture(unsigned source,int source_w,int source_h,
                              int sx,int sy,int x,int y,int w,int h,int transparent=-1);
@@ -127,13 +127,13 @@ void vd_gl_asset_abandon();
 // standalone cache. Atlas pages persist across scene resize, not context loss.
 int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
-    float x,float y,float w,float h);
+    double x,double y,double w,double h);
 
 // Immediate atlas sprite effects (0/1/2/3/5/6); same clipping and ordering
 // as standalone effects. Copy modes require separate backing coordinates.
 int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
     const unsigned char* bytes,std::size_t size,int sw,int sh,
-    float x,float y,float w,float h,int mode,unsigned color,
+    double x,double y,double w,double h,int mode,unsigned color,
     const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch);
 
 // Borrowed CPU definitions remain alive throughout this synchronous call.
@@ -142,7 +142,7 @@ struct VdGlAtlasInstance {
   const unsigned char* bytes;
   std::size_t size;
   int sw,sh;
-  float x,y,w,h;
+  double x,y,w,h;
 };
 int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
                            int cx,int cy,int cw,int ch);
