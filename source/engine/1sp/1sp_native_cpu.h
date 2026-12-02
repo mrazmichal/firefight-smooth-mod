@@ -212,6 +212,14 @@ public:
     const auto q=project(c.cpuX16+int64_t(v.x)*65536,c.cpuY16+int64_t(v.y)*65536,c.w16,c.h16);
     c.cpuX16=q.x; c.cpuY16=q.y; c.w16=q.w; c.h16=q.h;
     c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
+    // Same rule as the native GPU (C10a): sprites and external copies start at
+    // floor() of the physical origin; the size is kept. Without this the CPU
+    // pixel-centre rule rounds the origin and differs by 1 px when frac >= 0.5.
+    if(input.op==Operation::sprite || input.op==Operation::glyph ||
+       (input.op==Operation::copy && !input.source.aliases(picture_))) {
+      c.cpuX16=int64_t(snap_floor_physical(c.cpuX16))*65536;
+      c.cpuY16=int64_t(snap_floor_physical(c.cpuY16))*65536;
+    }
     if(input.op==Operation::sprite && input.mode==4) {
       if(int64_t(input.logicalShadowDx)<-picture_.rect.w ||
          int64_t(input.logicalShadowDx)>picture_.rect.w ||

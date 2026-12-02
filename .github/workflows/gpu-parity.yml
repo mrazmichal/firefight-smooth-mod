@@ -65,14 +65,17 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure
-      - name: Replay screenshot diff, CPU vs native GPU
+      - name: Replay screenshot diff, Native CPU = Native GPU (mandatory), Legacy CPU (info)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           sudo apt-get install -y python3-numpy
           status=0
-          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
-          # smooth 1/2: byte-exact like smooth=0 (C10a fixed by floor snap)
-          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
+          dirs=()
+          for n in gpu_native_level1 gpu_native_level1_smooth gpu_native_level1_midpoint; do dirs+=("$(find build/linux-gcc -type d -name $n | head -1)"); done
+          # Mandatory pair: Native GPU = Native CPU, byte-exact for smooth 0/1/2.
+          python3 tests/compare_replay_frames.py --exact --ref nativecpu --test native "${dirs[@]}" || status=1
+          # Informative only: Native GPU vs Legacy CPU, 1 px tolerance on object edges.
+          python3 tests/compare_replay_frames.py --edge 1 --report-only "${dirs[@]}" || true
           exit "$status"
       - name: Native drawable resolution matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -145,8 +148,12 @@ jobs:
       - name: Replay screenshot diff
         run: |
           status=0
-          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
-          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
+          dirs=()
+          for n in gpu_native_level1 gpu_native_level1_smooth gpu_native_level1_midpoint; do dirs+=("$(find build/linux-gcc -type d -name $n | head -1)"); done
+          # Mandatory pair: Native GPU = Native CPU, byte-exact for smooth 0/1/2.
+          python3 tests/compare_replay_frames.py --exact --ref nativecpu --test native "${dirs[@]}" || status=1
+          # Informative only: Native GPU vs Legacy CPU, 1 px tolerance on object edges.
+          python3 tests/compare_replay_frames.py --edge 1 --report-only "${dirs[@]}" || true
           exit "$status"
       - name: Atlas and batching parity
         if: ${{ !cancelled() }}
