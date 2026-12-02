@@ -227,7 +227,8 @@ set(configurations "")
 set(replay_backends cpu native)
 if(NATIVE_CPU_PAIR AND NOT PERFORMANCE_ONLY AND NOT CONFIGURATION_ONLY)
   # Native CPU (native_cpu=1) is the reference for native GPU: byte-exact pair.
-  list(APPEND replay_backends nativecpu)
+  # Run it before native: validate_native_captures() reads the last run's log.
+  set(replay_backends cpu nativecpu native)
 endif()
 foreach(backend IN LISTS replay_backends)
   set(native_cpu_enabled 0)
