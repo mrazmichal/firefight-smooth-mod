@@ -354,8 +354,21 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: web-cpuGpuIntegrationMerge
+          retention-days: 14
           path: build/web-emscripten/web/Release/
           include-hidden-files: true
+          if-no-files-found: error
+
+      # Threads download this instead of building Windows locally (needs [ci-windows] or [full-ci]).
+      - name: Upload Windows build
+        if: matrix.preset == 'windows-msvc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-cpuGpuIntegrationMerge
+          path: |
+            build/windows-msvc/source/Release/firefight.exe
+            build/windows-msvc/source/Release/*.dll
+          retention-days: 14
           if-no-files-found: error
 
       - name: Upload vcpkg logs on failure

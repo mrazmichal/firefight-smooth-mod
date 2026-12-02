@@ -22,6 +22,8 @@ Full former rules: [docs/agents-reference.md](docs/agents-reference.md) (read on
 - `[full-ci]` (all platforms) once, before the merge (H04). `[gpu-parity]`, `[gpu-browser]`, `[gpu-zoom]` only at a feature boundary.
 - Don't poll or sleep on CI, don't dispatch duplicates, don't cancel others' runs. Web previews are throttled to one per 20 minutes.
 - Before requesting CI, check recent runs for the same SHA and reuse valid evidence.
+- Windows and web builds come from CI artifacts, not local builds (`windows-cpuGpuIntegrationMerge` needs `[ci-windows]`, `web-cpuGpuIntegrationMerge` needs `[ci-web]`; 14 days): `gh run list -b cpuGpuIntegrationMerge -w CI -L 5`, then `gh run download <run-id> -n <artifact> -D <dir>`.
+- Local replay diff, one PASS/FAIL (same as CI): `cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON && cmake --build --preset linux-gcc-release && LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --output-on-failure`.
 
 ## Ledger
 
