@@ -98,7 +98,7 @@ Spot ship_fine={0,0};
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
 VisualEntry visual[TABLE_SIZE];
-struct PlaneTransform { int origin[2]; int fx,fy; long long fx16,fy16; };
+struct PlaneTransform { int origin[2]; int fx,fy; long long fx16,fy16; long long cam16x,cam16y; };
 PlaneTransform planes[9];
 void prepare_object(Visible *v);
 
@@ -560,6 +560,9 @@ void Smooth::begin_frame(int after_step)
     const int s=scale();
     p.fx16=ff_render::terrain_origin_fixed(cam.x,s,plane.mulx,p.origin[0]);
     p.fy16=ff_render::terrain_origin_fixed(cam.y,s,plane.muly,p.origin[1]);
+    // Ground lock: the same exact camera the terrain origin was made from, in 16.16 picture px.
+    p.cam16x=static_cast<long long>(ff_render::exact_plane_camera(cam.x,s,plane.mulx)*65536.0);
+    p.cam16y=static_cast<long long>(ff_render::exact_plane_camera(cam.y,s,plane.muly)*65536.0);
   }
 }
 
@@ -691,6 +694,7 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     screen.set_fine_exact(refx,refy,fx,fy,
       ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
       ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
+    screen.set_snap_camera(cx*s,cy*s);  // ground lock: objects round like the ground
   } else screen.set_fine(refx,refy,fx,fy);
   // Log the actual world-object shift, never a radar or HUD projection.
   if(camera_trace && v==ship_v) {
@@ -749,6 +753,13 @@ bool Smooth::prepared_plane_exact(int plane,long long &fx16,long long &fy16)
 {
   if(!frame_active||plane<1||plane>=9) return false;
   fx16=planes[plane].fx16; fy16=planes[plane].fy16;
+  return true;
+}
+
+bool Smooth::plane_camera16(int plane,long long &x16,long long &y16)
+{
+  if(!frame_active||plane<1||plane>=9) return false;
+  x16=planes[plane].cam16x; y16=planes[plane].cam16y;
   return true;
 }
 

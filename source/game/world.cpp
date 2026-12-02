@@ -102,7 +102,11 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
       long long fx16,fy16;
       if((ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) &&
          Smooth::prepared_plane_exact(plane,fx16,fy16))
+      {
         screen.set_fine_exact(a-e,b-t,fx,fy,fx16,fy16);
+        long long cx16,cy16;
+        if(Smooth::plane_camera16(plane,cx16,cy16)) screen.set_snap_camera(cx16,cy16);
+      }
       else screen.set_fine(a-e,b-t,fx,fy);
     }
     for (unsigned short* i=level.buf[1].object; *i; i++)

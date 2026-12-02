@@ -188,6 +188,10 @@ inline bool project_native_legacy_command(const Command& logical,
        viewport.w<=0 || viewport.h<=0 || viewport.w>32767 || viewport.h>32767)
       return false;
     q=mappedQuad(x+ox,y+oy,w,h);
+    if(logical.snapCamera) {
+      q.x+=snap_correction([&](int64_t e){return mappedQuad(e,0,0,0).x;},x+ox,logical.snapX16);
+      q.y+=snap_correction([&](int64_t e){return mappedQuad(0,e,0,0).y;},y+oy,logical.snapY16);
+    }
     return true;
   };
   const auto clip=logical.clip;

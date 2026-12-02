@@ -222,6 +222,9 @@ public:
   // Optional exact visual shift in real picture pixels, signed 16.16.
   bool fine_exact=false;
   int64_t fine_x16=0,fine_y16=0;
+  // Ground-lock camera (see ff_render::Command::snapCamera); only with fine_exact.
+  bool snap_cam=false;
+  int64_t snap_x16=0,snap_y16=0;
 
   //----- inicjalizacje
   Screen () {}
@@ -250,6 +253,7 @@ public:
   void origin (int ox, int oy);
   void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
   void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
+  void set_snap_camera(int64_t x16,int64_t y16) { snap_cam=fine_exact; snap_x16=x16; snap_y16=y16; }
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu

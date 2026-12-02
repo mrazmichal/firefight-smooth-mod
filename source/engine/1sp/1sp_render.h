@@ -141,6 +141,11 @@ struct Command {
   // pixels (signed 16.16). The parity area remains authoritative for CPU
   // and strict indexed rendering. Only the native adapter consumes this.
   bool logicalSpriteOrigin=false;
+  // Ground-lock: the exact camera (picture pixels, signed 16.16) the origin was made
+  // relative to. Native projection then rounds the absolute position and the camera
+  // once each, so everything drawn with the same camera moves in whole physical pixels.
+  bool snapCamera=false;
+  int64_t snapX16=0,snapY16=0;
   // Native-only fractional solid rectangle, clipped in picture space.
   bool logicalRectangleOrigin=false;
   int64_t logicalX16=0,logicalY16=0;

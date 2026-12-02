@@ -147,6 +147,19 @@ inline int project_translation(int displacement,int picture_extent,int native_ex
   if(r<0) { --q; r+=picture_extent; }
   return int(q+(2*r>=picture_extent));
 }
+// Ground-lock rule: the pixel whose centre the 16.16 physical edge covers.
+inline int64_t snap_edge_pixel(int64_t e16) {
+  const int64_t n=e16-32768;
+  return n/65536+(n%65536>0?1:0);
+}
+// Physical 16.16 correction for one axis. rel16 is the sprite origin relative to the
+// camera, cam16 the camera, both in picture pixels; proj maps picture 16.16 to physical
+// 16.16. The result puts the origin at round(abs)-round(cam): one rule for every layer.
+template<class P> inline int64_t snap_correction(P proj,int64_t rel16,int64_t cam16) {
+  const int64_t absPx=snap_edge_pixel(proj(rel16+cam16));
+  const int64_t camPx=snap_edge_pixel(proj(cam16));
+  return (absPx-camPx)*65536-proj(rel16);
+}
 struct NativeQuad { int64_t x,y,w,h; };
 inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {

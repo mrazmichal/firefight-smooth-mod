@@ -129,11 +129,13 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     if(exact && cpuNative) {
       c.coordinates=ff_render::Coordinates::fractional16; c.cpuFractionalGeometry=true;
       c.cpuX16=x16; c.cpuY16=y16;
+      if(scr.snap_cam && !Video::upside_down) { c.snapCamera=true; c.snapX16=scr.snap_x16; c.snapY16=scr.snap_y16; }
       c.w16=int64_t(rle.sx)*65536; c.h16=int64_t(rle.sy)*65536;
       c.texelWidth=t->real_r-t->real_l;
     } else if(exact) {
       c.logicalSpriteOrigin=true;
       c.logicalX16=x16; c.logicalY16=y16;
+      if(scr.snap_cam && !Video::upside_down) { c.snapCamera=true; c.snapX16=scr.snap_x16; c.snapY16=scr.snap_y16; }
     }
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
@@ -517,6 +519,7 @@ void Screen::set_fine (int refx, int refy, int fx, int fy)
 {
   fine_on=1;
   fine_exact=false;
+  snap_cam=false;
   fine_refx=refx;
   fine_refy=refy;
   fine_x=fx;
@@ -535,6 +538,7 @@ void Screen::clear_fine (void)
 {
   fine_on=0;
   fine_exact=false;
+  snap_cam=false;
   origin(ox,oy);
 }
 
@@ -567,6 +571,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->visual_offset_x=s->visual_offset_y=0;
   s->fine_on=0;  // mods: smooth scrolling
   s->fine_exact=false;
+  s->snap_cam=false;
   s->origin(0,0);
 
   if(os==NULL)

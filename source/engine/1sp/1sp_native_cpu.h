@@ -211,6 +211,10 @@ public:
       throw std::logic_error("invalid picture geometry");
     const auto q=project(c.cpuX16+int64_t(v.x)*65536,c.cpuY16+int64_t(v.y)*65536,c.w16,c.h16);
     c.cpuX16=q.x; c.cpuY16=q.y; c.w16=q.w; c.h16=q.h;
+    if(input.snapCamera) {
+      c.cpuX16+=snap_correction([&](int64_t e){return project(e,0,0,0).x;},input.cpuX16+int64_t(v.x)*65536,input.snapX16);
+      c.cpuY16+=snap_correction([&](int64_t e){return project(0,e,0,0).y;},input.cpuY16+int64_t(v.y)*65536,input.snapY16);
+    }
     c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
     // One rule for terrain, sprites, glyphs and copies: a physical pixel is drawn
     // when its centre lies inside the quad, texel from the exact 16.16 origin

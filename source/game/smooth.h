@@ -71,7 +71,9 @@ class Smooth
    static void prepared_plane(int plane,int *lmin,int &fx,int &fy);
    // Exact picture-pixel residual relative to the same prepared gather origin.
    static bool prepared_plane_exact(int plane,long long &fx16,long long &fy16);
-   static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
+   // Exact camera in 16.16 picture pixels for the ground-lock rounding of native renderers.
+  static bool plane_camera16(int plane,long long &x16,long long &y16);
+  static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
    static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)
   private:
