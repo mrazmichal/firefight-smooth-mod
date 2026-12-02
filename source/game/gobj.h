@@ -708,6 +708,7 @@ public virtual Life
    static void done(void);
    static void compute(void);
    static void prepare_visual(void);
+   static void restart_visual(void);
    static void draw(Screen& screen);
    static void clean(void);
    static void get_target(int* tx,int* ty);

@@ -1114,6 +1114,78 @@ void Myship::steering_service(void)
   }
 }
 
+// Copy only the value-only motion bases; never construct or run a gameplay object.
+namespace {
+struct VisualMotion : public Move
+{
+  VisualMotion(const Posit &p,const Move &m):Posit(p),Move(m) {}
+  ~VisualMotion() {}
+  // Expose the inherited operations only on the detached value object.
+  using Move::set_max_speed;
+  using Move::set_strafe_speed;
+  using Move::strafe_left;
+  using Move::strafe_right;
+  using Move::faster;
+  using Move::rear_faster;
+  using Move::update_speed;
+  using Move::auto_brake;
+  using Move::vx;
+  using Move::vy;
+  using Turn::set_turn_speed;
+  using Turn::turn_left;
+  using Turn::turn_right;
+  using Turn::get_angle;
+  using Turn::turn_point;
+  using Turn::angle;
+};
+}
+
+bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading)
+{
+  const int device=SysSet::get(SysSet::INPUT_DEVICE);
+  if ((mode!=USER&&mode!=TURBO)||shake_time||!is_alive()||
+      id!=NoNet::get_this_id()||(device!=0&&device!=1))
+    return false;
+  VisualMotion m(*this,*this);
+  const int turbo=!!SysSet::get(SysSet::AUTORUN)!=
+      !!Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_TurboShift]);
+  m.set_max_speed(turbo?Op::MYSHIPTURBOMAXSPEED:Op::myship.max_speed);
+  m.set_strafe_speed(turbo?Op::MYSHIPTURBOSTRAFESPEED:Op::myship.strafe_speed);
+  m.set_turn_speed(turbo?Op::MYSHIPTURBOTURNSPEED:Op::myship.turn_speed);
+  const int shift=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeShift]);
+  const int left=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveLeft]);
+  const int right=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveRight]);
+  if (!shift&&left!=right) { if (left) m.turn_left(); else m.turn_right(); }
+  if ((left&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeLeft]))) m.strafe_left();
+  if ((right&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeRight]))) m.strafe_right();
+  const int forward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveForward]);
+  const int backward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveBack]);
+  const int mouse=device==1&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_GotoMouse]);
+  if (forward) { m.faster(); if(turbo) m.faster(); }
+  else if (backward) { m.rear_faster(); if(turbo) m.rear_faster(); }
+  if (mouse)
+  {
+    int mx,my; Mouse::live_xy(&mx,&my);
+    mx+=world->get_x(id); my+=world->get_y(id);
+    int a=m.get_angle(mx,my);
+    m.turn_point(mx,my);
+    m.faster(a); if(turbo) m.faster(a);
+  }
+  if (!forward&&!backward&&!mouse) { m.update_speed(); m.auto_brake(); }
+  // Visual approximation: anticipate steering before movement.
+  px=get_fine_x()+(long long)m.vx*KbdStat::time();
+  py=get_fine_y()+(long long)m.vy*KbdStat::time();
+  cx=px-((long long)(world->get_sx()>>1)<<16)+scrcatch->dx;
+  cy=py-((long long)(world->get_sy()>>1)<<16)+scrcatch->dy;
+  heading=m.angle;
+  return true;
+}
+
+int Myship::visual_phase(void)
+{
+  return Smooth::ship_phase(this,get_phase(),get_downrange(),get_dirs());
+}
+
 void Myship::go(void)
 {
   DBG_CHECK(NoNet::check_id(id));
@@ -2523,7 +2595,7 @@ void Myship::draw_normal(Screen &screen)
   }
   if (NoNet::is_network_mode())
   {
-    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,get_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
+    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,visual_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
   }
   if (morph_strong)
   {
@@ -2532,29 +2604,29 @@ void Myship::draw_normal(Screen &screen)
     Sprite &to=(shield>0)?Mysprites::ship_shield:get_sprite();
     if (morph_strong_phase<=4)
     {
-      screen.put(x,y,from,get_phase());
+      screen.put(x,y,from,visual_phase());
       if (flash>0)
       {
-        screen.shape(x,y,from,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,from,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
-      screen.put(x,y,to,get_phase(),Spr::with_tsphard,(void*)&tsp);
+      screen.put(x,y,to,visual_phase(),Spr::with_tsphard,(void*)&tsp);
     }
     else if (morph_strong_phase<=8)
     {
-      screen.put(x,y,from,get_phase(),Spr::with_tspsoft,(void*)&tsp);
+      screen.put(x,y,from,visual_phase(),Spr::with_tspsoft,(void*)&tsp);
       if (flash>0)
       {
-        screen.shape(x,y,from,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,from,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
-      screen.put(x,y,to,get_phase(),Spr::with_tspsoft,(void*)&tsp);
+      screen.put(x,y,to,visual_phase(),Spr::with_tspsoft,(void*)&tsp);
     }
     else if (morph_strong_phase<=12)
     {
-      screen.put(x,y,from,get_phase(),Spr::with_tsphard,(void*)&tsp);
-      screen.put(x,y,to,get_phase());
+      screen.put(x,y,from,visual_phase(),Spr::with_tsphard,(void*)&tsp);
+      screen.put(x,y,to,visual_phase());
       if (flash>0)
       {
-        screen.shape(x,y,to,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+        screen.shape(x,y,to,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
       }
     }
   }
@@ -2562,11 +2634,11 @@ void Myship::draw_normal(Screen &screen)
   {
     if (flash>0)
     {
-      screen.put(x,y,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+      screen.put(x,y,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
     }
     else
     {
-      screen.put(x,y,spr,get_phase());
+      screen.put(x,y,spr,visual_phase());
     }
   }
   weapon->draw_object(screen,get_plane(),(flash>0),0,NULL);
@@ -2583,16 +2655,16 @@ void Myship::draw_cloak(Screen &screen)
   }
   if (NoNet::is_network_mode())
   {
-    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,get_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
+    screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,visual_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
   }
   if (morph_strong&&morph_strong_phase<=6)
   {
-    screen.put(x,y,spr1,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,spr1,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
-  screen.put(x,y,spr,get_phase(),Spr::with_tsphard,(void*)&tsp);
+  screen.put(x,y,spr,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   if (flash>0)
   {
-    screen.shape(x,y,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
+    screen.shape(x,y,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
   }
   weapon->draw_object(screen,get_plane(),(flash>0),1,NULL);
 }
@@ -2609,11 +2681,11 @@ void Myship::draw_engine(Screen &screen)
   DBG_CHECK(accelerating==1);
   if (engine_flipper)
   {
-    screen.put(x,y,Mysprites::ship_exhaust1,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,Mysprites::ship_exhaust1,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
   else
   {
-    screen.put(x,y,Mysprites::ship_exhaust2,get_phase(),Spr::with_tsphard,(void*)&tsp);
+    screen.put(x,y,Mysprites::ship_exhaust2,visual_phase(),Spr::with_tsphard,(void*)&tsp);
   }
 }
 
@@ -2657,6 +2729,28 @@ void Myship::draw_object(Screen& screen,int plane)
       }
       if (KbdStat::steering_mode(id)==1)
       {
+        static int marker_trace_width=-1;
+        static int marker_trace_height=-1;
+        static int marker_trace_mouse_x=-1;
+        static int marker_trace_mouse_y=-1;
+        if(Cmd_line::get_int("lifecycle_trace",0)==1)
+        {
+          const auto view=screen.render_view();
+          const int mouse_x=KbdStat::mouse_x(id);
+          const int mouse_y=KbdStat::mouse_y(id);
+          if(marker_trace_width!=view.rect.w || marker_trace_height!=view.rect.h ||
+             marker_trace_mouse_x!=mouse_x || marker_trace_mouse_y!=mouse_y)
+          {
+            const int zoom=Cmd_line::get_int("zoom",100);
+            MESSAGE("WORLD_MARKERTRACE radar=%d aim=1 view=%dx%d expanded=%d mouse=%d,%d",
+              id==NoNet::get_this_id()?1:0,view.rect.w,view.rect.h,
+              zoom>100?1:0,mouse_x,mouse_y);
+            marker_trace_width=view.rect.w;
+            marker_trace_height=view.rect.h;
+            marker_trace_mouse_x=mouse_x;
+            marker_trace_mouse_y=mouse_y;
+          }
+        }
         int orgx=screen.ox;
         int orgy=screen.oy;
         screen.origin(0,0);
@@ -2664,8 +2758,16 @@ void Myship::draw_object(Screen& screen,int plane)
         screen.origin(orgx,orgy);
       }
     }
-    dispinfo->draw_object(screen,plane);
+    // Radar and aim markers belong to the world pass; ship panels do not.
+    if(!screen.visual_offset_x && !screen.visual_offset_y && !ff_render::ScopedRenderTarget::expandedWorld(screen.render_view()))
+      draw_hud(screen);
   }
+}
+
+void Myship::draw_hud(Screen& screen)
+{
+  if(id==world->get_current_displayed())
+    dispinfo->draw_object(screen,9);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)
@@ -2678,17 +2780,17 @@ void Myship::draw_shadow(Screen& screen,int plane)
     {
       if (display_cloak)
       {
-        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LSHADOW]);
+        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LSHADOW]);
       }
       else
       {
-        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
+        screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
       }
     }
   }
   else
   {
-    screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
+    screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,visual_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
   }
 }
 

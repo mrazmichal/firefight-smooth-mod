@@ -211,13 +211,14 @@ public Visible
    float mx,my;
    void look_at(Screen &screen,int x,int y,int dx,int dy);
    void look_at(Screen &screen,int x,int y,int dx,int dy,Tool *tool);
-   enum {smooth_margin=16};  // mods: smooth scrolling, units drawn past each edge
    int visual_fx,visual_fy;
    int smooth_fine(double mul,int w,int vertical);  // mods: smooth scrolling
   public:
+   enum {smooth_margin=16};  // visual overscan shared by weather renderers
    Background(void);
    virtual ~Background(void);
    virtual void prepare_visual(void);
+  void set_visual_origin(Screen& screen,int refx,int refy);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
 };
@@ -257,6 +258,10 @@ public Visible
    static int light_level;
    static int distance_param;
    static int light_mult;
+   // GPU reflected night: stock set map and composed LUT table, cached by status.
+   std::vector<unsigned char> set_map,set_table;
+   int set_key[5]={-1,-1,-1,-1,-1};
+   bool set_ok=false;
   public:
    Night(char* type);
    virtual ~Night(void);
@@ -283,6 +288,7 @@ public Visible
    struct Pair
    {
      int x,y,count;
+     int visual_dx,visual_dy;
    } *dott;
    int dottsize;
    struct Wkt
@@ -322,6 +328,7 @@ public Visible
    struct Pair
    {
      int x,y,count;
+     int visual_dx,visual_dy;
    } *dott;
    struct Wkt
    {

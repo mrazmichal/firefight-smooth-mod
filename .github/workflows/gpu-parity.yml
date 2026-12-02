@@ -1,0 +1,207 @@
+name: GPU parity
+on:
+  workflow_dispatch:
+  # This workflow is branch-only; explicit milestone markers also work without default-branch dispatch.
+  push:
+    branches: [cpuGpuIntegrationMerge, 'claude/**']
+concurrency:
+  group: gpu-parity-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  parity:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gpu-parity]') || contains(github.event.head_commit.message, '[full-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Build release with strict GPU tests
+        id: build
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GLES_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_EXTENDED_REPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON -DFF_GPU_OPTIMIZATION_REPLAY_TEST=ON
+          cmake --build --preset linux-gcc-release
+      - name: Matched CPU and native GPU timing (software GL diagnostics)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          status=0
+          for size in "1920 1080" "2560 1440"; do
+            read -r width height <<< "$size"
+            if ! LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' cmake \
+              -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" -DDATA="$PWD/data" \
+              -DPREF="$PWD/build/linux-gcc/gpu_native_level1_perf_${height}" \
+              -DDRAWABLE_W="$width" -DDRAWABLE_H="$height" -DSMOOTH_MODE=2 -DPERFORMANCE_ONLY=ON \
+              -P tests/check_gpu_native.cmake; then
+              echo "Timing diagnostics failed at ${width}x${height}" >&2
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Preserve compact timing diagnostics
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-timing-diagnostics
+          path: |
+            build/linux-gcc/gpu_native_level1_perf_*/*/*.log
+            build/linux-gcc/gpu_native_level1_perf_*/*/*.txt
+            build/linux-gcc/gpu_native_level1_perf_*/*/*.json
+          if-no-files-found: warn
+      - name: Synthetic, desktop GL and GLES tests
+        # Correctness is independent of performance diagnostics; retain failures in both steps.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^(gpu_gl|gpu_gl_es|gpu_geometry|gpu_cache|gpu_rle|flic_decode|gpu_optimization|renderer_config|gpu_native_configuration|render_surface|renderer_desktop_smoke)$' --no-tests=error --output-on-failure
+      - name: Strict net3 parity (current blocker)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_net3_parity$' --no-tests=error --output-on-failure
+      - name: Native baseline and subpixel gameplay replays
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure
+      - name: Replay screenshot diff, CPU vs native GPU
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          sudo apt-get install -y python3-numpy
+          status=0
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
+          # smooth 1/2: byte-exact like smooth=0 (C10a fixed by floor snap)
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
+          exit "$status"
+      - name: Native drawable resolution matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' ctest --preset linux-gcc-release -R '^gpu_native_level1_(1080|1440|2160)$' --no-tests=error --output-on-failure
+      - name: Strict title and remaining mission parity
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_.*)_parity$' -E '^gpu_demo_(net3|level1_optimization)_parity$' --no-tests=error --output-on-failure
+      - name: Atlas and batching replay matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_level1_optimization_parity$' --no-tests=error --output-on-failure
+      - name: Analyze indexed frame differences
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for root in Path("build/linux-gcc").rglob("gpu_demo_*_parity"):
+              rows=[]
+              for cpu in sorted((root/"cpu").glob("frame_*.idx")):
+                  gpu=root/"gpu"/cpu.name
+                  if not gpu.exists(): continue
+                  a,b=cpu.read_bytes(),gpu.read_bytes()
+                  if len(a)!=256000 or len(b)!=256000: continue
+                  diff=[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]
+                  if not diff: continue
+                  xs=[i%640 for i in diff]; ys=[i//640 for i in diff]
+                  rows.append(dict(frame=cpu.name,pixels=len(diff),bounds=[min(xs),min(ys),max(xs),max(ys)],first=[dict(x=i%640,y=i//640,cpu=a[i],gpu=b[i]) for i in diff[:12]]))
+                  if len(rows)==1:
+                      # Portable grayscale difference image; no third-party dependencies.
+                      (root/"first-difference.pgm").write_bytes(b"P5\n640 400\n255\n"+bytes(255 if x!=y else 0 for x,y in zip(a,b)))
+              (root/"index-differences.json").write_text(json.dumps(rows,indent=2))
+              print(root.name,"Differing indexed frames:",len(rows),"first:",rows[0] if rows else None)
+          PY
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-parity-evidence
+          path: |
+            build/linux-gcc/Testing/Temporary/
+            build/linux-gcc/**/gpu_native_level1*/
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_*_parity/
+          if-no-files-found: warn
+
+  replay-diff:
+    # Lean job for claude/** branches with [gpu-parity]: native replays and the screenshot diff only.
+    if: startsWith(github.ref, 'refs/heads/claude/') && github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-parity]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL and numpy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-numpy
+      - name: Build
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON -DFF_GPU_NATIVE_REPLAY_TEST=ON -DFF_GPU_OPTIMIZATION_REPLAY_TEST=ON
+          cmake --build --preset linux-gcc-release
+      - name: Native replays
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_native_level1(_smooth|_midpoint)?$' --no-tests=error --output-on-failure || true
+      - name: Replay screenshot diff
+        run: |
+          status=0
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1 | head -1)" || status=1
+          python3 tests/compare_replay_frames.py --exact "$(find build/linux-gcc -type d -name gpu_native_level1_smooth | head -1)" "$(find build/linux-gcc -type d -name gpu_native_level1_midpoint | head -1)" || status=1
+          exit "$status"
+      - name: Atlas and batching parity
+        if: ${{ !cancelled() }}
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_demo_level1_optimization_parity$' --no-tests=error --output-on-failure
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: replay-diff-evidence
+          path: |
+            build/linux-gcc/**/gpu_native_level1*/**/frame-diff.json
+            build/linux-gcc/**/gpu_demo_level1_optimization_parity/*/*.txt
+          if-no-files-found: warn
+
+  # Independent, opt-in C06 evidence. Keep the existing full-rate parity job
+  # unchanged; this probe deliberately makes no timing/motion acceptance claim.
+  native-capture:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-capture]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - width: 2560
+            height: 1440
+            art_scale: 2
+          - width: 3840
+            height: 2160
+            art_scale: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install software GL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Build game
+        run: |
+          cmake --preset linux-gcc
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Native capture probe (full A09 replay, sparse rendering)
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 4096x2304x24' cmake \
+            -DFIREFIGHT="$PWD/build/linux-gcc/source/Release/firefight" -DDATA="$PWD/data" \
+            -DPREF="$PWD/build/linux-gcc/gpu_native_level1_capture_${{ matrix.height }}" \
+            -DDRAWABLE_W=${{ matrix.width }} -DDRAWABLE_H=${{ matrix.height }} \
+            -DART_SCALE=${{ matrix.art_scale }} -DCAPTURE_PROBE=ON -P tests/check_gpu_native.cmake
+      - name: Preserve capture probe evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-capture-${{ matrix.height }}
+          path: build/linux-gcc/gpu_native_level1_capture_${{ matrix.height }}/
+          if-no-files-found: warn

@@ -17,10 +17,22 @@ on:
       - 'LICENSE'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Integration CI platform scope (other branches retain their existing policy)
+        type: choice
+        default: linux
+        options:
+          - linux
+          - gameplay
+          - windows
+          - macos
+          - web
+          - full
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ (github.ref == 'refs/heads/cpuGpuIntegrationMerge' || github.head_ref == 'cpuGpuIntegrationMerge') && format('ci-{0}-{1}', github.ref, github.run_id) || format('ci-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/cpuGpuIntegrationMerge' && github.head_ref != 'cpuGpuIntegrationMerge' }}
 
 jobs:
   # Which platforms run when. macOS runner minutes cost a multiple of Linux minutes:
@@ -28,19 +40,49 @@ jobs:
   #   pull request             -> macOS only (the push run already covers Windows + Linux
   #                               for the same commit, and its checks show on the PR)
   #   push to main,
-  #   manual run               -> everything
+  #   integration [ci]       -> Linux GCC build/test + GL smoke
+  #   integration [ci-gameplay] -> Linux GCC plus complete desktop gameplay suite
+  #   integration [ci-windows], [ci-macos], [ci-web] -> selected platforms
+  #   integration [full-ci]  -> everything (final H)
+  #   manual integration run -> selected scope, default Linux GCC
+  #   other manual runs      -> everything
   # Day-to-day macOS testing happens on a local Mac.
   matrix:
+    if: github.ref != 'refs/heads/cpuGpuIntegrationMerge' || github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]') || contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || contains(github.event.head_commit.message, '[ci-windows]') || contains(github.event.head_commit.message, '[ci-macos]') || contains(github.event.head_commit.message, '[ci-web]')
     runs-on: ubuntu-24.04   # pinned like the Linux builds (ubuntu-latest moves to Ubuntu 26)
     outputs:
       include: ${{ steps.set.outputs.include }}
     steps:
       - id: set
         shell: bash
+        env:
+          INTEGRATION: ${{ github.ref == 'refs/heads/cpuGpuIntegrationMerge' || github.head_ref == 'cpuGpuIntegrationMerge' }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          MANUAL_SCOPE: ${{ inputs.scope }}
         run: |
           winlinux='[{"preset":"windows-msvc","os":"windows-latest"},{"preset":"linux-gcc","os":"ubuntu-24.04"},{"preset":"linux-clang","os":"ubuntu-24.04"},{"preset":"node-emscripten","os":"ubuntu-24.04"}]'
           macos='[{"preset":"macos-clang","os":"macos-latest"}]'
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          if [[ "$INTEGRATION" == "true" ]]; then
+            all=$(jq -c --argjson a "$winlinux" --argjson b "$macos" -n '$a + $b')
+            scope=""
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              scope="${MANUAL_SCOPE:-linux}"
+            elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              scope="linux"
+            fi
+            if [[ "$scope" == "full" || "$HEAD_MESSAGE" == *'[full-ci]'* ]]; then
+              m="$all"
+            else
+              presets=()
+              if [[ "$scope" == "linux" || "$scope" == "gameplay" || "$HEAD_MESSAGE" == *'[ci]'* || "$HEAD_MESSAGE" == *'[ci-gameplay]'* ]]; then presets+=(linux-gcc); fi
+              if [[ "$scope" == "windows" || "$HEAD_MESSAGE" == *'[ci-windows]'* ]]; then presets+=(windows-msvc); fi
+              if [[ "$scope" == "macos" || "$HEAD_MESSAGE" == *'[ci-macos]'* ]]; then presets+=(macos-clang); fi
+              if [[ "$scope" == "web" || "$HEAD_MESSAGE" == *'[ci-web]'* ]]; then presets+=(node-emscripten); fi
+              if [[ ${#presets[@]} -eq 0 ]]; then presets+=(linux-gcc); fi
+              wanted=$(printf '%s\n' "${presets[@]}" | jq -R . | jq -s .)
+              m=$(jq -c --argjson wanted "$wanted" '[.[] | select(.preset as $p | $wanted | index($p))]' <<< "$all")
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             m="$macos"
           elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
             m="$winlinux"
@@ -67,10 +109,267 @@ jobs:
       - name: Configure, build and test (Debug + Release)
         run: cmake --workflow --preset ${{ matrix.preset }}
 
+      - name: Isolate Node widescreen replay timeout
+        if: failure() && matrix.preset == 'node-emscripten'
+        shell: bash
+        run: |
+          for config in debug release; do
+            echo "::group::Node wide_level3 ($config)"
+            ctest --preset "node-emscripten-$config" -R '^wide_level3$' --no-tests=error --verbose --output-on-failure || echo "::warning::Isolated wide_level3 failed ($config)"
+            echo "::endgroup::"
+          done
+
+      - name: Strict indexed GPU test (Mesa software GL)
+        if: matrix.preset == 'linux-gcc'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON
+          cmake --build --preset linux-gcc-release --target gpu_gl_test
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl$' --no-tests=error --output-on-failure
+
+      - name: WebGL recovery epochs (mocked browser boundary)
+        if: matrix.preset == 'linux-gcc'
+        run: |
+          node tests/browser_gl_events_test.js
+          g++ -std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DFF_BROWSER -I tests/browser_mock -I source source/compat/browser.cpp tests/browser_gl_recovery_test.cpp -o /tmp/browser_gl_recovery_test
+          /tmp/browser_gl_recovery_test
+
+      - name: Desktop GL presentation smoke
+        if: matrix.preset == 'linux-gcc'
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^renderer_desktop_smoke$' --no-tests=error --output-on-failure
+
+      - name: Native gameplay window resize
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          pref="$PWD/build/linux-gcc/native-resize"
+          mkdir -p "$pref"
+          printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a -s '-screen 0 1280x1024x24' bash tests/resize_input.sh \
+            "$pref/run.log" build/linux-gcc/source/Release/firefight \
+            --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=gpu gl=1 \
+            smooth=2 fullscreen=0 widescreen=0 fill=1 sos_none=1 resize_trace=1 \
+            restart_trace=1 restart_test_autostart=1 restart_test_tick=120
+
+      - name: Native CPU gameplay window resize
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          set -e
+          for gl in 0 1; do
+            backend=native-cpu-gl
+            if [[ "$gl" == 0 ]]; then backend=native-cpu-sdl; fi
+            pref="$PWD/build/linux-gcc/native-resize/cpu-$gl"
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            RESIZE_BACKEND="$backend" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a -s '-screen 0 1280x1024x24' bash tests/resize_input.sh \
+              "$pref/run.log" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=cpu native_cpu=1 gl="$gl" \
+              smooth=2 fullscreen=0 widescreen=0 fill=1 sos_none=1 resize_trace=1 \
+              restart_trace=1 restart_test_autostart=1 restart_test_tick=120
+          done
+
+      - name: Preserve native resize evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-resize
+          path: build/linux-gcc/native-resize/
+          if-no-files-found: warn
+
+      - name: Native gameplay fullscreen and window restoration
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          sudo apt-get install -y openbox wmctrl xdotool imagemagick x11-utils
+          pref="$PWD/build/linux-gcc/window-lifecycle"
+          mkdir -p "$pref"
+          printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a -s '-screen 0 1280x1024x24' bash tests/window_lifecycle_input.sh \
+            "$pref/run.log" build/linux-gcc/source/Release/firefight \
+            --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=gpu gl=1 \
+            smooth=2 fullscreen=0 widescreen=0 fill=1 sos_none=1 \
+            restart_trace=1 restart_test_autostart=1 restart_test_tick=120
+
+      - name: Preserve window lifecycle evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        uses: actions/upload-artifact@v7
+        with:
+          name: window-lifecycle
+          path: build/linux-gcc/window-lifecycle/
+          if-no-files-found: warn
+
+      - name: Desktop mission restart matrix
+        if: matrix.preset == 'linux-gcc' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          for config in gpu:1 cpu:1 cpu:0; do
+            renderer="${config%:*}"
+            gl="${config#*:}"
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 tests/renderer_smoke.py desktop \
+              --exe build/linux-gcc/source/Release/firefight --automatic-restart \
+              --renderer "$renderer" --gl "$gl" --restart-output "build/linux-gcc/desktop-restart-$renderer-$gl" || exit 1
+          done
+
+      - name: Desktop pause and menu lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          for config in gpu:1:default gpu:1:125 gpu:1:150 cpu:1:100 cpu:0:100; do
+            IFS=: read -r renderer gl zoom <<< "$config"
+            backend="$renderer-gl"
+            if [[ "$gl" == 0 ]]; then backend=cpu-sdl; fi
+            pref="$PWD/build/linux-gcc/lifecycle-$renderer-$gl"
+            if [[ "$renderer" == gpu && "$zoom" != 150 ]]; then pref="$pref-$zoom"; fi
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            LIFECYCLE_ZOOM="$zoom" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
+              "$pref/run.log" "$backend" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 90 renderer="$renderer" gl="$gl" \
+              smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
+              restart_test_autostart=1 restart_test_tick=120 || exit 1
+          done
+
+      - name: Native CPU ordinary gameplay lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          for gl in 0 1; do
+            for zoom in 100 125 150; do
+              backend=native-cpu-gl
+              if [[ "$gl" == 0 ]]; then backend=native-cpu-sdl; fi
+              pref="$PWD/build/linux-gcc/lifecycle-native-cpu-$gl-$zoom"
+              mkdir -p "$pref"
+              printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+              LIFECYCLE_ZOOM="$zoom" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/lifecycle_input.sh \
+                "$pref/run.log" "$backend" build/linux-gcc/source/Release/firefight \
+                --data "$PWD/data" --pref "$pref" --quit-after 90 renderer=cpu native_cpu=1 gl="$gl" \
+                smooth=2 fullscreen=0 sos_none=1 lifecycle_trace=1 restart_trace=1 \
+                restart_test_autostart=1 restart_test_tick=120 || exit 1
+            done
+          done
+
+      - name: Preserve desktop lifecycle evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-lifecycle
+          path: |
+            build/linux-gcc/lifecycle-*/*.png
+            build/linux-gcc/lifecycle-*/run.log
+          if-no-files-found: warn
+
+      - name: Distinct mission gameplay lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          sudo apt-get install -y xdotool imagemagick
+          pref="$PWD/build/linux-gcc/distinct-missions"
+          mkdir -p "$pref"
+          printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/mission_transition_input.sh \
+            "$pref/run.log" build/linux-gcc/source/Release/firefight \
+            --data "$PWD/data" --pref "$pref" --quit-after 150 renderer=gpu gl=1 \
+            smooth=2 fullscreen=0 widescreen=0 sos_none=1
+
+      - name: Native CPU distinct mission lifecycle
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          set -e
+          for gl in 0 1; do
+            backend=native-cpu-gl
+            if [[ "$gl" == 0 ]]; then backend=native-cpu-sdl; fi
+            pref="$PWD/build/linux-gcc/distinct-missions/cpu-$gl"
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            MISSION_BACKEND="$backend" LIBGL_ALWAYS_SOFTWARE=1 timeout 180s xvfb-run -a bash tests/mission_transition_input.sh \
+              "$pref/run.log" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 150 renderer=cpu native_cpu=1 gl="$gl" \
+              smooth=2 fullscreen=0 widescreen=0 sos_none=1
+          done
+
+      - name: Preserve distinct mission lifecycle evidence
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        uses: actions/upload-artifact@v7
+        with:
+          name: distinct-mission-lifecycle
+          path: build/linux-gcc/distinct-missions/
+          if-no-files-found: warn
+
+      - name: Native gameplay drawable and transfer checks
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        shell: bash
+        run: |
+          for size in 1920:1080 2560:1440; do
+            width="${size%:*}"
+            height="${size#*:}"
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 3000x1800x24" python3 tests/renderer_smoke.py desktop \
+              --exe build/linux-gcc/source/Release/firefight --automatic-restart \
+              --drawable "$width" "$height" --restart-output "build/linux-gcc/native-gameplay-$size" || exit 1
+          done
+
+      - name: Experimental strict GPU game parity
+        if: matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        continue-on-error: true
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON -DFF_GPU_GAMEPLAY_TEST=ON
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_(title|demo_level1)_parity$' --no-tests=error --output-on-failure
+
+      - name: Preserve GPU parity diagnostics
+        if: always() && matrix.preset == 'linux-gcc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (contains(github.event.head_commit.message, '[ci-gameplay]') || contains(github.event.head_commit.message, '[full-ci]') || inputs.scope == 'gameplay' || inputs.scope == 'full')
+        uses: actions/upload-artifact@v7
+        with:
+          name: gpu-game-parity
+          path: |
+            build/linux-gcc/**/gpu_title_parity/
+            build/linux-gcc/**/gpu_demo_level1_parity/
+          if-no-files-found: ignore
+
+      - name: Preserve regression logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ctest-logs-${{ matrix.preset }}
+          path: build/${{ matrix.preset }}/Testing/Temporary/
+          if-no-files-found: ignore
+
       # The browser build (phase 9) has no tests of its own: the node build above runs them.
       - name: Build for the browser (Debug + Release)
         if: matrix.preset == 'node-emscripten'
         run: cmake --workflow --preset web-emscripten
+
+      - name: Verify playable web build
+        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        run: test -f build/web-emscripten/web/Release/index.html
+        shell: bash
+
+      - name: Upload playable web build
+        if: matrix.preset == 'node-emscripten' && github.ref == 'refs/heads/cpuGpuIntegrationMerge'
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-cpuGpuIntegrationMerge
+          retention-days: 14
+          path: build/web-emscripten/web/Release/
+          include-hidden-files: true
+          if-no-files-found: error
+
+      # Threads download this instead of building Windows locally (needs [ci-windows] or [full-ci]).
+      - name: Upload Windows build
+        if: ${{ !cancelled() && matrix.preset == 'windows-msvc' && github.ref == 'refs/heads/cpuGpuIntegrationMerge' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-cpuGpuIntegrationMerge
+          path: |
+            build/windows-msvc/source/Release/firefight.exe
+            build/windows-msvc/source/Release/*.dll
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Upload vcpkg logs on failure
         if: failure()
@@ -81,3 +380,110 @@ jobs:
             ${{ env.VCPKG_ROOT }}/buildtrees/*/*.log
             build/${{ matrix.preset }}/vcpkg-manifest-install.log
           if-no-files-found: ignore
+
+  # E10: separate validation build; never change the normal build's defaults.
+  prediction-validation:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && github.event_name == 'push' && contains(github.event.head_commit.message, '[prediction-validation]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Build ordinary desktop prediction binary
+        id: prediction_build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri xdotool gdb ffmpeg x11-utils
+          cmake --preset linux-gcc -DFF_PREDICTION_VALIDATION=OFF -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Exercise timed local mission and verify forecast samples
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        shell: bash
+        run: |
+          mkdir -p prediction-diagnostics
+          result=0
+          for renderer in cpu gpu; do
+            (
+              set -uo pipefail
+              pref="$PWD/prediction-diagnostics/$renderer"
+              mkdir -p "$pref" || exit 1
+              log="$pref/run.log"
+              expected="$renderer-gl"
+              fail() {
+                echo "::error::$renderer prediction validation: $1"
+                if [[ -f "$log" ]]; then
+                  grep -E 'CADENCETRACE|RESTARTTRACE|PREDICTTRACE|PREDICTSTATE|SIGSEGV|Program received signal|exited|strict indexed GPU scene active|prediction enabled:' "$log" | tail -n 40 || true
+                  tail -n 30 "$log" || true
+                fi
+                exit 1
+              }
+              printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini" || exit 1
+              PREDICTION_CAPTURE=1 PREDICTION_CAPTURE_FPS=60 PREDICTION_GDB=1 timeout 180s xvfb-run -a bash tests/prediction_input.sh \
+                "$log" "$expected" build/linux-gcc/source/Release/firefight \
+                --data "$PWD/data" --pref "$pref" --quit-after 90 \
+                renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 cadence_trace=1 frame_trace=1 \
+                prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
+                fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
+                restart_test_autostart=1 restart_test_tick=120 || fail 'input driver or game exit failed'
+              grep -Fq 'prediction enabled: experimental desktop opt-in' "$log" || fail 'prediction startup marker missing'
+              grep -Eq "RESTARTTRACE gameplay-present [0-9]+ backend=$expected([[:space:]]|$)" "$log" || fail 'post-restart gameplay backend missing'
+              # A startup message alone does not demonstrate an eligible forecast.
+              grep -Eq 'PREDICTTRACE [0-9]+ [0-9]+ [0-9]+\.[0-9]+' "$log" || fail 'forecast samples missing'
+              grep -Eq 'PREDICTSTATE unchanged frame=[0-9]+' "$log" || fail 'authoritative-state marker missing'
+              grep -Eq 'FF_SYNC tick=[0-9]+ rng=[0-9]+ checksum=' "$log" || fail 'sync trace missing'
+              grep -Eq 'STATETRACE [0-9]+ [0-9]+ [0-9]+' "$log" || fail 'state trace missing'
+              python3 tests/check_cadence.py "$log" "$expected" > "$pref/cadence-summary.txt" || fail 'cadence evidence invalid or insufficient'
+              cat "$pref/cadence-summary.txt" || fail 'cadence summary missing'
+              python3 tests/frame_trace.py "$log" > "$pref/frame-trace-summary.json" || fail 'invalid frame timing trace'
+              if grep -Eq 'using the SDL renderer|video: SDL renderer' "$log"; then
+                fail 'unexpected SDL renderer'
+              fi
+              if [[ "$renderer" == gpu ]]; then
+                grep -Fq 'strict indexed GPU scene active' "$log" || fail 'strict GPU scene missing'
+              fi
+            ) || result=1
+          done
+          exit "$result"
+      - name: Record visual prediction resets in ordinary gameplay
+        if: ${{ always() && steps.prediction_build.conclusion == 'success' }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          PREDICTION_CAPTURE_FPS: '30'
+        shell: bash
+        run: |
+          for renderer in cpu gpu; do
+            pref="$PWD/prediction-diagnostics/reset-visual-$renderer"
+            mkdir -p "$pref"
+            printf '[Mods]\nfullscreen=dword:0\n' > "$pref/settings.ini"
+            expected="$renderer-gl"
+            timeout 120s xvfb-run -a bash tests/prediction_reset_visual.sh \
+              "$pref/run.log" "$expected" build/linux-gcc/source/Release/firefight \
+              --data "$PWD/data" --pref "$pref" --quit-after 35 \
+              renderer="$renderer" gl=1 smooth=2 presentation=2 prediction_stats=1 \
+              prediction_state_check=1 simulation_trace=1 simulation_state_trace=1 \
+              fullscreen=0 widescreen=0 sos_none=1 restart_trace=1 \
+              restart_test_autostart=1 restart_test_tick=120
+          done
+      - name: Verify A09 reference replay on ordinary desktop build
+        if: success()
+        run: |
+          ctest --preset linux-gcc-release -R '^simulation_cadence_level1$' --no-tests=error --output-on-failure
+      - name: Preserve prediction reference replay traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prediction-reference-replay
+          path: |
+            build/linux-gcc/**/simulation_cadence_level1/**/*.trace
+            build/linux-gcc/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+      - name: Preserve prediction validation logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prediction-validation
+          path: prediction-diagnostics/
+          if-no-files-found: warn

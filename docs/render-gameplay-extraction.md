@@ -1,6 +1,6 @@
 # Mission update / rendering split — extraction checklist
 
-Status: working design, 2026-11-29. Branch: experimental/mission-render-separation. Audit baseline: 9d6805a. Companion: [architecture proposal](mission-render-separation-and-prediction.md). No implementation is implied.
+Status: historical design and source inventory, 2026-11-29. Branch: experimental/mission-render-separation. Audit baseline: 9d6805a. Reference inventory; current task order and status are in the [active GPU integration plan](gpu-integration-plan.md). Original [architecture proposal](https://github.com/mrazmichal/firefight-smooth-mod/blob/c83ae5d5ac6826556b26ac0f1ff5a98a6baa40ec/docs/mission-render-separation-and-prediction.md) is historical. No implementation is implied.
 
 ## Contract
 

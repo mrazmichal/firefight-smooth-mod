@@ -21,6 +21,8 @@ class Visible;
 class Smooth
 {
   public:
+  static bool interpolated_frames_enabled() { return smooth_mode==FRAMES; }
+
    enum Mode
    {
      OFF    =0,
@@ -29,6 +31,7 @@ class Smooth
    };
    static void init(void);
    static void mission_start(void);        // Game::loop_init: forget the last mission
+   static void restart_visual(void);       // invalidate borrowed pointers before world replacement
    static void mission_end(void);          // Game::loop_quit: logs the frame counts
    static int  mode(void) {return smooth_mode;}
 
@@ -52,14 +55,22 @@ class Smooth
 
    // The drawing
    static int  active(void) {return frame_active;}
+   static int ship_phase(Visible *ship,int original,int first,int dirs);
+   static double weather_fraction(void); // 1 outside consecutive interpolated frames
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
+   // Read-only frame position and camera, in signed 16.16 before rounding.
+   // Inactive or screen-space objects leave all output arguments unchanged.
+   static bool visual_position(Visible *v,long long &x,long long &y,
+                               long long &cx,long long &cy);
    static Visible *followed_ship(void);  // the ship the camera follows, NULL when inactive
    static int  pixels_per_unit(void);    // pixels of the picture per unit
    static void plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy);
    static void prepared_plane(int plane,int *lmin,int &fx,int &fy);
+   // Exact picture-pixel residual relative to the same prepared gather origin.
+   static bool prepared_plane_exact(int plane,long long &fx16,long long &fy16);
    static int  parallax_fine(double mul,int w,int vertical);  // backdrop and fog: pixels
    static double parallax_delta(double mul,int w,int vertical); // clouds: units, unrounded
    static int  ifloor(double v) {int i=(int)v; return (v<i)?i-1:i;}  // no math.h (headers.h)

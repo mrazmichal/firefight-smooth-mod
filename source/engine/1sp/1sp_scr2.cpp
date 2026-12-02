@@ -163,7 +163,8 @@ void Screen::putstr (int x, int y, unsigned char *c)
   y+=oy;
   int ll=Video::upside_down ?(-real_llen) :(real_llen);
 
-  unsigned char *p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+  const bool gpu=ff_render::ScopedRenderTarget::owns(render_view());
+  unsigned char *p=gpu?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
 
   while (*c)
   {
@@ -171,7 +172,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
       x=ox;
       y+=Spr::font_sy;
-      p=adr+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
+      p=gpu?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
       c++;
     }
     else if (*c=='<')
@@ -214,9 +215,24 @@ void Screen::putstr (int x, int y, unsigned char *c)
     {
 oops:
       if ((unsigned(x)<=unsigned(sx-Spr::font_sx)) && (unsigned(y)<=unsigned(sy-Spr::font_sy)))
-        put_char(font,*c,p,ll,col);
+      {
+        if(gpu) {
+          // Rasterize the original compiled glyph into a tiny coverage mask,
+          // not the framebuffer. Ink zero remains covered, not transparent.
+          const int w=font==&font_hi?8:4,h=font==&font_hi?8:5;
+          const int scale=Screen::k;
+          ff_render::Command glyph(ff_render::Operation::glyph,render_view());
+          glyph.coverage.assign(size_t(w)*h,0);
+          _font_put_char(font,*c,glyph.coverage.data(),w,1);
+          glyph.scale=scale; glyph.color=(unsigned char)col;
+          glyph.mirror=Video::upside_down?2:0;
+          glyph.area={convert(x),Video::upside_down?real_sy-convert(y)-h*scale:convert(y),
+                      w*scale,h*scale};
+          ff_render::executeScreenCommand(glyph);
+        } else put_char(font,*c,p,ll,col);
+      }
       x+=Spr::font_sx;
-      p+=stepx;
+      if(!gpu) p+=stepx;
       c++;
     }
   }
@@ -268,13 +284,17 @@ void Screen::capture (void)
     0x0000FE36,0x00000000,0x00000436,0x00000028,0x00000140,0x000000C8,
     0x00080001,0x00000000,0x0000FA00,0x00002E23,0x00002E23,0x00000000,0x00000000
   };
-  int i,lpos,lnum;
+  int i,lnum;
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
-  bmph [hlinelen]    = real_sx;
-  bmph [hlinesnum]   = real_sy;
-  bmph [hpiclen]     = (((real_sx%4)?((real_sx|3)+1):real_sx)*real_sy);
+  const auto bounds=ff_render::ScopedRenderTarget::physicalCaptureBounds(render_view());
+  const int capture_w=bounds.w,capture_h=bounds.h;
+  if(capture_w<=0 || capture_h<=0) return;
+  bmph [hlinelen]    = capture_w;
+  bmph [hlinesnum]   = capture_h;
+  bmph [hpiclen]     = (((capture_w%4)?((capture_w|3)+1):capture_w)*capture_h);
+  bmph [0]           = 0x436+bmph [hpiclen];
 
   // Port: screenshots go to the preferences directory (was TEMP) through stdio.
   i = -1;
@@ -289,6 +309,10 @@ void Screen::capture (void)
 
   if (i<1000)
   {
+    const auto pixels=ff_render::ScopedRenderTarget::capturePhysical(render_view());
+    if(pixels.size()!=size_t(capture_w)*capture_h) throw std::logic_error("screenshot capture size mismatch");
+    const size_t row_size=(size_t(capture_w)+3)&~size_t(3);
+    std::vector<unsigned char> buf(row_size,0);
     if ((fh = fopen(name, "wb")) != NULL)
     {
       fwrite_all (fh, &bmpname, sizeof(bmpname));
@@ -303,25 +327,11 @@ void Screen::capture (void)
         b = bconv (col.rval()); fwrite_all (fh, &b, 1);
         b = 0; fwrite_all (fh, &b, 1);
       }
-      if(Video::upside_down)
+      for (lnum=0; lnum<capture_h; ++lnum)
       {
-        for (lnum=0; lnum<real_sy; lnum++)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
-      }
-      else
-      {
-        for (lnum=real_sy-1; lnum>=0; lnum--)
-        {
-          unsigned char buf [1024*8];
-          for (lpos=0; lpos<real_sx; lpos++)
-            buf [lpos] = *(unsigned char*)(adr+lnum*real_llen+lpos);
-          fwrite_all (fh, buf, (real_sx%4)?((real_sx|3)+1):real_sx);
-        }
+        const int y=Video::upside_down?lnum:capture_h-1-lnum;
+        std::memcpy(buf.data(),pixels.data()+size_t(y)*capture_w,capture_w);
+        fwrite_all(fh,buf.data(),row_size);
       }
       fclose (fh);
     }

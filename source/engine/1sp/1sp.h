@@ -1,6 +1,8 @@
 #ifndef _1SP_H_INCLUDED
 #define _1SP_H_INCLUDED
 
+#include "1sp_render.h"
+
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
 #pragma comment(lib,"1spd.lib")
@@ -43,6 +45,8 @@ public:
   enum work_modes   {work_normal, work_debug, work_safe };
   static HWND       create_window (work_modes work_mode, HINSTANCE hinstance, char *class_name, char *window_name);
   static void       init          (work_modes work_mode, int use_320x200=0, int use_640x400=0);
+  // Close video before static destruction; registered quit remains private.
+  static void       shutdown_video();
 
   //----- metody
   static void       load_prologue (int toload=-1);
@@ -163,6 +167,9 @@ public:
   //----- metody
   void load (char *file_name);
   void convert (Tool &t);
+  size_t definition_extent(int type, const unsigned char* def) const;
+  uint64_t render_asset() const;
+  uint64_t render_revision() const;
 
 private:
 
@@ -176,9 +183,12 @@ private:
     Data          *prev,*next;
     Phase         *phase;
     int           phases;
+    size_t        rle_size[3];
+    uint64_t      render_id, revision;
   };
   Data *data;
   static Data first;
+  static uint64_t next_render_id;
 
   Phase         *phase;
   Phase &poper (int ph);
@@ -192,18 +202,26 @@ class Screen: public Heap_object
 public:
 
   //----- zmienne
-  unsigned char *adr;
+  // Immediate CPU borrows; active CPU/GPU visual targets reject raw access.
+  const unsigned char *cpu_read() const { return ff_render::ScopedRenderTarget::legacyRead(surface_); }
+  unsigned char *cpu_write() { return ff_render::ScopedRenderTarget::legacyWrite(surface_); }
+  const ff_render::SurfaceView &render_view() const { return surface_; }
+  void invalidate_storage() { if(surface_.storage) surface_.storage->invalidateExternal(); }
   int type,ink,crsx,crsy;
   int sx,sy,llen,ox,oy;
   int real_sx,real_sy,real_llen,real_ox,real_oy;
   int debug_origins;
 
-  Screen *onscreen;
-  int onx,ony;
+  Screen *onscreen=nullptr;
+  int onx=0,ony=0;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
+  int visual_offset_x=0,visual_offset_y=0; // real picture pixels, expanded GPU root only
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
+  // Optional exact visual shift in real picture pixels, signed 16.16.
+  bool fine_exact=false;
+  int64_t fine_x16=0,fine_y16=0;
 
   //----- inicjalizacje
   Screen () {}
@@ -212,6 +230,9 @@ public:
   Screen (Screen &scr, int x, int y, int sx, int sy, int type=0)
     { init (scr,x,y,sx,sy,type); }
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
+  void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
+  // Native-only clipped picture-pixel view, including half-world-unit edges.
+  void init_visual_pixels(Screen& root,int x,int y,int w,int h);
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje
@@ -228,20 +249,24 @@ public:
   //----- metody modyfikacji wlasciwosci ekranu
   void origin (int ox, int oy);
   void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
-  void copy (Screen &dst, int x=0, int y=0);
+  void copy (Screen &dst, int x=0, int y=0, bool cache_source=false);
   void copy (int key_color, Screen &dst, int x=0, int y=0);
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
+  // Explicit same-root shadow source, independent of CPU framebuffer addresses.
+  void shadow_copy(int x,int y,Sprite& s,int p,int mirror,const Screen& source);
   unsigned char *check (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, int mask=0xff);
   //----- metody rysowania na ekranie
   void plot (int color, int x, int y);
+  void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
   int  checknc (int x, int y, int mask=0xff);
@@ -258,6 +283,7 @@ public:
   void capture (void);
 
 private:
+  ff_render::SurfaceView surface_;
   friend class Spr;
   static int convert_accelerator[];
 };
@@ -332,6 +358,13 @@ public:
   static int  closest (int r, int g, int b) {return closest(Color(r,g,b));}
   //----- metody wspolpracy z ekranami
   static Screen *get_screen (void);
+  // Gated presentation-only world pass; callback receives gather margins.
+  static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
+  static void draw_zoom_hud(Screen& stock,void (*draw)(Screen&));
+  static void native_world_input(bool aiming) noexcept;
+  static bool begin_native_frame(Screen& picture,int clear_index);
+  static void end_native_frame(bool presented=false);
+  static void restore_legacy_frame();
   static void release_screen (void);
   static void set_mode (int mode_flag);
   static void show_screen (void);
@@ -529,7 +562,7 @@ public:
   char palette_name[max_sprname+1];
 
   void look_at (int x, int y, int sx, int sy, char *gplanes="1123456789",
-    int byes=1, int oyes=1, int wide=0, const int *lmin=0);  // mods: was (..., byes, oyes)
+    int byes=1, int oyes=1, int wide=0, const int *lmin=0, int tall=0);  // mods: was (..., byes, oyes)
   //
   // pierwszy znak planes to numer poziomu, nastepne to numery planow
   // jesli w stringu wystapi '*' to nastepny znak to znowu numer poziomu
@@ -538,6 +571,7 @@ public:
   // 'byes' decyduje czy wolac buildery, 'oyes' czy pobierac do bufora
   // mods: 'wide' widens the area by that many columns on each side (screen units, every plane);
   // widescreen drawing only, so pass it without builders (byes=0)
+  // 'tall' expands both vertical edges, also only for read-only gathering.
   // mods: 'lmin', when given, is the plane's top left corner {x, y} in plane units, used instead
   // of x*mulx and y*muly (smooth scrolling's drawing camera; drawing only, so byes=0)
 

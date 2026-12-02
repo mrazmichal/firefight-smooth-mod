@@ -1,0 +1,90 @@
+name: GPU standalone fixtures
+on:
+  push:
+    branches: [cpuGpuIntegrationMerge]
+    paths:
+      - 'source/engine/1sp/**'
+      - 'source/game/view.cpp'
+      - 'source/game/my.cpp'
+      - 'tests/**'
+      - '.github/workflows/gpu-standalone-fixtures.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run independent fixtures
+        env:
+          CXX: ${{ matrix.compiler }}
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: |
+          set -eu
+          for fixture in render_surface gpu_geometry gpu_rle gpu_cache gpu_optimization renderer_config flic_decode; do
+            echo "::group::$fixture"
+            "$CXX" -std=c++17 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -I source/engine/1sp "tests/${fixture}_test.cpp" -o "/tmp/${fixture}_test"
+            "/tmp/${fixture}_test"
+            echo "::endgroup::"
+          done
+  frame-trace-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'frame_trace_test.py'
+      - run: python3 -m unittest discover -s tests -p 'check_camera_present_trace.py'
+      - run: python3 -m unittest discover -s tests -p 'check_cadence_test.py'
+      - run: python3 -m unittest discover -s tests -p 'prediction_input_test.py'
+      - run: python3 -m unittest discover -s tests -p 'check_gpu_native_timing_test.py'
+      - run: python3 -m unittest discover -s tests -p 'check_gpu_native_capture_test.py'
+      - run: python3 -m unittest discover -s tests -p 'timing_workflow_test.py'
+
+  prediction-reset-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'check_prediction_reset_test.py'
+
+  restart-trace-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'renderer_smoke_test.py'
+      - run: python3 -m unittest discover -s tests -p 'lifecycle_input_test.py'
+      - run: python3 -m unittest discover -s tests -p 'check_window_geometry_test.py'
+
+  headless-exit-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          node --version
+          cmake --version
+          python3 -m unittest discover -s tests -p 'check_game_exit_test.py'
+          python3 -m unittest discover -s tests -p 'check_gpu_simulation_cadence_test.py'
+
+  zoom-replay-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'check_gpu_zoom_test.py'
+
+  hud-scope-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'hud_scope_test.py'
+
+  weather-scope-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s tests -p 'weather_scope_test.py'

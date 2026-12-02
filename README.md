@@ -8,43 +8,53 @@ Fire Fight – Smooth Mod is a modified version of the modern [Fire Fight port](
 
 The main goal is to make the game feel smoother on modern hardware and displays, with a focus on smoother scrolling, rendering, frame pacing and responsiveness, while preserving the original gameplay, visual identity and simulation timing.
 
-## Play in your browser
-
-[Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/)
-
-Smooth scrolling is enabled by default. Choose **Play full screen** to play in full screen.
-
-## What's already in Smooth Mod
+## Development status
 
 <img src="docs/slimak.gif" alt="Slimak" title="Slimak" width="105" align="right">
 
-- **60 FPS rendering.** Rendering is separate from simulation. On a 60 Hz display, Smooth Mod can draw 60 frames per second, up from the original 30, while keeping the original 33 ms simulation step. Extra frames smooth the movement of the camera, sprites and background layers.
-- **Widescreen and automatic scaling.** Widescreen support, based on Ma77i7yahu's work, shows more of the scene at the sides. The game chooses an internal rendering resolution that fits the window or screen and scales the picture to fit.
-- **Faster drawing and steadier frame timing.** The mod speeds up drawing at higher internal resolutions and uses the GPU for palette conversion and screen scaling when available. The engine also skips an idle wait when there are already events it can process.
-- **Replay checks.** The test suite replays original demos and recorded reference runs with frames skipped or drawing turned off to check that gameplay stays in sync.
-- **FPS and timing display.** Press the grave key (usually to the left of `1`) to see the frame rate, simulation steps per second and timing for drawing and displaying frames.
+**Work in progress.** Improvements are being developed and tested, including experimental rendering and timing changes.
 
-## What's next
+## Features & improvements
 
-- **Native-resolution GPU rendering.** We're moving scene drawing onto the GPU so the game can draw directly at the window or screen's pixel resolution. That gives the camera, sprites, terrain and background layers finer steps to move through while keeping the original pixel art crisp.
-- **More responsive ship and camera movement.** We're experimenting with using live input to predict how the player's ship and camera will move before the next simulation step. We'll compare how quickly movement appears on screen and how closely the prediction matches the next update.
-- **A wider view of the mission.** We're working on an optional zoom-out that shows more of the surrounding scene while keeping the rules for what the game simulates the same.
-- **Graphics and performance testing.** Before bringing the new renderer to the main build, we'll check palettes, shadows and weather against the original renderer, measure frame timing at higher resolutions and refresh rates, and check that demos and multiplayer stay in sync.
+The integration branch implements legacy CPU drawing, experimental Native CPU drawing, and experimental native GPU drawing. All are intended to preserve the original simulation tick and game rules; native gameplay acceptance is still in progress. For current acceptance status, see [the integration checklist](implementation_plan.md).
 
-## Credits
+### Rendering and presentation options
 
-- **Michal Mráz** – Smooth Mod development and improvements.
-- **Ma77i7yahu** – original [widescreen implementation](https://github.com/Ma77i7yahu/fire-fight-port-mods), incorporated into Smooth Mod.
-- **Maciej Miąsik** – modern [Fire Fight port](https://github.com/tosiabunio/firefight-port).
-- **Chaos Works** – original Fire Fight game (1996).
+For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or the corresponding `--renderer gpu --zoom 125` arguments. In the browser, use URL parameters, for example `?renderer=gpu&zoom=125` (on a build of this branch, not the upstream web release).
 
-## License
+| Option | Current behavior |
+|---|---|
+| `renderer=cpu` | Legacy indexed CPU drawing (default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
+| `renderer=cpu native_cpu=1` | Experimental Native CPU mission drawing into a physical indexed framebuffer; SDL (`gl=0`) or OpenGL (`gl=1`) presentation. Menus retain legacy CPU drawing. Graphical hires session only; runtime acceptance pending. |
+| `renderer=auto` | Conservatively selects legacy CPU. |
+| `renderer=gpu` | Experimental strict native GPU drawing; requires a working GL drawable (WebGL 2 in a browser). Does not silently fall back to CPU. |
+| `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
+| `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
+| `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |
+| `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
+| `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
+| `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
+| `presentation=2` | Experimental local prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Web prediction remains gated. |
 
-Original contributions and modifications made by Michal Mráz for Fire Fight – Smooth Mod are released under the **Zero-Clause BSD (0BSD)** license, consistent with the licenses of the modern port and widescreen mod.
+The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
 
-The original Fire Fight (1996) source code, game assets and soundtrack are excluded from this license.
+```sh
+firefight --renderer cpu --gl 0 --smooth 2
+firefight --renderer cpu --native_cpu 1 --gl 1 --smooth 2 --zoom 125
+firefight --renderer gpu --zoom 125 --widescreen 712
+firefight --renderer gpu --gpu_atlas 1 --gpu_batch 1
+```
 
-See [LICENSE](LICENSE) for details.
+The legacy `gpu_indexed=1` (indexed GPU parity) and `gpu_native=1` (native GPU) switches are diagnostics; do not combine them with explicit `renderer=cpu`. `native_cpu=1` is an explicit run-time opt-in, not a saved renderer preference; it defaults to 0 and cannot be combined with GPU drawing or headless execution. Node/headless reference runs use legacy CPU; explicit GPU requests without a drawable are rejected. `frame_trace=1` enables frame diagnostics; `gpu_perf_stats=1` and `gpu_transfer_stats=1` request GPU statistics. Use `?asyncify` to select the fallback browser build where provided.
+
+These options describe the current implementation, not a guarantee of acceptance on every platform. Native CPU physical rendering is planned but not selectable yet. Legacy CPU remains the default.
+
+## Credits & upstream project
+
+This mod builds on the work of **Maciej Miąsik** and his effort to preserve Fire Fight and bring it to modern platforms.
+
+- Original port: [tosiabunio/firefight-port](https://github.com/tosiabunio/firefight-port)
+- Original game: Chaos Works (1996)
 
 The original documentation is preserved below for reference. Its download links, status information and build instructions refer to the upstream project and may differ from this mod.
 

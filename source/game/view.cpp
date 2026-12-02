@@ -78,6 +78,20 @@ void View::run(Screen& screen,int plane)
   screen.clear_fine();  // mods: smooth scrolling
 }
 
+// Only the ship panel is deferred; preserve plane-nine world marker order.
+void View::run_hud(Screen& screen)
+{
+  DBG_CHECK(initialized);
+  // Deferred HUD is screen-relative, never inherits the world camera.
+  screen.clear_fine();
+  screen.origin(0,0);
+  for(int i=1;i<View::AFTERSHD;i++)
+    for(int j=begin[9][i];j!=NIL;j=space[j].next)
+      if(Myship *ship=dynamic_cast<Myship*>(space[j].ptr))
+        ship->draw_hud(screen);
+  screen.clear_fine();
+}
+
 // Mods: smooth scrolling. Every object in the view (Smooth notes their positions after a step).
 void View::for_each(void (*f)(Visible*))
 {

@@ -14,6 +14,7 @@ static void choose_wide (void)
   static int chosen=0;
   if(chosen)
     return;
+  vd_validate_native_cpu_config();
   chosen=1;
   int req=(int)Registry::get_int("Mods","widescreen",1);
   Registry::set_int("Mods","widescreen",(unsigned)req);
@@ -154,6 +155,12 @@ void Video::load_palette (char *fname, int update_tsp)
       // palette's "target" file (.spp) and rebuilt it, with a progress bar, when it was missing.
       char pal[256][3];
       open_flic("source");
+      // The palette animation uses the closest-color table as scratch.
+      if(flic_desc.x_size<=0 || flic_desc.y_size<=0 ||
+         (unsigned long long)flic_desc.x_size*flic_desc.y_size>cc_size) {
+        close_flic();
+        FAILURE("palette FLC exceeds scratch buffer");
+      }
       for(int f=0; f<10; f++)
       {
         get_frame(tmp,pal);

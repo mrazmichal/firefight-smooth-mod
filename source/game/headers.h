@@ -9,7 +9,7 @@ inline void *operator new(size_t)
 }
 #endif
 
-#define _INC_MATH
+#include <cmath>
 
 #include <first.h>
 #include <compat/win32.h>

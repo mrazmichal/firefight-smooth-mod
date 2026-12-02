@@ -1,0 +1,51 @@
+name: GPU HiDPI lifecycle
+on:
+  workflow_dispatch:
+  push:
+    branches: [cpuGpuIntegrationMerge]
+concurrency:
+  group: gpu-hidpi-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  hidpi:
+    if: github.ref == 'refs/heads/cpuGpuIntegrationMerge' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci-hidpi]') || contains(github.event.head_commit.message, '[full-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          preset: linux-gcc
+      - name: Install Weston, Sway and Wayland inspector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends weston sway wayland-utils libgl1-mesa-dri
+          weston --version
+          sway --version
+      - name: Build strict GPU gameplay executable
+        run: |
+          cmake --preset linux-gcc -DFF_GPU_GAMEPLAY_TEST=ON
+          cmake --build --preset linux-gcc-release --target firefight
+      - name: Validate 2x Wayland lifecycle geometry
+        run: |
+          PYTHONPATH=tests python3 -m unittest check_hidpi_lifecycle_test -v
+          set +e
+          timeout 40s env HIDPI_COMPOSITOR=weston bash tests/hidpi_lifecycle_weston.sh \
+            build/linux-gcc/hidpi-lifecycle/weston \
+            build/linux-gcc/source/Release/firefight "$PWD/data"
+          weston_status=$?
+          timeout 40s env HIDPI_COMPOSITOR=sway bash tests/hidpi_lifecycle_weston.sh \
+            build/linux-gcc/hidpi-lifecycle/sway \
+            build/linux-gcc/source/Release/firefight "$PWD/data"
+          sway_status=$?
+          if ((weston_status || sway_status)); then
+            echo "HiDPI lifecycle results: weston=$weston_status sway=$sway_status" >&2
+            exit 1
+          fi
+      - name: Preserve HiDPI lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hidpi-wayland-lifecycle
+          path: build/linux-gcc/hidpi-lifecycle/
+          if-no-files-found: warn

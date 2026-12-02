@@ -3,6 +3,8 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
+#include <1sp_visual_phase.h>
+#include <1sp_renderer_config.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
@@ -54,12 +56,40 @@ double tick_time=0;     // when the last step should have happened, seconds
 double last_frame=0;    // when the last frame started drawing
 double refresh_gap=1.0/60;
 int frames_after_step=0,frames_between=0;  // for the log
+unsigned midpoint_frames=0,midpoint_between=0;
 
 // The frame being drawn
 double alpha=1;
+// Opt-in frame diagnostics, separate from the rolling FPS HUD counters.
+bool frame_trace=false;
+bool camera_trace=false;
+unsigned long frame_trace_seq=0;
+unsigned frame_trace_ticks=0;
+double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
+double frame_trace_convert=0,frame_trace_present=0;
+// Desktop prediction is an experimental explicit opt-in. Web remains gated
+// until browser validation; per-frame eligibility and fallback are unchanged.
+#ifdef __EMSCRIPTEN__
+constexpr bool validated_prediction=false;
+#else
+constexpr bool validated_prediction=true;
+#endif
+bool prediction_requested=false;
+int forecast_heading=-1;
+bool prediction_stats=false;
+// Diagnostic sample survives frame end, but never a mission/restart boundary.
+struct ForecastSample {
+  int frame=-1,id=-1;
+  Myship *ship=nullptr;
+  Spot endpoint{},camera{};
+  int heading=0;
+  double fraction=0;
+};
+ForecastSample forecast_sample;
+unsigned forecast_count=0;
+double forecast_sum=0,forecast_max=0;
 int blend=0;            // steps[prev] holds the step before the current one
 int cur_step=0,prev_step=1;
-double cam_x=0,cam_y=0; // the drawing camera, units
 Spot cam={0,0};         // the same, 16.16
 int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
 Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
@@ -68,7 +98,7 @@ Spot ship_fine={0,0};
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
 VisualEntry visual[TABLE_SIZE];
-struct PlaneTransform { int origin[2]; int fx,fy; };
+struct PlaneTransform { int origin[2]; int fx,fy; long long fx16,fy16; };
 PlaneTransform planes[9];
 void prepare_object(Visible *v);
 
@@ -213,22 +243,60 @@ void Smooth::init(void)
 
 void Smooth::mission_end(void)
 {
+  if(prediction_stats && forecast_count)
+    MESSAGE("prediction endpoint L1 ship error: mean %.3f max %.3f (%u samples)",
+            forecast_sum/forecast_count,forecast_max,forecast_count);
   if (frames_after_step||frames_between)
     MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
             frames_after_step,frames_between);
+  if(midpoint_frames)
+    MESSAGE("deterministic replay midpoint frames=%u between=%u",midpoint_frames,midpoint_between);
+  midpoint_frames=midpoint_between=0;
   frames_after_step=frames_between=0;
+  restart_visual();
+  prediction_requested=false;
+  prediction_stats=false;
+  frame_trace=false;
   in_main_loop=0;
+}
+
+void Smooth::restart_visual(void)
+{
+  clear_step(steps[0]);
+  clear_step(steps[1]);
+  for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
+  for(auto& entry:visual) entry.v=nullptr;
+  filling=nullptr;
+  forecast_sample=ForecastSample{};
+  end_frame();
+  tick_time=0;
 }
 
 void Smooth::mission_start(void)
 {
+  midpoint_frames=midpoint_between=0;
   init();
-  clear_step(steps[0]);
-  clear_step(steps[1]);
-  for (int i=0;i<IDS;i++)
-    live_camera_frame[i]=-1;
-  tick_time=0;
-  frame_active=0;
+  frame_trace=Cmd_line::get_int("frame_trace",0)!=0;
+  camera_trace=Cmd_line::get_int("camera_trace",0)==1 && !Comm::headless;
+  frame_trace_seq=frame_trace_ticks=0;
+  frame_trace_step=frame_trace_prev=frame_trace_interval=0;
+  const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
+    smooth_mode,validated_prediction,Comm::headless);
+  prediction_requested=prediction==RendererConfig::Prediction::enabled;
+  if(prediction_requested) {
+#ifdef FF_PREDICTION_VALIDATION
+    MESSAGE("prediction enabled: experimental desktop validation mode");
+#else
+    MESSAGE("prediction enabled: experimental desktop opt-in");
+#endif
+  }
+  else if(prediction==RendererConfig::Prediction::pending_validation)
+    MESSAGE("prediction requested: validation pending; using interpolation");
+  else if(prediction==RendererConfig::Prediction::incompatible)
+    MESSAGE("prediction requested: requires smooth=2 and graphical output; using existing smooth mode");
+  prediction_stats=prediction_requested && Cmd_line::get_int("prediction_stats",0)!=0;
+  forecast_count=0; forecast_sum=forecast_max=0;
+  restart_visual();
   in_main_loop=0;
 }
 
@@ -273,6 +341,35 @@ void Smooth::tick_done(void)
     s.camera[ID]=c;
     s.camera_set[ID]=1;
   }
+  if(prediction_stats && forecast_sample.frame>=0 && frame!=forecast_sample.frame) {
+    const auto sample=forecast_sample;
+    forecast_sample=ForecastSample{};
+    const int id=sample.id;
+    if(frame==sample.frame+1 && id>=0 && id<IDS && s.ship_set[id] &&
+       s.camera_set[id] && NoNet::get_ship(id)==sample.ship &&
+       !Game::get_paused() && !Menu::in_use() && SDL_GetKeyboardFocus()!=NULL &&
+       !Fade::in_use() && !Fade::in_use(id) && !gamemanager->get_restart()) {
+      const Step &previous=steps[(frame&1)^1];
+      if(previous.frame==sample.frame && previous.ship_set[id] && previous.camera_set[id]) {
+        const long long delta[]={s.ship[id].x-previous.ship[id].x,s.ship[id].y-previous.ship[id].y,
+          s.camera[id].x-previous.camera[id].x,s.camera[id].y-previous.camera[id].y};
+        bool jump=false;
+        for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
+        if(!jump) {
+          const double dx=(double(s.ship[id].x)-double(sample.endpoint.x))/ONE;
+          const double dy=(double(s.ship[id].y)-double(sample.endpoint.y))/ONE;
+          const double cx=(double(s.camera[id].x)-double(sample.camera.x))/ONE;
+          const double cy=(double(s.camera[id].y)-double(sample.camera.y))/ONE;
+          const double error=std::abs(dx)+std::abs(dy);
+          const int angle_error=Turn::sub_angle(sample.heading,sample.ship->get_angle());
+          ++forecast_count; forecast_sum+=error;
+          forecast_max=std::max(forecast_max,error);
+          MESSAGE("PREDICTTRACE %d %d %.6f %.6f %.6f %.6f %.6f %d",
+                  sample.frame,frame,sample.fraction,dx,dy,cx,cy,angle_error);
+        }
+      }
+    }
+  }
   filling=&s;
   View::for_each(note_object);
   filling=NULL;
@@ -312,25 +409,59 @@ void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
   last_frame=now_seconds();
-  frame_active=0;
-  blend=0;
-  alpha=1;
-  if (smooth_mode==OFF)
+  if(frame_trace) {
+    frame_trace_interval=frame_trace_seq?last_frame-frame_trace_prev:0;
+    frame_trace_prev=last_frame;
+    frame_trace_convert=Video::t_convert;
+    frame_trace_present=Video::t_present;
+  }
+  // Every frame starts without a forecast; ineligible or discontinuous
+  // frames retain only the normal confirmed/interpolated positions.
+  end_frame();
+  // Keep the most recent eligible sample until the next simulation tick.
+  // A later render with no time left for a forecast must not erase it.
+  if (smooth_mode==OFF) {
+    forecast_sample=ForecastSample{};
     return;
+  }
   int frame=KbdStat::local_frame();
+  if (forecast_sample.frame>=0 &&
+      (forecast_sample.frame!=frame ||
+       Game::get_paused() || Menu::in_use() || !SDL_GetKeyboardFocus() ||
+       Fade::in_use() || gamemanager->get_restart()))
+    forecast_sample=ForecastSample{};
   cur_step=frame&1;
   prev_step=cur_step^1;
   if (steps[cur_step].frame!=frame)
     return;  // the step wasn't noted (a step outside Game::main_loop): draw as before
   frame_active=1;
-  blend=(smooth_mode==FRAMES)&&!Eem::untimed&&!Comm::headless&&(steps[prev_step].frame==frame-1);
+  // Explicit deterministic visual replay probe: sample the midpoint of
+  // consecutive recorded ticks, without scheduling extra simulation steps.
+  // Never enable this in ordinary timed or headless gameplay.
+  static const bool midpoint_probe=
+    Cmd_line::get_int("replay_visual_clock",0)!=0 &&
+    Cmd_line::get_int("replay_interpolation_probe",0)!=0 &&
+    Cmd_line::get_int("fast",0)!=0 && Cmd_line::get_int("sos_none",0)!=0;
+  const bool probe=midpoint_probe && Eem::untimed && !Comm::headless;
+  blend=(smooth_mode==FRAMES)&&(!Eem::untimed||probe)&&!Comm::headless&&
+    (steps[prev_step].frame==frame-1);
   if (blend)
   {
-    alpha=(now_seconds()-tick_time)/tick_seconds();
+    alpha=probe?(after_step?0.25:0.75):(now_seconds()-tick_time)/tick_seconds();
+    if(probe) {
+      if(!midpoint_frames)
+        MESSAGE("deterministic replay interpolation midpoint active");
+      ++midpoint_frames;
+      if(!after_step) ++midpoint_between;
+    }
     if (alpha<0) alpha=0;
     if (alpha>1) alpha=1;
   }
   int id=world->get_current_displayed();
+  if (forecast_sample.frame>=0 &&
+      (id<0 || id>=IDS || id!=forecast_sample.id ||
+       NoNet::get_ship(id)!=forecast_sample.ship || Fade::in_use(id)))
+    forecast_sample=ForecastSample{};
   sim_cam_x=world->get_x();
   sim_cam_y=world->get_y();
   Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
@@ -367,32 +498,100 @@ void Smooth::begin_frame(int after_step)
       Myship *ship=NoNet::get_ship(id);
       ship_v=ship?(Visible*)ship:NULL;
       ship_fine=sh;
+      if(prediction_requested && ship) {
+        ff_render::PredictionEligibility policy;
+        policy.requested=prediction_requested;
+        policy.timed=blend && !Eem::untimed && !Comm::headless;
+        policy.consecutive=o.frame==frame-1 && o.camera_set[id] && o.ship_set[id];
+        policy.local_ship=id==NoNet::get_this_id();
+        policy.focused=SDL_GetKeyboardFocus()!=NULL;
+        policy.demo=KbdStat::is_demo();
+        policy.network=NoNet::is_network_mode();
+        policy.paused=Game::get_paused()!=0;
+        policy.menu=Menu::in_use()!=0;
+        policy.transitioning=Fade::in_use()!=0 || Fade::in_use(id)!=0 || gamemanager->get_restart()!=0;
+        policy.supported_motion=ff_render::prediction_input_supported(
+          SysSet::get(SysSet::INPUT_DEVICE),KbdStat::prediction_input_ignored(),NetMsg::in_use()!=0);
+        // predict_visual additionally checks ship mode, life and shake.
+        policy.elapsed=last_frame-tick_time;
+        policy.tick_duration=tick_seconds();
+        if(ff_render::prediction_allowed(policy)) {
+          Spot target, camera;
+          int heading;
+          const bool predicted=Cmd_line::get_int("prediction_state_check",0)==1
+            ? Game::checked_prediction(*ship,target.x,target.y,camera.x,camera.y,heading)
+            : ship->predict_visual(target.x,target.y,camera.x,camera.y,heading);
+          if(predicted) {
+            // Reject discontinuities in both the confirmed and forecast endpoints.
+            const long long delta[]={
+              n.ship[id].x-o.ship[id].x,n.ship[id].y-o.ship[id].y,
+              n.camera[id].x-o.camera[id].x,n.camera[id].y-o.camera[id].y,
+              target.x-n.ship[id].x,target.y-n.ship[id].y,
+              camera.x-n.camera[id].x,camera.y-n.camera[id].y};
+            bool jump=false;
+            for(long long d:delta) if(d>MAX_CAMERA_STEP||d<-MAX_CAMERA_STEP) jump=true;
+            if(jump)
+              forecast_sample=ForecastSample{};
+            if(!jump) {
+              const double f=ff_render::prediction_fraction(policy.elapsed,policy.tick_duration);
+              const auto x=ff_render::prediction_axis(n.ship[id].x,n.camera[id].x,target.x,camera.x,f);
+              const auto y=ff_render::prediction_axis(n.ship[id].y,n.camera[id].y,target.y,camera.y,f);
+              ship_fine={x.ship,y.ship};
+              c={x.camera,y.camera};
+              forecast_heading=ff_render::prediction_heading(ship->get_angle(),heading,Mp::TURNQUALITY,f);
+              if(prediction_stats)
+                forecast_sample=ForecastSample{frame,id,ship,target,camera,heading,f};
+            }
+          }
+        }
+      }
     }
   }
   cam=c;
-  cam_x=(double)c.x/ONE;
-  cam_y=(double)c.y/ONE;
   for (int i=0;i<TABLE_SIZE;i++) visual[i].v=NULL;
   View::for_each(prepare_object);
   Level &level=world->get_level();
-  for (int i=1;i<9;i++)
-    plane_origin(level.plane[gamemanager->get_sublevel()][i].mulx,
-                 level.plane[gamemanager->get_sublevel()][i].muly,
-                 planes[i].origin,planes[i].fx,planes[i].fy);
+  for (int i=1;i<9;i++) {
+    const auto& plane=level.plane[gamemanager->get_sublevel()][i];
+    auto& p=planes[i];
+    plane_origin(plane.mulx,plane.muly,p.origin,p.fx,p.fy);
+    // Keep the legacy gather origin, but retain the exact residual relative
+    // to that origin. Quantize once to signed 16.16 picture pixels.
+    const int s=scale();
+    p.fx16=ff_render::terrain_origin_fixed(cam.x,s,plane.mulx,p.origin[0]);
+    p.fy16=ff_render::terrain_origin_fixed(cam.y,s,plane.muly,p.origin[1]);
+  }
+}
+
+int Smooth::ship_phase(Visible *ship,int original,int first,int dirs)
+{
+  if(!frame_active || ship!=ship_v || forecast_heading<0 || dirs<=0) return original;
+  return ff_render::prediction_sprite_phase(forecast_heading,first,dirs,Mp::TURNQUALITY);
+}
+
+double Smooth::weather_fraction(void)
+{
+  return frame_active&&blend?alpha:1.0;
 }
 
 void Smooth::end_frame(void)
 {
   frame_active=0;
+  forecast_heading=-1;
+  ship_v=nullptr;
+  ship_fine={0,0};
+  cam={0,0};
+  blend=0;
+  alpha=1;
 }
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
 // position model wants it (screen_pixels); View::run's origin is the simulation's camera.
-static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+static void resolve_object_position(Visible *v,long long &x,long long &y,int &standing)
 {
-  long long x=v->get_fine_x();
-  long long y=v->get_fine_y();
-  int standing=0;
+  x=v->get_fine_x();
+  y=v->get_fine_y();
+  standing=0;
   if (v==ship_v)
   {
     x=ship_fine.x;
@@ -411,6 +610,25 @@ static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
       y=blended(e->p.y,y,MAX_OBJECT_STEP);
     }
   }
+}
+
+bool Smooth::visual_position(Visible *v,long long &x,long long &y,
+                             long long &cx,long long &cy)
+{
+  if (!frame_active||!v||is_screen_space(v))
+    return false;
+  int standing;
+  resolve_object_position(v,x,y,standing);
+  cx=cam.x;
+  cy=cam.y;
+  return true;
+}
+
+static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  long long x,y;
+  int standing;
+  resolve_object_position(v,x,y,standing);
   int s=scale();
   fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
   fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);
@@ -462,8 +680,27 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     return;
   }
   int fx,fy;
-  object_shift(v,v->get_x(),v->get_y(),fx,fy);
-  screen.set_fine(refx,refy,fx,fy);
+  const int ax=v->get_x(),ay=v->get_y();
+  object_shift(v,ax,ay,fx,fy);
+  // Preserve the original integer shift for all legacy paths. The exact
+  // shift is relative to the same simulation camera and object anchor.
+  long long x,y,cx,cy;
+  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view());
+  if(native && visual_position(v,x,y,cx,cy)) {
+    const int s=scale();
+    screen.set_fine_exact(refx,refy,fx,fy,
+      ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
+      ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
+  } else screen.set_fine(refx,refy,fx,fy);
+  // Log the actual world-object shift, never a radar or HUD projection.
+  if(camera_trace && v==ship_v) {
+    const int s=scale();
+    const long long rx=ship_fine.x-cam.x,ry=ship_fine.y-cam.y;
+    const long long px=(static_cast<long long>(ax)-sim_cam_x)*s+fx;
+    const long long py=(static_cast<long long>(ay)-sim_cam_y)*s+fy;
+    MESSAGE("CAMERATRACE tick=%d alpha=%.6f native=%d scale=%d relative16=%lld,%lld legacy=%lld,%lld",
+      KbdStat::local_frame(),alpha,int(native),s,rx,ry,px,py);
+  }
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
@@ -487,7 +724,7 @@ static int plane_pixels(float mul,long long c)
 {
   if (mul==1.0f)
     return to_pixels_up(c);
-  return iceil_d((double)scale()*(double)mul*((double)c/ONE));
+  return ff_render::plane_camera_pixels(c,scale(),mul);
 }
 
 void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)
@@ -508,6 +745,13 @@ void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
   fx=p.fx; fy=p.fy;
 }
 
+bool Smooth::prepared_plane_exact(int plane,long long &fx16,long long &fy16)
+{
+  if(!frame_active||plane<1||plane>=9) return false;
+  fx16=planes[plane].fx16; fy16=planes[plane].fy16;
+  return true;
+}
+
 int Smooth::parallax_fine(double mul,int w,int vertical)
 {
   if (!frame_active)
@@ -519,7 +763,7 @@ double Smooth::parallax_delta(double mul,int w,int vertical)
 {
   if (!frame_active)
     return 0;
-  double c=vertical?cam_y:cam_x;
+  const double c=double(vertical?cam.y:cam.x)/ONE;
   return mul*c-w;
 }
 
@@ -580,6 +824,7 @@ void Smooth::fps_step(double seconds)
 {
   tm_step+=seconds;
   tm_steps++;
+  if(frame_trace) {frame_trace_step+=seconds; ++frame_trace_ticks;}
 }
 
 void Smooth::fps_frame(double draw_seconds)
@@ -587,6 +832,22 @@ void Smooth::fps_frame(double draw_seconds)
   tm_draw+=draw_seconds;
   tm_n++;
   double now=now_seconds();
+  // Inspect frame-owned prediction before end_frame clears it. Diagnostic
+  // endpoint samples intentionally have a different lifetime.
+  if(prediction_requested && Cmd_line::get_int("prediction_reset_trace",0)==1) {
+    MESSAGE("PREDRESETTRACE tick=%d paused=%d menu=%d focused=%d forecast=%d",
+      KbdStat::local_frame(),int(Game::get_paused()!=0),int(Menu::in_use()!=0),
+      int(SDL_GetKeyboardFocus()!=NULL),int(forecast_heading>=0));
+  }
+  if(frame_trace) {
+    // render_frame calls this after copy2vga and before end_frame resets alpha.
+    MESSAGE("FRAMETRACE %lu %d %u %.6f %.3f %.3f %.3f %.3f %.3f",
+      ++frame_trace_seq,KbdStat::local_frame(),frame_trace_ticks,alpha,
+      frame_trace_interval*1000,frame_trace_step*1000,draw_seconds*1000,
+      (Video::t_convert-frame_trace_convert)*1000,
+      (Video::t_present-frame_trace_present)*1000);
+    frame_trace_ticks=0; frame_trace_step=0;
+  }
   if (tm_t0==0) tm_t0=now;
   if (now-tm_t0>=1.0)
   {

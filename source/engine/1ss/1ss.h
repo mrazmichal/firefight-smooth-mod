@@ -81,6 +81,9 @@ class Sounds {
 public:
   static void init(int mode,int channels=8,DWORD mixer_music_line=MIXERLINE_COMPONENTTYPE_SRC_COMPACTDISC);
   static void stop_all(void);
+  // Explicit test clock for silent sample playback; normal audio uses real time.
+  static void enable_test_clock();
+  static void advance_test_clock(unsigned milliseconds);
   static inline int get_sound_volume(void) {return Mixer::get_sound_volume();}
   static inline int get_music_volume(void) {return Mixer::get_music_volume();}
   static inline void set_sound_volume(int volume) {Mixer::set_sound_volume(volume);}
