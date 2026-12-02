@@ -1,0 +1,32 @@
+name: Web play build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/mrazmichal/firefight-build-env:emsdk-6.0.11
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure and build the browser game (Release only)
+        shell: bash
+        run: |
+          cmake --preset web-emscripten
+          cmake --build --preset web-emscripten-release
+      - name: Verify playable web build
+        shell: bash
+        run: test -f build/web-emscripten/web/Release/index.html
+      - name: Upload playable web build
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-play
+          retention-days: 14
+          path: build/web-emscripten/web/Release/
+          include-hidden-files: true
+          if-no-files-found: error
