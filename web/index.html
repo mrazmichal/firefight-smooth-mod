@@ -140,6 +140,14 @@ document.getElementById('play').addEventListener('click', () => start(false));
 document.getElementById('play-fullscreen').addEventListener('click', () => start(true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
+// Show which build this is (written by the web workflow next to the page), so a stale
+// deployment is obvious: commit and build time under the title, and in the console.
+fetch('build-info.json', {cache: 'no-store'}).then((r) => r.json()).then((info) => {
+  const text = 'Build ' + String(info.sha).slice(0, 7) + ', ' + info.built_at;
+  document.getElementById('note').textContent += ' ' + text + '.';
+  console.log('Fire Fight web ' + text);
+}).catch(() => {});
+
 // Ctrl+W closes the tab, and a page can't prevent it; Left Ctrl fires and W thrusts. While the
 // game runs, the browser asks before the page goes.
 addEventListener('beforeunload', (event) => {
