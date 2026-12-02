@@ -4,6 +4,7 @@
 
 - [AGENTS.md](../AGENTS.md) — current agent workflow and invariants.
 - [Implementation plan](../implementation_plan.md) — **single live execution checklist and progress ledger**.
+- [Ledger archive](ledger-archive.md) — DONE rows moved out of the live ledger, unchanged.
 - [Merge plan](../merge_plan.md) — donor extraction strategy.
 - [CPU + GPU architecture plan](cpu-gpu-integration-merge-plan.md) — architecture and milestone acceptance.
 - [GPU integration plan](gpu-integration-plan.md) — historical GPU reference, not an active task queue.
@@ -17,6 +18,7 @@ See the [public README](../README.md) for the existing renderer switches, Native
 ## Port and original game references
 
 - [Porting](porting.md) — provenance, build, data, sprites and music.
+- [Claude reference](claude-reference.md) — full technical reference moved out of CLAUDE.md (build, engine, game, data).
 - [Porting plan](porting-plan.md) — historical port phases and decisions, valuable regression context.
 - [Level format](level-format.md) — original data format.
 - [Original archive](original-archive.md) — preservation and reference executable details.
