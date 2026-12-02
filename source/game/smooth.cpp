@@ -713,7 +713,17 @@ void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
     return;
   int fx,fy;
   object_shift(v,ax,ay,fx,fy);
-  screen.set_fine(screen.ox,screen.oy,fx,fy);
+  // Native targets: the same exact shift and ground-lock rounding as view_object, so the radar
+  // follows its ship or target in whole physical pixels like everything else.
+  long long x,y,cx,cy;
+  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view());
+  if(native && visual_position(v,x,y,cx,cy)) {
+    const int s=scale();
+    screen.set_fine_exact(screen.ox,screen.oy,fx,fy,
+      ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
+      ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
+    screen.set_snap_camera(cx*s,cy*s);
+  } else screen.set_fine(screen.ox,screen.oy,fx,fy);
 }
 
 Visible *Smooth::followed_ship(void)
