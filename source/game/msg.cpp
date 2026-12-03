@@ -308,7 +308,7 @@ void MManager::display_string(Screen& screen,int x,int y,char *text,int col)
 }
 
 
-void MManager::display(Screen& screen)
+void MManager::display_system(Screen& screen)
 {
   int ox=screen.ox;
   int oy=screen.oy;
@@ -329,9 +329,17 @@ void MManager::display(Screen& screen)
     }
   }
 
+  screen.origin(ox,oy);
+}
+
+void MManager::display_mission(Screen& screen,MissionText layer)
+{
+  int ox=screen.ox;
+  int oy=screen.oy;
+  screen.origin(0,0);
   int _x=1;
   int _y=160;
-  if ((!objective&&Mp::LOADSAMPLE)&&!NoNet::is_network_mode())
+  if (layer!=MissionText::centered&&!objective&&Mp::LOADSAMPLE&&!NoNet::is_network_mode())
   {
     if (table[1].time>0)                                  
     {                        
@@ -363,7 +371,8 @@ void MManager::display(Screen& screen)
   }
   for (int i=1;i<Max_mmessage;i++)
   {
-    if (table[i].time>0)
+    const auto text_layer=table[i].kind==-1?MissionText::centered:MissionText::portrait;
+    if (table[i].time>0&&(layer==MissionText::all||layer==text_layer))
     {
       switch(table[i].kind)
       {

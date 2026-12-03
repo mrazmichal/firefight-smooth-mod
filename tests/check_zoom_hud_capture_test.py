@@ -8,24 +8,25 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent))
 from check_zoom_hud_capture import validate_case, CASES
+from check_hud_geometry import check
 
 
 class CaptureValidatorTest(unittest.TestCase):
     commit = '0123456789abcdef'
 
     def write_case(self, root, name, zoom, backend, world=None, input_zoom=None,
-                   replay=False, top_zoom=None):
+                   replay=False, centered_hud=False):
         directory = root / name
         directory.mkdir(parents=True)
         world = world or CASES[name][2]
         input_zoom = zoom if input_zoom is None else input_zoom
-        draw_zoom = zoom if top_zoom is None else top_zoom
         image = directory / '00-gameplay.png'
         frame = Image.new('RGB', (800, 640), (30, 40, 60))
         draw = ImageDraw.Draw(frame)
         bar_width = round(142 * 100 / zoom)
-        bar_top = round(250 + (10 - 250) * 100 / draw_zoom)
-        bar_height = round(12 * 100 / draw_zoom)
+        anchor = 250 if centered_hud else 0
+        bar_top = round(anchor + (10 - anchor) * 100 / zoom)
+        bar_height = round(12 * 100 / zoom)
         left = 400 - bar_width // 2
         draw.rectangle((left, 70 + bar_top, left + bar_width - 1,
                         70 + bar_top + bar_height - 1), fill=(255, 0, 0))
@@ -57,8 +58,17 @@ class CaptureValidatorTest(unittest.TestCase):
                 if name == 'cpu-100':
                     continue
                 sample = validate_case(root, name, CASES[name], self.commit)['metrics']
-                from check_hud_geometry import check
                 check(reference, sample, CASES[name][1])
+
+    def test_rejects_centered_hud_at_expanded_zoom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_case(root, 'cpu-100', 100, 'cpu-gl')
+            self.write_case(root, 'gpu-150', 150, 'gpu-gl', centered_hud=True)
+            reference = validate_case(root, 'cpu-100', CASES['cpu-100'], self.commit)['metrics']
+            sample = validate_case(root, 'gpu-150', CASES['gpu-150'], self.commit)['metrics']
+            with self.assertRaisesRegex(ValueError, 'top gap'):
+                check(reference, sample, 150)
 
     def test_rejects_wrong_gameplay_provenance(self):
         with tempfile.TemporaryDirectory() as tmp:

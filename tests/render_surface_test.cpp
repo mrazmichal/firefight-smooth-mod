@@ -147,6 +147,43 @@ int main() {
     session.endFrame(false);
     require(!session.restoreLegacy(picture));
   }
+  // The upper HUD keeps the stock gap-to-height ratio during zoom.
+  for(int percent: {100,125,150}) {
+    SurfaceView picture(std::make_shared<SurfaceStorage>(640,400,640));
+    NativeCpuSession session;
+    require(session.beginFrame(picture,960,600));
+    CpuBackend cpu;
+    require(session.beginWorld(picture,percent,NativeProjectionScope::hudTop)==(percent>100));
+    require(!ScopedRenderTarget::expandedWorld(picture));
+    Command panel(Operation::rectangle,picture);
+    panel.area={248,8,144,16}; panel.color=42;
+    ScopedRenderTarget::execute(panel,cpu);
+    Command message(Operation::glyph,picture);
+    message.area={316,30,8,8}; message.scale=1; message.color=43;
+    message.coverage.assign(64,1);
+    ScopedRenderTarget::execute(message,cpu);
+    session.endWorld();
+    const auto pixels=ScopedRenderTarget::capturePhysical(picture);
+    int top=600,height=0;
+    for(int y=0;y<600;++y) if(pixels[y*960+480]==42) {
+      top=std::min(top,y);
+      ++height;
+    }
+    require(height>0 && std::abs(2*top-height)<=1);
+    const int messageTop=4500/percent;
+    require(pixels[messageTop*960+480]==43 && pixels[(messageTop-1)*960+480]==0);
+    require(session.beginWorld(picture,percent,NativeProjectionScope::hudBottomLeft)==(percent>100));
+    Command dialogue(Operation::rectangle,picture);
+    dialogue.area={8,320,64,16}; dialogue.color=44;
+    ScopedRenderTarget::execute(dialogue,cpu);
+    session.endWorld();
+    const auto withDialogue=ScopedRenderTarget::capturePhysical(picture);
+    const int left=(1200+percent/2-1)/percent;
+    const int topFromBottom=(12000+percent/2)/percent;
+    const int start=(600-topFromBottom)*960+left;
+    require(withDialogue[start]==44 && withDialogue[start-1]==0 && withDialogue[start-960]==0);
+    session.endFrame(false);
+  }
   // Fractional primitive composition in a clipped, padded nested view.
   {
     auto storage=std::make_shared<SurfaceStorage>(8,5,11);

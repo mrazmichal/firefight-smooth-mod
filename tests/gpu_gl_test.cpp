@@ -1103,6 +1103,25 @@ static int scoped_zoom_projection()
   }
   if(!project_native_legacy_command(c,p,viewport,640,400,out,NativeProjectionScope::overlay,150)||
      out.area.x||out.area.y||out.area.w!=960||out.area.h!=600) return 204;
+  // The life panel starts half its own height below the top at every zoom.
+  c.area={248,8,144,16};
+  for(int percent : {100,125,150}) {
+    if(!project_native_legacy_command(c,p,viewport,640,400,out,NativeProjectionScope::hudTop,percent)||
+       std::abs(2*out.area.y-out.area.h)>1||std::abs(2*out.area.x+out.area.w-960)>1)
+      return 204;
+    Command message(Operation::glyph,l);
+    message.area={316,30,8,8}; message.scale=1;
+    if(!project_native_legacy_command(message,p,viewport,640,400,out,NativeProjectionScope::hudTop,percent)||
+       out.y16!=4500LL*65536/percent||std::abs(out.nativeH-1200.0/percent)>1.0/65536)
+      return 204;
+  }
+  c.area={8,320,64,16};
+  for(auto scope : {NativeProjectionScope::hudBottomLeft,NativeProjectionScope::hudBottom,NativeProjectionScope::hudBottomRight}) {
+    const int left=scope==NativeProjectionScope::hudBottomLeft?8:scope==NativeProjectionScope::hudBottom?168:328;
+    if(!project_native_legacy_command(c,p,viewport,640,400,out,scope,150)||
+       out.area.x!=left||out.area.y!=520||out.area.w!=64||out.area.h!=16)
+      return 204;
+  }
   c.op=Operation::sprite; c.area={0,0,4,6};
   if(!project_native_legacy_command(c,p,viewport,640,400,out,NativeProjectionScope::world,150)||
      out.x16!=160LL*65536||out.y16!=100LL*65536||out.nativeW!=4||out.nativeH!=6||

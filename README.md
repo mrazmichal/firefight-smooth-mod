@@ -20,14 +20,14 @@ The integration branch implements legacy CPU drawing, experimental Native CPU dr
 
 ### Rendering and presentation options
 
-For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or the corresponding `--renderer gpu --zoom 125` arguments. In the browser, use URL parameters, for example `?renderer=gpu&zoom=125` (on a build of this branch, not the upstream web release).
+For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or the corresponding `--renderer gpu --zoom 125` arguments. The browser build of this branch starts with `renderer=gpu` and `smooth=2`. Use `?renderer=cpu` to select CPU drawing or `?zoom=125` to show more of the mission map. Headless runs and `?gl=0` keep their existing renderer selection.
 
 | Option | Current behavior |
 |---|---|
-| `renderer=cpu` | Legacy indexed CPU drawing (default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
+| `renderer=cpu` | Legacy indexed CPU drawing (engine default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
 | `renderer=cpu native_cpu=1` | Experimental Native CPU mission drawing into a physical indexed framebuffer; SDL (`gl=0`) or OpenGL (`gl=1`) presentation. Menus retain legacy CPU drawing. Graphical hires session only; runtime acceptance pending. |
 | `renderer=auto` | Conservatively selects legacy CPU. |
-| `renderer=gpu` | Experimental strict native GPU drawing; requires a working GL drawable (WebGL 2 in a browser). Does not silently fall back to CPU. |
+| `renderer=gpu` | Experimental strict native GPU drawing (web default). Requires a working GL drawable (WebGL 2 in a browser). |
 | `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
 | `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
 | `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |

@@ -619,10 +619,10 @@ bool Video::draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*
 
 // Called only after a successful expanded world pass. Keep the original
 // stock Screen and HUD coordinates; project once, not via a resized surface.
-void Video::draw_zoom_hud(Screen& stock,void (*draw)(Screen&))
+void Video::draw_zoom_overlay(Screen& stock,void (*draw)(Screen&),ff_render::NativeProjectionScope projection)
 {
   if(draw && &stock==&last_screen && ff_render::ScopedRenderTarget::nativeCpuOwns(stock.render_view())) {
-    if(!native_cpu_session.beginWorld(stock.render_view(),native_frame_zoom)) throw std::logic_error("native CPU HUD projection unavailable");
+    if(!native_cpu_session.beginWorld(stock.render_view(),native_frame_zoom,projection)) throw std::logic_error("native CPU overlay projection unavailable");
     struct EndHud { Screen& screen; int x,y; ~EndHud() { native_cpu_session.endWorld(); screen.clear_fine(); screen.origin(x,y); } } end{stock,stock.ox,stock.oy};
     stock.clear_fine();
     stock.origin(0,0);
@@ -641,8 +641,7 @@ void Video::draw_zoom_hud(Screen& stock,void (*draw)(Screen&))
   } restore{stock,stock.ox,stock.oy};
   stock.clear_fine();
   stock.origin(0,0);
-  ff_render::NativeCommandBackend::ProjectionScope scope(
-    *native_backend,ff_render::NativeProjectionScope::hud,native_frame_zoom);
+  ff_render::NativeCommandBackend::ProjectionScope scope(*native_backend,projection,native_frame_zoom);
   draw(stock);
 }
 

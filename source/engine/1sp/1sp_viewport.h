@@ -5,6 +5,21 @@
 #include <cstdint>
 #include <cstddef>
 namespace ff_render {
+enum class NativeProjectionScope { overlay, world, hud, hudTop, hudBottom, hudBottomLeft, hudBottomRight };
+
+struct ZoomOrigin { int64_t x,y; };
+inline ZoomOrigin zoom_origin(int base_w,int base_h,int extent_w,int extent_h,NativeProjectionScope scope) {
+  const int64_t x=(int64_t(extent_w)-base_w)*32768;
+  const int64_t y=(int64_t(extent_h)-base_h)*32768;
+  switch(scope) {
+    case NativeProjectionScope::hudTop: return {x,0};
+    case NativeProjectionScope::hudBottom: return {x,2*y};
+    case NativeProjectionScope::hudBottomLeft: return {0,2*y};
+    case NativeProjectionScope::hudBottomRight: return {2*x,2*y};
+    default: return {x,y};
+  }
+}
+
 struct Viewport {
   int x=0,y=0,w=0,h=0;
   int sharp=0;

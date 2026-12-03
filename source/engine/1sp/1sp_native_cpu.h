@@ -13,16 +13,15 @@ class NativeCpuTarget final: public Backend {
   CpuBackend backend_;
   ZoomExtent worldZoom_{};
   bool worldPass_=false, worldScope_=false;
+  NativeProjectionScope projection_=NativeProjectionScope::world;
   static int edgePixel(int64_t fixed) {
     const int64_t n=fixed-32768;
     return int(n/65536+(n%65536>0?1:0));
   }
   NativeQuad project(int64_t x,int64_t y,int64_t w,int64_t h) const {
     if(!worldPass_) return project_quad(x,y,w,h,picture_.rect.w,picture_.rect.h,root_.rect.w,root_.rect.h);
-    const auto l=project_zoom_edge(x,picture_.rect.w,worldZoom_.width,root_.rect.w);
-    const auto t=project_zoom_edge(y,picture_.rect.h,worldZoom_.height,root_.rect.h);
-    return {l,t,project_zoom_edge(x+w,picture_.rect.w,worldZoom_.width,root_.rect.w)-l,
-                project_zoom_edge(y+h,picture_.rect.h,worldZoom_.height,root_.rect.h)-t};
+    const auto origin=zoom_origin(picture_.rect.w,picture_.rect.h,worldZoom_.width,worldZoom_.height,projection_);
+    return project_quad(x+origin.x,y+origin.y,w,h,worldZoom_.width,worldZoom_.height,root_.rect.w,root_.rect.h);
   }
   Rect mapRect(Rect r) const {
     const auto q=project(int64_t(r.x)*65536,int64_t(r.y)*65536,
@@ -48,13 +47,14 @@ public:
   class WorldPass {
     NativeCpuTarget& target_;
   public:
-    explicit WorldPass(NativeCpuTarget& target,int percent):target_(target) {
+    explicit WorldPass(NativeCpuTarget& target,int percent,NativeProjectionScope projection):target_(target) {
       if(target_.worldScope_) throw std::logic_error("nested native world pass");
       const auto z=zoom_extent(target_.picture_.rect.w,target_.picture_.rect.h,percent);
       if(!z.valid()) throw std::invalid_argument("invalid native zoom extent");
       target_.worldScope_=true;
       target_.worldZoom_=z;
       target_.worldPass_=z.percent!=100;
+      target_.projection_=projection;
     }
     WorldPass(const WorldPass&)=delete;
     WorldPass& operator=(const WorldPass&)=delete;
@@ -65,7 +65,7 @@ public:
     if(expandedWorld(v)) { x=(worldZoom_.width-picture_.rect.w+1)/2; y=(worldZoom_.height-picture_.rect.h+1)/2; }
   }
   bool expandedWorld(const SurfaceView& v) const override {
-    return worldPass_ && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
+    return worldPass_ && projection_==NativeProjectionScope::world && v.aliases(picture_) && v.rect.x==0 && v.rect.y==0 &&
            v.rect.w==picture_.rect.w && v.rect.h==picture_.rect.h;
   }
   void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) override {
@@ -180,7 +180,7 @@ public:
     c.clip=mapRect({v.x+input.clip.x,v.y+input.clip.y,input.clip.w,input.clip.h});
     // Only an unclipped root command owns the full expanded world viewport.
     // Nested views and explicit clips retain their projected local boundaries.
-    const bool fullWorld=worldPass_ && v.x==0 && v.y==0 &&
+    const bool fullWorld=worldPass_ && projection_==NativeProjectionScope::world && v.x==0 && v.y==0 &&
       v.w==picture_.rect.w && v.h==picture_.rect.h &&
       input.clip.x==0 && input.clip.y==0 && input.clip.w==v.w && input.clip.h==v.h;
     if(fullWorld) c.clip=root_.rect;
@@ -321,14 +321,14 @@ public:
     completed_=false;
     return true;
   }
-  bool beginWorld(const SurfaceView& picture,int percent) {
+  bool beginWorld(const SurfaceView& picture,int percent,NativeProjectionScope projection=NativeProjectionScope::world) {
     if(!binding_ || !target_ || !ScopedRenderTarget::nativeCpuOwns(picture)) return false;
     if(world_) throw std::logic_error("nested session world pass");
     const auto& root=target_->pictureView();
     if(picture.rect.x || picture.rect.y || picture.rect.w!=root.rect.w || picture.rect.h!=root.rect.h)
       throw std::logic_error("world pass requires picture root");
     if(percent<=100) return false;
-    world_=std::make_unique<NativeCpuTarget::WorldPass>(*target_,percent);
+    world_=std::make_unique<NativeCpuTarget::WorldPass>(*target_,percent,projection);
     return true;
   }
   void endWorld() noexcept { world_.reset(); }

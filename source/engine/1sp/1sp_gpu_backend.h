@@ -122,8 +122,6 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
 // Source/destination subviews are expressed in root-local legacy pixels.
 // The caller owns both roots and must keep the logical root out of CPU paths.
 // Unsupported commands fail explicitly; never dispatch to a CPU fallback.
-enum class NativeProjectionScope { overlay, world, hud };
-
 inline bool project_native_legacy_command(const Command& logical,
     const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
     int picture_w,int picture_h,Command& out,
@@ -141,8 +139,7 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto d=logical.destination.rect;
   const double ux=viewport.world_w/picture_w,uy=viewport.world_h/picture_h;
   if(!std::isfinite(ux)||!std::isfinite(uy)||ux<=0||uy<=0) return false;
-  // The HUD retains stock logical anchors and is projected exactly once
-  // into the centered stock rectangle. Overlays ignore world zoom.
+  // HUD coordinates retain their original spacing and scale about their anchor.
   int extent_w=picture_w,extent_h=picture_h;
   // An explicitly expanded world root already includes both zoom margins.
   // Its commands and clips are root-local; applying the centered offset a
@@ -163,8 +160,7 @@ inline bool project_native_legacy_command(const Command& logical,
     if(ew>32767||eh>32767) return false;
     extent_w=int(ew); extent_h=int(eh);
   }
-  const int64_t margin_x=int64_t(extent_w-picture_w)*32768;
-  const int64_t margin_y=int64_t(extent_h-picture_h)*32768;
+  const auto [margin_x,margin_y]=zoom_origin(picture_w,picture_h,extent_w,extent_h,scope);
   auto mappedQuad=[&](int64_t x,int64_t y,int64_t w,int64_t h) {
     return project_quad(x+margin_x,y+margin_y,w,h,extent_w,extent_h,
                         viewport.w,viewport.h);

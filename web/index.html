@@ -111,8 +111,15 @@ function show(text, withButtons) {
 const pageOptions = ['asyncify'];
 
 function argumentsFromUrl() {
+  const options = new URLSearchParams(location.search);
   const args = [];
-  for (const [key, value] of new URLSearchParams(location.search)) {
+  if (!options.has('headless')) {
+    if (!options.has('renderer') && options.get('gl') !== '0')
+      args.push('--renderer', 'gpu');
+    if (!options.has('smooth'))
+      args.push('--smooth', '2');
+  }
+  for (const [key, value] of options) {
     if (pageOptions.includes(key))
       continue;
     args.push('--' + key);

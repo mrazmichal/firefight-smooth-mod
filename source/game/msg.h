@@ -34,9 +34,11 @@ class MManager
    static void add_string(char* txt,int time,int _x=MManager::X,int _y=MManager::Y,int type=1,int kind=-1);
    static void display_string(Screen& screen,int x,int y,char *text,int col);
   public:
+   enum class MissionText { all, portrait, centered };
    static void init(int _y);
    static void run(void);
-   static void display(Screen& screen);
+   static void display_system(Screen& screen);
+   static void display_mission(Screen& screen,MissionText layer=MissionText::all);
    static void add_notext(Field* fld,int full);
    static void add_objective(char* txt);
    static void add_sysstring(char* txt,int id,int col=0);

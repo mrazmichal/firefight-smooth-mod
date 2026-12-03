@@ -3,6 +3,8 @@
 
 #include "1sp_render.h"
 
+namespace ff_render { enum class NativeProjectionScope; }
+
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
 #pragma comment(lib,"1spd.lib")
@@ -364,7 +366,7 @@ public:
   static Screen *get_screen (void);
   // Gated presentation-only world pass; callback receives gather margins.
   static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
-  static void draw_zoom_hud(Screen& stock,void (*draw)(Screen&));
+  static void draw_zoom_overlay(Screen& stock,void (*draw)(Screen&),ff_render::NativeProjectionScope projection);
   static void native_world_input(bool aiming) noexcept;
   static bool begin_native_frame(Screen& picture,int clear_index);
   static void end_native_frame(bool presented=false);

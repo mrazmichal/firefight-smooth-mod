@@ -21,7 +21,7 @@ Run: `firefight --renderer gpu --zoom 150 --widescreen 1`, then `--zoom 125`.
 1. Fly to all four edges of the level. No empty strips at the screen edges, and the background, fog and clouds wrap without seams. (D04)
 2. A mission with snow (white world): snow covers the whole view, moves smoothly with the camera and respawns at the edges without gaps. (D06)
 3. A mission with rain and night or lightning: the flash and the darkness cover the whole view, including the strips added by zoom and widescreen. (D07)
-4. The HUD, radar and aiming stay in place and hit the target at both zoom levels.
+4. The upper HUD, system messages and FPS scale from the top edge. Portrait dialogue scales from the lower left and mission objectives from the lower center. Radar and the aim marker scale at their world positions.
 
 ## Block E: prediction (E01, E02, E04–E08, E11, E12)
 

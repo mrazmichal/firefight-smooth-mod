@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "1sp_viewport.h"
 
 // SDL presentation submission evidence; the private device header is not part of 1cw.h.
 extern unsigned long vd_sdl_presentation_submission_serial(void);
@@ -1088,16 +1089,16 @@ void Game::display_service(Screen& screen)
   Game::work_mode=DISPLAYING;
   screen.debug_origins=display_org;
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
-  int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
+  const bool world_visible=!Menu::in_use()&&capt!=NODISPINFO;
+  int display_nine=world_visible&&!fade_in_use;
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
   if(restart_gameplay_drawn)
     restart_world_extent={screen.sx,screen.sy,screen.sx,screen.sy};
   if((lifecycle_trace || presentation_camera_trace) && !fade_in_use && capt!=NODISPINFO)
     lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
-  // Video owns the experimental zoom opt-in; the stock path is unchanged.
-  // Menus, fades and paused frames keep the stock world/UI projection.
-  const bool expanded=display_nine && !paused && Video::draw_expanded_world(screen,
+  // Keep the mission zoom while the screen-space fade bars uncover the world.
+  const bool expanded=world_visible && Video::draw_expanded_world(screen,
     [](Screen& target,int extra_x,int extra_y,void* context) {
       // Test-only guard: compare within the render pass, not just at ticks.
       if(Cmd_line::get_int("gpu_zoom_replay_test",0)==1 &&
@@ -1126,6 +1127,11 @@ void Game::display_service(Screen& screen)
         restart_world_extent.world_h=target.sy;
       }
     },&display_nine);
+  using ff_render::NativeProjectionScope;
+  const auto draw_overlay=[&](void (*draw)(Screen&),NativeProjectionScope projection) {
+    if(expanded) Video::draw_zoom_overlay(screen,draw,projection);
+    else draw(screen);
+  };
   if(!expanded)
     world->display(screen,display_nine);
   else {
@@ -1133,22 +1139,34 @@ void Game::display_service(Screen& screen)
     // the legacy Screen. HUD is composed after the expanded world scope.
     screen.clear_fine();
     screen.origin(-world->get_x(),-world->get_y());
-    if(display_nine) Video::draw_zoom_hud(screen,View::run_hud);
+    if(display_nine) {
+      draw_overlay([](Screen& target) { View::run_hud(target,true); },NativeProjectionScope::hudTop);
+      if(NoNet::is_network_mode())
+        draw_overlay([](Screen& target) { View::run_hud(target,false); },NativeProjectionScope::hudBottom);
+    }
   }
   Video::native_world_input(expanded && display_nine && !paused);
   if (display_nine)
   {
     Debuginfo::draw(screen);
-    draw_snail(screen);
-    MManager::display(screen);
-    NetMsg::draw(screen);
+    draw_overlay(draw_snail,NativeProjectionScope::hudBottomRight);
+    draw_overlay(MManager::display_system,NativeProjectionScope::hudTop);
+    if(expanded) {
+      draw_overlay([](Screen& target) { MManager::display_mission(target,MManager::MissionText::portrait); },
+                   NativeProjectionScope::hudBottomLeft);
+      draw_overlay([](Screen& target) { MManager::display_mission(target,MManager::MissionText::centered); },
+                   NativeProjectionScope::hudBottom);
+    } else {
+      MManager::display_mission(screen);
+    }
+    if(NoNet::is_network_mode()) draw_overlay(NetMsg::draw,NativeProjectionScope::hudBottom);
     if (display_fps)
     {
-      draw_fps(screen);
+      draw_overlay(draw_fps,NativeProjectionScope::hudTop);
     }
     if (display_sfu&&Mp::DEBUG)
     {
-      draw_sfu(screen);
+      draw_overlay(draw_sfu,NativeProjectionScope::hudTop);
     }
   }
   Fade::draw(screen);
@@ -1156,7 +1174,7 @@ void Game::display_service(Screen& screen)
   {
     if (display_pause&&flicker<=10)
     {
-      draw_paused(screen);
+      draw_overlay(draw_paused,NativeProjectionScope::hud);
     }
   }
   Menu::display(screen);
@@ -1168,11 +1186,11 @@ void Game::display_service(Screen& screen)
   }
   if (KbdStat::is_demo()==KbdStat::SAVE_DEMO)
   {
-    draw_demorecord(screen);
+    draw_overlay(draw_demorecord,NativeProjectionScope::hudBottomRight);
   }
   else if (KbdStat::is_demo()==KbdStat::PLAY_DEMO)
   {
-    draw_demoplay(screen);
+    draw_overlay(draw_demoplay,NativeProjectionScope::hud);
   }
   Game::work_mode=OTHER;
 }
