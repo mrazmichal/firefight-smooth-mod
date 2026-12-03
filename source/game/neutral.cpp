@@ -2032,15 +2032,22 @@ Destroy::~Destroy(void)
 
 bool Destroy::zoom_building_visible(void)
 {
-  // Only the living, unlinked SB4 buildings of Gray 1 with no intact shadow.
-  // Their live sprite is already valid here; the death/morph path is separate.
+  // Only verified map types with a live sprite and no intact shadow.
   const auto* parameters=LevImp::get_parameters(lobject->type);
-  return get_life()>0 && !blocked && !object_mission && to_return &&
-    parameters->is_object==Parameters::DESTROY && parameters->disp_type && !parameters->action && !parameters->blocked &&
-    !lobject->special && !lobject->link && !LevImp::action[level_num] &&
-    gamemanager->get_sublevel()==1 && !strcmpi(world->get_name(),"gray") &&
-    !strcmpi(world->get_level().type[lobject->type],"destroy_6") &&
-    !strcmpi(world->get_level().sprite[lobject->sprite].name,"SB4");
+  if (get_life()<=0 || blocked || object_mission || !to_return ||
+      parameters->is_object!=Parameters::DESTROY || !parameters->disp_type || parameters->action || parameters->blocked ||
+      lobject->special || lobject->link || LevImp::action[level_num]) return false;
+
+  const int sublevel=gamemanager->get_sublevel();
+  auto& level=world->get_level();
+  const char* type=level.type[lobject->type];
+  const char* sprite=level.sprite[lobject->sprite].name;
+  if (sublevel==6 && !strcmpi(world->get_name(),"green")) {
+    return (!strcmpi(type,"destroy_1") && !strcmpi(sprite,"PALMA")) ||
+           (!strcmpi(type,"destroy_5") && !strcmpi(sprite,"BECZKA"));
+  }
+  return sublevel==1 && !strcmpi(world->get_name(),"gray") &&
+    !strcmpi(type,"destroy_6") && !strcmpi(sprite,"SB4");
 }
 
 void Destroy::run(void)

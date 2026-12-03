@@ -178,14 +178,15 @@ class ZoomBuildingTest(unittest.TestCase):
 struct Screen { void origin(int,int) {} void clear_fine() {} };
 struct World {
     struct Level {
-        const char* type[2]={"destroy_6","destroy_8_sekret1"};
-        struct Sprite { const char* name; } sprite[1]={{"SB4"}};
+        const char* type[5]={"destroy_6","destroy_8_sekret1","destroy_1","destroy_5","destroy6_sekret"};
+        struct Sprite { const char* name; } sprite[3]={{"SB4"},{"PALMA"},{"BECZKA"}};
     } level;
+    const char* name="gray";
     int get_x(){return 0;} int get_y(){return 0;}
-    Level& get_level(){return level;} const char* get_name(){return "gray";}
+    Level& get_level(){return level;} const char* get_name(){return name;}
 } world_value;
 World* world=&world_value;
-struct GameManager { int get_sublevel(){return 1;} } manager;
+struct GameManager { int sublevel=1; int get_sublevel(){return sublevel;} } manager;
 GameManager* gamemanager=&manager;
 struct Cmd_line {
     static inline int enabled=1;
@@ -268,7 +269,26 @@ int main() {
     NoNet::linked=false;
     View::run(screen,4,true);
     assert(draws.empty());
+    world_value.name="green";
+    manager.sublevel=6;
+    Destroy palm(5), barrel(6), secretBarrel(7);
+    palm.record.type=2; palm.record.sprite=1;
+    barrel.record.type=3; barrel.record.sprite=2;
+    secretBarrel.record.type=4; secretBarrel.record.sprite=2;
+    View::add_zoom_building(&palm,4);
+    View::add_zoom_building(&barrel,4);
+    View::add_zoom_building(&secretBarrel,4);
+    View::run(screen,4,true);
+    assert((draws==std::vector<int>{6,5}));
+    draws.clear();
+    View::flush();
+    manager.sublevel=5;
+    View::add_zoom_building(&palm,4);
+    View::run(screen,4,true);
+    assert(draws.empty());
     View::quit();
+    world_value.name="gray";
+    manager.sublevel=1;
     Cmd_line::enabled=0;
     View::init();
     a.global_time=0;

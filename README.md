@@ -32,12 +32,13 @@ Use `?unlock_missions=1` to select any single-player campaign mission for the cu
 | `renderer=gpu` | Experimental strict native GPU drawing (web default). Requires a working GL drawable (WebGL 2 in a browser). |
 | `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
 | `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
-| `zoom_static_visibility=1` | Experimental zoom-only rendering of already spawned, visible `destroy_6` buildings in the first Gray mission in single-player. Combines with native rendering and `zoom>100`; disabled by default. |
+| `zoom_static_visibility=1` | Experimental zoom-only rendering of selected live palms and barrels in Static (`green6`) and SB4 buildings in Insurance (`gray1`). Single-player, native rendering and `zoom>100`; disabled by default. |
 | `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |
 | `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
 | `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
 | `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
-| `presentation=2` | Experimental local prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Web prediction remains gated. |
+| `presentation=1` | Experimental linear extrapolation of the local ship and camera, up to one tick ahead, with `smooth=2`. Available on desktop and web (`?presentation=1`) in graphical single-player. |
+| `presentation=2` | Experimental local input-based prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Input-based prediction remains gated on web. |
 
 The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
 
