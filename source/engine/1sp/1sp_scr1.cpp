@@ -1,7 +1,7 @@
 #include "1sp_hdrs.h"
 #include "1sp_render.h"
 #include "1sp_gpu_geometry.h"
-#include "1sp_visual_phase.h"
+#include "1sp_exact_math.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -81,12 +81,12 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     rle.mirror^=Spr::vmirror;
   }
 
-  // Exact positions are used only by the bound native target. Preserve
-  // the integer legacy walker and do not cull native sprites using its edges.
+  // Exact positions are used only by the bound scene target. Preserve
+  // the integer legacy walker and do not cull scene sprites using its edges.
   const bool exact=scr.type==Spr::hires && doit!=UPcoll &&
     (doit!=UPshcopy || shadow_source) &&
     scr.fine_on && scr.fine_exact && scr.ox==scr.fine_refx &&
-    scr.oy==scr.fine_refy && ff_render::ScopedRenderTarget::nativeOwns(scr.render_view());
+    scr.oy==scr.fine_refy && ff_render::ScopedRenderTarget::sceneOwns(scr.render_view());
   int64_t x16=0,y16=0;
   if(exact) {
     x16=ff_render::exact_picture_origin(rle.x,scr.fine_x,scr.fine_x16);
@@ -118,15 +118,15 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   // Typed shadows use root-relative byte offsets; legacy pointer callers
   // remain on the immediate CPU walker until migrated.
   const bool typed_shadow=doit==UPshcopy && shadow_source &&
-    ff_render::ScopedRenderTarget::owns(scr.render_view());
+    ff_render::ScopedRenderTarget::gpuOwns(scr.render_view());
   if(doit!=UPcoll && (doit!=UPshcopy || typed_shadow) && scr.type!=Spr::collis)
   {
     ff_render::Command c(ff_render::Operation::sprite,scr.render_view());
     c.area={rle.x,rle.y,rle.sx,rle.sy};
     if(exact) {
-      c.logicalSpriteOrigin=true;
-      c.logicalX16=x16; c.logicalY16=y16;
-      if(scr.snap_cam && !Video::upside_down) { c.snapCamera=true; c.snapX16=scr.snap_x16; c.snapY16=scr.snap_y16; }
+      c.exactOrigin=true;
+      c.exactX16=x16; c.exactY16=y16;
+      if(scr.ground_lock && !Video::upside_down) c.groundLock=std::pair{scr.ground_x16,scr.ground_y16};
     }
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
@@ -137,12 +137,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       src.validate(); dst.validate();
       if(!src.aliases(dst))
         throw std::logic_error("shadow source must alias GPU root");
-      const int stride=dst.storage->stride();
       c.source=ff_render::SurfaceView(dst.storage);
-      c.logicalShadow=true;
-      c.logicalShadowDx=int64_t(src.rect.x)-dst.rect.x;
-      c.logicalShadowDy=int64_t(src.rect.y)-dst.rect.y;
-      c.shadowOffset=c.logicalShadowDy*stride+c.logicalShadowDx;
+      c.legacyShadow=true;
+      c.legacyShadowDx=int64_t(src.rect.x)-dst.rect.x;
+      c.legacyShadowDy=int64_t(src.rect.y)-dst.rect.y;
     }
     const auto extent=s.definition_extent(scr.type,rle.def);
     size_t n=0;
@@ -238,7 +236,7 @@ void Screen::plot (int color, int x, int y)
     return;
   if ((type==Spr::hires)&&((x>real_sx-convert(1))||(y>real_sy-convert(1))))
     return;  // mods: smooth scrolling, an odd position (the 2x2 dot would pass the edge)
-  if(ff_render::ScopedRenderTarget::owns(render_view())) {
+  if(ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
     const int block=type==Spr::hires?convert(1):1;
     ff_render::Command c(ff_render::Operation::rectangle,render_view());
     c.area={x,y,block,block}; c.color=(unsigned char)color;
@@ -285,9 +283,9 @@ void Screen::plot_weather_exact(int color,int current_x,int current_y,int visual
     ff_render::weather_dot_repeats(y,height,ey,block,[&](int64_t py) {
       ff_render::Command c(ff_render::Operation::rectangle,render_view());
       c.area={0,0,block,block};
-      c.logicalRectangleOrigin=true;
-      c.logicalX16=int64_t(real_ox)*65536+px;
-      c.logicalY16=Video::upside_down?
+      c.exactOrigin=true;
+      c.exactX16=int64_t(real_ox)*65536+px;
+      c.exactY16=Video::upside_down?
         int64_t(real_sy-real_oy-block)*65536-py:
         int64_t(real_oy)*65536+py;
       c.color=(unsigned char)color;
@@ -299,7 +297,7 @@ void Screen::plot_weather_exact(int color,int current_x,int current_y,int visual
 void Screen::plot_sampled(Tool &tool,int x,int y)
 {
   // Preserve the original check/plot pair for CPU surfaces.
-  if(!ff_render::ScopedRenderTarget::owns(render_view())) {
+  if(!ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
     plot(tool[check(x,y)],x,y);
     return;
   }
@@ -321,7 +319,7 @@ void Screen::plotnc (int color, int x, int y)
   y=Video::upside_down ?(real_sy-convert(y)-real_oy-convert(1)) :(convert(y)+real_oy);
   DBG_CHECK((x>=0)&&(x<real_sx)&&(y>=0)||(y<real_sy));
 
-  if(ff_render::ScopedRenderTarget::owns(render_view())) {
+  if(ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
     const int block=type==Spr::hires?convert(1):1;
     ff_render::Command c(ff_render::Operation::rectangle,render_view());
     c.area={x,y,block,block}; c.color=(unsigned char)color;
@@ -499,7 +497,7 @@ void Screen::set_fine (int refx, int refy, int fx, int fy)
 {
   fine_on=1;
   fine_exact=false;
-  snap_cam=false;
+  ground_lock=false;
   fine_refx=refx;
   fine_refy=refy;
   fine_x=fx;
@@ -514,7 +512,7 @@ void Screen::set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long 
   // four wrapped draws cover the same domain across a fractional seam.
   x=ff_render::wrap_fixed_anchor(x,xsize,pixels_per_unit(),dx);
   y=ff_render::wrap_fixed_anchor(y,ysize,pixels_per_unit(),dy);
-  set_fine_exact(refx,refy,fx,fy,dx,dy);
+  set_fine16(refx,refy,fx,fy,dx,dy);
 }
 
 void Screen::prepare_plane_exact(long long x,long long y,int s,float mulx,float muly,
@@ -540,17 +538,17 @@ void Screen::set_fine(int refx,int refy,int fx,int fy,int plane,
                       bool (*plane_camera16)(int,long long&,long long&))
 {
   long long fx16,fy16;
-  if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) &&
+  if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) &&
      prepared_plane_exact(plane,fx16,fy16))
   {
-    set_fine_exact(refx,refy,fx,fy,fx16,fy16);
+    set_fine16(refx,refy,fx,fy,fx16,fy16);
     long long cx16,cy16;
-    if(plane_camera16(plane,cx16,cy16)) set_snap_camera(cx16,cy16);
+    if(plane_camera16(plane,cx16,cy16)) set_ground_lock(cx16,cy16);
   }
   else set_fine(refx,refy,fx,fy);
 }
 
-void Screen::set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16)
+void Screen::set_fine16(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16)
 {
   set_fine(refx,refy,fx,fy);
   fine_exact=true;
@@ -561,7 +559,7 @@ void Screen::clear_fine (void)
 {
   fine_on=0;
   fine_exact=false;
-  snap_cam=false;
+  ground_lock=false;
   origin(ox,oy);
 }
 
@@ -593,7 +591,7 @@ static void xinit (Screen *s, int _sx, int _sy, int _llen, int _type,
   s->base_ox=0;  // mods
   s->fine_on=0;  // mods: smooth scrolling
   s->fine_exact=false;
-  s->snap_cam=false;
+  s->ground_lock=false;
   s->origin(0,0);
 
   if(os==NULL)
@@ -628,7 +626,7 @@ void Screen::init_visual(const ff_render::SurfaceView& view,int _sx,int _sy,int 
 {
   view.validate();
   xinit(this,_sx,_sy,_sx,_type);
-  if(type!=Spr::hires || view.storage->role()!=ff_render::Role::visual ||
+  if(type!=Spr::hires || view.storage->role()!=ff_render::Role::gpu ||
      view.rect.x || view.rect.y || view.rect.w!=real_sx || view.rect.h!=real_sy ||
      view.storage->stride()!=real_llen)
     throw std::logic_error("invalid visual screen layout");

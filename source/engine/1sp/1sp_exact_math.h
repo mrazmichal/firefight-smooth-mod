@@ -26,7 +26,7 @@ inline double exact_plane_camera(std::int64_t camera,int scale,double multiplier
 inline int plane_camera_pixels(std::int64_t camera,int scale,double multiplier) {
   return static_cast<int>(std::ceil(exact_plane_camera(camera,scale,multiplier)));
 }
-// Preserve the native terrain emitter's legacy fixed-point quantization:
+// Preserve the scene terrain emitter's legacy fixed-point quantization:
 // truncate the exact camera in fixed units BEFORE subtracting the gather
 // origin. Using round(residual*65536) instead can shift coverage by one LSB.
 // The camera and gather origin are bounded game coordinates.
@@ -39,7 +39,7 @@ inline std::int64_t terrain_origin_fixed(std::int64_t camera,int scale,
 inline std::int64_t residual_fixed(double residual) {
   return static_cast<std::int64_t>(std::round(residual*65536.0));
 }
-// Normalize a native periodic anchor using the exact fixed-point shift,
+// Normalize a scene periodic anchor using the exact fixed-point shift,
 // including shifts spanning more than one period. Game coordinates are bounded.
 inline int wrap_fixed_anchor(int anchor,int period,int scale,std::int64_t shift) {
   if(period<=0 || scale<=0) return anchor;

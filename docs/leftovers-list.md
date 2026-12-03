@@ -1,11 +1,10 @@
 # Zbytky a přejmenování (větev `final`)
 
-Stav: větev `final` @ `579804a`, 3. 12. 2026. Jen seznam, kód se nemění.
-Čísla řádků platí pro tento commit. **ověřit** = nejisté, nebo je třeba se podívat, než se položka smaže nebo přejmenuje.
+Stav: dokončeno na větvi `final` (3. 12. 2026). Původní seznam níže je historický návrh; položky a počty odkazů zachycují starší stav. Aktuální výsledek shrnuje tato sekce.
 
 Počty u jmen jsou hrubé: počet výskytů slova v souboru (`grep -io`, včetně komentářů a testů).
 
-## Hotovo (fáze 1, nízké riziko)
+## Hotovo (fáze 1 a renderer cleanup)
 
 Commity `d4baea0` a oprava testu po něm. Čísla odkazují na sekce níže.
 
@@ -18,7 +17,7 @@ Commity `d4baea0` a oprava testu po něm. Čísla odkazují na sekce níže.
 - 2.1–2.3 (= 6.3): smazána pole `sequence`, `texelWidth`, `lutRevision`.
 - 6.1: `strict_indexed()` sloučeno do `native_indexed()`.
 
-Zbývá: 1.10 a 6.2 (CpuBackend zůstává podle zadání), 2.4–2.14 a 6.4, sekce 3 (přejmenování), sekce 4 (přesun za `Screen`), 6.9–6.11. Tyto dvě fáze dělá jiné vlákno.
+Další dokončené body: `CpuBackend` zůstává, protože `executeScreenCommand` jej volá pro CPU cíle; `exactOrigin` sjednocuje přesný počátek sprite i obdélníku; `groundLock` je volitelný pár kamery; stín ukládá 2D delta a byte offset se odvodí při GPU submitu. `keyedCopy` a `copyOrder` zůstávají oddělené, protože legacy keyed copy s průhledností < 0 se chová jinak než nekeyed řádkový memmove a snapshot copy. Renderer názvy byly sjednoceny na `scene`, `drawable`, `exact16`, `gpuOwns`; herní kreslení přesunuto za `Screen`.
 
 ## Souhrn
 

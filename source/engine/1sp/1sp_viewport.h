@@ -36,13 +36,13 @@ inline Viewport picture_viewport(int width,int height,int out_w,int out_h,
           fill&&k>=2&&(int64_t(w)!=int64_t(width)*k||int64_t(h)!=int64_t(height)*k)?k:0};
 }
 // Map each shared edge independently, so adjacent rectangles remain adjacent.
-// Inputs are fixed-point legacy picture pixels; outputs are fixed-point native pixels.
+// Inputs are fixed-point legacy picture pixels; outputs are fixed-point scene pixels.
 // Caller supplies positive dimensions and bounded picture geometry.
-inline int64_t project_edge(int64_t edge16,int picture_extent,int native_extent) {
-  if(picture_extent<=0 || native_extent<=0) return 0;
+inline int64_t project_edge(int64_t edge16,int picture_extent,int scene_extent) {
+  if(picture_extent<=0 || scene_extent<=0) return 0;
   // Quotient/remainder avoid overflow for the signed 32-bit picture pixel range.
   const int64_t q=edge16/picture_extent,r=edge16%picture_extent;
-  return q*native_extent+(r*native_extent)/picture_extent;
+  return q*scene_extent+(r*scene_extent)/picture_extent;
 }
 // Half-open coverage [left,right) at pixel centers i+0.5. Both endpoints
 // use ceil(edge-0.5); adjacent quads share the same boundary, including
@@ -64,28 +64,28 @@ inline int fixed_pixel_edge(int64_t edge,int limit) {
 // A translated destination pixel center samples floor(center + displacement).
 // Exact half ties select the increasing coordinate, including negative shifts.
 // Inputs are bounded integer picture displacements and positive dimensions.
-inline int project_translation(int displacement,int picture_extent,int native_extent) {
-  if(picture_extent<=0 || native_extent<=0) return 0;
-  const int64_t n=int64_t(displacement)*native_extent;
+inline int project_translation(int displacement,int picture_extent,int scene_extent) {
+  if(picture_extent<=0 || scene_extent<=0) return 0;
+  const int64_t n=int64_t(displacement)*scene_extent;
   int64_t q=n/picture_extent,r=n%picture_extent;
   if(r<0) { --q; r+=picture_extent; }
   return int(q+(2*r>=picture_extent));
 }
-// Ground-lock rule: the pixel whose centre the 16.16 physical edge covers.
+// Ground-lock rule: the pixel whose centre the 16.16 drawable edge covers.
 inline int64_t snap_edge_pixel(int64_t e16) {
   const int64_t n=e16-32768;
   return n/65536+(n%65536>0?1:0);
 }
 // Physical 16.16 correction for one axis. rel16 is the sprite origin relative to the
-// camera, cam16 the camera, both in picture pixels; proj maps picture 16.16 to physical
+// camera, cam16 the camera, both in picture pixels; proj maps picture 16.16 to drawable
 // 16.16. The result puts the origin at round(abs)-round(cam): one rule for every layer.
 template<class P> inline int64_t snap_correction(P proj,int64_t rel16,int64_t cam16) {
   const int64_t absPx=snap_edge_pixel(proj(rel16+cam16));
   const int64_t camPx=snap_edge_pixel(proj(cam16));
   return (absPx-camPx)*65536-proj(rel16);
 }
-struct NativeQuad { int64_t x,y,w,h; };
-inline NativeQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
+struct SceneQuad { int64_t x,y,w,h; };
+inline SceneQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {
   const auto l=project_edge(x,pw,nw),top=project_edge(y,ph,nh);
   return {l,top,project_edge(x+w,pw,nw)-l,project_edge(y+h,ph,nh)-top};

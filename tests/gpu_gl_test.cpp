@@ -38,7 +38,7 @@ extern "C" void _uniput_scaled(int,intptr_t,int,int);
 static int cache_eviction_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(5,1,5,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(5,1,5,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),99);
   ff_gpu::SpriteCache cache(4,vd_gl_sprite_create,vd_gl_sprite_free,true);
@@ -63,11 +63,11 @@ static int cache_eviction_commands()
   return 0;
 }
 
-// R5 native-target oracle: actual indexed rasterization, no enlarged legacy
+// R5 scene-target oracle: actual indexed rasterization, no enlarged legacy
 // buffer. Readback normalizes desktop GL and GLES integer formats.
 
 
-static int native_target_commands()
+static int scene_target_commands()
 {
   const unsigned char art[]={0,1,7,1,0,0,9,1};
   const auto sprite=vd_gl_sprite_create(2,2,art);
@@ -96,7 +96,7 @@ static int native_target_commands()
           else if(sx>=1) expected=9;
         }
         if(raw[std::size_t(y)*nw+x]!=expected) {
-          std::cerr<<"native mismatch "<<nw<<"x"<<nh<<" frame "<<frame<<" at "<<x<<","<<y<<"\n";
+          std::cerr<<"scene mismatch "<<nw<<"x"<<nh<<" frame "<<frame<<" at "<<x<<","<<y<<"\n";
           return 99;
         }
       }
@@ -110,10 +110,10 @@ static int native_target_commands()
 
 // Exercise fractional geometry through the canonical command stream,
 // rather than the low-level GL sprite primitive.
-static int native_sprite_commands()
+static int scene_sprite_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   Command c(Operation::sprite,SurfaceView(gpu));
@@ -126,20 +126,20 @@ static int native_sprite_commands()
   // displacement and the original artwork anchor, before command conversion.
   // A 2x2 texel sprite spans one world unit at hires.
   viewport.world_w=19.0/7; viewport.world_h=13.0/5;
-  ff_gpu::NativeSpriteGeometry g{};
+  ff_gpu::SceneSpriteGeometry g{};
   // Choose exact binary world coordinates and compare to an independent
-  // pixel-center oracle using the resulting physical origin (1.3125,2.1875).
-  if(!ff_gpu::native_sprite_geometry(viewport,65536+12288,65536+28672,
+  // pixel-center oracle using the resulting drawable origin (1.3125,2.1875).
+  if(!ff_gpu::scene_sprite_geometry(viewport,65536+12288,65536+28672,
        65536,65536,0,0,2,2,2.0/7,3.0/5,8.0/7,8.0/5,g)) return 115;
   if(g.x16!=86016 || g.y16!=143360 ||
      std::abs(g.w-7)>1e-9 || std::abs(g.h-5)>1e-9 ||
      g.clip.x!=2||g.clip.y!=3||g.clip.w!=6||g.clip.h!=5) return 116;
   auto rejected=c;
   rejected.mode=4;
-  if(apply_native_sprite_geometry(rejected,viewport,g) ||
-     rejected.coordinates!=Coordinates::parity) return 113;
-  if(!apply_native_sprite_geometry(c,viewport,g) || c.area.w!=6 || c.area.h!=6 ||
-     c.scale!=3 || c.rows!=2 || apply_native_sprite_geometry(c,viewport,g)) return 114;
+  if(apply_scene_sprite_geometry(rejected,viewport,g) ||
+     rejected.coordinates!=Coordinates::legacy) return 113;
+  if(!apply_scene_sprite_geometry(c,viewport,g) || c.area.w!=6 || c.area.h!=6 ||
+     c.scale!=3 || c.rows!=2 || apply_scene_sprite_geometry(c,viewport,g)) return 114;
   c.mirror=2;
   backend.execute(c);
   const auto raw=backend.capture();
@@ -161,15 +161,15 @@ static int native_sprite_commands()
   return 0;
 }
 
-// Native rectangle coverage shares pixel-center rules with sprite clips.
+// Scene rectangle coverage shares pixel-center rules with sprite clips.
 // Exercise the fractional scratch optimization with real dependent LUT
 // draws. A patterned scene makes stale scratch texels visible, and the
 // noncommutative modes must observe the preceding draw in submission order.
-static int native_fractional_effect_commands()
+static int scene_fractional_effect_commands()
 {
   using namespace ff_render;
   constexpr int w=19,h=13;
-  auto storage=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
+  auto storage=std::make_shared<SurfaceStorage>(w,h,w,Role::gpu);
   const SurfaceView root(storage);
   GpuBackend backend;
   backend.begin(root,0);
@@ -194,10 +194,10 @@ static int native_fractional_effect_commands()
     const double x=pass<3?-0.3125:12.1875;
     const double y=pass%2?8.3125:1.1875;
     const double qw=7.0,qh=5.0;
-    ff_gpu::NativeSpriteGeometry g{};
-    if(!ff_gpu::physical_fixed16(x,g.x16)||!ff_gpu::physical_fixed16(y,g.y16)) return 181;
+    ff_gpu::SceneSpriteGeometry g{};
+    if(!ff_gpu::drawable_fixed16(x,g.x16)||!ff_gpu::drawable_fixed16(y,g.y16)) return 181;
     g.w=qw; g.h=qh; g.clip={1,1,w-2,h-2};
-    if(!apply_native_sprite_geometry(c,viewport,g)) return 182;
+    if(!apply_scene_sprite_geometry(c,viewport,g)) return 182;
     backend.execute(c);
     for(int py=1;py<h-1;++py) for(int px=1;px<w-1;++px) {
       const double sx=(px+0.5-x)*2/qw;
@@ -222,13 +222,13 @@ static int native_fractional_effect_commands()
 
 // Exercise the production fractional solid-command adapter with periodic
 // weather particles, odd drawable dimensions and an independent center oracle.
-static int native_weather_commands()
+static int scene_weather_commands()
 {
   using namespace ff_render;
   constexpr int pw=12,ph=8,w=31,h=19;
   auto logical=std::make_shared<SurfaceStorage>(pw,ph,pw,Role::cpu);
-  auto physical=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
-  const SurfaceView l(logical),p(physical);
+  auto drawable=std::make_shared<SurfaceStorage>(w,h,w,Role::gpu);
+  const SurfaceView l(logical),p(drawable);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,pw,ph,viewport)) return 210;
   GpuBackend backend;
@@ -242,11 +242,11 @@ static int native_weather_commands()
       weather_repeats(y,8,-1,8,[&](double py) {
         Command dot(Operation::rectangle,l);
         dot.area={0,0,1,1}; dot.color=73;
-        dot.logicalRectangleOrigin=true;
-        dot.logicalX16=residual_fixed(px+2);
-        dot.logicalY16=residual_fixed(flipped?7-py:py);
+        dot.exactOrigin=true;
+        dot.exactX16=residual_fixed(px+2);
+        dot.exactY16=residual_fixed(flipped?7-py:py);
         Command projected(Operation::rectangle,p);
-        if(!project_native_legacy_command(dot,p,viewport,pw,ph,projected))
+        if(!project_legacy_command(dot,p,viewport,pw,ph,projected))
           throw std::logic_error("weather fixture projection rejected");
         backend.execute(projected);
       });
@@ -275,18 +275,18 @@ static int native_weather_commands()
   return 0;
 }
 
-static int native_terrain_seams()
+static int scene_terrain_seams()
 {
   using namespace ff_render;
-  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
-  const SurfaceView p(physical);
+  auto drawable=std::make_shared<SurfaceStorage>(40,30,40,Role::gpu);
+  const SurfaceView p(drawable);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 171;
   GpuBackend backend;
   backend.begin(p,11);
   // Each tile has a distinct pair of row indices. Draw both traversal orders, so a
   // crack, an overlapping edge or an incorrect seam cannot hide behind
-  // a later opaque tile. The oracle maps each physical pixel center
+  // a later opaque tile. The oracle maps each drawable pixel center
   // back into the logical tile grid, independently of command projection.
   for(int k : {1,2,3,4}) {
     auto logical=std::make_shared<SurfaceStorage>(16*k,12*k,16*k,Role::cpu);
@@ -304,7 +304,7 @@ static int native_terrain_seams()
         tile.asset=0x6ffff100+j; tile.revision=1; tile.artworkType=0x100;
         tile.mirror=object?2:0;
         tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,lower,lower,255,255};
-        tile.logicalSpriteOrigin=true;
+        tile.exactOrigin=true;
         // Alternate terrain and object origin construction along every seam.
         // Both residuals are already picture pixels, including artwork scale.
         const auto origin=[&](int anchor,int phase) {
@@ -314,11 +314,11 @@ static int native_terrain_seams()
           const int rounded=int(std::floor(double(residual)/65536));
           return exact_picture_origin(k*anchor+rounded,rounded,residual);
         };
-        tile.logicalX16=origin(x,-shift);
-        tile.logicalY16=origin(y,shift);
-        Command native(Operation::sprite,p);
-        if(!project_native_legacy_command(tile,p,viewport,16*k,12*k,native)) return 172;
-        backend.execute(native);
+        tile.exactX16=origin(x,-shift);
+        tile.exactY16=origin(y,shift);
+        Command scene(Operation::sprite,p);
+        if(!project_legacy_command(tile,p,viewport,16*k,12*k,scene)) return 172;
+        backend.execute(scene);
       }
       const auto raw=backend.capture();
       if(raw.size()!=1200) return 173;
@@ -348,12 +348,12 @@ static int native_terrain_seams()
 // A world object and terrain marker share the same camera residual.
 // Their relative positions must survive projection without rounding each
 // origin separately to legacy pixels. Include independent object motion.
-static int native_relative_motion()
+static int scene_relative_motion()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
-  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
-  const SurfaceView l(logical),p(physical);
+  auto drawable=std::make_shared<SurfaceStorage>(40,30,40,Role::gpu);
+  const SurfaceView l(logical),p(drawable);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 176;
   GpuBackend backend;
@@ -370,12 +370,12 @@ static int native_relative_motion()
         sprite.area={x,y,2,2}; sprite.scale=1; sprite.rows=2;
         sprite.asset=0x6ffff200+layer; sprite.revision=1; sprite.artworkType=0x100;
         sprite.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
-        sprite.logicalSpriteOrigin=true;
-        sprite.logicalX16=int64_t(x)*65536-camera+(layer?motion:0);
-        sprite.logicalY16=int64_t(y)*65536+camera;
-        Command native(Operation::sprite,p);
-        if(!project_native_legacy_command(sprite,p,viewport,16,12,native)) return 177;
-        backend.execute(native);
+        sprite.exactOrigin=true;
+        sprite.exactX16=int64_t(x)*65536-camera+(layer?motion:0);
+        sprite.exactY16=int64_t(y)*65536+camera;
+        Command scene(Operation::sprite,p);
+        if(!project_legacy_command(sprite,p,viewport,16,12,scene)) return 177;
+        backend.execute(scene);
       }
       const auto raw=backend.capture();
       if(raw.size()!=1200) return 178;
@@ -387,7 +387,7 @@ static int native_relative_motion()
         if(wx>=4&&wx<6&&wy>=4&&wy<6) expected=27;
         if(ox>=8&&ox<10&&wy>=8&&wy<10) expected=43;
         if(raw[size_t(y)*40+x]!=expected) {
-          std::fprintf(stderr,"native relative motion: camera=%d motion=%d pixel=(%d,%d) expected=%u actual=%u\n",
+          std::fprintf(stderr,"scene relative motion: camera=%d motion=%d pixel=(%d,%d) expected=%u actual=%u\n",
                        camera,motion,x,y,expected,unsigned(raw[size_t(y)*40+x]));
           return 179;
         }
@@ -398,13 +398,13 @@ static int native_relative_motion()
   return 0;
 }
 
-// Independent parallax phases on the same physical indexed target.
-static int native_parallax_layers()
+// Independent parallax phases on the same drawable indexed target.
+static int scene_parallax_layers()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
-  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
-  const SurfaceView l(logical),p(physical);
+  auto drawable=std::make_shared<SurfaceStorage>(40,30,40,Role::gpu);
+  const SurfaceView l(logical),p(drawable);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 250;
   GpuBackend backend;
@@ -424,15 +424,15 @@ static int native_parallax_layers()
       tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
       tile.asset=0x6ffff500+layer; tile.revision=1; tile.artworkType=0x100;
       tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
-      tile.logicalSpriteOrigin=true;
-      tile.logicalX16=origin(x,camera);
+      tile.exactOrigin=true;
+      tile.exactX16=origin(x,camera);
       // Exercise independent signed phases on both axes. At 2.5x an
       // unshifted odd y anchor hits an outer GL raster edge exactly at
       // a pixel center; that tie is not the parallax contract.
-      tile.logicalY16=origin(y,-camera);
-      Command native(Operation::sprite,p);
-      if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 251;
-      backend.execute(native);
+      tile.exactY16=origin(y,-camera);
+      Command scene(Operation::sprite,p);
+      if(!project_legacy_command(tile,p,viewport,16,12,scene)) return 251;
+      backend.execute(scene);
     }
     const auto raw=backend.capture();
     if(raw.size()!=1200) return 252;
@@ -457,18 +457,18 @@ static int native_parallax_layers()
 
 // Distinct opaque neighbors expose cracks and overlapping coverage at exact
 // pixel centers. This is separate from the independent parallax-speed test.
-static int native_parallax_boundary_coverage()
+static int scene_parallax_boundary_coverage()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(16,12,16,Role::cpu);
-  auto physical=std::make_shared<SurfaceStorage>(40,30,40,Role::visual);
+  auto drawable=std::make_shared<SurfaceStorage>(40,30,40,Role::gpu);
   const SurfaceView l(logical);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 254;
   // Keep the edge rule identical through immediate, atlas, and batched draws.
   for(int pipeline=0;pipeline<1;++pipeline) {
   // end() invalidates the visual root generation; reacquire a current view.
-  const SurfaceView p(physical);
+  const SurfaceView p(drawable);
   GpuBackend backend;
   backend.begin(p,11);
   // Odd logical origins at 5/2 projection land exactly on pixel centers.
@@ -483,16 +483,16 @@ static int native_parallax_boundary_coverage()
       tile.area={x,y,2,2}; tile.scale=1; tile.rows=2;
       tile.asset=0x6ffff540+j; tile.revision=1; tile.artworkType=0x100;
       tile.definition={8,0,1,0,0,0,2,0,index,index,8,0,1,0,0,0,2,0,index,index,255,255};
-      tile.logicalSpriteOrigin=true;
-      tile.logicalX16=int64_t(x-camera)*65536;
-      tile.logicalY16=int64_t(y+camera)*65536;
-      Command native(Operation::sprite,p);
-      if(!project_native_legacy_command(tile,p,viewport,16,12,native)) return 255;
-      backend.execute(native);
+      tile.exactOrigin=true;
+      tile.exactX16=int64_t(x-camera)*65536;
+      tile.exactY16=int64_t(y+camera)*65536;
+      Command scene(Operation::sprite,p);
+      if(!project_legacy_command(tile,p,viewport,16,12,scene)) return 255;
+      backend.execute(scene);
     }
     const auto raw=backend.capture();
     if(raw.size()!=1200) return 256;
-    // Inverse rational mapping: 2*x+1 is twice the physical center;
+    // Inverse rational mapping: 2*x+1 is twice the drawable center;
     // its logical coordinate is (2*x+1)/5. No production rounding helper.
     for(int y=0;y<30;++y) for(int x=0;x<40;++x) {
       const int wx=2*x+1+5*camera,wy=2*y+1-5*camera;
@@ -512,22 +512,22 @@ static int native_parallax_boundary_coverage()
   return 0;
 }
 
-static int native_rectangle_commands()
+static int scene_rectangle_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,10,10,viewport)) return 117;
   Command rect(Operation::rectangle,SurfaceView(gpu));
   rect.color=37;
-  if(!project_native_rectangle(rect,viewport,-1,1.2,6.3,8.1)) return 118;
+  if(!project_rectangle(rect,viewport,-1,1.2,6.3,8.1)) return 118;
   backend.execute(rect);
   Command effect(Operation::effect,SurfaceView(gpu));
   effect.lut.resize(256);
   for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
-  if(!project_native_rectangle(effect,viewport,4.1,0,12,4.2)) return 119;
+  if(!project_rectangle(effect,viewport,4.1,0,12,4.2)) return 119;
   backend.execute(effect);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
@@ -537,18 +537,18 @@ static int native_rectangle_commands()
     if(raw[size_t(y)*19+x]!=expected) return 120;
   }
   const auto old=rect.area;
-  if(project_native_rectangle(rect,viewport,3,0,2,1) ||
+  if(project_rectangle(rect,viewport,3,0,2,1) ||
      rect.area.x!=old.x || rect.area.w!=old.w) return 121;
   backend.end();
   return 0;
 }
 
-// Native glyphs preserve the original mask and cache identity, even when
-// rasterized at fractional origin and independently scaled physical size.
-static int native_glyph_commands()
+// Scene glyphs preserve the original mask and cache identity, even when
+// rasterized at fractional origin and independently scaled drawable size.
+static int scene_glyph_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
@@ -556,8 +556,8 @@ static int native_glyph_commands()
   Command glyph(Operation::glyph,SurfaceView(gpu));
   glyph.scale=3; glyph.area={0,0,6,6};
   glyph.coverage={1,0,0,1}; glyph.color=0; glyph.mirror=2;
-  const ff_gpu::NativeSpriteGeometry g{81920,147456,7,5,{2,3,6,5}};
-  if(!apply_native_sprite_geometry(glyph,viewport,g)) return 123;
+  const ff_gpu::SceneSpriteGeometry g{81920,147456,7,5,{2,3,6,5}};
+  if(!apply_scene_sprite_geometry(glyph,viewport,g)) return 123;
   backend.execute(glyph);
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
@@ -572,19 +572,19 @@ static int native_glyph_commands()
   // sampled effect. The sample must see the post-LUT covered zero.
   Command solid(Operation::rectangle,SurfaceView(gpu));
   solid.color=37;
-  if(!project_native_rectangle(solid,viewport,0.25,2.25,9.75,8.75)) return 216;
+  if(!project_rectangle(solid,viewport,0.25,2.25,9.75,8.75)) return 216;
   backend.execute(solid);
   backend.execute(glyph);
   Command lut(Operation::effect,SurfaceView(gpu));
   lut.lut.resize(256);
   for(int i=0;i<256;++i) lut.lut[i]=static_cast<unsigned char>(255-i);
-  if(!project_native_rectangle(lut,viewport,2.25,3.25,9.25,8.25)) return 217;
+  if(!project_rectangle(lut,viewport,2.25,3.25,9.25,8.25)) return 217;
   backend.execute(lut);
   Command sampled(Operation::sampledEffect,SurfaceView(gpu));
   sampled.lut.resize(256);
   for(int i=0;i<256;++i) sampled.lut[i]=static_cast<unsigned char>((i+31)&255);
   // (6,3) is a covered zero in the vertically mirrored glyph.
-  if(!project_native_sampled_effect(sampled,viewport,5.25,2.25,12.25,7.25,6.5,3.5))
+  if(!project_sampled_effect(sampled,viewport,5.25,2.25,12.25,7.25,6.5,3.5))
     return 218;
   const auto before=vd_gl_frame_transfers();
   backend.execute(sampled);
@@ -610,10 +610,10 @@ static int native_glyph_commands()
 
 // The sample is inside the written region: the entire operation must use
 // the pre-command index, not the already transformed destination pixel.
-static int native_sampled_commands()
+static int scene_sampled_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(19,13,19,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
@@ -623,10 +623,10 @@ static int native_sampled_commands()
   Command c(Operation::sampledEffect,SurfaceView(gpu));
   c.lut.resize(256);
   for(int i=0;i<256;++i) c.lut[i]=static_cast<unsigned char>((i+31)&255);
-  if(!project_native_sampled_effect(c,viewport,1,2,7,8,3,3.5) ||
+  if(!project_sampled_effect(c,viewport,1,2,7,8,3,3.5) ||
      c.sourceArea.x!=5||c.sourceArea.y!=4) return 126;
   const auto area=c.area;
-  if(project_native_sampled_effect(c,viewport,0,0,10,10,10,3) ||
+  if(project_sampled_effect(c,viewport,0,0,10,10,10,3) ||
      c.area.x!=area.x||c.area.w!=area.w||c.sourceArea.x!=5) return 127;
   const auto before=vd_gl_frame_transfers();
   backend.execute(c);
@@ -643,11 +643,11 @@ static int native_sampled_commands()
   return 0;
 }
 
-// Overlapping, keyed native snapshot copy with a clipped source.
-static int native_copy_commands()
+// Overlapping, keyed scene snapshot copy with a clipped source.
+static int scene_copy_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(20,12,20,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
@@ -658,12 +658,12 @@ static int native_copy_commands()
   }
   Command c(Operation::copy,SurfaceView(gpu));
   c.copyOrder=CopyOrder::snapshot; c.transparent=0; c.keyedCopy=true;
-  if(!project_native_copy(c,viewport,-1,0,1,1,7,4)) return 131;
+  if(!project_copy(c,viewport,-1,0,1,1,7,4)) return 131;
   if(c.area.x!=4||c.area.y!=2||c.area.w!=12||c.area.h!=8||
      c.sourceArea.x!=0||c.sourceArea.y!=0) return 132;
-  // Exact half tie: physical translation -1.5 samples displacement -1.
+  // Exact half tie: drawable translation -1.5 samples displacement -1.
   Command fractional=c;
-  if(!project_native_copy(fractional,viewport,0.25,0,1,1,7,4)||
+  if(!project_copy(fractional,viewport,0.25,0,1,1,7,4)||
      fractional.area.x!=2||fractional.sourceArea.x!=1||
      fractional.sourceArea.y!=0) return 133;
   const auto before=vd_gl_frame_transfers();
@@ -687,7 +687,7 @@ static int native_copy_commands()
       }
       Command copy(Operation::copy,SurfaceView(gpu));
       copy.copyOrder=order; copy.transparent=0; copy.keyedCopy=true;
-      if(!project_native_copy(copy,viewport,2+delta/2,1,2,1,5,3)) return 162;
+      if(!project_copy(copy,viewport,2+delta/2,1,2,1,5,3)) return 162;
       backend.execute(copy);
       auto expected=initial;
       for(int y=2;y<8;++y) for(int x=4;x<14;++x) {
@@ -704,10 +704,10 @@ static int native_copy_commands()
 
 // A leftward source offset creates a dependency chain: a snapshot would
 // produce different indices from the required ordered copy.
-static int native_shadow_commands()
+static int scene_shadow_commands()
 {
   using namespace ff_render;
-  auto gpu=std::make_shared<SurfaceStorage>(16,12,16,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(16,12,16,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   for(int x=0;x<16;++x) {
@@ -720,9 +720,9 @@ static int native_shadow_commands()
   c.artworkType=0x100; c.mode=4; c.scale=1; c.rows=2;
   c.area={0,0,2,2};
   c.definition={8,0,1,0,0,0,2,0,3,8,7,0,1,0,0,0,254,255,9,255,255};
-  c.nativeShadow=true; c.shadowDx=-1;
-  const ff_gpu::NativeSpriteGeometry g{147456,212992,5,3.5,{0,0,16,12}};
-  if(!apply_native_sprite_geometry(c,viewport,g)) return 137;
+  c.shadowDrawable=true; c.shadowDx=-1;
+  const ff_gpu::SceneSpriteGeometry g{147456,212992,5,3.5,{0,0,16,12}};
+  if(!apply_scene_sprite_geometry(c,viewport,g)) return 137;
   const auto before=vd_gl_frame_transfers();
   backend.execute(c);
   const auto after=vd_gl_frame_transfers();
@@ -734,7 +734,7 @@ static int native_shadow_commands()
     if(raw[size_t(y)*16+x]!=expected) return 139;
   }
   // The RLE has two literal texels in row zero and one fill run in
-  // row one. Visit original texel order, then covered physical pixels
+  // row one. Visit original texel order, then covered drawable pixels
   // in each texel/run. A mirrored sprite reverses the row positions,
   // not the traversal of the encoded rows.
   for(int flip : {0,2}) for(int dy : {-1,1}) for(int dx : {-1,0,1}) {
@@ -769,26 +769,26 @@ static int native_shadow_commands()
   return 0;
 }
 
-static int native_logical_commands()
+static int scene_logical_commands()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
-  auto gpu=std::make_shared<SurfaceStorage>(20,14,20,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(20,14,20,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,14,0,0,20,14,10,8,viewport)) return 140;
   auto sub=SurfaceView(logical).subview({2,2,4,4});
   Command clear(Operation::clear,sub); clear.color=9;
-  Command native(Operation::rectangle,SurfaceView(gpu));
-  if(!project_native_legacy_command(clear,SurfaceView(gpu),viewport,10,8,native))
+  Command scene(Operation::rectangle,SurfaceView(gpu));
+  if(!project_legacy_command(clear,SurfaceView(gpu),viewport,10,8,scene))
     return 141;
-  backend.execute(native);
+  backend.execute(scene);
   Command glyph(Operation::glyph,sub);
   glyph.area={1,1,2,2}; glyph.coverage={1,0,0,1}; glyph.color=0;
-  if(!project_native_legacy_command(glyph,SurfaceView(gpu),viewport,10,8,native))
+  if(!project_legacy_command(glyph,SurfaceView(gpu),viewport,10,8,scene))
     return 142;
-  backend.execute(native);
+  backend.execute(scene);
   const auto raw=backend.capture();
   for(int y=0;y<14;++y) for(int x=0;x<20;++x) {
     unsigned expected=x>=4&&x<12&&y>=3&&y<10?9:11;
@@ -802,12 +802,12 @@ static int native_logical_commands()
   return 0;
 }
 
-// Independent logical source/destination subviews alias one physical root.
-static int native_logical_source_commands()
+// Independent logical source/destination subviews alias one drawable root.
+static int scene_logical_source_commands()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
-  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),11);
   ff_gpu::RenderViewport viewport{};
@@ -815,20 +815,20 @@ static int native_logical_source_commands()
   auto src=SurfaceView(logical).subview({1,1,4,4});
   auto dst=SurfaceView(logical).subview({3,2,4,4});
   Command seed(Operation::rectangle,src); seed.area={1,1,1,1}; seed.color=7;
-  Command native(Operation::rectangle,SurfaceView(gpu));
-  if(!project_native_legacy_command(seed,SurfaceView(gpu),viewport,10,8,native)) return 145;
-  backend.execute(native);
+  Command scene(Operation::rectangle,SurfaceView(gpu));
+  if(!project_legacy_command(seed,SurfaceView(gpu),viewport,10,8,scene)) return 145;
+  backend.execute(scene);
   Command sampled(Operation::sampledEffect,dst);
   sampled.source=src; sampled.sourceArea={1,1,1,1}; sampled.area={0,0,2,2};
   sampled.lut.resize(256);
   for(int i=0;i<256;++i) sampled.lut[i]=static_cast<unsigned char>((i+31)&255);
-  if(!project_native_legacy_command(sampled,SurfaceView(gpu),viewport,10,8,native) ||
-     native.sourceArea.x!=5||native.sourceArea.y!=5) return 146;
-  backend.execute(native);
+  if(!project_legacy_command(sampled,SurfaceView(gpu),viewport,10,8,scene) ||
+     scene.sourceArea.x!=5||scene.sourceArea.y!=5) return 146;
+  backend.execute(scene);
   Command copy(Operation::copy,dst);
   copy.source=src; copy.sourceArea={1,1,2,2}; copy.area={1,2,2,2};
-  if(!project_native_legacy_command(copy,SurfaceView(gpu),viewport,10,8,native)) return 147;
-  backend.execute(native);
+  if(!project_legacy_command(copy,SurfaceView(gpu),viewport,10,8,scene)) return 147;
+  backend.execute(scene);
   const auto raw=backend.capture();
   auto prior=[](int x,int y) {
     if(x>=6&&x<10&&y>=4&&y<8) return 38;
@@ -849,29 +849,29 @@ static int logical_sprite_origin_projection()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
-  auto physical=std::make_shared<SurfaceStorage>(20,12,20,Role::visual);
+  auto drawable=std::make_shared<SurfaceStorage>(20,12,20,Role::gpu);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,12,0,0,20,12,10,8,viewport)) return 166;
   const auto sub=SurfaceView(logical).subview({2,2,5,4});
   Command sprite(Operation::sprite,sub);
   sprite.area={0,1,2,2};
-  sprite.logicalSpriteOrigin=true;
-  sprite.logicalX16=-16384; sprite.logicalY16=81920;
-  Command projected(Operation::rectangle,SurfaceView(physical));
-  if(!project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected)||
+  sprite.exactOrigin=true;
+  sprite.exactX16=-16384; sprite.exactY16=81920;
+  Command projected(Operation::rectangle,SurfaceView(drawable));
+  if(!project_legacy_command(sprite,SurfaceView(drawable),viewport,10,8,projected)||
      projected.x16!=229376||projected.y16!=319488||
-     projected.nativeW!=4||projected.nativeH!=3||
+     projected.drawW!=4||projected.drawH!=3||
      projected.area.w!=2||projected.area.h!=2||
      projected.clip.x!=4||projected.clip.y!=3||
      projected.clip.w!=10||projected.clip.h!=6||
-     projected.logicalSpriteOrigin||projected.logicalX16||projected.logicalY16)
+     projected.exactOrigin||projected.exactX16||projected.exactY16)
     return 167;
-  if(sprite.area.x!=0||sprite.area.y!=1||!sprite.logicalSpriteOrigin) return 168;
-  sprite.logicalSpriteOrigin=false;
-  if(!project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected)||
+  if(sprite.area.x!=0||sprite.area.y!=1||!sprite.exactOrigin) return 168;
+  sprite.exactOrigin=false;
+  if(!project_legacy_command(sprite,SurfaceView(drawable),viewport,10,8,projected)||
      projected.x16!=4*65536||projected.y16!=294912) return 169;
-  sprite.op=Operation::rectangle; sprite.logicalSpriteOrigin=true;
-  if(project_native_legacy_command(sprite,SurfaceView(physical),viewport,10,8,projected))
+  sprite.op=Operation::effect; sprite.exactOrigin=true;
+  if(project_legacy_command(sprite,SurfaceView(drawable),viewport,10,8,projected))
     return 170;
   return 0;
 }
@@ -880,56 +880,54 @@ static int logical_shadow_projection()
 {
   using namespace ff_render;
   auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::cpu);
-  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(20,16,20,Role::gpu);
   const auto root=SurfaceView(logical);
   Command c(Operation::sprite,root.subview({3,2,4,4}));
   c.source=root; c.mode=4; c.area={0,0,2,2};
-  c.logicalShadow=true; c.logicalShadowDx=-2; c.logicalShadowDy=1;
-  c.shadowOffset=8;
+  c.legacyShadow=true; c.legacyShadowDx=-2; c.legacyShadowDy=1;
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 149;
   Command out(Operation::rectangle,SurfaceView(gpu));
-  if(!project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)||
-     !out.nativeShadow||out.shadowDx!=-4||out.shadowDy!=2||out.shadowOffset!=0||
+  if(!project_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)||
+     !out.shadowDrawable||out.shadowDx!=-4||out.shadowDy!=2||
      out.x16!=6*65536||out.y16!=4*65536) return 150;
-  c.logicalShadow=false;
-  if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 151;
-  c.logicalShadow=true; c.shadowOffset=9;
-  if(project_native_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 152;
-  // Nonuniform fractional scale, including signed half ties. Keep the
-  // logical byte offset consistent with the explicit 2D displacement.
-  auto fractional=std::make_shared<SurfaceStorage>(17,12,17,Role::visual);
+  c.legacyShadow=false;
+  if(project_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 151;
+  c.legacyShadow=true; c.legacyShadowDx=11;
+  if(project_legacy_command(c,SurfaceView(gpu),viewport,10,8,out)) return 152;
+  // Nonuniform fractional scale, including signed half ties.
+  auto fractional=std::make_shared<SurfaceStorage>(17,12,17,Role::gpu);
   if(!ff_gpu::viewport_from_world(17,12,0,0,17,12,10,8,viewport)) return 164;
   for(int dx : {-3,-2,-1,0,1,2,3}) for(int dy : {-3,-1,0,1,3}) {
-    c.logicalShadowDx=dx; c.logicalShadowDy=dy; c.shadowOffset=dy*10+dx;
-    if(!project_native_legacy_command(c,SurfaceView(fractional),viewport,10,8,out)||
-       !out.nativeShadow||out.shadowDx!=int(std::floor(dx*17.0/10+0.5))||
+    c.legacyShadowDx=dx; c.legacyShadowDy=dy;
+    if(!project_legacy_command(c,SurfaceView(fractional),viewport,10,8,out)||
+       !out.shadowDrawable||out.shadowDx!=int(std::floor(dx*17.0/10+0.5))||
        out.shadowDy!=int(std::floor(dy*12.0/8+0.5))||
-       out.shadowOffset!=0||out.coordinates!=Coordinates::fractional16)
+       out.coordinates!=Coordinates::exact16)
       return 165;
   }
   return 0;
 }
 
-static int native_external_copy_commands()
+static int scene_external_copy_commands()
 {
   using namespace ff_render;
-  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
-  auto physical=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::gpu);
+  auto drawable=std::make_shared<SurfaceStorage>(20,16,20,Role::gpu);
   auto source=std::make_shared<SurfaceStorage>(4,3,6,Role::cpu);
   auto* bytes=source->cpuWrite();
   bytes[7]=0; bytes[8]=41; bytes[13]=42; bytes[14]=43;
   logical->gpuWritten();
-  const SurfaceView l(logical),p(physical);
+  const SurfaceView l(logical),p(drawable);
   GpuBackend gpu;
   gpu.begin(p,11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 160;
-  NativeCommandBackend native(l,p,gpu,viewport);
+  SceneCommandBackend scene(l,p,gpu,viewport);
   Command c(Operation::copy,l.subview({2,1,5,5}));
   c.source=SurfaceView(source).subview({1,1,2,2});
   c.sourceArea={0,0,2,2}; c.area={1,1,2,2}; c.transparent=0;
-  native.execute(c);
+  scene.execute(c);
   const auto raw=gpu.capture();
   for(int y=0;y<16;++y) for(int x=0;x<20;++x) {
     unsigned char expected=11;
@@ -944,12 +942,12 @@ static int native_external_copy_commands()
   return 0;
 }
 
-// Model the device's frame-boundary native target replacement. Logical
-// views survive a physical resize; the retired physical generation does not.
-static int native_resize_commands()
+// Model the device's frame-boundary scene target replacement. Logical
+// views survive a drawable resize; the retired drawable generation does not.
+static int scene_resize_commands()
 {
   using namespace ff_render;
-  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::gpu);
   logical->gpuWritten();
   const SurfaceView l(logical), nested=l.subview({2,1,4,4});
   const auto before=vd_gl_frame_transfers();
@@ -958,8 +956,8 @@ static int native_resize_commands()
   std::uint64_t retired_generation=0;
   for(int cycle=0;cycle<3;++cycle) {
     const int w=20+cycle*10,h=16+cycle*8;
-    SurfaceView physical(std::make_shared<SurfaceStorage>(w,h,w,Role::visual));
-    gpu.begin(physical,11);
+    SurfaceView drawable(std::make_shared<SurfaceStorage>(w,h,w,Role::gpu));
+    gpu.begin(drawable,11);
     const auto generation=vd_gl_scene_generation();
     if(retired.storage) {
       try { retired.validate(); return 184; } catch(const std::logic_error&) {}
@@ -970,17 +968,17 @@ static int native_resize_commands()
     // active scene or destroy its completed commands.
     if(vd_gl_scene_resize(w+1,h+1) || vd_gl_scene_resize(0,h) ||
        vd_gl_scene_generation()!=generation || !vd_gl_scene_active()) return 212;
-    physical.validate();
+    drawable.validate();
     ff_gpu::RenderViewport viewport{};
     if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,10,8,viewport)) return 186;
     {
-      NativeCommandBackend native(l,physical,gpu,viewport);
-      ScopedRenderTarget binding(l,physical,native);
+      SceneCommandBackend scene(l,drawable,gpu,viewport);
+      ScopedRenderTarget binding(l,drawable,scene);
       CpuBackend cpu;
       Command rect(Operation::rectangle,nested);
       rect.area={1,1,2,2}; rect.color=42;
       ScopedRenderTarget::execute(rect,cpu);
-      if(!ScopedRenderTarget::nativeOwns(nested)) return 187;
+      if(!ScopedRenderTarget::sceneOwns(nested)) return 187;
       const auto raw=ScopedRenderTarget::capture(l);
       if(raw.size()!=size_t(w)*h) return 188;
       const int k=cycle+2;
@@ -989,7 +987,7 @@ static int native_resize_commands()
           return 189;
     }
     gpu.end();
-    retired=physical;
+    retired=drawable;
     retired_generation=generation;
     // Keeping the existing drawable size must not retire another generation.
     if(!vd_gl_scene_resize(w,h) || vd_gl_scene_generation()!=generation ||
@@ -1006,27 +1004,27 @@ static int native_resize_commands()
   return 0;
 }
 
-static int native_scoped_commands()
+static int scene_scoped_commands()
 {
   using namespace ff_render;
-  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::visual);
-  auto physical=std::make_shared<SurfaceStorage>(20,16,20,Role::visual);
+  auto logical=std::make_shared<SurfaceStorage>(10,8,10,Role::gpu);
+  auto drawable=std::make_shared<SurfaceStorage>(20,16,20,Role::gpu);
   logical->gpuWritten();
-  const SurfaceView l(logical),p(physical);
+  const SurfaceView l(logical),p(drawable);
   GpuBackend gpu;
   gpu.begin(p,11);
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,20,16,10,8,viewport)) return 153;
-  // A top-left partial physical view is not a native framebuffer root.
+  // A top-left partial drawable view is not a scene framebuffer root.
   ff_gpu::RenderViewport partial{};
   if(!ff_gpu::viewport_from_world(20,16,0,0,10,8,10,8,partial)) return 193;
   try {
-    NativeCommandBackend rejected(l,p.subview({0,0,10,8}),gpu,partial);
+    SceneCommandBackend rejected(l,p.subview({0,0,10,8}),gpu,partial);
     return 194;
   } catch(const std::logic_error&) {}
-  NativeCommandBackend native(l,p,gpu,viewport);
+  SceneCommandBackend scene(l,p,gpu,viewport);
   {
-    ScopedRenderTarget binding(l,p,native);
+    ScopedRenderTarget binding(l,p,scene);
     CpuBackend cpu;
     Command c(Operation::rectangle,l.subview({2,1,4,4}));
     c.area={1,1,2,2}; c.color=42;
@@ -1042,8 +1040,8 @@ static int native_scoped_commands()
     Command sprite(Operation::sprite,nested);
     sprite.asset=0x6fff4200; sprite.revision=1; sprite.artworkType=0x100;
     sprite.rows=2; sprite.scale=2; sprite.area={-1,0,4,4};
-    sprite.logicalSpriteOrigin=true;
-    sprite.logicalX16=-49152; sprite.logicalY16=-16384;
+    sprite.exactOrigin=true;
+    sprite.exactX16=-49152; sprite.exactY16=-16384;
     sprite.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
     for(int flip : {0,2}) {
       Command reset(Operation::clear,l);
@@ -1087,7 +1085,7 @@ static int mixed_commands()
 {
   using namespace ff_render;
   auto cpu=std::make_shared<SurfaceStorage>(17,19,23);
-  auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::gpu);
   CpuBackend reference;
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),29);
@@ -1176,7 +1174,7 @@ static int shadow_commands()
   using namespace ff_render;
   constexpr int w=16,h=16;
   auto cpu=std::make_shared<SurfaceStorage>(w,h,w);
-  auto gpu=std::make_shared<SurfaceStorage>(w,h,w,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(w,h,w,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),0);
   for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
@@ -1191,7 +1189,7 @@ static int shadow_commands()
                      7,0,1,0,0,0,251,255,4,255,255};
   shadow.area={3,3,10,4};
   for(int offset : {-17,-1,1,17}) for(int mirror : {0,2}) {
-    shadow.shadowOffset=offset; shadow.mirror=mirror;
+    shadow.legacyShadow=true; shadow.legacyShadowDx=offset%w; shadow.legacyShadowDy=offset/w; shadow.mirror=mirror;
     auto* bytes=cpu->cpuWrite();
     rle={3,3,10,4,mirror,4,shadow.definition.data(),w,h,w,bytes};
     _uniput_scaled(4,reinterpret_cast<intptr_t>(bytes)+offset,2,2);
@@ -1200,14 +1198,20 @@ static int shadow_commands()
     auto actual=backend.capture();
     if(!std::equal(actual.begin(),actual.end(),cpu->cpuRead())) return 44;
   }
-  backend.end();
+  // A raw byte offset could wrap to zero if the row delta were not checked first.
+  shadow.legacyShadowDx=0;
+  shadow.legacyShadowDy=std::numeric_limits<int64_t>::min();
+  try {
+    backend.execute(shadow);
+    return 249;
+  } catch(const std::logic_error&) {}
   return 0;
 }
 
 static int ownership_commands()
 {
   using namespace ff_render;
-  auto storage=std::make_shared<SurfaceStorage>(7,5,7,Role::visual);
+  auto storage=std::make_shared<SurfaceStorage>(7,5,7,Role::gpu);
   auto root=SurfaceView(storage);
   GpuBackend backend;
   backend.begin(root,9);
@@ -1216,7 +1220,7 @@ static int ownership_commands()
     const auto generation=storage->generation();
     const auto scene=vd_gl_scene_generation();
     GpuBackend contender;
-    auto other=std::make_shared<SurfaceStorage>(9,7,9,Role::visual);
+    auto other=std::make_shared<SurfaceStorage>(9,7,9,Role::gpu);
     try { contender.begin(root,0); return 71; } catch(const std::logic_error&) {}
     try { contender.begin(SurfaceView(other),0); return 72; } catch(const std::logic_error&) {}
     if(storage->generation()!=generation || vd_gl_scene_generation()!=scene ||
@@ -1243,7 +1247,7 @@ static int external_copy_commands()
   using namespace ff_render;
   auto src=std::make_shared<SurfaceStorage>(11,9,15);
   auto cpu=std::make_shared<SurfaceStorage>(17,13,21);
-  auto gpu=std::make_shared<SurfaceStorage>(17,13,21,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(17,13,21,Role::gpu);
   for(int y=0;y<9;++y) for(int x=0;x<15;++x)
     src->cpuWrite()[y*15+x]=static_cast<uint8_t>((x+3*y)%13);
   CpuBackend reference;
@@ -1284,7 +1288,7 @@ static int glyph_commands()
 {
   using namespace ff_render;
   auto cpu=std::make_shared<SurfaceStorage>(41,39,45);
-  auto gpu=std::make_shared<SurfaceStorage>(41,39,45,Role::visual);
+  auto gpu=std::make_shared<SurfaceStorage>(41,39,45,Role::gpu);
   GpuBackend backend;
   backend.begin(SurfaceView(gpu),99);
   for(int y=0;y<39;++y) std::memset(cpu->cpuWrite()+y*45,99,41);
@@ -1314,7 +1318,7 @@ static int sampled_effect_commands()
 {
   using namespace ff_render;
   SurfaceView cpuRoot(std::make_shared<SurfaceStorage>(13,11,17));
-  SurfaceView gpuRoot(std::make_shared<SurfaceStorage>(13,11,13,Role::visual));
+  SurfaceView gpuRoot(std::make_shared<SurfaceStorage>(13,11,13,Role::gpu));
   CpuBackend cpu;
   GpuBackend gpu;
   gpu.begin(gpuRoot,19);
@@ -1349,7 +1353,7 @@ static int sampled_effect_commands()
 static int capture_commands()
 {
   using namespace ff_render;
-  auto storage=std::make_shared<SurfaceStorage>(13,11,17,Role::visual);
+  auto storage=std::make_shared<SurfaceStorage>(13,11,17,Role::gpu);
   GpuBackend backend;
   auto root=SurfaceView(storage);
   const auto before=vd_gl_frame_transfers();
@@ -1682,7 +1686,7 @@ static int context_recreation(SDL_Window* window)
   using namespace ff_render;
   const unsigned char def[]={7,0,1,0,0,0,1,0,17,255,255};
   for(int cycle=0;cycle<3;++cycle) {
-    auto old=std::make_shared<SurfaceStorage>(7,5,7,Role::visual);
+    auto old=std::make_shared<SurfaceStorage>(7,5,7,Role::gpu);
     GpuBackend backend;
     backend.begin(SurfaceView(old),29);
     const auto stale=SurfaceView(old);
@@ -1703,7 +1707,7 @@ static int context_recreation(SDL_Window* window)
     try { backend.capture(); return 104; } catch(const std::logic_error&) {}
     if(old->valid()) return 105;
     try { stale.validate(); return 106; } catch(const std::logic_error&) {}
-    auto fresh=std::make_shared<SurfaceStorage>(9,7,9,Role::visual);
+    auto fresh=std::make_shared<SurfaceStorage>(9,7,9,Role::gpu);
     backend.begin(SurfaceView(fresh),31);
     const unsigned char next[]={7,0,1,0,0,0,1,0,42,255,255};
     texture=vd_gl_asset_texture(0x7ffff000,1,next,sizeof(next),1,1);
@@ -1750,27 +1754,27 @@ int main(int argc, char** argv)
     bool software=false;
     for (const char* name : {"llvmpipe","softpipe","swrast","swiftshader","software","basic render"})
       if (driver.find(name)!=std::string::npos) software=true;
-    if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
+    if (software) std::cerr<<"Software GL implementation; not drawable GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_relative_motion(); if(result) std::cerr<<"native_relative_motion failed: "<<result<<"\n"; }
-    if (!result) { result=native_parallax_layers(); if(result) std::cerr<<"native_parallax_layers failed: "<<result<<"\n"; }
-    if (!result) { result=native_parallax_boundary_coverage(); if(result) std::cerr<<"native_parallax_boundary_coverage failed: "<<result<<"\n"; }
-    if (!result) { result=native_weather_commands(); if(result) std::cerr<<"native_weather_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_terrain_seams(); if(result) std::cerr<<"native_terrain_seams failed: "<<result<<"\n"; }
-    if (!result) { result=native_rectangle_commands(); if(result) std::cerr<<"native_rectangle_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_glyph_commands(); if(result) std::cerr<<"native_glyph_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_sampled_commands(); if(result) std::cerr<<"native_sampled_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_copy_commands(); if(result) std::cerr<<"native_copy_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_resize_commands(); if(result) std::cerr<<"native_resize_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_scoped_commands(); if(result) std::cerr<<"native_scoped_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_target_commands(); if(result) std::cerr<<"scene_target_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_sprite_commands(); if(result) std::cerr<<"scene_sprite_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_fractional_effect_commands(); if(result) std::cerr<<"scene_fractional_effect_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_relative_motion(); if(result) std::cerr<<"scene_relative_motion failed: "<<result<<"\n"; }
+    if (!result) { result=scene_parallax_layers(); if(result) std::cerr<<"scene_parallax_layers failed: "<<result<<"\n"; }
+    if (!result) { result=scene_parallax_boundary_coverage(); if(result) std::cerr<<"scene_parallax_boundary_coverage failed: "<<result<<"\n"; }
+    if (!result) { result=scene_weather_commands(); if(result) std::cerr<<"scene_weather_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_terrain_seams(); if(result) std::cerr<<"scene_terrain_seams failed: "<<result<<"\n"; }
+    if (!result) { result=scene_rectangle_commands(); if(result) std::cerr<<"scene_rectangle_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_glyph_commands(); if(result) std::cerr<<"scene_glyph_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_sampled_commands(); if(result) std::cerr<<"scene_sampled_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_copy_commands(); if(result) std::cerr<<"scene_copy_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_shadow_commands(); if(result) std::cerr<<"scene_shadow_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_logical_commands(); if(result) std::cerr<<"scene_logical_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_logical_source_commands(); if(result) std::cerr<<"scene_logical_source_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_external_copy_commands(); if(result) std::cerr<<"scene_external_copy_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_resize_commands(); if(result) std::cerr<<"scene_resize_commands failed: "<<result<<"\n"; }
+    if (!result) { result=scene_scoped_commands(); if(result) std::cerr<<"scene_scoped_commands failed: "<<result<<"\n"; }
     if (!result) { result=logical_sprite_origin_projection(); if(result) std::cerr<<"logical_sprite_origin_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }

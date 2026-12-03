@@ -69,16 +69,16 @@ static RECT          mouse_rect;   // the picture's area in the window, as last 
 // one-pixel blend. The SDL renderer fallback keeps its fill_texture for that.
 static SDL_Texture  *fill_texture;  // the whole multiple, scaled down to the window
 static int           fill_w, fill_h;
-// The game draws on the GPU (1sp_gl.cpp, the native GPU scene) whenever a GL context is available.
+// The game draws on the GPU (1sp_gl.cpp, the scene GPU scene) whenever a GL context is available.
 // A GL that can't start (context, shaders) falls back to the CPU framebuffer and the SDL renderer
 // by itself; headless runs use the CPU framebuffer too.
 static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
 static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
 static ff_render::SurfaceView indexed_root;
-static ff_render::SurfaceView native_root;
-static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
+static ff_render::SurfaceView scene_root;
+static std::unique_ptr<ff_render::SceneCommandBackend> scene_backend;
 static bool gpu_scene=false;
-static bool native_indexed() { return gpu_scene; }
+static bool scene_indexed() { return gpu_scene; }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -110,9 +110,9 @@ static void check_browser_gl_loss(const char* boundary)
   MESSAGE("WebGL loss outside recovery boundary: %s", (char*)boundary);
   vd_gl_quit_lost();
   indexed_binding.reset();
-  native_backend.reset();
+  scene_backend.reset();
   indexed_backend.reset();
-  if(native_root.storage && indexed_root.storage)
+  if(scene_root.storage && indexed_root.storage)
     indexed_root.storage->invalidateGpu();
   gl_on=0;
   throw std::logic_error("WebGL context lost; restart required");
@@ -299,7 +299,7 @@ static void output_size (int *w, int *h)
 
 // Rebuild only at screen acquisition, never while presenting a completed
 // command stream. Minimized windows keep the last valid target.
-static bool refresh_native_target(int picture_w,int picture_h)
+static bool refresh_scene_target(int picture_w,int picture_h)
 {
   int dw,dh,sharp;
   SDL_Rect dst;
@@ -309,29 +309,29 @@ static bool refresh_native_target(int picture_w,int picture_h)
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
                                   screen_sx,screen_sy,viewport)) return false;
-  if(native_root.storage && native_root.rect.w==dst.w && native_root.rect.h==dst.h)
+  if(scene_root.storage && scene_root.rect.w==dst.w && scene_root.rect.h==dst.h)
     return true;
-  // Preserve the logical token and its views; retire the physical generation
+  // Preserve the logical token and its views; retire the drawable generation
   // before allocating the replacement. No seed/readback on resize.
   indexed_binding.reset();
-  native_backend.reset();
-  const auto retired=native_root;
+  scene_backend.reset();
+  const auto retired=scene_root;
   const auto generation=vd_gl_scene_generation();
   const auto transfers=vd_gl_frame_transfers();
   indexed_backend->end();
-  native_root=ff_render::SurfaceView();
-  native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-    dst.w,dst.h,dst.w,ff_render::Role::visual));
-  indexed_backend->begin(native_root,0);
+  scene_root=ff_render::SurfaceView();
+  scene_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+    dst.w,dst.h,dst.w,ff_render::Role::gpu));
+  indexed_backend->begin(scene_root,0);
   if(retired.storage && (retired.storage->valid() ||
        retired.generation==retired.storage->generation() || vd_gl_scene_generation()==generation ||
        !same_frame_transfers(transfers,vd_gl_frame_transfers())))
-    throw std::logic_error("native resize failed generation or transfer contract");
+    throw std::logic_error("scene resize failed generation or transfer contract");
   indexed_root.storage->gpuWritten();
-  native_backend=std::make_unique<ff_render::NativeCommandBackend>(
-    indexed_root,native_root,*indexed_backend,viewport);
+  scene_backend=std::make_unique<ff_render::SceneCommandBackend>(
+    indexed_root,scene_root,*indexed_backend,viewport);
   indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
-    indexed_root,native_root,*native_backend);
+    indexed_root,scene_root,*scene_backend);
   return true;
 }
 
@@ -339,7 +339,7 @@ static bool refresh_native_target(int picture_w,int picture_h)
 // arbitrary UI/partial-screen drawing or resume a lost command stream.
 static void vd_sdl_begin_gameplay_redraw()
 {
-  if(gl_loss_pending() && native_indexed()) {
+  if(gl_loss_pending() && scene_indexed()) {
     MESSAGE("CONTEXTTRACE lost");
     const unsigned loss_epoch=browser_gl_wait_for_restoration(10000u);
     if(!loss_epoch || vd_gl_context_lost())
@@ -350,7 +350,7 @@ static void vd_sdl_begin_gameplay_redraw()
     // Abandon old GL names first: ending the old backend must not touch the
     // restored context. The new scene is blank until the full redraw below.
     indexed_binding.reset();
-    native_backend.reset();
+    scene_backend.reset();
     MESSAGE("WebGL recovery: rebuilding presentation resources");
     if(!vd_gl_restore_presentation()) {
       MESSAGE("WebGL recovery: presentation rebuild failed: %s", (char*)vd_gl_scene_error());
@@ -358,14 +358,14 @@ static void vd_sdl_begin_gameplay_redraw()
     }
     indexed_backend.reset();
     indexed_root.storage->invalidateGpu();
-    native_root=ff_render::SurfaceView();
+    scene_root=ff_render::SurfaceView();
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-      picture_w,picture_h,picture_w,ff_render::Role::visual));
+      picture_w,picture_h,picture_w,ff_render::Role::gpu));
     indexed_backend=std::make_unique<ff_render::GpuBackend>();
     MESSAGE("WebGL recovery: rebuilding indexed drawable");
-    if(!refresh_native_target(picture_w,picture_h) ||
+    if(!refresh_scene_target(picture_w,picture_h) ||
        vd_gl_scene_generation()==old_generation)
-      throw std::logic_error("cannot rebuild native GPU scene after WebGL loss");
+      throw std::logic_error("cannot rebuild scene GPU scene after WebGL loss");
     const auto after=vd_gl_frame_transfers();
     if(!same_frame_transfers(after,transfers))
       throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");
@@ -399,18 +399,18 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   open_window();
-  if(native_indexed()&&(!gl_on||Video::headless))
+  if(scene_indexed()&&(!gl_on||Video::headless))
     throw std::logic_error("strict indexed renderer requires a GL drawable");
-  if(native_indexed()) {
+  if(scene_indexed()) {
     if(Video::mode_flag!=Spr::hires)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-      width,height,width,ff_render::Role::visual));
+      width,height,width,ff_render::Role::gpu));
     indexed_backend=std::make_unique<ff_render::GpuBackend>();
-    if(native_indexed()) {
-      if(!refresh_native_target(width,height))
-        throw std::logic_error("native indexed renderer requires positive drawable");
-      MESSAGE("native GPU scene active");
+    if(scene_indexed()) {
+      if(!refresh_scene_target(width,height))
+        throw std::logic_error("scene indexed renderer requires positive drawable");
+      MESSAGE("scene GPU scene active");
     } else {
       indexed_backend->begin(indexed_root,0);
       indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
@@ -420,7 +420,7 @@ void    VD_sdl::init(int x, int y)
   } else {
     screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   }
-  if(!native_indexed()&&gl_on&&!vd_gl_texture(x,y))
+  if(!scene_indexed()&&gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
@@ -428,7 +428,7 @@ void    VD_sdl::init(int x, int y)
     if(!sdl_texture)
       FAILURE2(Spr_error::ddraw_failure,"cannot create texture: %s",(char*)SDL_GetError());
   }
-  if(!native_indexed()) { texture_w=x; texture_h=y; }
+  if(!scene_indexed()) { texture_w=x; texture_h=y; }
   for (int i=0; i<256; i++)
     argb[i]=::argb(0,0,0);
 }
@@ -442,11 +442,11 @@ void    VD_sdl::quit(int changemode)
   const bool lost=gl_loss_pending();
   if(lost) vd_gl_quit_lost();
   indexed_binding.reset();
-  native_backend.reset();
+  scene_backend.reset();
   indexed_backend.reset();
-  if(native_root.storage) {
+  if(scene_root.storage) {
     indexed_root.storage->invalidateGpu();
-    native_root=ff_render::SurfaceView();
+    scene_root=ff_render::SurfaceView();
   }
   if(indexed_root.storage) {
     // End the owning pass before destroying its scene and mode-local caches.
@@ -526,10 +526,10 @@ Screen *VD_sdl::get_screen (int mode)
   check_browser_gl_loss("get_screen");
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
-  if(native_indexed()) {
+  if(scene_indexed()) {
     if(!gl_on || mode!=Spr::hires || Video::headless)
       throw std::logic_error("strict indexed renderer requires hires GL");
-    if(native_indexed()) refresh_native_target(width,height);
+    if(scene_indexed()) refresh_scene_target(width,height);
     if(!indexed_binding)
       throw std::logic_error("strict indexed renderer has no scene");
     last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
@@ -603,13 +603,13 @@ void    VD_sdl::present (void)
   SDL_Rect dst;
   bool indexed_submitted=false;
   const auto picture=last_screen.render_view();
-  const bool indexed=ff_render::ScopedRenderTarget::owns(picture);
+  const bool indexed=ff_render::ScopedRenderTarget::gpuOwns(picture);
   const unsigned char* frame=screen_buf;
   if(!indexed) ensure_picture_texture(width,height);
   if(gl_on)  // The upload, then the shader looks up the palette and scales.
   {
     if(!indexed) {
-      if(native_indexed()||!frame)
+      if(scene_indexed()||!frame)
         throw std::logic_error("strict indexed presentation requires GPU scene");
       vd_gl_upload(frame,argb);
     }
@@ -618,16 +618,16 @@ void    VD_sdl::present (void)
     output_size(&out_w,&out_h);
     // A minimized drawable cannot be laid out or presented. Still yield
     // to the browser: skipping the swap must not skip its frame pacing.
-    if(native_root.storage && (out_w<=0||out_h<=0)) {
+    if(scene_root.storage && (out_w<=0||out_h<=0)) {
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
       browser_next_frame();
       return;
     }
     layout(width,height,out_w,out_h,&dst,&sharp);
     // A resize between screen acquisition and presentation is deferred to
-    // the next acquisition; never scale or destroy the completed native frame.
-    if(native_root.storage &&
-       (dst.w!=native_root.rect.w||dst.h!=native_root.rect.h)) {
+    // the next acquisition; never scale or destroy the completed scene frame.
+    if(scene_root.storage &&
+       (dst.w!=scene_root.rect.w||dst.h!=scene_root.rect.h)) {
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
       browser_next_frame();
       return;
@@ -739,7 +739,7 @@ void    VD_sdl::present (void)
   if(indexed_submitted) {
     // A loss during the browser wait invalidates this submission. Leave the
     // sticky flag for the next full gameplay redraw; never certify this frame.
-    if(gameplay_redraw && native_indexed() && gl_loss_pending())
+    if(gameplay_redraw && scene_indexed() && gl_loss_pending())
       return;
     check_browser_gl_loss("present-after");
     if(gameplay_redraw && context_redraw_pending) {
@@ -776,11 +776,11 @@ void    VD_sdl::dump_frame (void)
       return;
     next_shot=now+Video::shot_interval;
   }
-  const int capture_w=native_root.storage?native_root.rect.w:width;
-  const int capture_h=native_root.storage?native_root.rect.h:height;
+  const int capture_w=scene_root.storage?scene_root.rect.w:width;
+  const int capture_h=scene_root.storage?scene_root.rect.h:height;
   std::vector<uint8_t> captured;
   const unsigned char* frame=screen_buf;
-  if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
+  if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
     captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
     if(captured.size()!=size_t(capture_w)*capture_h)
       throw std::logic_error("GPU frame capture size mismatch");
@@ -829,7 +829,7 @@ void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
   check_browser_gl_loss("clear_screen");
-  if(ff_render::ScopedRenderTarget::owns(last_screen.render_view())) {
+  if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
     ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
     ff_render::executeScreenCommand(clear);
   } else if(screen_buf)

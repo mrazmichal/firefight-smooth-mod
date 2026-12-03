@@ -18,7 +18,7 @@ void ff_render::executeLegacySprite(const Command& c)
 {
   const auto& d=c.destination;
   d.validate();
-  if(c.coordinates!=Coordinates::parity || c.mode<0 || c.mode>6 || c.mode==4 ||
+  if(c.coordinates!=Coordinates::legacy || c.mode<0 || c.mode>6 || c.mode==4 ||
      c.scale<1 || c.rows<0 || c.definition.size()<2 ||
      c.clip.x!=0 || c.clip.y!=0 || c.clip.w!=d.rect.w || c.clip.h!=d.rect.h)
     throw std::logic_error("unsupported legacy sprite command");

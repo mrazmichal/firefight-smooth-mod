@@ -72,11 +72,11 @@ inline bool shcopy_spans(const std::uint8_t* data, std::size_t size,
   out.swap(spans);
   return true;
 }
-// Native shadow traversal: preserve the legacy distinction between a fill
+// Scene shadow traversal: preserve the legacy distinction between a fill
 // run (row-major rectangle) and literal texels (each texel rectangle first).
-// Translation is an explicit physical x/y offset, not a legacy byte address.
+// Translation is an explicit drawable x/y offset, not a legacy byte address.
 // Validate all source pixels before exposing any ordered writes.
-inline bool native_shcopy_spans(const std::uint8_t* data,std::size_t size,
+inline bool scene_shcopy_spans(const std::uint8_t* data,std::size_t size,
     int width,int height,double x,double y,double w,double h,bool mirror,
     int root_w,int root_h,int clip_x,int clip_y,int clip_w,int clip_h,
     int source_dx,int source_dy,std::vector<CopySpan>& out)

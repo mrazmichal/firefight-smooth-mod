@@ -2,7 +2,7 @@
 #define _1SP_H_INCLUDED
 
 #include "1sp_render.h"
-#include "1sp_visual_phase.h"
+#include "1sp_exact_math.h"
 
 
 #ifndef EXCLUDE_LIBS
@@ -223,9 +223,9 @@ public:
   // Optional exact visual shift in real picture pixels, signed 16.16.
   bool fine_exact=false;
   int64_t fine_x16=0,fine_y16=0;
-  // Ground-lock camera (see ff_render::Command::snapCamera); only with fine_exact.
-  bool snap_cam=false;
-  int64_t snap_x16=0,snap_y16=0;
+  // Ground-lock camera (see ff_render::Command::groundLock); only with fine_exact.
+  bool ground_lock=false;
+  int64_t ground_x16=0,ground_y16=0;
 
   //----- inicjalizacje
   Screen () {}
@@ -235,7 +235,7 @@ public:
     { init (scr,x,y,sx,sy,type); }
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
   void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
-  // Native-only clipped picture-pixel view, including half-world-unit edges.
+  // Scene-only clipped picture-pixel view, including half-world-unit edges.
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje
@@ -256,7 +256,7 @@ public:
   template<class SetExact>
   void set_fine(int refx,int refy,int fx,int fy,SetExact set_exact)
   {
-    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && set_exact()) return;
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && set_exact()) return;
     set_fine(refx,refy,fx,fy);
   }
   void set_fine(int refx,int refy,int fx,int fy,int plane,
@@ -272,18 +272,18 @@ public:
                        VisualPosition visual_position)
   {
     long long x,y,cx,cy;
-    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && visual_position(x,y,cx,cy)) {
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && visual_position(x,y,cx,cy)) {
       const int s=scale();
-      set_fine_exact(refx,refy,fx,fy,
+      set_fine16(refx,refy,fx,fy,
         ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
         ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
-      set_snap_camera(cx*s,cy*s);  // ground lock: objects round like the ground
+      set_ground_lock(cx*s,cy*s);  // ground lock: objects round like the ground
     } else set_fine(refx,refy,fx,fy);
   }
-  void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
+  void set_fine16(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
                         int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)());
-  void set_snap_camera(int64_t x16,int64_t y16) { snap_cam=fine_exact; snap_x16=x16; snap_y16=y16; }
+  void set_ground_lock(int64_t x16,int64_t y16) { ground_lock=fine_exact; ground_x16=x16; ground_y16=y16; }
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
@@ -308,7 +308,7 @@ public:
   {
     const int ey=0;
     const double alpha=weather_fraction();
-    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && alpha<1.0) {
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && alpha<1.0) {
       const int block=convert(1);
       for(int i=0;i<count;++i) {
         const auto& p=particles[i];

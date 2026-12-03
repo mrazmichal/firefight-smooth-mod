@@ -1298,13 +1298,13 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   return ok;
 }
 
-int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
+int vd_gl_scene_shcopy_spans(const unsigned char* data,std::size_t size,
     int width,int height,double x,double y,double w,double h,bool mirror,
     int clip_x,int clip_y,int clip_w,int clip_h,int source_dx,int source_dy)
 {
   if(!scene_active) return 0;
   std::vector<ff_gpu::CopySpan> spans;
-  if(!ff_gpu::native_shcopy_spans(data,size,width,height,x,y,w,h,mirror,
+  if(!ff_gpu::scene_shcopy_spans(data,size,width,height,x,y,w,h,mirror,
        scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,source_dx,source_dy,spans)) return 0;
   if((!source_dx&&!source_dy)||spans.empty()) return 1;
   const unsigned mask=solid_mask();
@@ -1316,7 +1316,7 @@ int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
   return 1;
 }
 
-// Independent packed source, nearest index sampling in native geometry.
+// Independent packed source, nearest index sampling in scene geometry.
 int vd_gl_scene_copy_scaled(unsigned source,double x,double y,double w,double h,
                             int cx,int cy,int cw,int ch,int transparent)
 {

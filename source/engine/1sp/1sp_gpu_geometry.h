@@ -73,9 +73,9 @@ inline bool drawable_view(std::int64_t cx, std::int64_t cy,
   result={cx,cy,sx,sy,0,0};
   return true;
 }
-// Native target dimensions and presentation rectangle are distinct from the
+// Scene target dimensions and presentation rectangle are distinct from the
 // logical picture and its original artwork scale. Letterbox stays outside
-// the indexed target. The caller supplies the presentation layout in physical
+// the indexed target. The caller supplies the presentation layout in drawable
 // drawable pixels (never window points).
 struct RenderViewport {
   int drawable_w,drawable_h;
@@ -94,13 +94,13 @@ inline bool render_viewport(int drawable_w,int drawable_h,
   if(!ff_render::viewport_fits({x,y,w,h,0},drawable_w,drawable_h)||
      picture_w<=0||picture_h<=0||artwork_scale<=0) return false;
   // Hires artwork has two original texels per world unit; Screen::k
-  // expands the legacy picture but must not affect native projection.
+  // expands the legacy picture but must not affect scene projection.
   const double units=2.0*artwork_scale;
   out={drawable_w,drawable_h,x,y,w,h,picture_w/units,picture_h/units};
   return true;
 }
-// Map the legacy logical picture into the same physical destination used
-// by presentation. Keep the local native target origin at (0,0).
+// Map the legacy logical picture into the same drawable destination used
+// by presentation. Keep the local scene target origin at (0,0).
 // A minimized drawable has no renderable viewport.
 inline bool viewport_from_world(int drawable_w,int drawable_h,
                                 int x,int y,int w,int h,
@@ -111,8 +111,8 @@ inline bool viewport_from_world(int drawable_w,int drawable_h,
   out={drawable_w,drawable_h,x,y,w,h,double(world_w),double(world_h)};
   return true;
 }
-// Native sprite geometry: position is world 16.16, extent is in world units,
-// not CPU framebuffer pixels. Clipping is a separate physical scissor; never
+// Scene sprite geometry: position is world 16.16, extent is in world units,
+// not CPU framebuffer pixels. Clipping is a separate drawable scissor; never
 // shrink the projected quad (that would change the artwork sampling phase).
 struct DrawableQuad { double x,y,w,h; };
 inline bool project_quad(const ViewTransform& view,std::int64_t x16,std::int64_t y16,
@@ -128,7 +128,7 @@ inline bool project_quad(const ViewTransform& view,std::int64_t x16,std::int64_t
   out={p.x,flip_y?p.y+h:p.y,w,flip_y?-h:h};
   return true;
 }
-// Top-left, half-open logical clip mapped to a physical pixel-center scissor.
+// Top-left, half-open logical clip mapped to a drawable pixel-center scissor.
 // Adjacent clips share the same rounded boundary. Clamp before converting to
 // integers, including for very large finite offscreen coordinates.
 inline bool drawable_scissor(int target_w,int target_h,double left,double top,
@@ -146,14 +146,14 @@ inline bool drawable_scissor(int target_w,int target_h,double left,double top,
   return true;
 }
 // Encode a projected sprite for the canonical fractional16 command.
-// The artwork extent remains independent of the physical raster extent.
+// The artwork extent remains independent of the drawable raster extent.
 // Offsets are in original hires texels, not scaled legacy pixels.
-struct NativeSpriteGeometry {
+struct SceneSpriteGeometry {
   std::int64_t x16,y16;
   double w,h;
-  CopyBounds clip; // top-left physical coordinates, unlike GL scissor
+  CopyBounds clip; // top-left drawable coordinates, unlike GL scissor
 };
-inline bool physical_fixed16(double p,std::int64_t& out)
+inline bool drawable_fixed16(double p,std::int64_t& out)
 {
   const double scaled=std::round(p*65536.0);
   // 2^63 is exactly representable; INT64_MAX rounded to double is not.
@@ -162,11 +162,11 @@ inline bool physical_fixed16(double p,std::int64_t& out)
   out=static_cast<std::int64_t>(scaled);
   return true;
 }
-inline bool native_sprite_geometry(const RenderViewport& viewport,
+inline bool scene_sprite_geometry(const RenderViewport& viewport,
                     std::int64_t x,std::int64_t y,std::int64_t cx,std::int64_t cy,
                     int offset_x,int offset_y,int texels_w,int texels_h,
                     double left,double top,double right,double bottom,
-                    NativeSpriteGeometry& out)
+                    SceneSpriteGeometry& out)
 {
   ViewTransform view{};
   if(!viewport.transform(cx,cy,view)||texels_w<=0||texels_h<=0) return false;
@@ -176,8 +176,8 @@ inline bool native_sprite_geometry(const RenderViewport& viewport,
   view.origin_y=offset_y*0.5*view.pixels_per_unit_y;
   DrawableQuad quad{};
   if(!project_quad(view,x,y,texels_w*0.5,texels_h*0.5,false,quad)) return false;
-  NativeSpriteGeometry next{};
-  if(!physical_fixed16(quad.x,next.x16)||!physical_fixed16(quad.y,next.y16)) return false;
+  SceneSpriteGeometry next{};
+  if(!drawable_fixed16(quad.x,next.x16)||!drawable_fixed16(quad.y,next.y16)) return false;
   CopyBounds scissor{};
   if(!drawable_scissor(viewport.w,viewport.h,left*view.pixels_per_unit_x,
       top*view.pixels_per_unit_y,right*view.pixels_per_unit_x,

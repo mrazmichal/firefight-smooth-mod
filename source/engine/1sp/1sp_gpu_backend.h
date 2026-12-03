@@ -4,18 +4,18 @@
 #include "1sp_gl.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_viewport.h"
-#include "1sp_visual_phase.h"
+#include "1sp_exact_math.h"
 #include <string>
 #include <cmath>
 
 namespace ff_render {
-// Apply projected geometry only to a full native root. Keep the original
+// Apply projected geometry only to a full scene root. Keep the original
 // artwork dimensions and all asset/effect fields for the decoder.
-inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport& viewport,
-                                         const ff_gpu::NativeSpriteGeometry& g)
+inline bool apply_scene_sprite_geometry(Command& c,const ff_gpu::RenderViewport& viewport,
+                                         const ff_gpu::SceneSpriteGeometry& g)
 {
-  if((c.op!=Operation::sprite && c.op!=Operation::glyph) || c.coordinates!=Coordinates::parity ||
-     (c.op==Operation::sprite && c.mode==4 && !c.nativeShadow) ||
+  if((c.op!=Operation::sprite && c.op!=Operation::glyph) || c.coordinates!=Coordinates::legacy ||
+     (c.op==Operation::sprite && c.mode==4 && !c.shadowDrawable) ||
      !c.destination.storage || c.destination.rect.x || c.destination.rect.y ||
      c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
      c.destination.storage->bounds().w!=viewport.w ||
@@ -23,20 +23,20 @@ inline bool apply_native_sprite_geometry(Command& c,const ff_gpu::RenderViewport
      !std::isfinite(g.w)||!std::isfinite(g.h)||g.w<=0||g.h<=0 ||
      !contains({0,0,viewport.w,viewport.h},{g.clip.x,g.clip.y,g.clip.w,g.clip.h})) return false;
   c.destination.validate();
-  c.coordinates=Coordinates::fractional16;
-  c.x16=g.x16; c.y16=g.y16; c.nativeW=g.w; c.nativeH=g.h;
+  c.coordinates=Coordinates::exact16;
+  c.x16=g.x16; c.y16=g.y16; c.drawW=g.w; c.drawH=g.h;
   c.clip={g.clip.x,g.clip.y,g.clip.w,g.clip.h};
   return true;
 }
 
-// Convert logical rectangle coverage to physical pixel-center coverage.
+// Convert logical rectangle coverage to drawable pixel-center coverage.
 // Unlike sprites, solid fills have no sampling phase to retain. Keep the
 // command in parity coordinates because the resulting rectangle is integral.
-inline bool project_native_rectangle(Command& c,const ff_gpu::RenderViewport& viewport,
+inline bool project_rectangle(Command& c,const ff_gpu::RenderViewport& viewport,
                                      double left,double top,double right,double bottom)
 {
   if((c.op!=Operation::rectangle && c.op!=Operation::effect) ||
-     c.coordinates!=Coordinates::parity || !c.destination.storage ||
+     c.coordinates!=Coordinates::legacy || !c.destination.storage ||
      c.destination.rect.x || c.destination.rect.y ||
      c.destination.rect.w!=viewport.w || c.destination.rect.h!=viewport.h ||
      c.destination.storage->bounds().w!=viewport.w ||
@@ -54,12 +54,12 @@ inline bool project_native_rectangle(Command& c,const ff_gpu::RenderViewport& vi
 }
 
 // The sampled LUT reads one index before writing the destination. Map the
-// logical sample point to its containing physical pixel, never a CPU readback.
-// Reject samples outside the native root rather than clamping to another color.
-inline bool project_native_sampled_effect(Command& c,const ff_gpu::RenderViewport& viewport,
+// logical sample point to its containing drawable pixel, never a CPU readback.
+// Reject samples outside the scene root rather than clamping to another color.
+inline bool project_sampled_effect(Command& c,const ff_gpu::RenderViewport& viewport,
        double left,double top,double right,double bottom,double sample_x,double sample_y)
 {
-  if(c.op!=Operation::sampledEffect || c.coordinates!=Coordinates::parity ||
+  if(c.op!=Operation::sampledEffect || c.coordinates!=Coordinates::legacy ||
      !c.destination.storage || !c.source.aliases(c.destination) ||
      c.source.rect.x || c.source.rect.y ||
      c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
@@ -72,20 +72,20 @@ inline bool project_native_sampled_effect(Command& c,const ff_gpu::RenderViewpor
      sx>=viewport.w||sy>=viewport.h) return false;
   // Use the same rectangle projection without mutating the input on failure.
   Command projected(Operation::rectangle,c.destination);
-  if(!project_native_rectangle(projected,viewport,left,top,right,bottom)) return false;
+  if(!project_rectangle(projected,viewport,left,top,right,bottom)) return false;
   c.area=projected.area; c.clip=projected.clip;
   c.sourceArea={int(std::floor(sx)),int(std::floor(sy)),1,1};
   return true;
 }
 
-// Same-root copies in native pixels retain snapshot/row ordering.
+// Same-root copies in scene pixels retain snapshot/row ordering.
 // A destination pixel center i+0.5 samples floor(i+0.5+translation).
 // For pure translation this is a constant integer source displacement;
 // exact half ties select the increasing top-left source coordinate.
-inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewport,
+inline bool project_copy(Command& c,const ff_gpu::RenderViewport& viewport,
        double sx,double sy,double dx,double dy,double w,double h)
 {
-  if(c.op!=Operation::copy || c.coordinates!=Coordinates::parity ||
+  if(c.op!=Operation::copy || c.coordinates!=Coordinates::legacy ||
      !c.destination.storage || !c.source.aliases(c.destination) ||
      c.source.rect.x || c.source.rect.y ||
      c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
@@ -97,11 +97,11 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
   const double tx=(sx-dx)*view.pixels_per_unit_x;
   const double ty=(sy-dy)*view.pixels_per_unit_y;
   if(!std::isfinite(tx)||!std::isfinite(ty)) return false;
-  // Same rule R as sprites (pixel centre): round to the nearest physical pixel.
+  // Same rule R as sprites (pixel centre): round to the nearest drawable pixel.
   const double ix=std::floor(tx+0.5),iy=std::floor(ty+0.5);
   if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
   Command projected(Operation::rectangle,c.destination);
-  if(!project_native_rectangle(projected,viewport,dx,dy,dx+w,dy+h)) return false;
+  if(!project_rectangle(projected,viewport,dx,dy,dx+w,dy+h)) return false;
   // Clip destination and source together without changing translation.
   const auto a=projected.area;
   const int64_t l=std::max<int64_t>(a.x,-int64_t(ix));
@@ -118,20 +118,20 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
   return true;
 }
 
-// Translate a canonical legacy-picture command to a separate physical root.
+// Translate a canonical legacy-picture command to a separate drawable root.
 // Source/destination subviews are expressed in root-local legacy pixels.
 // The caller owns both roots and must keep the logical root out of CPU paths.
 // Unsupported commands fail explicitly; never dispatch to a CPU fallback.
-inline bool project_native_legacy_command(const Command& logical,
-    const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
+inline bool project_legacy_command(const Command& logical,
+    const SurfaceView& drawable,const ff_gpu::RenderViewport& viewport,
     int picture_w,int picture_h,Command& out)
 {
   if(picture_w<=0||picture_h<=0||!logical.destination.storage||
-     !physical.storage||logical.coordinates!=Coordinates::parity||
-     physical.rect.x||physical.rect.y||
-     physical.rect.w!=viewport.w||physical.rect.h!=viewport.h||
-     logical.destination.aliases(physical)) return false;
-  logical.destination.validate(); physical.validate();
+     !drawable.storage||logical.coordinates!=Coordinates::legacy||
+     drawable.rect.x||drawable.rect.y||
+     drawable.rect.w!=viewport.w||drawable.rect.h!=viewport.h||
+     logical.destination.aliases(drawable)) return false;
+  logical.destination.validate(); drawable.validate();
   const auto bounds=logical.destination.storage->bounds();
   if(bounds.w!=picture_w||bounds.h!=picture_h) return false;
   const auto d=logical.destination.rect;
@@ -142,60 +142,60 @@ inline bool project_native_legacy_command(const Command& logical,
                         viewport.w,viewport.h);
   };
   Command c=logical;
-  c.destination=physical;
-  if(logical.source.aliases(logical.destination)) c.source=physical;
+  c.destination=drawable;
+  if(logical.source.aliases(logical.destination)) c.source=drawable;
   const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
   if(a.w<0||a.h<0) return false;
-  if(logical.logicalSpriteOrigin && logical.op!=Operation::sprite) return false;
-  if(logical.logicalRectangleOrigin && logical.op!=Operation::rectangle) return false;
-  const bool exactOrigin=logical.logicalSpriteOrigin||logical.logicalRectangleOrigin;
-  auto physicalQuad=[&](NativeQuad& q) {
+  if(logical.exactOrigin && logical.op!=Operation::sprite &&
+     logical.op!=Operation::rectangle) return false;
+  const bool exactOrigin=logical.exactOrigin;
+  auto drawableQuad=[&](SceneQuad& q) {
     constexpr int64_t limit=int64_t(2147483647)*65536;
     const int64_t ox=int64_t(d.x)*65536,oy=int64_t(d.y)*65536;
-    const int64_t x=exactOrigin?logical.logicalX16:int64_t(a.x)*65536;
-    const int64_t y=exactOrigin?logical.logicalY16:int64_t(a.y)*65536;
+    const int64_t x=exactOrigin?logical.exactX16:int64_t(a.x)*65536;
+    const int64_t y=exactOrigin?logical.exactY16:int64_t(a.y)*65536;
     const int64_t w=int64_t(a.w)*65536,h=int64_t(a.h)*65536;
     if(x < -limit || x>limit || y < -limit || y>limit ||
        w>limit || h>limit || picture_w>32767 || picture_h>32767 ||
        viewport.w<=0 || viewport.h<=0 || viewport.w>32767 || viewport.h>32767)
       return false;
     q=mappedQuad(x+ox,y+oy,w,h);
-    if(logical.snapCamera) {
-      q.x+=snap_correction([&](int64_t e){return mappedQuad(e,0,0,0).x;},x+ox,logical.snapX16);
-      q.y+=snap_correction([&](int64_t e){return mappedQuad(0,e,0,0).y;},y+oy,logical.snapY16);
+    if(logical.groundLock) {
+      q.x+=snap_correction([&](int64_t e){return mappedQuad(e,0,0,0).x;},x+ox,logical.groundLock->first);
+      q.y+=snap_correction([&](int64_t e){return mappedQuad(0,e,0,0).y;},y+oy,logical.groundLock->second);
     }
     return true;
   };
   const auto clip=logical.clip;
   if(!contains({0,0,d.w,d.h},clip)) return false;
-  auto pixelRect=[&](const NativeQuad& q) {
+  auto pixelRect=[&](const SceneQuad& q) {
     const int l=fixed_pixel_edge(q.x,viewport.w);
     const int t=fixed_pixel_edge(q.y,viewport.h);
     const int r=fixed_pixel_edge(q.x+q.w,viewport.w);
     const int b=fixed_pixel_edge(q.y+q.h,viewport.h);
     return Rect{l,t,r-l,b-t};
   };
-  auto physicalClip=[&]() {
+  auto drawableClip=[&]() {
     return pixelRect(mappedQuad((int64_t(d.x)+clip.x)*65536,
       (int64_t(d.y)+clip.y)*65536,int64_t(clip.w)*65536,
       int64_t(clip.h)*65536));
   };
   // Validate the common bounded projection once, before projecting any clip.
-  NativeQuad quad{};
-  if(!physicalQuad(quad)) return false;
+  SceneQuad quad{};
+  if(!drawableQuad(quad)) return false;
   if(logical.op==Operation::rectangle||logical.op==Operation::clear||
      logical.op==Operation::effect) {
-    if(!logical.logicalRectangleOrigin && !contains(clip,a)) return false;
+    if(!logical.exactOrigin && !contains(clip,a)) return false;
     if(c.op==Operation::clear) c.op=Operation::rectangle;
     c.area=pixelRect(quad);
-    if(logical.logicalRectangleOrigin) {
-      const auto sc=physicalClip();
+    if(logical.exactOrigin) {
+      const auto sc=drawableClip();
       const int l=std::max(c.area.x,sc.x),t=std::max(c.area.y,sc.y);
       const int r=std::min(c.area.x+c.area.w,sc.x+sc.w);
       const int b=std::min(c.area.y+c.area.h,sc.y+sc.h);
       c.area={l,t,std::max(0,r-l),std::max(0,b-t)};
-      c.logicalRectangleOrigin=false;
-      c.logicalX16=c.logicalY16=0;
+      c.exactOrigin=false;
+      c.exactX16=c.exactY16=0;
     }
     c.clip={0,0,viewport.w,viewport.h};
   } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
@@ -228,9 +228,9 @@ inline bool project_native_legacy_command(const Command& logical,
         c.clip={0,0,viewport.w,viewport.h};
       } else {
         c.x16=quad.x; c.y16=quad.y;
-        c.coordinates=Coordinates::fractional16;
-        c.nativeW=double(quad.w)/65536.0; c.nativeH=double(quad.h)/65536.0;
-        c.clip=physicalClip();
+        c.coordinates=Coordinates::exact16;
+        c.drawW=double(quad.w)/65536.0; c.drawH=double(quad.h)/65536.0;
+        c.clip=drawableClip();
       }
     }
   } else if(logical.op==Operation::sprite||logical.op==Operation::glyph) {
@@ -238,30 +238,28 @@ inline bool project_native_legacy_command(const Command& logical,
     // Preserve the 2D translation recorded by the original emitter. Never
     // reconstruct it using division/modulo of a signed linear byte offset.
     if(logical.op==Operation::sprite&&logical.mode==4) {
-      if(!logical.logicalShadow||!logical.source.aliases(logical.destination)||
-         logical.logicalShadowDx < -int64_t(picture_w) ||
-         logical.logicalShadowDx > picture_w ||
-         logical.logicalShadowDy < -int64_t(picture_h) ||
-         logical.logicalShadowDy > picture_h ||
-         logical.shadowOffset!=logical.logicalShadowDy*logical.destination.storage->stride()+
-                               logical.logicalShadowDx) return false;
+      if(!logical.legacyShadow||!logical.source.aliases(logical.destination)||
+         logical.legacyShadowDx < -int64_t(picture_w) ||
+         logical.legacyShadowDx > picture_w ||
+         logical.legacyShadowDy < -int64_t(picture_h) ||
+         logical.legacyShadowDy > picture_h) return false;
       // Preserve the GPU pixel-center half-tie rule, using exact rational
       // arithmetic rather than a floating point multiply/divide.
-      const int ix=project_translation(int(logical.logicalShadowDx),picture_w,viewport.w);
-      const int iy=project_translation(int(logical.logicalShadowDy),picture_h,viewport.h);
+      const int ix=project_translation(int(logical.legacyShadowDx),picture_w,viewport.w);
+      const int iy=project_translation(int(logical.legacyShadowDy),picture_h,viewport.h);
       if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
-      c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
-      c.shadowOffset=0;
+      c.shadowDrawable=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
     }
-    ff_gpu::NativeSpriteGeometry g{};
+    ff_gpu::SceneSpriteGeometry g{};
     g.x16=quad.x; g.y16=quad.y;
     g.w=double(quad.w)/65536.0; g.h=double(quad.h)/65536.0;
-    const auto sc=physicalClip();
+    const auto sc=drawableClip();
     g.clip={sc.x,sc.y,sc.w,sc.h};
-    if(!apply_native_sprite_geometry(c,viewport,g)) return false;
-    c.logicalSpriteOrigin=false;
-    c.logicalX16=c.logicalY16=0;
+    if(!apply_scene_sprite_geometry(c,viewport,g)) return false;
+    c.exactOrigin=false;
+    c.exactX16=c.exactY16=0;
   } else return false;
+  c.groundLock.reset();
   out=std::move(c);
   return true;
 }
@@ -310,42 +308,44 @@ class GpuBackend final : public Backend {
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
     const int cx=d.rect.x+c.clip.x,cy=d.rect.y+c.clip.y;
-    const bool native=c.coordinates==Coordinates::fractional16;
-    if(native && ((c.mode==4 && !c.nativeShadow) || d.rect.x || d.rect.y ||
+    const bool scene=c.coordinates==Coordinates::exact16;
+    if(scene && ((c.mode==4 && !c.shadowDrawable) || d.rect.x || d.rect.y ||
        d.rect.w!=root_.rect.w || d.rect.h!=root_.rect.h ||
-       !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH) ||
-       c.nativeW<=0||c.nativeH<=0 ||
-       c.nativeW>std::numeric_limits<float>::max() ||
-       c.nativeH>std::numeric_limits<float>::max()))
-      throw std::logic_error("unsupported native GPU sprite geometry");
-    const double x=native?(double(c.x16)/65536.0):double(int64_t(d.rect.x)+a.x);
-    const double y=native?(double(c.y16)/65536.0):double(int64_t(d.rect.y)+a.y);
-    const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
+       !std::isfinite(c.drawW)||!std::isfinite(c.drawH) ||
+       c.drawW<=0||c.drawH<=0 ||
+       c.drawW>std::numeric_limits<float>::max() ||
+       c.drawH>std::numeric_limits<float>::max()))
+      throw std::logic_error("unsupported scene GPU sprite geometry");
+    const double x=scene?(double(c.x16)/65536.0):double(int64_t(d.rect.x)+a.x);
+    const double y=scene?(double(c.y16)/65536.0):double(int64_t(d.rect.y)+a.y);
+    const double w=scene?c.drawW:a.w,h=scene?c.drawH:a.h;
     if(!c.clip.w || !c.clip.h || x>=double(cx)+c.clip.w ||
        y>=double(cy)+c.clip.h || x+w<=cx || y+h<=cy) return;
     if(!std::isfinite(float(x+w)) || !std::isfinite(float(y+h)))
       throw std::logic_error("GPU sprite projected bounds overflow");
     const bool flip=(c.mirror&2)!=0;
     if(c.mode==4) {
-      if(native) {
+      if(scene) {
         if(!c.source.aliases(root_) || c.source.rect.x || c.source.rect.y ||
            c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
-           c.shadowOffset!=0 ||
-           !vd_gl_scene_native_shcopy(c.definition.data(),c.definition.size(),
+           !vd_gl_scene_shcopy_spans(c.definition.data(),c.definition.size(),
              a.w/c.scale,c.rows,x,y,w,h,flip,cx,cy,c.clip.w,c.clip.h,
              c.shadowDx,c.shadowDy))
-          throw std::logic_error("unsupported native GPU shadow copy");
+          throw std::logic_error("unsupported scene GPU shadow copy");
         return;
       }
       // The GL span walker uses tightly packed root byte addresses.
       if(!c.source.aliases(root_) || root_.storage->stride()!=root_.rect.w ||
          c.source.rect.x || c.source.rect.y ||
          c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
+         c.legacyShadowDx < -int64_t(root_.rect.w) || c.legacyShadowDx > root_.rect.w ||
+         c.legacyShadowDy < -int64_t(root_.rect.h) || c.legacyShadowDy > root_.rect.h ||
          x<std::numeric_limits<int>::min() || x>std::numeric_limits<int>::max() ||
          y<std::numeric_limits<int>::min() || y>std::numeric_limits<int>::max() ||
          !vd_gl_scene_shcopy_rle(c.definition.data(),c.definition.size(),
            a.w/c.scale,c.rows,int(x),int(y),c.scale,flip,
-           cx,cy,c.clip.w,c.clip.h,c.shadowOffset))
+           cx,cy,c.clip.w,c.clip.h,
+           c.legacyShadowDy*root_.storage->stride()+c.legacyShadowDx))
         throw std::logic_error("unsupported GPU shadow copy");
       return;
     }
@@ -430,30 +430,30 @@ public:
     try {
       c.destination.validate(); c.source.validate();
       const auto& d=c.destination;
-      if(!d.aliases(root_) || (c.coordinates!=Coordinates::parity &&
-         (c.coordinates!=Coordinates::fractional16 ||
+      if(!d.aliases(root_) || (c.coordinates!=Coordinates::legacy &&
+         (c.coordinates!=Coordinates::exact16 ||
           (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
         const auto a=c.area;
-        const bool native=c.coordinates==Coordinates::fractional16;
+        const bool scene=c.coordinates==Coordinates::exact16;
         if(c.scale<1 || a.w<=0 || a.h<=0 || a.w%c.scale || a.h%c.scale ||
            (c.mirror&~2) ||
-           (!native && (!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))) ||
-           (native && (d.rect.x || d.rect.y || d.rect.w!=root_.rect.w ||
+           (!scene && (!contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a))) ||
+           (scene && (d.rect.x || d.rect.y || d.rect.w!=root_.rect.w ||
              d.rect.h!=root_.rect.h || !contains({0,0,d.rect.w,d.rect.h},c.clip) ||
-             !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH) ||
-             c.nativeW<=0||c.nativeH<=0 ||
-             c.nativeW>std::numeric_limits<float>::max() ||
-             c.nativeH>std::numeric_limits<float>::max())) ||
+             !std::isfinite(c.drawW)||!std::isfinite(c.drawH) ||
+             c.drawW<=0||c.drawH<=0 ||
+             c.drawW>std::numeric_limits<float>::max() ||
+             c.drawH>std::numeric_limits<float>::max())) ||
            c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
            c.coverage.size()>std::numeric_limits<size_t>::max()/2)
           throw std::logic_error("invalid GPU glyph");
-        const double x=native?(double(c.x16)/65536.0):double(d.rect.x)+a.x;
-        const double y=native?(double(c.y16)/65536.0):double(d.rect.y)+a.y;
-        const double w=native?c.nativeW:a.w,h=native?c.nativeH:a.h;
-        if(native && (!c.clip.w||!c.clip.h||x>=double(c.clip.x)+c.clip.w||
+        const double x=scene?(double(c.x16)/65536.0):double(d.rect.x)+a.x;
+        const double y=scene?(double(c.y16)/65536.0):double(d.rect.y)+a.y;
+        const double w=scene?c.drawW:a.w,h=scene?c.drawH:a.h;
+        if(scene && (!c.clip.w||!c.clip.h||x>=double(c.clip.x)+c.clip.w||
           y>=double(c.clip.y)+c.clip.h||x+w<=c.clip.x||y+h<=c.clip.y)) return;
         if(!std::isfinite(float(x+w))||!std::isfinite(float(y+h)))
           throw std::logic_error("GPU glyph projected bounds overflow");
@@ -466,7 +466,7 @@ public:
           :vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
         if(!texture) throw std::logic_error("GPU glyph upload failed");
         const bool flip=(c.mirror&2)!=0;
-        const int ok=native
+        const int ok=scene
           ?vd_gl_scene_effect_clipped(texture,x,y+(flip?h:0),
                  w,flip?-h:h,1,c.color,nullptr,0,
                  c.clip.x,c.clip.y,c.clip.w,c.clip.h)
@@ -476,20 +476,20 @@ public:
         if(!ok) throw std::logic_error("GPU glyph draw failed");
         return;
       }
-      if(c.op==Operation::copy && c.coordinates==Coordinates::fractional16) {
+      if(c.op==Operation::copy && c.coordinates==Coordinates::exact16) {
         const auto b=c.sourceArea;
         if(c.source.aliases(root_)||!contains({0,0,c.source.rect.w,c.source.rect.h},b)||
            !contains({0,0,d.rect.w,d.rect.h},c.clip)||d.rect.x||d.rect.y||
            d.rect.w!=root_.rect.w||d.rect.h!=root_.rect.h||
            c.transparent < -1||c.transparent>255||
-           !std::isfinite(c.nativeW)||!std::isfinite(c.nativeH)||
-           c.nativeW<0||c.nativeH<0||
-           c.nativeW>std::numeric_limits<float>::max()||
-           c.nativeH>std::numeric_limits<float>::max())
-          throw std::logic_error("invalid native external copy");
-        if(!b.w||!b.h||!c.clip.w||!c.clip.h||!c.nativeW||!c.nativeH) return;
+           !std::isfinite(c.drawW)||!std::isfinite(c.drawH)||
+           c.drawW<0||c.drawH<0||
+           c.drawW>std::numeric_limits<float>::max()||
+           c.drawH>std::numeric_limits<float>::max())
+          throw std::logic_error("invalid scene external copy");
+        if(!b.w||!b.h||!c.clip.w||!c.clip.h||!c.drawW||!c.drawH) return;
         if(size_t(b.w)>std::numeric_limits<size_t>::max()/2/size_t(b.h))
-          throw std::logic_error("native copy allocation overflow");
+          throw std::logic_error("scene copy allocation overflow");
         const auto* bytes=c.source.cpuRead();
         const auto stride=c.source.storage->stride();
         std::vector<uint8_t> pixels(size_t(b.w)*b.h*2);
@@ -501,12 +501,12 @@ public:
         const unsigned texture=cached
           ?vd_gl_scene_cached_copy_source(b.w,b.h,pixels.data(),pixels.size())
           :vd_gl_sprite_create(b.w,b.h,pixels.data());
-        if(!texture) throw std::logic_error("native external copy upload failed");
+        if(!texture) throw std::logic_error("scene external copy upload failed");
         const int ok=vd_gl_scene_copy_scaled(texture,float((double(c.x16)/65536.0)),
-          float((double(c.y16)/65536.0)),float(c.nativeW),float(c.nativeH),
+          float((double(c.y16)/65536.0)),float(c.drawW),float(c.drawH),
           c.clip.x,c.clip.y,c.clip.w,c.clip.h,c.transparent);
         if(!cached) vd_gl_sprite_free(texture);
-        if(!ok) throw std::logic_error("native external copy draw failed");
+        if(!ok) throw std::logic_error("scene external copy draw failed");
         return;
       }
       const Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
@@ -577,58 +577,57 @@ public:
   }
 };
 // Strict scoped adapter: the logical root has no CPU pixels. Capture is
-// explicitly physical; only a full logical root can be captured/presented.
-class NativeCommandBackend final : public Backend {
-  SurfaceView logical_,physical_;
+// explicitly drawable; only a full logical root can be captured/presented.
+class SceneCommandBackend final : public Backend {
+  SurfaceView logical_,drawable_;
   GpuBackend& gpu_;
   ff_gpu::RenderViewport viewport_;
   void validate(const SurfaceView& view) const {
-    logical_.validate(); physical_.validate(); view.validate();
+    logical_.validate(); drawable_.validate(); view.validate();
     if(!view.aliases(logical_)||!logical_.storage->gpuOwned()||
-       !physical_.storage->gpuOwned())
-      throw std::logic_error("native root ownership lost");
+       !drawable_.storage->gpuOwned())
+      throw std::logic_error("scene root ownership lost");
   }
 public:
-  NativeCommandBackend(SurfaceView logical,SurfaceView physical,GpuBackend& gpu,
+  SceneCommandBackend(SurfaceView logical,SurfaceView drawable,GpuBackend& gpu,
                        ff_gpu::RenderViewport viewport)
-      :logical_(std::move(logical)),physical_(std::move(physical)),gpu_(gpu),viewport_(viewport) {
+      :logical_(std::move(logical)),drawable_(std::move(drawable)),gpu_(gpu),viewport_(viewport) {
     validate(logical_);
-    if(logical_.aliases(physical_)||logical_.rect.x||logical_.rect.y||
+    if(logical_.aliases(drawable_)||logical_.rect.x||logical_.rect.y||
        logical_.rect.w!=logical_.storage->bounds().w||
        logical_.rect.h!=logical_.storage->bounds().h||
-       physical_.rect.x||physical_.rect.y||physical_.rect.w!=viewport_.w||
-       physical_.rect.h!=viewport_.h||
-       physical_.rect.w!=physical_.storage->bounds().w||
-       physical_.rect.h!=physical_.storage->bounds().h)
-      throw std::logic_error("invalid native roots");
+       drawable_.rect.x||drawable_.rect.y||drawable_.rect.w!=viewport_.w||
+       drawable_.rect.h!=viewport_.h||
+       drawable_.rect.w!=drawable_.storage->bounds().w||
+       drawable_.rect.h!=drawable_.storage->bounds().h)
+      throw std::logic_error("invalid scene roots");
   }
   void execute(const Command& c) override {
     validate(c.destination);
-    Command projected(Operation::rectangle,physical_);
+    Command projected(Operation::rectangle,drawable_);
     auto describe=[&](const char* reason) {
       std::ostringstream msg;
       auto rect=[&](const char* name,const Rect& a) {
         msg<<" "<<name<<"=["<<a.x<<","<<a.y<<","<<a.w<<","<<a.h<<"]";
       };
-      msg<<"native command: "<<reason<<" op="<<int(c.op)
+      msg<<"scene command: "<<reason<<" op="<<int(c.op)
          <<" mode="<<c.mode<<" scale="<<c.scale<<" rows="<<c.rows
          <<" artwork="<<c.artworkType<<" phase="<<c.phase
          <<" asset="<<c.asset<<" mirror="<<c.mirror
          <<" coordinates="<<int(c.coordinates)
-         <<" exact="<<c.logicalSpriteOrigin
-         <<" origin16="<<c.logicalX16<<","<<c.logicalY16
-         <<" shadow="<<c.logicalShadow
-         <<" shadowDelta="<<c.logicalShadowDx<<","<<c.logicalShadowDy
-         <<" shadowOffset="<<c.shadowOffset
+         <<" exact="<<c.exactOrigin
+         <<" origin16="<<c.exactX16<<","<<c.exactY16
+         <<" shadow="<<c.legacyShadow
+         <<" shadowDelta="<<c.legacyShadowDx<<","<<c.legacyShadowDy
          <<" aliases="<<c.source.aliases(c.destination)
          <<" transparent="<<c.transparent
          <<" definitionBytes="<<c.definition.size()<<" lutBytes="<<c.lut.size();
       rect("destination",c.destination.rect); rect("source",c.source.rect);
       rect("area",c.area); rect("sourceArea",c.sourceArea); rect("clip",c.clip);
-      rect("logicalRoot",logical_.rect); rect("physicalRoot",physical_.rect);
+      rect("logicalRoot",logical_.rect); rect("drawableRoot",drawable_.rect);
       return msg.str();
     };
-    if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
+    if(!project_legacy_command(c,drawable_,viewport_,logical_.rect.w,
                                      logical_.rect.h,projected))
       throw std::logic_error(describe("projection rejected"));
     try {
@@ -640,15 +639,15 @@ public:
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||
-       view.rect.h!=logical_.rect.h||dst.w!=physical_.rect.w||dst.h!=physical_.rect.h)
-      throw std::logic_error("native presentation requires full root without scaling");
-    gpu_.presentView(physical_,palette,w,h,dst);
+       view.rect.h!=logical_.rect.h||dst.w!=drawable_.rect.w||dst.h!=drawable_.rect.h)
+      throw std::logic_error("scene presentation requires full root without scaling");
+    gpu_.presentView(drawable_,palette,w,h,dst);
   }
   std::vector<uint8_t> captureView(const SurfaceView& view) override {
     validate(view);
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||view.rect.h!=logical_.rect.h)
-      throw std::logic_error("native capture requires full root");
-    return gpu_.captureView(physical_);
+      throw std::logic_error("scene capture requires full root");
+    return gpu_.captureView(drawable_);
   }
 };
 } // namespace ff_render

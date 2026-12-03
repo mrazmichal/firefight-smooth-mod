@@ -1,4 +1,4 @@
-#include <1sp_visual_phase.h>
+#include <1sp_exact_math.h>
 #include <cstring>
 #include <vector>
 #include "headers.h"
@@ -674,7 +674,7 @@ void Background::set_visual_origin(Screen& screen,int refx,int refy)
     const double dy=-s*Smooth::parallax_delta(my,wy,1);
     const auto fx=static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx);
     const auto fy=static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy);
-    screen.set_fine_exact(refx,refy,visual_fx,visual_fy,fx,fy);
+    screen.set_fine16(refx,refy,visual_fx,visual_fy,fx,fy);
     return true;
   });
 }
@@ -1423,7 +1423,7 @@ Visible(Mysprites::cloud,View::NEXPL)
   plane=GameManager::weather_text.value("plane");
   GameManager::weather_text.endarea();
   cloud=(Cloud::Elm*)Heap::alloc(sizeof(Elm)*max,gobjects_mbn);
-  visual_offsets=(VisualOffset*)Heap::alloc(sizeof(VisualOffset)*max,gobjects_mbn);
+  cloud_offsets=(CloudOffset*)Heap::alloc(sizeof(CloudOffset)*max,gobjects_mbn);
   for (int i=0;i<max;i++)
   {
     cloud[i].x=RAND%(Mp::SX+2*overscan)-overscan;
@@ -1450,7 +1450,7 @@ Visible(Mysprites::cloud,View::NEXPL)
 
 Cloud::~Cloud(void)
 {
-  Heap::free(visual_offsets);
+  Heap::free(cloud_offsets);
   if (cloud!=NULL)
   {
     Heap::free((void*)cloud);
@@ -1494,8 +1494,8 @@ void Cloud::prepare_visual(void)
   double dy=Smooth::parallax_delta(my,wy,1);
   for (int i=0;i<max;i++)
   {
-    visual_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
-    visual_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
+    cloud_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
+    cloud_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
   }
 }
 
@@ -1511,12 +1511,12 @@ void Cloud::draw_object(Screen& screen,int plane)
   {
     Elm* t=&cloud[i];
     if (Smooth::active()) {
-      const auto& offset=visual_offsets[i];
+      const auto& offset=cloud_offsets[i];
       screen.set_fine(0,0,offset.fx,offset.fy,[&] {
         const double s=Smooth::pixels_per_unit()*65536.0;
         const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
         const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
-        screen.set_fine_exact(0,0,offset.fx,offset.fy,dx,dy);
+        screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
         return true;
       });
     }

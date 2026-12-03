@@ -163,7 +163,7 @@ void Screen::putstr (int x, int y, unsigned char *c)
   y+=oy;
   int ll=Video::upside_down ?(-real_llen) :(real_llen);
 
-  const bool gpu=ff_render::ScopedRenderTarget::owns(render_view());
+  const bool gpu=ff_render::ScopedRenderTarget::gpuOwns(render_view());
   unsigned char *p=gpu?nullptr:cpu_write()+(Video::upside_down ?(real_sy-convert(y)-1) :convert(y))*real_llen+convert(x);
 
   while (*c)

@@ -96,7 +96,7 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
                           int width,int height,int x,int y,int k,bool mirror,
                           int clip_x,int clip_y,int clip_w,int clip_h,std::int64_t offset);
 
-int vd_gl_scene_native_shcopy(const unsigned char* data,std::size_t size,
+int vd_gl_scene_shcopy_spans(const unsigned char* data,std::size_t size,
     int width,int height,double x,double y,double w,double h,bool mirror,
     int clip_x,int clip_y,int clip_w,int clip_h,int source_dx,int source_dy);
 

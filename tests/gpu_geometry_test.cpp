@@ -1,7 +1,7 @@
 #include "../source/engine/1ee/1ee_mouse_geometry.h"
 #include "../source/engine/1ee/1ee_scan_match.h"
 #include "1sp_viewport.h"
-#include "1sp_visual_phase.h"
+#include "1sp_exact_math.h"
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include <cmath>
@@ -114,55 +114,55 @@ int main()
       const auto pos=wrapped*unit+shift;
       if(pos<0||pos>=100*unit||(wrapped-anchor)%100!=0) return 217;
     }
-  // Native viewport math, independent of the CPU framebuffer scale.
-  ViewTransform native{};
+  // Scene viewport math, independent of the CPU framebuffer scale.
+  ViewTransform scene{};
   for(int height : {1080,1440,2160}) {
     const int width=height*16/9;
-    if(!drawable_view(65536,-65536,width,height,320,200,native)) return 13;
-    const auto origin=native.project(65536,-65536);
-    const auto corner=native.project(65536+320LL*65536,-65536+200LL*65536);
+    if(!drawable_view(65536,-65536,width,height,320,200,scene)) return 13;
+    const auto origin=scene.project(65536,-65536);
+    const auto corner=scene.project(65536+320LL*65536,-65536+200LL*65536);
     if(origin.x!=0 || origin.y!=0 ||
        std::abs(corner.x-width)>1e-9 || std::abs(corner.y-height)>1e-9) return 14;
-    const auto sub=native.project(65536+8192,-65536);
+    const auto sub=scene.project(65536+8192,-65536);
     if(std::abs(sub.x-width/2560.0)>1e-9) return 15;
   }
   // Donor fixture: isotropic subpixel motion in a widescreen world, and
   // independent axis scales for odd-sized drawables (no integer rounding).
   for(int h : {1080,1440,2160}) {
     const int w=h*16/9;
-    if(!drawable_view(0,0,w,h,200.0*16/9,200,native)) return 238;
-    const auto motion=native.project(8192,8192);
+    if(!drawable_view(0,0,w,h,200.0*16/9,200,scene)) return 238;
+    const auto motion=scene.project(8192,8192);
     const double expected=h/1600.0;
     if(std::abs(motion.x-expected)>1e-12 || std::abs(motion.y-expected)>1e-12) return 239;
-    if(!drawable_view(8192,8192,w,h,200.0*16/9,200,native)) return 240;
-    const auto stationary=native.project(8192,8192);
-    const auto ground=native.project(0,0);
+    if(!drawable_view(8192,8192,w,h,200.0*16/9,200,scene)) return 240;
+    const auto stationary=scene.project(8192,8192);
+    const auto ground=scene.project(0,0);
     if(stationary.x!=0 || stationary.y!=0 ||
        std::abs(ground.x+motion.x)>1e-12 || std::abs(ground.y+motion.y)>1e-12) return 241;
   }
-  if(!drawable_view(-65536,65536,1001,701,320,200,native)) return 242;
-  const auto half=native.project(-32768,98304);
+  if(!drawable_view(-65536,65536,1001,701,320,200,scene)) return 242;
+  const auto half=scene.project(-32768,98304);
   if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 243;
   // Letterbox-excluded 4:3 rectangle, a wider world extent (480x300).
-  if(!drawable_view(0,0,2880,2160,480,300,native)) return 16;
-  const auto wide480=native.project(240LL*65536,150LL*65536);
+  if(!drawable_view(0,0,2880,2160,480,300,scene)) return 16;
+  const auto wide480=scene.project(240LL*65536,150LL*65536);
   if(wide480.x!=1440 || wide480.y!=1080) return 17;
-  if(drawable_view(0,0,0,2160,320,200,native) ||
-     drawable_view(0,0,1920,1080,0,200,native) ||
-     drawable_view(0,0,1920,1080,NAN,200,native)) return 18;
+  if(drawable_view(0,0,0,2160,320,200,scene) ||
+     drawable_view(0,0,1920,1080,0,200,scene) ||
+     drawable_view(0,0,1920,1080,NAN,200,scene)) return 18;
   // Invalid input must not overwrite the previously valid transform.
-  if(native.project(240LL*65536,150LL*65536).x!=1440) return 19;
+  if(scene.project(240LL*65536,150LL*65536).x!=1440) return 19;
   // Quad placement preserves artwork extent independently of CPU scale.
-  if(!drawable_view(65536,-65536,1920,1080,320,200,native)) return 20;
+  if(!drawable_view(65536,-65536,1920,1080,320,200,scene)) return 20;
   DrawableQuad quad{};
-  if(!project_quad(native,65536-8192,-65536+16384,2,5,false,quad)) return 21;
+  if(!project_quad(scene,65536-8192,-65536+16384,2,5,false,quad)) return 21;
   if(quad.x!=-0.75 || std::abs(quad.y-1.35)>1e-9 ||
      quad.w!=12 || quad.h!=27) return 22;
-  if(!project_quad(native,65536-8192,-65536+16384,2,5,true,quad)) return 23;
+  if(!project_quad(scene,65536-8192,-65536+16384,2,5,true,quad)) return 23;
   if(quad.x!=-0.75 || std::abs(quad.y-28.35)>1e-9 ||
      quad.w!=12 || quad.h!=-27) return 24;
-  if(project_quad(native,0,0,0,5,false,quad) ||
-     project_quad(native,0,0,2,NAN,false,quad)) return 25;
+  if(project_quad(scene,0,0,0,5,false,quad) ||
+     project_quad(scene,0,0,2,NAN,false,quad)) return 25;
   if(quad.h!=-27) return 26;
   const ViewTransform huge{INT64_MAX-1,INT64_MIN,65536,65536,0,0};
   if(!project_quad(huge,INT64_MAX,INT64_MIN+1,1,1,false,quad) ||
@@ -224,16 +224,16 @@ int main()
   for(int k : {1,2,3,4}) {
     if(!render_viewport(3840,2160,192,0,3456,2160,640*k,400*k,k,viewport)) return 45;
     if(viewport.world_w!=320 || viewport.world_h!=200 ||
-       !viewport.transform(65536,-65536,native)) return 46;
-    const auto corner=native.project(321LL*65536,199LL*65536);
+       !viewport.transform(65536,-65536,scene)) return 46;
+    const auto corner=scene.project(321LL*65536,199LL*65536);
     if(std::abs(corner.x-3456)>1e-9 || std::abs(corner.y-2160)>1e-9) return 47;
   }
   if(!render_viewport(2560,1440,0,0,2560,1440,800,400,1,viewport) ||
      viewport.world_w!=400 || viewport.world_h!=200) return 48;
   if(!render_viewport(1920,1080,240,0,1440,1080,640,400,1,viewport) ||
-     !viewport.transform(0,0,native)) return 49;
-  if(native.pixels_per_unit_x!=4.5 || native.pixels_per_unit_y!=5.4 ||
-     native.origin_x!=0 || native.origin_y!=0) return 50;
+     !viewport.transform(0,0,scene)) return 49;
+  if(scene.pixels_per_unit_x!=4.5 || scene.pixels_per_unit_y!=5.4 ||
+     scene.origin_x!=0 || scene.origin_y!=0) return 50;
   if(render_viewport(1920,1080,481,0,1440,1080,640,400,1,viewport) ||
      render_viewport(1920,1080,INT32_MAX,0,1440,1080,640,400,1,viewport) ||
      render_viewport(1920,1080,0,0,1440,1080,640,400,0,viewport) ||
@@ -241,8 +241,8 @@ int main()
   // Device-facing contract uses logical dimensions directly, independent
   // of low/high artwork and CPU scale. Preserve last valid layout on failure.
   if(!viewport_from_world(3840,2160,192,0,3456,2160,320,200,viewport) ||
-     !viewport.transform(0,0,native) || viewport.world_w!=320 ||
-     std::abs(native.project(320LL*65536,200LL*65536).x-3456)>1e-9) return 52;
+     !viewport.transform(0,0,scene) || viewport.world_w!=320 ||
+     std::abs(scene.project(320LL*65536,200LL*65536).x-3456)>1e-9) return 52;
   if(!viewport_from_world(2560,1440,0,0,2560,1440,400,200,viewport) ||
      viewport.world_w!=400 || viewport.world_h!=200) return 53;
   if(viewport_from_world(0,0,0,0,0,0,320,200,viewport) ||
@@ -250,25 +250,25 @@ int main()
      viewport.world_w!=400) return 54;
   // World-to-command geometry: anchor offsets in original hires texels.
   if(!viewport_from_world(1920,1080,0,0,1920,1080,320,200,viewport)) return 55;
-  NativeSpriteGeometry sprite{};
-  if(!native_sprite_geometry(viewport,65536+8192,65536,65536,65536,
+  SceneSpriteGeometry sprite{};
+  if(!scene_sprite_geometry(viewport,65536+8192,65536,65536,65536,
       -1,2,4,6,0,0,320,200,sprite)) return 56;
   if(sprite.x16!=-147456 || sprite.y16!=353894 ||
      sprite.w!=12 || std::abs(sprite.h-16.2)>1e-9 ||
      sprite.clip.x||sprite.clip.y||sprite.clip.w!=1920||sprite.clip.h!=1080) return 57;
-  NativeSpriteGeometry same{};
-  if(!native_sprite_geometry(viewport,INT64_MAX,INT64_MIN+1,INT64_MAX-8192,INT64_MIN+1,
+  SceneSpriteGeometry same{};
+  if(!scene_sprite_geometry(viewport,INT64_MAX,INT64_MIN+1,INT64_MAX-8192,INT64_MIN+1,
       -1,2,4,6,0,0,320,200,same) ||
       same.x16!=sprite.x16||same.y16!=sprite.y16) return 58;
-  if(!native_sprite_geometry(viewport,0,0,0,0,0,0,4,6,0.25,1,2,3,same) ||
+  if(!scene_sprite_geometry(viewport,0,0,0,0,0,0,4,6,0.25,1,2,3,same) ||
      same.clip.x!=1||same.clip.y!=5||same.clip.w!=11||same.clip.h!=11) return 59;
   std::int64_t fixed=123;
-  if(physical_fixed16(140737488355328.0,fixed)||fixed!=123 ||
-     !physical_fixed16(-140737488355328.0,fixed)||fixed!=INT64_MIN ||
-     physical_fixed16(NAN,fixed)) return 60;
-  if(native_sprite_geometry(viewport,0,0,0,0,0,0,0,6,0,0,320,200,same) ||
+  if(drawable_fixed16(140737488355328.0,fixed)||fixed!=123 ||
+     !drawable_fixed16(-140737488355328.0,fixed)||fixed!=INT64_MIN ||
+     drawable_fixed16(NAN,fixed)) return 60;
+  if(scene_sprite_geometry(viewport,0,0,0,0,0,0,0,6,0,0,320,200,same) ||
      same.clip.w!=11) return 61;
-  // Compare native integer-scale traversal against the legacy ordered span
+  // Compare scene integer-scale traversal against the legacy ordered span
   // walker, for literal and fill runs, mirror and clipped roots.
   const unsigned char shadow[]={8,0,1,0,0,0,2,0,3,8,
                                 7,0,1,0,0,0,254,255,9,255,255};
@@ -276,9 +276,9 @@ int main()
     std::vector<CopySpan> legacy,projected;
     if(!shcopy_spans(shadow,sizeof(shadow),2,2,3,4,k,mirror,
        24,24,4,5,15,15,-1,legacy) ||
-       !native_shcopy_spans(shadow,sizeof(shadow),2,2,3,4,2*k,2*k,mirror,
+       !scene_shcopy_spans(shadow,sizeof(shadow),2,2,3,4,2*k,2*k,mirror,
        24,24,4,5,15,15,-1,0,projected)) return 62;
-    // At scale 1 the legacy walker groups literal runs; the native
+    // At scale 1 the legacy walker groups literal runs; the scene
     // walker emits each texel separately. Compare ordered pixels instead
     // of the incidental span partition.
     auto flatten=[](const std::vector<CopySpan>& v) {
@@ -290,7 +290,7 @@ int main()
     if(flatten(legacy)!=flatten(projected)) return 64;
   }
   std::vector<CopySpan> spans;
-  if(!native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+  if(!scene_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
      16,16,0,0,16,16,-1,0,spans)) return 65;
   std::vector<int> coverage(256);
   for(const auto& span:spans) for(int i=0;i<span.count;++i)
@@ -299,7 +299,7 @@ int main()
     if(coverage[y*16+x]!=(x+0.5>=2.25&&x+0.5<7.25&&
                            y+0.5>=3.25&&y+0.5<6.75?1:0)) return 66;
   const auto count=spans.size();
-  if(native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+  if(scene_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
      16,16,0,0,16,16,-10,0,spans)||spans.size()!=count) return 67;
   {
   const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
@@ -316,7 +316,7 @@ int main()
   const auto odd_view=picture_viewport(640,400,1001,701,false,true);
   if(odd_view.x!=0 || odd_view.y!=38 || odd_view.w!=1001 ||
      odd_view.h!=625 || odd_view.sharp!=2) return 132;
-  // Same physical destination and world extent for either constructor,
+  // Same drawable destination and world extent for either constructor,
   // independent of the legacy art-grid multiplier.
   for(bool stretch : {false,true}) for(bool fill : {false,true}) {
     const auto dst=picture_viewport(640,400,1001,701,stretch,fill);
@@ -352,7 +352,7 @@ int main()
   const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);
   if(left.x+left.w!=right.x || left.x>=0 || left.w<=0) return 133;
   if(ff_render::project_edge(640LL*65536,640,1728)!=1728LL*65536) return 134;
-  // Preserve the previous native gather-origin truncation, including
+  // Preserve the previous scene gather-origin truncation, including
   // negative coordinates and fractional multipliers not representable in binary.
   for(int k : {1,2,3,4}) for(float m : {0.f,0.1f,0.25f,0.7f,1.f,1.5f})
     for(int i=-1025;i<=1025;++i) {
@@ -363,7 +363,7 @@ int main()
       if(ff_render::terrain_origin_fixed(camera,k,m,origin)!=legacy) return 138;
     }
   // Shared projected edges must meet even at fractional scale, negative
-  // origins and odd physical dimensions. Compare against rational arithmetic.
+  // origins and odd drawable dimensions. Compare against rational arithmetic.
   for(int pw : {3,7,640}) for(int nw : {1,5,603,1728})
     for(int i=-32;i<=32;++i) {
       const int64_t x=int64_t(i)*4097,w=65536;

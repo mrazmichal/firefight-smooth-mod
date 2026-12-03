@@ -4,13 +4,15 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <stdexcept>
 #include <vector>
 #include <limits>
 #include "1sp_gpu_rle.h"
 
 namespace ff_render {
-enum class Role { cpu, visual };
+enum class Role { cpu, gpu };
 struct Rect { int x=0,y=0,w=0,h=0; };
 inline bool contains(Rect a, Rect b) {
   return b.x>=a.x && b.y>=a.y && b.w>=0 && b.h>=0 &&
@@ -33,7 +35,7 @@ public:
   SurfaceStorage(int w,int h,int stride,Role role=Role::cpu):
     w_(w),h_(h),stride_(stride),role_(role),
     live_(role==Role::cpu),
-    bytes_(role==Role::visual?0:size(w,h,stride)) { size(w,h,stride); }
+    bytes_(role==Role::gpu?0:size(w,h,stride)) { size(w,h,stride); }
   // Transitional wrapper: external owner must invalidate before freeing memory.
   SurfaceStorage(uint8_t* memory,int w,int h,int stride):
     w_(w),h_(h),stride_(stride),role_(Role::cpu),live_(true),borrowed_(memory) {
@@ -55,7 +57,7 @@ public:
   // A CPU surface is live while its bytes are usable; a visual surface
   // while a GPU pass owns it.
   bool valid() const { return live_; }
-  bool gpuOwned() const { return role_==Role::visual && live_; }
+  bool gpuOwned() const { return role_==Role::gpu && live_; }
   uint64_t generation() const { return generation_; }
   // Pointers are immediate-use borrows only; never retain across commands.
   const uint8_t* cpuRead() const {
@@ -100,7 +102,7 @@ struct SurfaceView {
   }
   bool aliases(const SurfaceView& other) const { return storage==other.storage; }
 };
-enum class Coordinates { parity, fractional16 };
+enum class Coordinates { legacy, exact16 };
 enum class Operation { clear, rectangle, copy, sprite, effect, present, glyph, sampledEffect };
 enum class CopyOrder { snapshot, legacyRows };
 struct Command {
@@ -108,35 +110,28 @@ struct Command {
   SurfaceView destination;
   SurfaceView source;
   Rect area{}, sourceArea{}, clip{};
-  Coordinates coordinates=Coordinates::parity;
-  // fractional16: root-local physical pixel origin in signed 16.16;
-  // area.w/h retain scaled artwork extent, nativeW/H are physical extents.
+  Coordinates coordinates=Coordinates::legacy;
+  // fractional16: root-local drawable pixel origin in signed 16.16;
+  // area.w/h retain scaled artwork extent, drawW/H are drawable extents.
   int64_t x16=0,y16=0;
-  double nativeW=0,nativeH=0;
-  // Optional exact sprite origin in destination-view-local legacy picture
-  // pixels (signed 16.16). The parity area remains authoritative for CPU
-  // and strict indexed rendering. Only the native adapter consumes this.
-  bool logicalSpriteOrigin=false;
+  double drawW=0,drawH=0;
+  // Optional exact sprite or rectangle origin in destination-view-local
+  // legacy picture pixels (signed 16.16). The operation identifies its use.
+  bool exactOrigin=false;
   // Ground-lock: the exact camera (picture pixels, signed 16.16) the origin was made
-  // relative to. Native projection then rounds the absolute position and the camera
-  // once each, so everything drawn with the same camera moves in whole physical pixels.
-  bool snapCamera=false;
-  int64_t snapX16=0,snapY16=0;
-  // Native-only fractional solid rectangle, clipped in picture space.
-  bool logicalRectangleOrigin=false;
-  int64_t logicalX16=0,logicalY16=0;
+  // relative to. Scene projection then rounds the absolute position and the camera
+  // once each, so everything drawn with the same camera moves in whole drawable pixels.
+  std::optional<std::pair<int64_t,int64_t>> groundLock;
+  int64_t exactX16=0,exactY16=0;
   uint64_t asset=0, revision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   int rows=0, phase=0, artworkType=0, definitionMirror=0;
-  // Signed root byte offset for sprite mode 4 (legacy ordered shadow copy).
-  int64_t shadowOffset=0;
   // Preserve the original 2D translation at command emission; a linear
   // offset alone is ambiguous when converting to another row stride.
-  bool logicalShadow=false;
-  int64_t logicalShadowDx=0,logicalShadowDy=0;
-  // Explicit physical source translation for native shadows; never inferred
-  // from the legacy linear byte offset.
-  bool nativeShadow=false;
+  bool legacyShadow=false;
+  int64_t legacyShadowDx=0,legacyShadowDy=0;
+  // Explicit drawable source translation for scene shadows.
+  bool shadowDrawable=false;
   int shadowDx=0,shadowDy=0;
   bool keyedCopy=false;
   // Opt-in reuse of an independent CPU source when exact packed bytes match.
@@ -180,7 +175,7 @@ public:
     }
     if(c.op==Operation::glyph) {
       const auto a=c.area;
-      if(c.coordinates!=Coordinates::parity || c.scale<1 || a.w<=0 || a.h<=0 ||
+      if(c.coordinates!=Coordinates::legacy || c.scale<1 || a.w<=0 || a.h<=0 ||
          a.w%c.scale || a.h%c.scale || (c.mirror&~2) ||
          !contains({0,0,d.rect.w,d.rect.h},a) || !contains(c.clip,a) ||
          c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale))
@@ -196,7 +191,7 @@ public:
     }
     if(c.op==Operation::present) throw std::logic_error("presentation executor unavailable");
     Rect a=c.op==Operation::clear?Rect{0,0,d.rect.w,d.rect.h}:c.area;
-    if(c.coordinates!=Coordinates::parity || !contains({0,0,d.rect.w,d.rect.h},a) ||
+    if(c.coordinates!=Coordinates::legacy || !contains({0,0,d.rect.w,d.rect.h},a) ||
        !contains(c.clip,a)) throw std::logic_error("unresolved CPU command");
     if(!a.w || !a.h) return;
     if(c.op==Operation::clear || c.op==Operation::rectangle) {
@@ -253,7 +248,7 @@ void executeLegacySprite(const Command&);
 class ScopedRenderTarget {
   SurfaceView root_;
   Backend& backend_;
-  SurfaceView physical_;
+  SurfaceView drawable_;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
@@ -266,16 +261,16 @@ public:
     current_=this;
   }
   // Logical root is a GPU-authoritative token, with no CPU allocation.
-  // The supplied backend translates its commands to the physical root.
-  ScopedRenderTarget(SurfaceView logical,SurfaceView physical,Backend& backend)
+  // The supplied backend translates its commands to the drawable root.
+  ScopedRenderTarget(SurfaceView logical,SurfaceView drawable,Backend& backend)
       :ScopedRenderTarget(std::move(logical),backend) {
     try {
-      physical.validate();
-      const auto bounds=physical.storage->bounds();
-      if(root_.aliases(physical)||!physical.storage->gpuOwned()||
-         physical.rect.x||physical.rect.y||physical.rect.w!=bounds.w||
-         physical.rect.h!=bounds.h) throw std::logic_error("invalid native physical target");
-      physical_=std::move(physical);
+      drawable.validate();
+      const auto bounds=drawable.storage->bounds();
+      if(root_.aliases(drawable)||!drawable.storage->gpuOwned()||
+         drawable.rect.x||drawable.rect.y||drawable.rect.w!=bounds.w||
+         drawable.rect.h!=bounds.h) throw std::logic_error("invalid scene drawable target");
+      drawable_=std::move(drawable);
     } catch(...) { current_=nullptr; throw; }
   }
   ~ScopedRenderTarget() { current_=nullptr; }
@@ -284,23 +279,23 @@ public:
   // A transient GL diagnostic must not resize or seed the persistent scene,
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
-  static bool nativeOwns(const SurfaceView& view) {
-    return current_ && current_->physical_.storage && view.aliases(current_->root_);
+  static bool sceneOwns(const SurfaceView& view) {
+    return current_ && current_->drawable_.storage && view.aliases(current_->root_);
   }
-  static bool owns(const SurfaceView& view) {
+  static bool gpuOwns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }
   // Legacy Screen borrows must not bypass an active visual target.
   // Independent CPU work/collision surfaces retain their original path.
   static const uint8_t* legacyRead(const SurfaceView& view) {
-    if(owns(view) || (current_ && current_->physical_.storage &&
-                     view.aliases(current_->physical_)))
+    if(gpuOwns(view) || (current_ && current_->drawable_.storage &&
+                     view.aliases(current_->drawable_)))
       throw std::logic_error("raw read of bound visual picture");
     return view.cpuRead();
   }
   static uint8_t* legacyWrite(const SurfaceView& view) {
-    if(owns(view) || (current_ && current_->physical_.storage &&
-                     view.aliases(current_->physical_)))
+    if(gpuOwns(view) || (current_ && current_->drawable_.storage &&
+                     view.aliases(current_->drawable_)))
       throw std::logic_error("raw write of bound visual picture");
     return view.cpuWrite();
   }
@@ -313,13 +308,13 @@ public:
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {
     view.validate();
-    if(!owns(view)) throw std::logic_error("no bound presentation target");
+    if(!gpuOwns(view)) throw std::logic_error("no bound presentation target");
     current_->root_.validate();
     current_->backend_.presentView(view,palette,out_w,out_h,dst);
   }
   static std::vector<uint8_t> capture(const SurfaceView& view) {
     view.validate();
-    if(owns(view)) {
+    if(gpuOwns(view)) {
       current_->root_.validate();
       return current_->backend_.captureView(view);
     }
@@ -332,20 +327,20 @@ public:
   }
   static void execute(const Command& c,Backend& cpu) {
     c.destination.validate(); c.source.validate();
-    if(owns(c.destination)) {
+    if(gpuOwns(c.destination)) {
       current_->root_.validate();
       if(!current_->root_.storage->gpuOwned())
         throw std::logic_error("bound render target lost GPU ownership");
-      if(current_->physical_.storage) {
-        current_->physical_.validate();
-        if(!current_->physical_.storage->gpuOwned())
-          throw std::logic_error("native physical target lost GPU ownership");
+      if(current_->drawable_.storage) {
+        current_->drawable_.validate();
+        if(!current_->drawable_.storage->gpuOwned())
+          throw std::logic_error("scene drawable target lost GPU ownership");
       }
       current_->backend_.execute(c);
     } else {
-      if(c.destination.storage->role()==Role::visual ||
+      if(c.destination.storage->role()==Role::gpu ||
          c.destination.storage->gpuOwned() ||
-         owns(c.source) || (current_ && current_->physical_.storage && (c.destination.aliases(current_->physical_) || c.source.aliases(current_->physical_))))
+         gpuOwns(c.source) || (current_ && current_->drawable_.storage && (c.destination.aliases(current_->drawable_) || c.source.aliases(current_->drawable_))))
         throw std::logic_error("unbound GPU target or source");
       cpu.execute(c);
     }

@@ -519,8 +519,8 @@ void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
     return;
   int fx,fy;
   object_shift(v,ax,ay,fx,fy);
-  // Native targets: the same exact shift and ground-lock rounding as view_object, so the radar
-  // follows its ship or target in whole physical pixels like everything else.
+  // Scene targets: the same exact shift and ground-lock rounding as view_object, so the radar
+  // follows its ship or target in whole drawable pixels like everything else.
   screen.set_fine_object(screen.ox,screen.oy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
     [&](long long& x,long long& y,long long& cx,long long& cy) {
       return visual_position(v,x,y,cx,cy);
