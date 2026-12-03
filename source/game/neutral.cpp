@@ -1510,32 +1510,22 @@ void Cloud::draw_object(Screen& screen,int plane)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
-    int fx=0,fy=0;
-    long long dx=0,dy=0;
     if (Smooth::active()) {
       const auto& offset=visual_offsets[i];
-      fx=offset.fx; fy=offset.fy;
-      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+      screen.set_fine(0,0,offset.fx,offset.fy,[&] {
         const double s=Smooth::pixels_per_unit()*65536.0;
-        dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
-        dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
+        const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
+        const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
         screen.set_fine_exact(0,0,offset.fx,offset.fy,dx,dy);
-      } else screen.set_fine(0,0,offset.fx,offset.fy);
+        return true;
+      });
     }
     auto emit=[&](int px,int py) {
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
     };
     const int ex=Video::wide_extra,ey=0;
-    if(ex>overscan || ey>overscan) {
-      const auto& phase=get_sprite()[t->spr];
-      const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
-      const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
-      ff_render::weather_repeats(t->x,Mp::SX+2*overscan,-ex-mx,Mp::SX+ex+mx,[&](double px) {
-        ff_render::weather_repeats(t->y,Mp::SY+2*overscan,-ey-my,Mp::SY+ey+my,[&](double py) {
-          emit(int(px),int(py));
-        });
-      });
-    } else emit(t->x,t->y);
+    screen.draw_weather_repeats(t->x,t->y,Mp::SX,Mp::SY,ex,ey,overscan,Background::smooth_margin,
+      [&]() -> const Phase& { return get_sprite()[t->spr]; },emit);
   }
   screen.clear_fine();
   screen.origin(ox,oy);

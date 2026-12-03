@@ -2,6 +2,7 @@
 #define _1SP_H_INCLUDED
 
 #include "1sp_render.h"
+#include "1sp_visual_phase.h"
 
 
 #ifndef EXCLUDE_LIBS
@@ -296,6 +297,21 @@ public:
     }
     for(int i=0;i<count;++i)
       plot_weather(color,particles[i].x,particles[i].y,width,height,ex,ey);
+  }
+  template<class GetPhase,class Emit>
+  void draw_weather_repeats(int x,int y,int width,int height,int ex,int ey,
+                            int overscan,int margin,GetPhase get_phase,Emit emit)
+  {
+    if(ex>overscan || ey>overscan) {
+      const auto& phase=get_phase();
+      const int mx=std::max(abs(phase.l),abs(phase.r))+margin;
+      const int my=std::max(abs(phase.u),abs(phase.d))+margin;
+      ff_render::weather_repeats(x,width+2*overscan,-ex-mx,width+ex+mx,[&](double px) {
+        ff_render::weather_repeats(y,height+2*overscan,-ey-my,height+ey+my,[&](double py) {
+          emit(int(px),int(py));
+        });
+      });
+    } else emit(x,y);
   }
   void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
