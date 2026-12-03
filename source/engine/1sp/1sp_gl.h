@@ -55,12 +55,11 @@ bool vd_gl_scene_active();
 // Cumulative attempted full-frame transfers, in logical indexed pixels.
 // Asset/LUT uploads and GPU-to-GPU snapshots are not included.
 struct VdGlFrameTransfers {
-  std::uint64_t legacy_uploads=0, scene_seeds=0, scene_readbacks=0;
+  std::uint64_t legacy_uploads=0, scene_readbacks=0;
   std::uint64_t uploaded_pixels=0, readback_pixels=0;
 };
 VdGlFrameTransfers vd_gl_frame_transfers();
 int vd_gl_scene_begin(unsigned color);
-int vd_gl_scene_seed(const unsigned char* pixels, int w, int h);
 int vd_gl_scene_begin_seeded();
 int vd_gl_scene_sprite(unsigned texture, double x, double y, double w, double h);
 void vd_gl_scene_end();

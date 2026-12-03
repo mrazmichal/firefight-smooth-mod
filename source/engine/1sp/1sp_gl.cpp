@@ -895,24 +895,6 @@ int vd_gl_scene_resize(int w, int h)
   return 1;
 }
 
-// Seed an inactive scene from tightly packed top-down CPU indices.
-int vd_gl_scene_seed(const unsigned char* pixels, int w, int h)
-{
-  if (!context || !scene_image || scene_active || !pixels || w!=scene_w || h!=scene_h) return 0;
-  std::vector<unsigned char> bottom_up(std::size_t(w)*h);
-  for (int y=0;y<h;++y)
-    memcpy(bottom_up.data()+std::size_t(h-1-y)*w,pixels+std::size_t(y)*w,w);
-  gl.ActiveTexture(GL_TEXTURE0);
-  gl.BindTexture(GL_TEXTURE_2D,scene_image);
-  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
-  ++frame_transfers.scene_seeds;
-  frame_transfers.uploaded_pixels+=std::uint64_t(w)*h;
-  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RED_INTEGER,GL_UNSIGNED_BYTE,bottom_up.data());
-  gl.PixelStorei(GL_UNPACK_ALIGNMENT,4);
-  gl.BindTexture(GL_TEXTURE_2D,image);
-  return scene_gl_commands_queued();
-}
-
 // Both cleared and resumed passes establish the same raster state.
 static void bind_indexed_scene()
 {

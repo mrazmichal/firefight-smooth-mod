@@ -55,7 +55,6 @@ static int cache_eviction_commands()
   cache.clear();
   const auto after=vd_gl_frame_transfers();
   if(cache.bytes() || after.legacy_uploads!=transfers.legacy_uploads ||
-     after.scene_seeds!=transfers.scene_seeds ||
      after.scene_readbacks!=transfers.scene_readbacks) return 91;
   const auto actual=backend.capture();
   if(actual.size()!=sizeof(expected) ||
@@ -591,7 +590,6 @@ static int native_glyph_commands()
   backend.execute(sampled);
   const auto after=vd_gl_frame_transfers();
   if(before.scene_readbacks!=after.scene_readbacks ||
-     before.scene_seeds!=after.scene_seeds ||
      before.legacy_uploads!=after.legacy_uploads) return 219;
   const auto composed=backend.capture();
   if(composed.size()!=19u*13u) return 220;
@@ -634,7 +632,6 @@ static int native_sampled_commands()
   backend.execute(c);
   const auto after=vd_gl_frame_transfers();
   if(before.scene_readbacks!=after.scene_readbacks ||
-     before.scene_seeds!=after.scene_seeds ||
      before.legacy_uploads!=after.legacy_uploads) return 128;
   const auto raw=backend.capture();
   for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
@@ -673,7 +670,6 @@ static int native_copy_commands()
   backend.execute(c);
   const auto after=vd_gl_frame_transfers();
   if(before.scene_readbacks!=after.scene_readbacks ||
-     before.scene_seeds!=after.scene_seeds ||
      before.legacy_uploads!=after.legacy_uploads) return 134;
   const auto raw=backend.capture();
   for(int y=0;y<12;++y) for(int x=0;x<20;++x) {
@@ -731,7 +727,6 @@ static int native_shadow_commands()
   backend.execute(c);
   const auto after=vd_gl_frame_transfers();
   if(before.scene_readbacks!=after.scene_readbacks ||
-     before.scene_seeds!=after.scene_seeds ||
      before.legacy_uploads!=after.legacy_uploads) return 138;
   const auto raw=backend.capture();
   for(int y=0;y<12;++y) for(int x=0;x<16;++x) {
@@ -755,7 +750,6 @@ static int native_shadow_commands()
     backend.execute(c);
     const auto finished=vd_gl_frame_transfers();
     if(transfers.scene_readbacks!=finished.scene_readbacks ||
-       transfers.scene_seeds!=finished.scene_seeds ||
        transfers.legacy_uploads!=finished.legacy_uploads) return 222;
     for(int row=0;row<2;++row) {
       const int destRow=flip?1-row:row;
@@ -1005,7 +999,6 @@ static int native_resize_commands()
   }
   const auto after=vd_gl_frame_transfers();
   if(after.legacy_uploads!=before.legacy_uploads||
-     after.scene_seeds!=before.scene_seeds||
      after.uploaded_pixels!=before.uploaded_pixels||
      after.scene_readbacks-before.scene_readbacks!=3||
      after.readback_pixels-before.readback_pixels!=320+720+1280) return 191;
@@ -1365,7 +1358,7 @@ static int capture_commands()
     unsigned palette[256]={};
     for(int i=0;i<3;++i) backend.presentView(root,palette,64,64,{0,0,64,64});
     const auto after=vd_gl_frame_transfers();
-    if(after.legacy_uploads!=before.legacy_uploads || after.scene_seeds!=before.scene_seeds ||
+    if(after.legacy_uploads!=before.legacy_uploads ||
        after.scene_readbacks!=before.scene_readbacks || after.uploaded_pixels!=before.uploaded_pixels ||
        after.readback_pixels!=before.readback_pixels) return 81;
     ScopedRenderTarget binding(root,backend);

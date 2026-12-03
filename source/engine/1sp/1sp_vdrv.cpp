@@ -88,7 +88,7 @@ static bool context_redraw_pending=false;
 static VdGlFrameTransfers context_transfer_baseline;
 static bool same_frame_transfers(const VdGlFrameTransfers& a,const VdGlFrameTransfers& b)
 {
-  return a.legacy_uploads==b.legacy_uploads && a.scene_seeds==b.scene_seeds &&
+  return a.legacy_uploads==b.legacy_uploads &&
          a.scene_readbacks==b.scene_readbacks && a.uploaded_pixels==b.uploaded_pixels &&
          a.readback_pixels==b.readback_pixels;
 }
