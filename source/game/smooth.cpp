@@ -513,15 +513,10 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   object_shift(v,ax,ay,fx,fy);
   // Preserve the original integer shift for all legacy paths. The exact
   // shift is relative to the same simulation camera and object anchor.
-  long long x,y,cx,cy;
-  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view());
-  if(native && visual_position(v,x,y,cx,cy)) {
-    const int s=scale();
-    screen.set_fine_exact(refx,refy,fx,fy,
-      ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
-      ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
-    screen.set_snap_camera(cx*s,cy*s);  // ground lock: objects round like the ground
-  } else screen.set_fine(refx,refy,fx,fy);
+  screen.set_fine_object(refx,refy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      return visual_position(v,x,y,cx,cy);
+    });
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
@@ -532,15 +527,10 @@ void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
   object_shift(v,ax,ay,fx,fy);
   // Native targets: the same exact shift and ground-lock rounding as view_object, so the radar
   // follows its ship or target in whole physical pixels like everything else.
-  long long x,y,cx,cy;
-  const bool native=ff_render::ScopedRenderTarget::nativeOwns(screen.render_view());
-  if(native && visual_position(v,x,y,cx,cy)) {
-    const int s=scale();
-    screen.set_fine_exact(screen.ox,screen.oy,fx,fy,
-      ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
-      ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
-    screen.set_snap_camera(cx*s,cy*s);
-  } else screen.set_fine(screen.ox,screen.oy,fx,fy);
+  screen.set_fine_object(screen.ox,screen.oy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      return visual_position(v,x,y,cx,cy);
+    });
 }
 
 Visible *Smooth::followed_ship(void)

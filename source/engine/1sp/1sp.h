@@ -262,6 +262,20 @@ public:
   void set_fine(int refx,int refy,int fx,int fy,int plane,
                 bool (*prepared_plane_exact)(int,long long&,long long&),
                 bool (*plane_camera16)(int,long long&,long long&));
+  template<class VisualPosition>
+  void set_fine_object(const int& refx,const int& refy,int fx,int fy,int ax,int ay,
+                       const int& sim_cam_x,const int& sim_cam_y,int (*scale)(),
+                       VisualPosition visual_position)
+  {
+    long long x,y,cx,cy;
+    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && visual_position(x,y,cx,cy)) {
+      const int s=scale();
+      set_fine_exact(refx,refy,fx,fy,
+        ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
+        ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
+      set_snap_camera(cx*s,cy*s);  // ground lock: objects round like the ground
+    } else set_fine(refx,refy,fx,fy);
+  }
   void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
                         int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)());
