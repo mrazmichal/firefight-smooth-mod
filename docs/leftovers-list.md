@@ -5,6 +5,21 @@ Stav: větev `final` @ `579804a`, 3. 12. 2026. Jen seznam, kód se nemění.
 
 Počty u jmen jsou hrubé: počet výskytů slova v souboru (`grep -io`, včetně komentářů a testů).
 
+## Hotovo (fáze 1, nízké riziko)
+
+Commity `d4baea0` a oprava testu po něm. Čísla odkazují na sekce níže.
+
+- 1.1–1.3: smazáno `weather_margins()`, `expanded` a mrtvé větve v `neutral.cpp` (`ex=Video::wide_extra`, `ey=0` přímo). Živá byla vždy větev `else`.
+- 1.4: smazán `Myship::visual_phase()`, volá se `get_phase()`.
+- 1.5 (= 6.7): deklarace `vd_sdl_begin/end_gameplay_redraw` jsou v `1sp.h`.
+- 1.6, 1.7 (= 6.12): komentáře o zoomu přepsány; test `gpu_geometry_test.cpp` zůstává (testuje projekci).
+- 1.8 (= 6.8): smazána volba `FF_PREDICTION_VALIDATION` (grep nic dalšího nenašel).
+- 1.9: komentář v `1sp_visual_phase.h` bez odkazu na větve.
+- 2.1–2.3 (= 6.3): smazána pole `sequence`, `texelWidth`, `lutRevision`.
+- 6.1: `strict_indexed()` sloučeno do `native_indexed()`.
+
+Zbývá: 1.10 a 6.2 (CpuBackend zůstává podle zadání), 2.4–2.14 a 6.4, sekce 3 (přejmenování), sekce 4 (přesun za `Screen`), 6.9–6.11. Tyto dvě fáze dělá jiné vlákno.
+
 ## Souhrn
 
 | Kategorie | Položek | Hlavní bod |
