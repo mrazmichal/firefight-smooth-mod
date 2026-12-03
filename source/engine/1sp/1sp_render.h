@@ -11,7 +11,6 @@
 
 namespace ff_render {
 enum class Role { cpu, visual };
-enum class Authority { cpu, gpu, both, invalid };
 struct Rect { int x=0,y=0,w=0,h=0; };
 inline bool contains(Rect a, Rect b) {
   return b.x>=a.x && b.y>=a.y && b.w>=0 && b.h>=0 &&
@@ -21,7 +20,7 @@ inline bool contains(Rect a, Rect b) {
 class SurfaceStorage {
   int w_,h_,stride_;
   Role role_;
-  Authority authority_;
+  bool live_;
   uint64_t generation_=1;
   std::vector<uint8_t> bytes_;
   uint8_t* borrowed_=nullptr;
@@ -33,17 +32,17 @@ class SurfaceStorage {
 public:
   SurfaceStorage(int w,int h,int stride,Role role=Role::cpu):
     w_(w),h_(h),stride_(stride),role_(role),
-    authority_(role==Role::visual?Authority::invalid:Authority::cpu),
+    live_(role==Role::cpu),
     bytes_(role==Role::visual?0:size(w,h,stride)) { size(w,h,stride); }
   // Transitional wrapper: external owner must invalidate before freeing memory.
   SurfaceStorage(uint8_t* memory,int w,int h,int stride):
-    w_(w),h_(h),stride_(stride),role_(Role::cpu),authority_(Authority::cpu),borrowed_(memory) {
+    w_(w),h_(h),stride_(stride),role_(Role::cpu),live_(true),borrowed_(memory) {
     size(w,h,stride);
     if(!memory) throw std::invalid_argument("null external surface");
   }
   void invalidateExternal() {
     if(!borrowed_) return;
-    borrowed_=nullptr; authority_=Authority::invalid; ++generation_;
+    borrowed_=nullptr; live_=false; ++generation_;
   }
   bool wraps(const uint8_t* memory,int w,int h,int stride) const {
     return borrowed_ && borrowed_==memory && w_==w && h_==h && stride_==stride;
@@ -53,25 +52,25 @@ public:
   Rect bounds() const { return {0,0,w_,h_}; }
   int stride() const { return stride_; }
   Role role() const { return role_; }
-  Authority authority() const { return authority_; }
+  // A CPU surface is live while its bytes are usable; a visual surface
+  // while a GPU pass owns it.
+  bool valid() const { return live_; }
+  bool gpuOwned() const { return role_==Role::visual && live_; }
   uint64_t generation() const { return generation_; }
   // Pointers are immediate-use borrows only; never retain across commands.
   const uint8_t* cpuRead() const {
-    if(authority_!=Authority::cpu && authority_!=Authority::both)
+    if(role_!=Role::cpu || !live_)
       throw std::logic_error("CPU surface not authoritative");
     return borrowed_?borrowed_:bytes_.data();
   }
-  uint8_t* cpuWrite() {
-    auto p=cpuRead(); authority_=Authority::cpu; return const_cast<uint8_t*>(p);
-  }
+  uint8_t* cpuWrite() { return const_cast<uint8_t*>(cpuRead()); }
   void gpuWritten() {
     if(role_==Role::cpu) throw std::logic_error("CPU-only surface");
-    authority_=Authority::gpu;
+    live_=true;
   }
   void invalidateGpu() {
     if(role_==Role::cpu) return;
-    authority_=authority_==Authority::both || authority_==Authority::cpu?
-      Authority::cpu:Authority::invalid;
+    live_=false;
     ++generation_;
   }
 };
@@ -263,7 +262,7 @@ public:
     root_.validate();
     const auto bounds=root_.storage->bounds();
     if(current_ || root_.storage->role()==Role::cpu ||
-       root_.storage->authority()!=Authority::gpu ||
+       !root_.storage->gpuOwned() ||
        root_.rect.x || root_.rect.y || root_.rect.w!=bounds.w || root_.rect.h!=bounds.h)
       throw std::logic_error("invalid scoped GPU render target");
     current_=this;
@@ -275,7 +274,7 @@ public:
     try {
       physical.validate();
       const auto bounds=physical.storage->bounds();
-      if(root_.aliases(physical)||physical.storage->authority()!=Authority::gpu||
+      if(root_.aliases(physical)||!physical.storage->gpuOwned()||
          physical.rect.x||physical.rect.y||physical.rect.w!=bounds.w||
          physical.rect.h!=bounds.h) throw std::logic_error("invalid native physical target");
       physical_=std::move(physical);
@@ -337,17 +336,17 @@ public:
     c.destination.validate(); c.source.validate();
     if(owns(c.destination)) {
       current_->root_.validate();
-      if(current_->root_.storage->authority()!=Authority::gpu)
-        throw std::logic_error("bound render target lost GPU authority");
+      if(!current_->root_.storage->gpuOwned())
+        throw std::logic_error("bound render target lost GPU ownership");
       if(current_->physical_.storage) {
         current_->physical_.validate();
-        if(current_->physical_.storage->authority()!=Authority::gpu)
-          throw std::logic_error("native physical target lost GPU authority");
+        if(!current_->physical_.storage->gpuOwned())
+          throw std::logic_error("native physical target lost GPU ownership");
       }
       current_->backend_.execute(c);
     } else {
       if(c.destination.storage->role()==Role::visual ||
-         c.destination.storage->authority()==Authority::gpu ||
+         c.destination.storage->gpuOwned() ||
          owns(c.source) || (current_ && current_->physical_.storage && (c.destination.aliases(current_->physical_) || c.source.aliases(current_->physical_))))
         throw std::logic_error("unbound GPU target or source");
       cpu.execute(c);

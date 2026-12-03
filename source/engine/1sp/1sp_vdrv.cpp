@@ -324,7 +324,7 @@ static bool refresh_native_target(int picture_w,int picture_h)
   native_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
     dst.w,dst.h,dst.w,ff_render::Role::visual));
   indexed_backend->begin(native_root,0);
-  if(retired.storage && (retired.storage->authority()!=ff_render::Authority::invalid ||
+  if(retired.storage && (retired.storage->valid() ||
        retired.generation==retired.storage->generation() || vd_gl_scene_generation()==generation ||
        !same_frame_transfers(transfers,vd_gl_frame_transfers())))
     throw std::logic_error("native resize failed generation or transfer contract");

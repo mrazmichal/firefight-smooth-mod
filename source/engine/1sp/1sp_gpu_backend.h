@@ -281,14 +281,14 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU scene generation lost");
     }
     root_.validate();
-    if(root_.storage->authority()!=Authority::gpu)
-      throw std::logic_error("GPU pass lost authority");
+    if(!root_.storage->gpuOwned())
+      throw std::logic_error("GPU pass lost ownership");
   }
   void validateRoot(const SurfaceView& root) {
     if(active_ || vd_gl_scene_active())
       throw std::logic_error("GPU pass already active");
     root.validate();
-    if(root.storage->authority()==Authority::gpu)
+    if(root.storage->gpuOwned())
       throw std::logic_error("GPU root already owned");
     const auto bounds=root.storage->bounds();
     if(root.storage->role()==Role::cpu || root.rect.x || root.rect.y ||
@@ -584,8 +584,8 @@ class NativeCommandBackend final : public Backend {
   ff_gpu::RenderViewport viewport_;
   void validate(const SurfaceView& view) const {
     logical_.validate(); physical_.validate(); view.validate();
-    if(!view.aliases(logical_)||logical_.storage->authority()!=Authority::gpu||
-       physical_.storage->authority()!=Authority::gpu)
+    if(!view.aliases(logical_)||!logical_.storage->gpuOwned()||
+       !physical_.storage->gpuOwned())
       throw std::logic_error("native root ownership lost");
   }
 public:

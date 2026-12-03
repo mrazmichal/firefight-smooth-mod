@@ -157,7 +157,7 @@ static int native_sprite_commands()
   }
   c.mode=4;
   try { backend.execute(c); return 110; } catch(const std::logic_error&) {}
-  if(gpu->authority()!=Authority::invalid) return 111;
+  if(gpu->valid()) return 111;
   vd_gl_asset_invalidate(c.asset,6);
   return 0;
 }
@@ -969,7 +969,7 @@ static int native_resize_commands()
     const auto generation=vd_gl_scene_generation();
     if(retired.storage) {
       try { retired.validate(); return 184; } catch(const std::logic_error&) {}
-      if(retired.storage->authority()!=Authority::invalid) return 185;
+      if(retired.storage->valid()) return 185;
       if(generation==retired_generation) return 211;
     }
     // A device resize must wait for the next acquisition, not replace an
@@ -1001,7 +1001,7 @@ static int native_resize_commands()
     if(!vd_gl_scene_resize(w,h) || vd_gl_scene_generation()!=generation ||
        vd_gl_scene_active()) return 213;
     nested.validate();
-    if(ScopedRenderTarget::active()||logical->authority()!=Authority::gpu) return 190;
+    if(ScopedRenderTarget::active()||!logical->gpuOwned()) return 190;
   }
   const auto after=vd_gl_frame_transfers();
   if(after.legacy_uploads!=before.legacy_uploads||
@@ -1173,7 +1173,7 @@ static int mixed_commands()
     backend.execute(Command(Operation::present,stale));
     return 41;
   } catch(const std::logic_error&) {}
-  if(gpu->authority()!=Authority::invalid) return 42;
+  if(gpu->valid()) return 42;
   try { stale.validate(); return 43; } catch(const std::logic_error&) {}
   return 0;
 }
@@ -1218,7 +1218,7 @@ static int ownership_commands()
   auto root=SurfaceView(storage);
   GpuBackend backend;
   backend.begin(root,9);
-  if(storage->authority()!=Authority::gpu) return 45;
+  if(!storage->gpuOwned()) return 45;
   {
     const auto generation=storage->generation();
     const auto scene=vd_gl_scene_generation();
@@ -1227,7 +1227,7 @@ static int ownership_commands()
     try { contender.begin(root,0); return 71; } catch(const std::logic_error&) {}
     try { contender.begin(SurfaceView(other),0); return 72; } catch(const std::logic_error&) {}
     if(storage->generation()!=generation || vd_gl_scene_generation()!=scene ||
-       storage->authority()!=Authority::gpu || backend.capture()[0]!=9) return 73;
+       !storage->gpuOwned() || backend.capture()[0]!=9) return 73;
   }
   try { root.cpuRead(); return 46; } catch(const std::logic_error&) {}
   Command rect(Operation::rectangle,root);
@@ -1237,7 +1237,7 @@ static int ownership_commands()
   // views are dead afterwards, and a new pass on the storage starts clean.
   vd_gl_scene_free();
   try { backend.execute(rect); return 50; } catch(const std::logic_error&) {}
-  if(storage->authority()!=Authority::invalid) return 51;
+  if(storage->valid()) return 51;
   try { root.validate(); return 53; } catch(const std::logic_error&) {}
   backend.begin(SurfaceView(storage),12);
   if(backend.capture()[0]!=12) return 54;
@@ -1378,7 +1378,7 @@ static int capture_commands()
     if(pixels.size()!=12) return 57;
     for(int y=0;y<4;++y) for(int x=0;x<3;++x)
       if(pixels[y*3+x]!=(y>=1 && y<3 && x>=1?0:19)) return 58;
-    if(storage->authority()!=Authority::gpu) return 59;
+    if(!storage->gpuOwned()) return 59;
     rect.color=77; ScopedRenderTarget::execute(rect,cpu);
     if(ScopedRenderTarget::capture(view)[4]!=77 || pixels[4]!=0) return 60;
     const auto after_captures=vd_gl_frame_transfers();
@@ -1387,7 +1387,7 @@ static int capture_commands()
        after_captures.uploaded_pixels!=before.uploaded_pixels) return 82;
   }
   backend.end();
-  if(storage->authority()!=Authority::invalid) return 61;
+  if(storage->valid()) return 61;
   bool stale=false;
   try { root.validate(); } catch(const std::logic_error&) { stale=true; }
   if(!stale) return 62;
@@ -1683,7 +1683,7 @@ static int run(SDL_Window* window)
   return 0;
 }
 // Recreate the entire context, not just its framebuffer. A surviving
-// backend and its old views must not acquire authority in the new context.
+// backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
 {
   using namespace ff_render;
@@ -1708,7 +1708,7 @@ static int context_recreation(SDL_Window* window)
     }
     if(vd_gl_scene_generation()==generation || vd_gl_scene_active()) return 103;
     try { backend.capture(); return 104; } catch(const std::logic_error&) {}
-    if(old->authority()!=Authority::invalid) return 105;
+    if(old->valid()) return 105;
     try { stale.validate(); return 106; } catch(const std::logic_error&) {}
     auto fresh=std::make_shared<SurfaceStorage>(9,7,9,Role::visual);
     backend.begin(SurfaceView(fresh),31);
