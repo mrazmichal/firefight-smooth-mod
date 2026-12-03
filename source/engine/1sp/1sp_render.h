@@ -179,17 +179,10 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
-  virtual bool expandedWorld(const SurfaceView&) const { return false; }
-  virtual void worldMargins(const SurfaceView&,int& x,int& y) const { x=y=0; }
-  virtual void reflectedNightMask(const SurfaceView&,const SurfaceView&,int,const uint8_t*,bool) { throw std::logic_error("night mask unavailable"); }
   // GPU backends: apply composed night LUTs selected by a per-pixel set map
   // (stock picture pixels, 0 = untouched); table is 256 rows of 256 entries.
   virtual bool nightSetsAvailable(const SurfaceView&) const { return false; }
   virtual void reflectedNightSets(const SurfaceView&,const uint8_t*,int,int,int,const uint8_t*) { throw std::logic_error("night sets unavailable"); }
-  virtual SurfaceView cpuPresentationView(const SurfaceView&) { throw std::logic_error("CPU presentation unavailable"); }
-  virtual Rect captureBounds(const SurfaceView&) { throw std::logic_error("capture bounds unavailable"); }
-  virtual std::vector<uint8_t> capturePhysicalView(const SurfaceView&) { throw std::logic_error("physical capture unavailable"); }
-  virtual uint8_t sampleView(const SurfaceView&,int,int) { throw std::logic_error("sample unavailable"); }
   virtual void presentView(const SurfaceView&,const unsigned*,int,int,Rect) {
     throw std::logic_error("backend presentation unavailable");
   }
@@ -529,20 +522,8 @@ class ScopedRenderTarget {
   SurfaceView root_;
   Backend& backend_;
   SurfaceView physical_;
-  bool cpuNative_=false;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
-  enum class Kind { nativeCpu };
-  ScopedRenderTarget(SurfaceView root,SurfaceView physical,Backend& backend,Kind):root_(std::move(root)),backend_(backend),physical_(std::move(physical)),cpuNative_(true) {
-    root_.validate(); physical_.validate();
-    const auto r=root_.storage->bounds(),p=physical_.storage->bounds();
-    if(current_ || root_.aliases(physical_) || root_.storage->role()!=Role::cpu || physical_.storage->role()!=Role::cpu || root_.storage->authority()!=Authority::cpu || physical_.storage->authority()!=Authority::cpu || root_.rect.x || root_.rect.y || root_.rect.w!=r.w || root_.rect.h!=r.h || physical_.rect.x || physical_.rect.y || physical_.rect.w!=p.w || physical_.rect.h!=p.h) throw std::logic_error("invalid scoped native CPU target");
-    current_=this;
-  }
-  static void reflectedNightMask(const SurfaceView& view,const SurfaceView& mask,int unit,const uint8_t* lut,bool flipped) {
-    if(!expandedWorld(view)) throw std::logic_error("night mask requires expanded world");
-    current_->backend_.reflectedNightMask(view,mask,unit,lut,flipped);
-  }
   static bool nightSetsAvailable(const SurfaceView& view) {
     return nativeOwns(view) && current_->backend_.nightSetsAvailable(view);
   }
@@ -550,14 +531,6 @@ public:
     if(!nightSetsAvailable(view)) throw std::logic_error("night sets require expanded GPU world");
     current_->backend_.reflectedNightSets(view,sets,w,h,unit,table);
   }
-  static void worldMargins(const SurfaceView& view,int& x,int& y) {
-    x=y=0;
-    if(expandedWorld(view)) current_->backend_.worldMargins(view,x,y);
-  }
-  static bool expandedWorld(const SurfaceView& view) {
-    return nativeCpuOwns(view) && current_->backend_.expandedWorld(view);
-  }
-  static bool nativeCpuOwns(const SurfaceView& view) { return current_ && current_->cpuNative_ && view.aliases(current_->root_); }
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
     root_.validate();
     const auto bounds=root_.storage->bounds();
@@ -592,7 +565,7 @@ public:
     NativeRootScope(Backend& backend,const SurfaceView& expected,SurfaceView next)
       :binding_(current_) {
       next.validate();
-      if(!binding_ || binding_->cpuNative_ || &binding_->backend_!=&backend ||
+      if(!binding_ || &binding_->backend_!=&backend ||
          !binding_->physical_.storage || !binding_->root_.aliases(expected) ||
          next.aliases(binding_->physical_) || next.aliases(binding_->root_) ||
          next.storage->role()!=Role::visual || next.storage->authority()!=Authority::gpu ||
@@ -611,7 +584,7 @@ public:
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
   static bool nativeOwns(const SurfaceView& view) {
-    return current_ && !current_->cpuNative_ && current_->physical_.storage && view.aliases(current_->root_);
+    return current_ && current_->physical_.storage && view.aliases(current_->root_);
   }
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
@@ -635,33 +608,7 @@ public:
     view.validate();
     if(!contains({0,0,view.rect.w,view.rect.h},{x,y,1,1}))
       throw std::out_of_range("visual sample");
-    if(nativeCpuOwns(view)) {
-      current_->root_.validate(); current_->physical_.validate();
-      return current_->backend_.sampleView(view,x,y);
-    }
     return legacyRead(view)[size_t(y)*view.storage->stride()+x];
-  }
-  static SurfaceView cpuPresentation(const SurfaceView& view) {
-    view.validate();
-    if(!nativeCpuOwns(view)) throw std::logic_error("no native CPU presentation target");
-    current_->root_.validate(); current_->physical_.validate();
-    return current_->backend_.cpuPresentationView(view);
-  }
-  static Rect physicalCaptureBounds(const SurfaceView& view) {
-    view.validate();
-    if(nativeCpuOwns(view)) {
-      current_->root_.validate(); current_->physical_.validate();
-      return current_->backend_.captureBounds(view);
-    }
-    return {0,0,view.rect.w,view.rect.h};
-  }
-  static std::vector<uint8_t> capturePhysical(const SurfaceView& view) {
-    view.validate();
-    if(nativeCpuOwns(view)) {
-      current_->root_.validate(); current_->physical_.validate();
-      return current_->backend_.capturePhysicalView(view);
-    }
-    return capture(view);
   }
   static void present(const SurfaceView& view,const unsigned* palette,
                       int out_w,int out_h,Rect dst) {
@@ -687,11 +634,11 @@ public:
     c.destination.validate(); c.source.validate();
     if(owns(c.destination)) {
       current_->root_.validate();
-      if(current_->root_.storage->authority()!=(current_->cpuNative_?Authority::cpu:Authority::gpu))
+      if(current_->root_.storage->authority()!=Authority::gpu)
         throw std::logic_error("bound render target lost GPU authority");
       if(current_->physical_.storage) {
         current_->physical_.validate();
-        if(current_->physical_.storage->authority()!=(current_->cpuNative_?Authority::cpu:Authority::gpu))
+        if(current_->physical_.storage->authority()!=Authority::gpu)
           throw std::logic_error("native physical target lost GPU authority");
       }
       current_->backend_.execute(c);

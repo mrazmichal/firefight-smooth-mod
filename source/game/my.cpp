@@ -2678,7 +2678,7 @@ void Myship::draw_object(Screen& screen,int plane)
       }
     }
     // Radar and aim markers belong to the world pass; ship panels do not.
-    if(!screen.visual_offset_x && !screen.visual_offset_y && !ff_render::ScopedRenderTarget::expandedWorld(screen.render_view()))
+    if(!screen.visual_offset_x && !screen.visual_offset_y && !false)
       dispinfo->draw_object(screen,9);
   }
 }

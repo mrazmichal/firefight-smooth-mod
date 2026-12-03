@@ -3,7 +3,6 @@
 
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
-#include "1sp_gpu_atlas.h"
 #include <memory>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
@@ -83,10 +82,8 @@ SDL_GLContext context;
 GLuint program, vao, image, palette;
 GLuint sprite_program;
 GLuint scene_fbo, scene_image, scene_draw_program, scene_present_program;
-GLuint scene_scratch, scene_lut, scene_effect_program, atlas_batch_program;
-std::uint64_t atlas_batch_draws=0;
+GLuint scene_scratch, scene_lut, scene_effect_program;
 VdGlPerformance performance;
-std::unique_ptr<ff_gpu::PackedSpriteCache> packed_assets;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
 GLuint scene_copy_source, scene_solid_mask;
@@ -188,42 +185,6 @@ const char *sprite_vertex_src =
   // Fragments are clipped back to the original quad in each fragment shader.
   "  vec2 p = (origin + uv * extent + (uv * 2.0 - 1.0) * sign(extent) * 0.5) / view;\n"
   "  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);\n"
-  "}\n";
-const char *atlas_batch_vertex =
-  "uniform vec4 quads[32], regions[32];\n"
-  "uniform ivec4 quads16[32];\n"
-  "uniform vec2 view;\n"
-  "out vec2 uv;\n"
-  "flat out vec4 region, quad;\n"
-  "flat out ivec4 quad16;\n"
-  "void main() {\n"
-  "  uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
-  "  vec4 q = quads[gl_InstanceID];\n"
-  "  region = regions[gl_InstanceID]; quad = q; quad16 = quads16[gl_InstanceID];\n"
-  "  vec2 p = (q.xy + uv * q.zw + (uv * 2.0 - 1.0) * sign(q.zw) * 0.5) / view;\n"
-  "  gl_Position = vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);\n"
-  "}\n";
-const char *atlas_batch_fragment =
-  "uniform usampler2D sprite;\n"
-  "in vec2 uv;\n"
-  "flat in vec4 region, quad;\n"
-  "flat in ivec4 quad16;\n"
-  "uniform vec2 view;\n"
-  FF_TEXEL_FN
-  "layout(location=0) out uint index_out;\n"
-  "void main() {\n"
-  "  ivec2 n=ivec2(region.zw);\n"
-  "  ivec2 c16=center16(view);\n"
-  "  ivec2 lo=min(quad16.xy,quad16.xy+quad16.zw);\n"
-  "  ivec2 ea=abs(quad16.zw);\n"
-  "  ivec2 dd=c16-lo;\n"
-  "  if(any(lessThan(dd,ivec2(0)))||any(greaterThanEqual(dd,ea))) discard;\n"
-  "  ivec2 sample_pos=ivec2(texel_index(dd.x,n.x,ea.x),texel_index(dd.y,n.y,ea.y));\n"
-  "  if(quad16.w<0) sample_pos.y=n.y-1-sample_pos.y;\n"
-  "  ivec2 p=ivec2(region.xy)+sample_pos;\n"
-  "  uvec2 t=texelFetch(sprite,p,0).rg;\n"
-  "  if(t.g==0u) discard;\n"
-  "  index_out=t.r;\n"
   "}\n";
 const char *sprite_fragment_src =
   "uniform usampler2D sprite;\n"
@@ -370,7 +331,7 @@ struct SceneLocs {
         mode=-1,transparent_index=-1,copy_delta=-1,external_origin=-1,constant_color=-1,
         quads=-1,regions=-1,scene=-1,palette=-1,origin16=-1,extent16=-1,quads16=-1;
 };
-SceneLocs draw_loc, effect_loc, batch_loc, present_loc;
+SceneLocs draw_loc, effect_loc, present_loc;
 
 static void fill_locs(GLuint p, SceneLocs& l)
 {
@@ -574,7 +535,6 @@ void vd_gl_asset_invalidate(uint64_t first, uint64_t count)
   if (!context) return;
   for (uint64_t i=0; i<count; ++i) {
     asset_cache().invalidate(first+i);
-    if(packed_assets) packed_assets->invalidate(first+i);
   }
 }
 
@@ -587,8 +547,6 @@ void vd_gl_quit (void)
 {
   if (context)
   {
-    packed_assets.reset();
-    if(gl.DeleteProgram && atlas_batch_program) gl.DeleteProgram(atlas_batch_program);
     asset_cache().clear();
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
@@ -606,7 +564,7 @@ void vd_gl_quit (void)
     SDL_GL_DeleteContext(context);
   }
   context = NULL;
-  scene_draw_program = scene_present_program = scene_effect_program = atlas_batch_program = 0;
+  scene_draw_program = scene_present_program = scene_effect_program = 0;
   palette = vao = program = image = sprite_program = 0;
   tex_w = tex_h = 0;
   palette_valid = 0;
@@ -621,8 +579,6 @@ void vd_gl_quit_lost()
   if (!context) return;
   const auto lost=context;
   context=NULL;
-  if(packed_assets) packed_assets->abandon();
-  packed_assets.reset();
   asset_cache().abandon();
   vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
@@ -657,12 +613,10 @@ bool vd_gl_restore_presentation()
 #endif
   const auto saved=context;
   context=nullptr;
-  if(packed_assets) packed_assets->abandon();
-  packed_assets.reset();
   asset_cache().abandon();
   vd_gl_scene_free();
   context=saved;
-  scene_draw_program=scene_present_program=scene_effect_program=atlas_batch_program=0;
+  scene_draw_program=scene_present_program=scene_effect_program=0;
   palette=vao=program=image=sprite_program=0;
   tex_w=tex_h=0;
   palette_valid=0;
@@ -1034,145 +988,8 @@ int vd_gl_scene_sprite(unsigned texture,double x,double y,double w,double h)
   return scene_sprite_region(texture,x,y,w,h,0,0,0,0);
 }
 
-static unsigned atlas_create(int w,int h)
-{
-  if(!context||w<=0||h<=0) return 0;
-  GLuint texture=0;
-  gl.GenTextures(1,&texture);
-  gl.ActiveTexture(GL_TEXTURE0);
-  gl.BindTexture(GL_TEXTURE_2D,texture);
-  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
-  gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-  gl.TexImage2D(GL_TEXTURE_2D,0,GL_RG8UI,w,h,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
-  gl.BindTexture(GL_TEXTURE_2D,image);
-  // Allocation failures surface at the frame boundary; don't block each draw.
-  return texture;
-}
-static bool atlas_upload(unsigned texture,int x,int y,int w,int h,const unsigned char* bytes)
-{
-  if(!context||!texture||!bytes||w<=0||h<=0) return false;
-  gl.ActiveTexture(GL_TEXTURE0);
-  gl.BindTexture(GL_TEXTURE_2D,texture);
-  gl.PixelStorei(GL_UNPACK_ALIGNMENT,1);
-  ++performance.atlas_uploads;
-  performance.atlas_bytes+=std::uint64_t(w)*h*2;
-  gl.TexSubImage2D(GL_TEXTURE_2D,0,x,y,w,h,GL_RG_INTEGER,GL_UNSIGNED_BYTE,bytes);
-  gl.BindTexture(GL_TEXTURE_2D,image);
-  return scene_gl_commands_queued();
-}
-
-// Immediate submission: the handle is consumed before any subsequent cache
-// lookup can recycle its page. GL orders later texture writes after this draw.
-static unsigned atlas_asset(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    ff_gpu::PackedSpriteCache::Handle& handle)
-{
-  if(!scene_active) return 0;
-  if(!packed_assets) {
-    GLint limit=0;
-    gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&limit);
-    if(limit<=0) return 0;
-    packed_assets=std::make_unique<ff_gpu::PackedSpriteCache>(
-      1024,limit,16u*1024u*1024u,atlas_create,atlas_upload,vd_gl_sprite_free);
-  }
-  const auto hits=packed_assets->hits(),misses=packed_assets->misses();
-  const bool ok=packed_assets->get(id,revision,bytes,size,sw,sh,handle);
-  performance.atlas_hits+=packed_assets->hits()-hits;
-  performance.atlas_misses+=packed_assets->misses()-misses;
-  performance.atlas_peak=std::max(performance.atlas_peak,std::uint64_t(packed_assets->bytes()));
-  if(!ok) return 0;
-  return packed_assets->texture(handle);
-}
-int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    double x,double y,double w,double h)
-{
-  ff_gpu::PackedSpriteCache::Handle handle;
-  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,handle);
-  return texture && scene_sprite_region(texture,x,y,w,h,handle.x,handle.y,handle.w,handle.h);
-}
-
-// Submit only contiguous instances on one pinned page. The region array
-// is per-instance; overlapping quads retain their original primitive order.
-static int draw_atlas_batch(unsigned texture,const float* quads,const int* quads16,const float* regions,
-                            int count,int cx,int cy,int cw,int ch)
-{
-  if(!atlas_batch_program)
-    atlas_batch_program=link_scene_program(atlas_batch_vertex,atlas_batch_fragment,&batch_loc);
-  if(!atlas_batch_program) return 0;
-  gl.UseProgram(atlas_batch_program);
-  gl.BindVertexArray(vao);
-  gl.ActiveTexture(GL_TEXTURE0);
-  gl.BindTexture(GL_TEXTURE_2D,texture);
-  gl.Uniform2f(batch_loc.view,float(scene_w),float(scene_h));
-  gl.Uniform4fv(batch_loc.quads,count,quads);
-  gl.Uniform4iv(batch_loc.quads16,count,quads16);
-  gl.Uniform4fv(batch_loc.regions,count,regions);
-  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
-  gl.Enable(GL_SCISSOR_TEST);
-  ++performance.scene_draws;
-  ++performance.batch_draws;
-  performance.batch_instances+=count;
-  gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count);
-  ++atlas_batch_draws;
-  gl.Disable(GL_SCISSOR_TEST);
-  gl.BindTexture(GL_TEXTURE_2D,image);
-  gl.UseProgram(program);
-  return scene_gl_commands_queued();
-}
-int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
-                           int cx,int cy,int cw,int ch)
-{
-  if(!scene_active||!instances||count<=0||count>32||cx<0||cy<0||cw<=0||ch<=0||
-     cx>scene_w||cy>scene_h||cw>scene_w-cx||ch>scene_h-cy) return 0;
-  using Handle=ff_gpu::PackedSpriteCache::Handle;
-  Handle pinned{};
-  unsigned page=0;
-  int used=0;
-  float quads[128],regions[128];
-  int quads16[128];
-  // Release the pin on every exit, including allocation exceptions.
-  struct PinGuard {
-    Handle& handle;
-    ~PinGuard() { if(handle.generation && packed_assets) packed_assets->release(handle); }
-  } guard{pinned};
-  auto flush=[&]() {
-    if(!used) return true;
-    const bool ok=draw_atlas_batch(page,quads,quads16,regions,used,cx,cy,cw,ch)!=0;
-    packed_assets->release(pinned);
-    pinned={}; used=0; page=0;
-    return ok;
-  };
-  for(int i=0;i<count;++i) {
-    const auto& c=instances[i];
-    if(!(c.w>0)||!(c.h>0||c.h<0)) return 0;
-    Handle region;
-    auto texture=atlas_asset(c.id,c.revision,c.bytes,c.size,c.sw,c.sh,region);
-    // A full pinned page may block allocation. Submit before retrying.
-    if(!texture&&used) {
-      if(!flush()) return 0;
-      texture=atlas_asset(c.id,c.revision,c.bytes,c.size,c.sw,c.sh,region);
-    }
-    if(!texture) return 0;
-    if(used&&texture!=page && !flush()) return 0;
-    if(!used) {
-      if(!packed_assets->pin(region)) return 0;
-      pinned=region; page=texture;
-    }
-    const int k=used++*4;
-    quads[k]=float(c.x); quads[k+1]=float(c.y); quads[k+2]=float(c.w); quads[k+3]=float(c.h);
-    if(!quad16(c.x,c.y,c.w,c.h,quads16+k)) return 0;
-    regions[k]=float(region.x); regions[k+1]=float(region.y);
-    regions[k+2]=float(region.w); regions[k+3]=float(region.h);
-  }
-  return flush();
-}
-std::uint64_t vd_gl_atlas_batch_draws() { return atlas_batch_draws; }
 VdGlPerformance vd_gl_performance() {
   auto snapshot=performance;
-  snapshot.atlas_resident=packed_assets?packed_assets->bytes():0;
   return snapshot;
 }
 
@@ -1352,32 +1169,6 @@ int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,doubl
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size);
-  gl.Disable(GL_SCISSOR_TEST);
-  return ok && scene_gl_commands_queued();
-}
-
-// Atlas regions are valid only for sprite-coverage operations. Copy modes
-// keep their existing standalone addressing and destination snapshots.
-int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    double x,double y,double w,double h,int mode,unsigned color,
-    const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch)
-{
-  if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
-     cx>scene_w || cy>scene_h || cw>scene_w-cx || ch>scene_h-cy ||
-     !(mode==0||mode==1||mode==2||mode==3||mode==5||mode==6)) return 0;
-  const unsigned required=mode<=1?0:mode<=3?256:65536;
-  if(lut_size!=required||(required&&!lut)||color>255||!(w>0)||!(h>0||h<0)) return 0;
-  if(!cw||!ch) return 1;
-  ff_gpu::PackedSpriteCache::Handle region;
-  const auto texture=atlas_asset(id,revision,bytes,size,sw,sh,region);
-  if(!texture) return 0;
-  gl.Scissor(cx,scene_h-cy-ch,cw,ch);
-  gl.Enable(GL_SCISSOR_TEST);
-  const int ok=mode==0?
-    scene_sprite_region(texture,x,y,w,h,region.x,region.y,region.w,region.h):
-    scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1,0,0,
-                 region.x,region.y,region.w,region.h);
   gl.Disable(GL_SCISSOR_TEST);
   return ok && scene_gl_commands_queued();
 }

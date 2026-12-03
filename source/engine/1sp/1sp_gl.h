@@ -122,39 +122,11 @@ const char* vd_gl_asset_error();
 void vd_gl_asset_invalidate(std::uint64_t first,std::uint64_t count);
 void vd_gl_asset_abandon();
 
-// Experimental immediate opaque atlas draw. No CPU fallback; returns 0 on
-// allocation/upload failure. Asset IDs/revisions share invalidation with the
-// standalone cache. Atlas pages persist across scene resize, not context loss.
-int vd_gl_scene_atlas_sprite(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    double x,double y,double w,double h);
-
-// Immediate atlas sprite effects (0/1/2/3/5/6); same clipping and ordering
-// as standalone effects. Copy modes require separate backing coordinates.
-int vd_gl_scene_atlas_effect_clipped(std::uint64_t id,std::uint64_t revision,
-    const unsigned char* bytes,std::size_t size,int sw,int sh,
-    double x,double y,double w,double h,int mode,unsigned color,
-    const unsigned char* lut,unsigned lut_size,int cx,int cy,int cw,int ch);
-
-// Borrowed CPU definitions remain alive throughout this synchronous call.
-struct VdGlAtlasInstance {
-  std::uint64_t id,revision;
-  const unsigned char* bytes;
-  std::size_t size;
-  int sw,sh;
-  double x,y,w,h;
-};
-int vd_gl_scene_atlas_batch(const VdGlAtlasInstance* instances,int count,
-                           int cx,int cy,int cw,int ch);
-std::uint64_t vd_gl_atlas_batch_draws();
-
 // Cumulative attempted GL submissions and logical bytes, not GPU timings or
 // driver memory. Atlas residency is a current gauge, other fields monotonic.
 struct VdGlPerformance {
-  std::uint64_t scene_draws=0, present_draws=0, batch_draws=0, batch_instances=0;
-  std::uint64_t atlas_hits=0, atlas_misses=0, atlas_uploads=0, atlas_bytes=0;
+  std::uint64_t scene_draws=0, present_draws=0;
   std::uint64_t sprite_uploads=0, sprite_bytes=0, scratch_copies=0, scratch_bytes=0;
-  std::uint64_t atlas_resident=0, atlas_peak=0;
   std::uint64_t gl_error_checks=0;
 };
 VdGlPerformance vd_gl_performance();

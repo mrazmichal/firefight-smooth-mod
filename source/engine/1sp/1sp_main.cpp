@@ -54,15 +54,6 @@ void Spr::init (Spr::work_modes work_mode, int use_320x200, int use_640x400)
 
 void Spr::shutdown_video()
 {
-  // Report the presentation counter independently of screenshot creation.
-  // Opt-in replay diagnostics only; repeated shutdown calls must not duplicate it.
-  static bool capture_summary_reported=false;
-  if(!capture_summary_reported && Cmd_line::get_int("replay_capture_summary",0))
-  {
-    printf("REPLAY_CAPTURE_SUMMARY frames=%d\n",Video::frames);
-    fflush(stdout);
-    capture_summary_reported=true;
-  }
   Video::quit();
 }
 

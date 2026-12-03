@@ -362,7 +362,7 @@ void vd_sdl_begin_gameplay_redraw()
     native_root=ff_render::SurfaceView();
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       picture_w,picture_h,picture_w,ff_render::Role::visual));
-    indexed_backend=std::make_unique<ff_render::GpuBackend>(false,false);
+    indexed_backend=std::make_unique<ff_render::GpuBackend>();
     MESSAGE("WebGL recovery: rebuilding indexed drawable");
     if(!refresh_native_target(picture_w,picture_h) ||
        vd_gl_scene_generation()==old_generation)
@@ -397,7 +397,7 @@ void    VD_sdl::init(int x, int y)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
       width,height,width,ff_render::Role::visual));
-    indexed_backend=std::make_unique<ff_render::GpuBackend>(false,false);
+    indexed_backend=std::make_unique<ff_render::GpuBackend>();
     if(native_indexed()) {
       if(!refresh_native_target(width,height))
         throw std::logic_error("native indexed renderer requires positive drawable");

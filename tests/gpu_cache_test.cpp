@@ -1,5 +1,4 @@
 #include "1sp_gpu_cache.h"
-#include "1sp_gpu_atlas.h"
 #include <cstring>
 static unsigned created, freed;
 static bool reject_upload;
@@ -41,24 +40,6 @@ int main() {
   if (freed!=5 || cache.bytes()!=0) return 14;
   ff_gpu::SpriteCache disabled(2,nullptr,release);
   if(disabled.get(1,1,data,sizeof(data),1,1)!=0) return 15;
-  // R9 shelf allocator: two 4x4 RG8UI pages, with generation-based eviction.
-  ff_gpu::AtlasAllocator atlas(8,4,64);
-  using Handle=ff_gpu::AtlasAllocator::Handle;
-  Handle a,b,c,d;
-  if(atlas.side()!=4 || atlas.bytes()!=0) return 16;
-  if(!atlas.allocate(2,2,a) || a.x!=0 || a.y!=0 || !atlas.pin(a)) return 17;
-  if(!atlas.allocate(2,2,b) || b.page!=a.page || b.x!=2 || b.y!=0) return 18;
-  if(!atlas.allocate(4,2,c) || c.page!=a.page || c.x!=0 || c.y!=2) return 19;
-  if(!atlas.allocate(4,4,d) || d.page==a.page || atlas.bytes()!=64 || !atlas.pin(d)) return 20;
-  Handle next;
-  if(atlas.allocate(1,1,next) || next.generation) return 21;
-  if(!atlas.release(a) || atlas.release(a)) return 22;
-  if(!atlas.allocate(4,4,next) || next.page!=a.page || next.generation==a.generation) return 23;
-  if(atlas.valid(a)||atlas.valid(b)||atlas.valid(c)||atlas.pin(a)||atlas.release(a)) return 24;
-  if(!atlas.valid(d)||!atlas.release(d)||!atlas.valid(next)||atlas.bytes()!=64) return 25;
-  if(atlas.allocate(5,1,a)||atlas.allocate(0,1,a)) return 26;
-  ff_gpu::AtlasAllocator tiny(4,4,31);
-  if(tiny.allocate(1,1,a)||tiny.bytes()!=0) return 27;
   // Immediate-use cache: a hit refreshes recency, budget stays bounded.
   ff_gpu::SpriteCache lru(4,upload,release,true);
   const auto first=lru.get(10,1,data,sizeof(data),1,1);

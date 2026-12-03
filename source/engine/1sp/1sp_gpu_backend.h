@@ -296,35 +296,11 @@ inline bool project_native_legacy_command(const Command& logical,
 class GpuBackend final : public Backend {
   SurfaceView root_;
   bool active_=false;
-  const bool atlas_,batch_;
-  struct PendingSprite {
-    uint64_t id,revision;
-    int sw,sh;
-    double x,y,w,h;
-    std::vector<uint8_t> definition;
-  };
-  struct PendingBatch {
-    int cx=0,cy=0,cw=0,ch=0;
-    std::vector<PendingSprite> sprites;
-  } pending_;
-  void flushBatch() {
-    if(pending_.sprites.empty()) return;
-    VdGlAtlasInstance instances[32];
-    int count=0;
-    for(const auto& c:pending_.sprites)
-      instances[count++]={c.id,c.revision,c.definition.data(),c.definition.size(),
-                          c.sw,c.sh,c.x,c.y,c.w,c.h};
-    const bool ok=vd_gl_scene_atlas_batch(instances,count,
-      pending_.cx,pending_.cy,pending_.cw,pending_.ch);
-    pending_.sprites.clear();
-    if(!ok) fail();
-  }
   uint64_t sceneGeneration_=0;
   void validatePass() {
     if(!active_) throw std::logic_error("no GPU pass");
     if(sceneGeneration_!=vd_gl_scene_generation()) {
       active_=false;
-      pending_.sprites.clear();
       root_.storage->invalidateGpu();
       throw std::logic_error("GPU scene generation lost");
     }
@@ -400,28 +376,6 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
-    if(batch_ && c.mode==0) {
-      if(!pending_.sprites.empty() &&
-         (pending_.cx!=cx||pending_.cy!=cy||pending_.cw!=c.clip.w||
-          pending_.ch!=c.clip.h||pending_.sprites.size()==32))
-        flushBatch();
-      if(pending_.sprites.empty()) {
-        pending_.cx=cx; pending_.cy=cy; pending_.cw=c.clip.w; pending_.ch=c.clip.h;
-      }
-      pending_.sprites.push_back({c.asset+slot,c.revision,a.w/c.scale,c.rows,
-        x,y+(flip?h:0),w,flip?-h:h,c.definition});
-      return;
-    }
-    if(atlas_) {
-      if(!vd_gl_scene_atlas_effect_clipped(c.asset+slot,c.revision,c.definition.data(),
-         c.definition.size(),a.w/c.scale,c.rows,x,
-         y+(flip?h:0),w,flip?-h:h,
-         c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
-         cx,cy,c.clip.w,c.clip.h))
-        throw std::logic_error("GPU atlas sprite draw failed: asset="+std::to_string(c.asset)+
-          " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision));
-      return;
-    }
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
     if(!texture)
@@ -441,9 +395,7 @@ class GpuBackend final : public Backend {
     throw std::logic_error("strict GPU command failed");
   }
 public:
-  explicit GpuBackend(bool atlas=false,bool batch=false):atlas_(atlas),batch_(batch) {
-    if(batch&&!atlas) throw std::logic_error("GPU batching requires atlas");
-  }
+  GpuBackend()=default;
   GpuBackend(const GpuBackend&)=delete;
   GpuBackend& operator=(const GpuBackend&)=delete;
   ~GpuBackend() override { end(); }
@@ -475,7 +427,6 @@ public:
     root_.storage->gpuWritten();
   }
   void end() {
-    pending_.sprites.clear(); // retiring/failed pass has no observable output
     if(!active_) return;
     if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
     active_=false;
@@ -499,7 +450,6 @@ public:
   // packed and independent of the surface stride.
   std::vector<uint8_t> capture() {
     validatePass();
-    flushBatch();
     std::vector<uint8_t> bytes(size_t(root_.rect.w)*root_.rect.h);
     if(!vd_gl_scene_read_indices(bytes.data(),bytes.size())) fail();
     return bytes;
@@ -514,7 +464,6 @@ public:
     if(out_w<=0 || out_h<=0 || dst.w<=0 || dst.h<=0) return;
     // Temporarily detach the indexed target for palette resolution.
     // Resume the same scene without clearing, seeding or readback.
-    flushBatch();
     vd_gl_scene_end();
     active_=false;
     vd_gl_palette(palette);
@@ -539,7 +488,6 @@ public:
     validatePass();
     if(w!=root_.rect.w||h!=root_.rect.h||pixels.size()!=size_t(w)*h*2)
       throw std::logic_error("invalid GPU night set map");
-    flushBatch();
     const unsigned texture=vd_gl_sprite_create(w,h,pixels.data());
     if(!texture) throw std::logic_error("GPU night set upload failed");
     const int ok=vd_gl_scene_effect(texture,0,0,float(w),float(h),5,0,table,65536);
@@ -555,7 +503,6 @@ public:
          (c.coordinates!=Coordinates::fractional16 ||
           (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
-      if(c.op!=Operation::sprite||c.mode!=0) flushBatch();
       if(c.op==Operation::sprite) { sprite(c); return; }
       if(c.op==Operation::glyph) {
         const auto a=c.area;

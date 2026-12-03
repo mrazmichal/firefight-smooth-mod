@@ -288,8 +288,7 @@ void Screen::capture (void)
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
-  const auto bounds=ff_render::ScopedRenderTarget::physicalCaptureBounds(render_view());
-  const int capture_w=bounds.w,capture_h=bounds.h;
+  const int capture_w=render_view().rect.w,capture_h=render_view().rect.h;
   if(capture_w<=0 || capture_h<=0) return;
   bmph [hlinelen]    = capture_w;
   bmph [hlinesnum]   = capture_h;
@@ -309,7 +308,7 @@ void Screen::capture (void)
 
   if (i<1000)
   {
-    const auto pixels=ff_render::ScopedRenderTarget::capturePhysical(render_view());
+    const auto pixels=ff_render::ScopedRenderTarget::capture(render_view());
     if(pixels.size()!=size_t(capture_w)*capture_h) throw std::logic_error("screenshot capture size mismatch");
     const size_t row_size=(size_t(capture_w)+3)&~size_t(3);
     std::vector<unsigned char> buf(row_size,0);

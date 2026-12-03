@@ -4,7 +4,6 @@
 #include "1sp_gpu_backend.h"
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_geometry.h"
-#include "1sp_native_cpu.h"
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -67,72 +66,7 @@ static int cache_eviction_commands()
 
 // R5 native-target oracle: actual indexed rasterization, no enlarged legacy
 // buffer. Readback normalizes desktop GL and GLES integer formats.
-static int atlas_sprite_commands()
-{
-  const unsigned char a[]={7,0,1,0,0,0,1,0,0,255,255};
-  const unsigned char b[]={7,0,1,0,1,0,1,0,37,255,255};
-  const unsigned char replacement[]={7,0,1,0,0,0,1,0,91,255,255};
-  const unsigned char standalone[]={53,1};
-  const auto tex=vd_gl_sprite_create(1,1,standalone);
-  if(!tex||!vd_gl_scene_resize(9,7)||!vd_gl_scene_begin(11)) return 195;
-  if(!vd_gl_scene_atlas_sprite(0x6fff4000,1,a,sizeof(a),1,1,0,0,2,2)||
-     !vd_gl_scene_atlas_sprite(0x6fff4001,1,b,sizeof(b),2,1,2,0,4,2)||
-     !vd_gl_scene_sprite(tex,6,0,2,2)||
-     !vd_gl_scene_atlas_sprite(0x6fff4000,1,a,sizeof(a),1,1,0,4,2,-2)||
-     !vd_gl_scene_atlas_sprite(0x6fff4000,2,replacement,sizeof(replacement),1,1,6,2,2,2))
-    return 196;
-  std::vector<unsigned char> raw(63);
-  if(!vd_gl_scene_read_indices(raw.data(),raw.size())) return 197;
-  vd_gl_scene_end();
-  vd_gl_sprite_free(tex);
-  for(int y=0;y<7;++y) for(int x=0;x<9;++x) {
-    unsigned expected=11;
-    if(x<2&&y<4) expected=0;
-    if(x>=4&&x<6&&y<2) expected=37;
-    if(x>=6&&x<8&&y<2) expected=53;
-    if(x>=6&&x<8&&y>=2&&y<4) expected=91;
-    if(raw[y*9+x]!=expected) return 198;
-  }
-  vd_gl_asset_invalidate(0x6fff4000,2);
-  return 0;
-}
 
-static int atlas_effect_commands()
-{
-  const unsigned char def[]={8,0,1,0,0,0,2,0,0,7,
-                             7,0,1,0,1,0,1,0,9,255,255};
-  const unsigned char art[]={0,1,7,1,0,0,9,1};
-  const auto tex=vd_gl_sprite_create(2,2,art);
-  if(!tex||!vd_gl_scene_resize(19,13)) return 199;
-  std::vector<unsigned char> expected(247),actual(247);
-  for(int packed=0;packed<2;++packed) {
-    if(!vd_gl_scene_begin(11)) return 200;
-    for(int pass=0;pass<12;++pass) {
-      const int modes[]={0,1,2,3,5,6};
-      const int mode=modes[pass%6];
-      std::vector<unsigned char> lut(mode<=1?0:mode<=3?256:65536);
-      for(size_t i=0;i<lut.size();++i)
-        lut[i]=static_cast<unsigned char>((i%256*5+i/256*3+17+pass)&255);
-      const float x=pass%2?3.1875f:1.1875f;
-      const float y=pass%2?8.3125f:1.1875f;
-      const float height=pass%2?-7.0f:7.0f;
-      // Alternate standalone effects into the packed sequence to verify
-      // uniform reset as well as dependent destination ordering.
-      const bool use_atlas=packed&&(pass<6||pass%2==0);
-      const int ok=use_atlas?
-        vd_gl_scene_atlas_effect_clipped(0x6fff4010,1,def,sizeof(def),2,2,
-            x,y,9,height,mode,42,lut.data(),unsigned(lut.size()),2,1,14,10):
-        vd_gl_scene_effect_clipped(tex,x,y,9,height,mode,42,lut.data(),
-            unsigned(lut.size()),2,1,14,10);
-      if(!ok) return 201;
-    }
-    if(!vd_gl_scene_read_indices((packed?actual:expected).data(),actual.size())) return 202;
-    vd_gl_scene_end();
-  }
-  vd_gl_sprite_free(tex);
-  vd_gl_asset_invalidate(0x6fff4010,1);
-  return actual==expected?0:203;
-}
 
 static int native_target_commands()
 {
@@ -533,11 +467,10 @@ static int native_parallax_boundary_coverage()
   ff_gpu::RenderViewport viewport{};
   if(!ff_gpu::viewport_from_world(40,30,0,0,40,30,16,12,viewport)) return 254;
   // Keep the edge rule identical through immediate, atlas, and batched draws.
-  for(int pipeline=0;pipeline<3;++pipeline) {
+  for(int pipeline=0;pipeline<1;++pipeline) {
   // end() invalidates the visual root generation; reacquire a current view.
   const SurfaceView p(physical);
-  const bool atlas=pipeline!=0,batch=pipeline==2;
-  GpuBackend backend(atlas,batch);
+  GpuBackend backend;
   backend.begin(p,11);
   // Odd logical origins at 5/2 projection land exactly on pixel centers.
   // Signed camera offsets move both axes through such boundaries.
@@ -839,141 +772,6 @@ static int native_shadow_commands()
     if(backend.capture()!=expected) return 223;
   }
   backend.end();
-  return 0;
-}
-
-// A logical Screen subview is distinct from the physical target. Clear
-// affects only that subview; subsequent glyphs retain original mask size.
-// Compare actual native CPU and strict GL indexed output on the same
-// logical commands, including covered palette index zero and nested clipping.
-static int native_cpu_gpu_parity()
-{
-  using namespace ff_render;
-  SurfaceView logical(std::make_shared<SurfaceStorage>(10,8,12));
-  SurfaceView physical(std::make_shared<SurfaceStorage>(20,14,20,Role::visual));
-  NativeCpuSession session;
-  if(!session.beginFrame(logical,20,14,11)) return 230;
-  GpuBackend gpu;
-  gpu.begin(physical,11);
-  ff_gpu::RenderViewport viewport{};
-  if(!ff_gpu::viewport_from_world(20,14,0,0,20,14,10,8,viewport)) return 231;
-  CpuBackend cpu;
-  auto sub=logical.subview({2,2,4,4});
-  Command clear(Operation::clear,sub); clear.color=9;
-  Command glyph(Operation::glyph,sub);
-  glyph.area={1,1,2,2}; glyph.coverage={1,0,0,1}; glyph.color=0;
-  for(const Command* c: {&clear,&glyph}) {
-    ScopedRenderTarget::execute(*c,cpu);
-    Command projected(Operation::rectangle,physical);
-    if(!project_native_legacy_command(*c,physical,viewport,10,8,projected)) return 232;
-    gpu.execute(projected);
-  }
-  const auto actual=ScopedRenderTarget::capturePhysical(logical);
-  const auto expected=gpu.capture();
-  gpu.end();
-  session.endFrame(false);
-  if(actual.size()!=280 || actual!=expected) return 233;
-  return 0;
-}
-
-static int native_cpu_gpu_fractional_parity()
-{
-  using namespace ff_render;
-  SurfaceView logical(std::make_shared<SurfaceStorage>(10,10,12));
-  SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
-  NativeCpuSession session;
-  if(!session.beginFrame(logical,19,13,11)) return 234;
-  GpuBackend gpu;
-  gpu.begin(physical,11);
-  ff_gpu::RenderViewport viewport{};
-  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,10,10,viewport)) return 235;
-  CpuBackend cpu;
-  Command rect(Operation::rectangle,logical);
-  rect.coordinates=Coordinates::fractional16; rect.cpuFractionalGeometry=true;
-  rect.cpuX16=-65536; rect.cpuY16=81920; rect.w16=475136; rect.h16=458752;
-  rect.color=37;
-  ScopedRenderTarget::execute(rect,cpu);
-  Command projected(Operation::rectangle,physical); projected.color=37;
-  if(!project_native_rectangle(projected,viewport,-1,1.25,6.25,8.25)) return 236;
-  gpu.execute(projected);
-  Command effect(Operation::effect,logical);
-  effect.coordinates=Coordinates::fractional16; effect.cpuFractionalGeometry=true;
-  effect.cpuX16=278528; effect.cpuY16=0; effect.w16=507904; effect.h16=278528;
-  effect.lut.resize(256);
-  for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
-  ScopedRenderTarget::execute(effect,cpu);
-  Command lut(Operation::effect,physical); lut.lut=effect.lut;
-  if(!project_native_rectangle(lut,viewport,4.25,0,12,4.25)) return 237;
-  gpu.execute(lut);
-  const auto actual=ScopedRenderTarget::capturePhysical(logical);
-  const auto expected=gpu.capture();
-  gpu.end();
-  session.endFrame(false);
-  if(actual.size()!=247 || expected.size()!=247) return 238;
-  for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-    const int wx=20*(2*x+1), wy=20*(2*y+1);
-    unsigned index=wx<25*19 && wy>=5*13 && wy<33*13?37:11;
-    if(wx>=17*19 && wy<17*13) index=255-index;
-    const size_t offset=size_t(y)*19+x;
-    if(actual[offset]!=index || expected[offset]!=index) {
-      std::cerr<<"fractional parity pixel "<<x<<","<<y
-               <<" CPU="<<unsigned(actual[offset])
-               <<" GPU="<<unsigned(expected[offset])
-               <<" oracle="<<index<<"\n";
-      return 239;
-    }
-  }
-  return 0;
-}
-
-static int native_cpu_gpu_sprite_parity()
-{
-  using namespace ff_render;
-  SurfaceView logical(std::make_shared<SurfaceStorage>(19,13,21));
-  ff_gpu::RenderViewport viewport{};
-  if(!ff_gpu::viewport_from_world(19,13,0,0,19,13,19,13,viewport)) return 240;
-  for(int mirror: {0,2}) {
-    // GpuBackend::end invalidates the visual view generation. Each independent
-    // parity pass needs a fresh target and view, just as a new frame does.
-    SurfaceView physical(std::make_shared<SurfaceStorage>(19,13,19,Role::visual));
-    NativeCpuSession session;
-    if(!session.beginFrame(logical,19,13,11)) return 241;
-    GpuBackend gpu; gpu.begin(physical,11);
-    CpuBackend cpu;
-    Command c(Operation::sprite,logical);
-    c.asset=0x6ffff900; c.revision=1; c.artworkType=0x100;
-    c.rows=2; c.scale=1; c.area={0,0,2,2}; c.mirror=mirror;
-    c.definition={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
-    c.coordinates=Coordinates::fractional16; c.cpuFractionalGeometry=true;
-    c.cpuX16=86016; c.cpuY16=143360; c.w16=7*65536; c.h16=5*65536;
-    c.texelWidth=2; c.clip={2,3,6,5};
-    ScopedRenderTarget::execute(c,cpu);
-    Command g=c; g.destination=physical; g.coordinates=Coordinates::parity;
-    g.cpuFractionalGeometry=false;
-    const ff_gpu::NativeSpriteGeometry geometry{86016,143360,7,5,{2,3,6,5}};
-    if(!apply_native_sprite_geometry(g,viewport,geometry)) return 242;
-    gpu.execute(g);
-    const auto a=ScopedRenderTarget::capturePhysical(logical), b=gpu.capture();
-    gpu.end(); session.endFrame(false);
-    if(a.size()!=247 || b.size()!=247) return 243;
-    for(int y=0;y<13;++y) for(int x=0;x<19;++x) {
-      const double sx=(x+0.5-1.3125)*2/7;
-      const double sy=(mirror?7.1875-y-0.5:y+0.5-2.1875)*2/5;
-      unsigned expected=11;
-      if(x>=2 && x<8 && y>=3 && y<8 && sx>=0 && sx<2 && sy>=0 && sy<2) {
-        if(sy<1) expected=sx<1?0:7;
-        else if(sx>=1) expected=9;
-      }
-      const size_t offset=size_t(y)*19+x;
-      if(a[offset]!=expected || b[offset]!=expected) {
-        std::cerr<<"sprite parity mirror="<<mirror<<" pixel "<<x<<","<<y
-                 <<" CPU="<<unsigned(a[offset])<<" GPU="<<unsigned(b[offset])
-                 <<" oracle="<<expected<<"\n";
-        return 244;
-      }
-    }
-    vd_gl_asset_invalidate(c.asset,6);
-  }
   return 0;
 }
 
@@ -1527,56 +1325,14 @@ static int expanded_world_binding()
   return 0;
 }
 
-static int atlas_batch_commands()
-{
-  using namespace ff_render;
-  auto root=std::make_shared<SurfaceStorage>(19,13,19,Role::visual);
-  GpuBackend gpu(true,true);
-  gpu.begin(SurfaceView(root),11);
-  Command c(Operation::sprite,SurfaceView(root));
-  c.asset=0x6fff4100; c.revision=1; c.artworkType=0x100;
-  c.scale=1; c.rows=1; c.definition={7,0,1,0,0,0,1,0,42,255,255};
-  const auto before=vd_gl_atlas_batch_draws();
-  const auto perf_before=vd_gl_performance();
-  for(int i=0;i<35;++i) {
-    c.asset=0x6fff4100+6*(i%2);
-    c.definition[8]=i%2?73:42;
-    c.area={i%19,i/19,1,1};
-    gpu.execute(c);
-  }
-  Command effect(Operation::effect,SurfaceView(root));
-  effect.area={0,0,19,13}; effect.lut.resize(256);
-  for(int i=0;i<256;++i) effect.lut[i]=static_cast<unsigned char>(255-i);
-  gpu.execute(effect);
-  c.asset=0x6fff4100; c.definition[8]=42;
-  c.area={0,2,1,1}; gpu.execute(c);
-  const auto raw=gpu.capture();
-  if(vd_gl_atlas_batch_draws()-before!=3||raw.size()!=247) return 204;
-  const auto perf=vd_gl_performance();
-  if(perf.batch_draws-perf_before.batch_draws!=3||
-     perf.batch_instances-perf_before.batch_instances!=36||
-     perf.scene_draws-perf_before.scene_draws!=4||
-     perf.atlas_hits-perf_before.atlas_hits!=34||
-     perf.atlas_misses-perf_before.atlas_misses!=2||
-     perf.atlas_uploads-perf_before.atlas_uploads!=2||
-     perf.atlas_bytes-perf_before.atlas_bytes!=4||
-     perf.scratch_copies-perf_before.scratch_copies!=1||
-     perf.scratch_bytes-perf_before.scratch_bytes!=247||
-     !perf.atlas_resident||perf.atlas_peak<perf.atlas_resident) return 206;
-  for(int i=0;i<247;++i)
-    if(raw[i]!=(i==38?42:i<35?(i%2?182:213):244)) return 205;
-  gpu.end();
-  vd_gl_asset_invalidate(c.asset,12);
-  return 0;
-}
 
-static int mixed_commands(bool atlas=false,bool batch=false)
+static int mixed_commands()
 {
   using namespace ff_render;
   auto cpu=std::make_shared<SurfaceStorage>(17,19,23);
   auto gpu=std::make_shared<SurfaceStorage>(17,19,23,Role::visual);
   CpuBackend reference;
-  GpuBackend backend(atlas,batch);
+  GpuBackend backend;
   backend.begin(SurfaceView(gpu),29);
   Command clear(Operation::clear,SurfaceView(cpu));
   clear.color=29; reference.execute(clear);
@@ -2255,8 +2011,6 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not physical GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
-    if (!result) { result=atlas_effect_commands(); if(result) std::cerr<<"atlas_effect_commands failed: "<<result<<"\n"; }
-    if (!result) { result=atlas_sprite_commands(); if(result) std::cerr<<"atlas_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_target_commands(); if(result) std::cerr<<"native_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_sprite_commands(); if(result) std::cerr<<"native_sprite_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_fractional_effect_commands(); if(result) std::cerr<<"native_fractional_effect_commands failed: "<<result<<"\n"; }
@@ -2270,9 +2024,6 @@ int main(int argc, char** argv)
     if (!result) { result=native_sampled_commands(); if(result) std::cerr<<"native_sampled_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_copy_commands(); if(result) std::cerr<<"native_copy_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_shadow_commands(); if(result) std::cerr<<"native_shadow_commands failed: "<<result<<"\n"; }
-    if (!result) { result=native_cpu_gpu_parity(); if(result) std::cerr<<"native_cpu_gpu_parity failed: "<<result<<"\n"; }
-    if (!result) { result=native_cpu_gpu_fractional_parity(); if(result) std::cerr<<"native_cpu_gpu_fractional_parity failed: "<<result<<"\n"; }
-    if (!result) { result=native_cpu_gpu_sprite_parity(); if(result) std::cerr<<"native_cpu_gpu_sprite_parity failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_commands(); if(result) std::cerr<<"native_logical_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_logical_source_commands(); if(result) std::cerr<<"native_logical_source_commands failed: "<<result<<"\n"; }
     if (!result) { result=native_external_copy_commands(); if(result) std::cerr<<"native_external_copy_commands failed: "<<result<<"\n"; }
@@ -2285,9 +2036,6 @@ int main(int argc, char** argv)
     if (!result) { result=expanded_world_root_projection(); if(result) std::cerr<<"expanded_world_root_projection failed: "<<result<<"\n"; }
     if (!result) { result=logical_shadow_projection(); if(result) std::cerr<<"logical_shadow_projection failed: "<<result<<"\n"; }
     if (!result) { result=mixed_commands(); if(result) std::cerr<<"mixed_commands failed: "<<result<<"\n"; }
-    if (!result) { result=mixed_commands(true); if(result) std::cerr<<"mixed_commands atlas failed: "<<result<<"\n"; }
-    if (!result) { result=mixed_commands(true,true); if(result) std::cerr<<"mixed_commands batch failed: "<<result<<"\n"; }
-    if (!result) { result=atlas_batch_commands(); if(result) std::cerr<<"atlas_batch_commands failed: "<<result<<"\n"; }
     if (!result) { result=shadow_commands(); if(result) std::cerr<<"shadow_commands failed: "<<result<<"\n"; }
     if (!result) { result=ownership_commands(); if(result) std::cerr<<"ownership_commands failed: "<<result<<"\n"; }
     if (!result) { result=external_copy_commands(); if(result) std::cerr<<"external_copy_commands failed: "<<result<<"\n"; }

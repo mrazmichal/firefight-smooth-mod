@@ -9,12 +9,6 @@ static void weather_margins(Screen& screen,int& ex,int& ey)
 {
   ex=Video::wide_extra;
   ey=0;
-  if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
-    int x,y; ff_render::ScopedRenderTarget::worldMargins(screen.render_view(),x,y);
-    const int unit=screen.convert(1);
-    ex+=(x+unit-1)/unit; ey=(y+unit-1)/unit;
-    return;
-  }
   if(screen.visual_offset_x || screen.visual_offset_y) {
     ex+=(screen.sx-Mp::SX-2*Video::wide_extra+1)/2;
     ey=(screen.sy-Mp::SY+1)/2;
@@ -888,7 +882,7 @@ void Fog::draw_object(Screen& screen,int plane)
     screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
   };
   int ex,ey; weather_margins(screen,ex,ey);
-  if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) && xsize>0 && ysize>0) {
+  if((screen.visual_offset_x || screen.visual_offset_y) && xsize>0 && ysize>0) {
     for(int i=0;i<get_phases_num();++i) {
       const auto& phase=get_sprite()[i];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
@@ -968,23 +962,6 @@ void Night::draw_object(Screen& screen,int plane)
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
-  if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
-    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
-    std::vector<unsigned char> storage(size_t(w)*h);
-    Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
-    mask.origin(0,0);
-    Tool mark;
-    memset(mark.conv,1,sizeof(mark.conv));
-    for(int i=0;i<get_phases_num()-status;i++) {
-      mask.cls(0);
-      mask.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)&mark);
-      ff_render::ScopedRenderTarget::reflectedNightMask(screen.render_view(),mask.render_view(),
-        screen.convert(1),tools[i+status]->conv,Video::upside_down!=0);
-    }
-    screen.origin(ox,oy);
-    return;
-  }
-
   if(ff_render::ScopedRenderTarget::nightSetsAvailable(screen.render_view())) {
     const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY),unit=screen.convert(1);
     const int phases=get_phases_num()-status;
@@ -1268,7 +1245,7 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   int ex,ey; weather_margins(screen,ex,ey);
-  const bool expanded=screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
+  const bool expanded=screen.visual_offset_x || screen.visual_offset_y || false;
   const double alpha=Smooth::weather_fraction();
   if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
     const int block=screen.convert(1);
@@ -1325,18 +1302,7 @@ void Rain::draw_object(Screen& screen,int plane)
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
     Tool& flash=*tool[ltime>75?0:1];
-    if(ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) {
-      screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
-    } else if(screen.visual_offset_x || screen.visual_offset_y) {
-      // The exact expanded root, not rounded gather margins, is the flash
-      // domain. Apply the LUT once to every pixel, including odd half units.
-      ff_render::Command c(ff_render::Operation::effect,screen.render_view());
-      c.area={0,0,screen.real_sx,screen.real_sy};
-      c.lut.assign(flash.conv,flash.conv+256);
-      ff_render::executeScreenCommand(c);
-    } else {
-      screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
-    }
+    screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
   }
   else
   {
@@ -1724,7 +1690,7 @@ void Cloud::draw_object(Screen& screen,int plane)
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
     };
     int ex,ey; weather_margins(screen,ex,ey);
-    if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) &&
+    if((screen.visual_offset_x || screen.visual_offset_y) &&
        (ex>overscan || ey>overscan)) {
       const auto& phase=get_sprite()[t->spr];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
