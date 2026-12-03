@@ -164,5 +164,128 @@ int main() {
             subprocess.run([str(exe)], check=True, timeout=10)
 
 
+class ZoomBuildingTest(unittest.TestCase):
+    def test_expanded_buildings_keep_order_and_leave_normal_view_alone(self):
+        source = r'''
+#include <cassert>
+#include <cstring>
+#include <vector>
+#define DBG_CHECK(x) assert(x)
+#define HI_DEBUG 0
+#define NIL -1
+#define KILLME return;
+#define strcmpi std::strcmp
+struct Screen { void origin(int,int) {} void clear_fine() {} };
+struct World {
+    struct Level {
+        const char* type[2]={"destroy_6","destroy_8_sekret1"};
+        struct Sprite { const char* name; } sprite[1]={{"SB4"}};
+    } level;
+    int get_x(){return 0;} int get_y(){return 0;}
+    Level& get_level(){return level;} const char* get_name(){return "gray";}
+} world_value;
+World* world=&world_value;
+struct GameManager { int get_sublevel(){return 1;} } manager;
+GameManager* gamemanager=&manager;
+struct Cmd_line {
+    static inline int enabled=1;
+    static int get_int(const char*,int){return enabled;}
+};
+struct NoNet {static inline bool linked=false; static bool is_network_mode(){return linked;} };
+struct Parameters { enum {DESTROY=1}; int is_object=DESTROY,disp_type=1,action=0,blocked=0; };
+struct LevImp {
+    static inline Parameters parameters;
+    static inline int action[1]={0};
+    static Parameters* get_parameters(int){return &parameters;}
+};
+std::vector<int> draws;
+struct Visible {
+    int id;
+    explicit Visible(int i):id(i) {}
+    virtual void draw_object(Screen&,int){draws.push_back(id);}
+    bool is_in(int){return false;}
+    bool is_visible(){return false;}
+};
+struct Shadow:Visible {
+    using Visible::Visible;
+    void draw_shadow(Screen&,int){draws.push_back(-id);}
+};
+struct Destroy:Shadow {
+    using Shadow::Shadow;
+    struct Record { int type=0,special=0,link=0,sprite=0; } record;
+    Record* lobject=&record;
+    int life=1,blocked=0,object_mission=0,to_return=1,level_num=0;
+    int plane=4,global_time=0,updates=0;
+    struct Smoke { void kill() {} } *smoke=nullptr;
+    int get_life(){return life;}
+    bool zoom_building_visible();
+    void run();
+};
+struct KbdStat { static int time(){return 33;} };
+struct Mp { static constexpr int BEYONDTIME=3000; };
+namespace Smooth { void view_object(Screen&,Visible*,int,int,int) {} }
+'''
+        source += body('source/game/view.h', 'class View\n') + ';\n'
+        view = (ROOT / 'source/game/view.cpp').read_text()
+        source += view[view.index('int View::max_used='):view.index('// Only the ship panel')]
+        source += body('source/game/view.cpp', 'void View::flush(') + '\n'
+        source += body('source/game/neutral.cpp', 'bool Destroy::zoom_building_visible(')
+        neutral = (ROOT / 'source/game/neutral.cpp').read_text()
+        start = neutral.index('void Destroy::run(')
+        source += neutral[start:neutral.index('  time+=', start)] + '  ++updates;\n}\n'
+        source += r'''
+int main() {
+    Screen screen;
+    Destroy a(1), b(3), secret(9), linked(8);
+    secret.record.type=1;
+    linked.record.link=2;
+    Visible normal(2);
+    View::init();
+    a.run();
+    assert(a.global_time==-33 && a.updates==0);
+    View::add(&normal,4,View::BUILD);
+    View::add_zoom_building(&b,4);
+    View::add_zoom_building(&secret,4);
+    View::add_zoom_building(&linked,4);
+    View::run(screen,4);
+    assert((draws==std::vector<int>{2}));
+    draws.clear();
+    View::run(screen,4,true);
+    assert((draws==std::vector<int>{3,2,1}));
+    draws.clear();
+    b.life=0;
+    View::run(screen,4,true);
+    assert((draws==std::vector<int>{2,1}));
+    draws.clear();
+    View::flush();
+    View::add(&a,4,View::BUILD);
+    View::run(screen,4,true);
+    assert((draws==std::vector<int>{1}));
+    draws.clear();
+    View::flush();
+    NoNet::linked=true;
+    View::add_zoom_building(&a,4);
+    NoNet::linked=false;
+    View::run(screen,4,true);
+    assert(draws.empty());
+    View::quit();
+    Cmd_line::enabled=0;
+    View::init();
+    a.global_time=0;
+    a.run();
+    assert(a.global_time==-33 && a.updates==0);
+    View::run(screen,4,true);
+    assert(draws.empty());
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'zoom_building.cpp'
+            exe = Path(tmp) / 'zoom_building'
+            src.write_text(source)
+            subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror',
+                            str(src), '-o', str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
+
 if __name__ == '__main__':
     unittest.main()

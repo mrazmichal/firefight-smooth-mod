@@ -205,7 +205,7 @@ int main(int argc, char *argv[])
     // syntax and forward only explicit renderer and diagnostic switches.
     else if ((arg=="--renderer" || arg=="--gpu_native" ||
               arg=="--gpu_indexed" || arg=="--gpu_atlas" || arg=="--gpu_batch" ||
-              arg=="--zoom" || arg=="--presentation" ||
+              arg=="--zoom" || arg=="--zoom_static_visibility" || arg=="--presentation" ||
               arg=="--prediction_stats" || arg=="--unlock_missions" ||
               arg=="--widescreen" || arg=="--frame_trace" || arg=="--gpu_perf_stats" ||
               arg=="--gpu_transfer_stats" ||

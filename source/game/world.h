@@ -41,6 +41,7 @@ class World : public Heap_object
    int get_dy(void) {return dy;}
    void check_id(int id);
    int get_active_plane(void) {return active_plane;}
+   const char* get_name(void) const {return name;}
    void get_objects_from_level(void);
    void activate_display_layers(void);  // fixed post-tick builder pass
    Level &get_level(void) {return level;}

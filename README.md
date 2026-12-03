@@ -32,6 +32,7 @@ Use `?unlock_missions=1` to select any single-player campaign mission for the cu
 | `renderer=gpu` | Experimental strict native GPU drawing (web default). Requires a working GL drawable (WebGL 2 in a browser). |
 | `smooth=0/1/2` | Off / fine positions only / fine positions plus interpolated frames (default 2). Headless or fast runs do not generate timed in-between frames. |
 | `zoom=100/125/150` | Stock view (default 100) or experimental expanded native GPU gameplay view. Not a legacy CPU zoom control; menus retain their normal projection. |
+| `zoom_static_visibility=1` | Experimental zoom-only rendering of already spawned, visible `destroy_6` buildings in the first Gray mission in single-player. Combines with native rendering and `zoom>100`; disabled by default. |
 | `widescreen=0/1/712` | Stock width / automatic aspect (default) / example explicit picture width. Display-only; simulation extent is unchanged. |
 | `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
 | `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |

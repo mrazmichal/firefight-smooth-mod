@@ -136,7 +136,7 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
   #endif
       }
     }
-    View::run(screen,plane);
+    View::run(screen,plane,extra_x!=0 || extra_y!=0);
   }
   if (nine_plane)
   {

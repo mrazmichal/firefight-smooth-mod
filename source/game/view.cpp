@@ -6,18 +6,17 @@ int View::initialized=0;
 View::Cell View::space[max_objects];
 int View::begin[planes_numb][View::AFTERSHD+1];
 int View::first_free;
+View::ZoomBuilding View::zoom_buildings[max_objects];
+int View::zoom_begin[planes_numb];
+int View::zoom_count;
+bool View::zoom_static_visibility;
 
 void View::init(void)
 {
   DBG_CHECK(!initialized);
-  int i,j;
-  for (i=0;i<planes_numb;i++)
-    for (j=0;j<View::AFTERSHD+1;j++)
-    {
-      begin[i][j]=NIL;
-    }
-  first_free=0;
   initialized=1;
+  flush();
+  zoom_static_visibility=Cmd_line::get_int("zoom_static_visibility",0)==1;
 }
 
 void View::quit(void)
@@ -45,7 +44,15 @@ void View::add(Visible* ptr,int plane,View::Vprty prty)
 #endif
 }
 
-void View::run(Screen& screen,int plane)
+void View::add_zoom_building(Destroy* ptr,int plane)
+{
+  if (!zoom_static_visibility || NoNet::is_network_mode() || plane<1 || plane>=9 ||
+      zoom_count>=max_objects || !ptr->zoom_building_visible()) return;
+  zoom_buildings[zoom_count]={ptr,zoom_begin[plane],first_free};
+  zoom_begin[plane]=zoom_count++;
+}
+
+void View::run(Screen& screen,int plane,bool expanded)
 {
   DBG_CHECK(initialized);
   int rx=-world->get_x(),ry=-world->get_y();
@@ -61,11 +68,22 @@ void View::run(Screen& screen,int plane)
   for (i=1;i<View::AFTERSHD;i++)
   {
     j=begin[plane][i];
-    while (j!=NIL)
+    int zoom=expanded&&i==View::BUILD?zoom_begin[plane]:NIL;
+    while (j!=NIL || zoom!=NIL)
     {
-      Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
-      space[j].ptr->draw_object(screen,plane);
-      j=space[j].next;
+      // Merge in reverse registration order, the same order used by BUILD.
+      if (zoom!=NIL && zoom_buildings[zoom].before>j) {
+        auto* building=zoom_buildings[zoom].ptr;
+        zoom=zoom_buildings[zoom].next;
+        if (building->zoom_building_visible()) {
+          Smooth::view_object(screen,building,plane,rx,ry);
+          building->draw_object(screen,plane);
+        }
+      } else {
+        Smooth::view_object(screen,space[j].ptr,plane,rx,ry);
+        space[j].ptr->draw_object(screen,plane);
+        j=space[j].next;
+      }
     }
   }
   j=begin[plane][View::AFTERSHD];
@@ -107,12 +125,14 @@ void View::flush(void)
   DBG_CHECK(initialized);
   for (int plane=0;plane<planes_numb;plane++)
   {
+    zoom_begin[plane]=NIL;
     for (int i=0;i<=View::AFTERSHD;i++)
     {
       begin[plane][i]=NIL;
     }
   }
   first_free=0;
+  zoom_count=0;
 }
 
 #if HI_DEBUG
