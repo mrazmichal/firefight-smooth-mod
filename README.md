@@ -15,7 +15,7 @@ There are no settings for these; they are always on.
 
 ## Running
 
-- **Web:** <https://mrazmichal.github.io/firefight-smooth-mod/branches/final/> (Chrome, Edge or Safari 27; click to start).
+- **Web:** [Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/) (click to start).
 - **Desktop:** build it (below) and run `firefight`. It finds `data/` and `music/` in the repository. Other options: `--data <dir>`, `--music <dir>`, `--pref <dir>`.
 
 ## Building
@@ -79,6 +79,8 @@ Over the internet, with real distances between the players, it has not been trie
 
 ## Credits
 
+- The Smooth Mod: Michal Mráz.
+- The original widescreen implementation: Ma77i7yahu ([fire-fight-port-mods](https://github.com/Ma77i7yahu/fire-fight-port-mods)).
 - The port: Maciej Miąsik ([tosiabunio/firefight-port](https://github.com/tosiabunio/firefight-port)).
 - The game: Chaos Works, Electronic Arts and Epic MegaGames (1996). Full credits are in the upstream README.
 

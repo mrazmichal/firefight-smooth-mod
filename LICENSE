@@ -4,6 +4,11 @@ This license covers the code written for the Fire Fight port, from 2026 onwards:
 system, the port layer (source/compat), the port's own source files, its changes to the
 original sources as far as they can be told apart from them, the tests and the tools.
 
+This license also covers the original Smooth Mod contributions and modifications by
+Michal Mráz, and the widescreen contributions incorporated from Ma77i7yahu's
+fire-fight-port-mods project, to the extent that these contributions are independently
+licensable. The widescreen project's README explicitly licenses its mod code under 0BSD.
+
 It does not cover the original Fire Fight (1996): its source code, data and soundtrack are
 copyright 1996 Chaos Works, Electronic Arts and Epic MegaGames, and come with no license.
 They are kept here to preserve the game; see README.md.
@@ -12,6 +17,7 @@ They are kept here to preserve the game; see README.md.
 
 Zero-Clause BSD
 
+Copyright (C) 2026 by Michal Mráz (Smooth Mod contributions)
 Copyright (C) 2026 by Maciej Miąsik
 
 Permission to use, copy, modify, and/or distribute this software for any purpose with or

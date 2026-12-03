@@ -2,6 +2,11 @@ name: Branch Web Build
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 permissions:
   contents: read
@@ -144,13 +149,8 @@ jobs:
   snapshot:
     needs: build
     runs-on: ubuntu-24.04
-    concurrency:
-      group: web-snapshot-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
     permissions:
       contents: write
-      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -164,41 +164,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Other branches retain their existing HEAD-only publication rule.
-          if [[ "$BRANCH" != cpuGpuIntegrationMerge ]]; then
-            current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
-            if [[ "$current" != "$GITHUB_SHA" ]]; then
-              echo "Obsolete build; skipping snapshot"
-              exit 0
-            fi
+          # Never publish an obsolete commit, including manually rerun old builds.
+          current=$(gh api --method GET "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "Obsolete build; skipping snapshot"
+            exit 0
           fi
           key=$(printf '%s' "$BRANCH" | sha256sum | cut -d' ' -f1)
           tag="web-branch-$key"
           asset="web-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
           tar -czf "$RUNNER_TEMP/$asset" -C web .
-          if gh release view "$tag" >/dev/null 2>&1; then
-            if [[ "$BRANCH" == cpuGpuIntegrationMerge ]]; then
-              latest=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '[.assets[] | select(.state == "uploaded" and (.name | test("^web-[0-9]+-[0-9]+[.]tar[.]gz$"))) ] | sort_by(.created_at) | last // empty')
-              if [[ -n "$latest" ]]; then
-                previous_sha=$(jq -r '.label // empty' <<< "$latest")
-                # New snapshots retain the SHA in their asset label, even after Actions logs expire.
-                if [[ ! "$previous_sha" =~ ^[0-9a-f]{40}$ ]]; then
-                  previous_name=$(jq -r .name <<< "$latest")
-                  previous_id=${previous_name#web-}
-                  previous_id=${previous_id%%-*}
-                  previous_sha=$(gh api "repos/$GH_REPO/actions/runs/$previous_id" --jq .head_sha)
-                fi
-                relation=$(gh api "repos/$GH_REPO/compare/$previous_sha...$GITHUB_SHA" --jq .status)
-                if [[ "$relation" != ahead && "$relation" != identical ]]; then
-                  echo "A newer or divergent snapshot is already published; skipping older build."
-                  exit 0
-                fi
-              fi
-            fi
-          else
+          if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "Web preview: $BRANCH" --notes "$BRANCH" --prerelease --latest=false
           fi
-          gh release upload "$tag" "$RUNNER_TEMP/$asset#$GITHUB_SHA" --clobber
+          gh release upload "$tag" "$RUNNER_TEMP/$asset" --clobber
           # Keep the latest two snapshots so a concurrent Pages assembly can
           # still download the previous one.
           gh release view "$tag" --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[2:] | .[].name' |
