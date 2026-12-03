@@ -474,6 +474,16 @@ void Screen::set_fine (int refx, int refy, int fx, int fy)
   origin(ox,oy);
 }
 
+void Screen::set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
+                              int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)())
+{
+  // Re-evaluate the periodic anchor using the exact residual so the
+  // four wrapped draws cover the same domain across a fractional seam.
+  x=ff_render::wrap_fixed_anchor(x,xsize,pixels_per_unit(),dx);
+  y=ff_render::wrap_fixed_anchor(y,ysize,pixels_per_unit(),dy);
+  set_fine_exact(refx,refy,fx,fy,dx,dy);
+}
+
 void Screen::set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16)
 {
   set_fine(refx,refy,fx,fy);

@@ -259,6 +259,8 @@ public:
     set_fine(refx,refy,fx,fy);
   }
   void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
+  void set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
+                        int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)());
   void set_snap_camera(int64_t x16,int64_t y16) { snap_cam=fine_exact; snap_x16=x16; snap_y16=y16; }
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);

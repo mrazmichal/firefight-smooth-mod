@@ -840,20 +840,14 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
-  int fx=0,fy=0;
-  long long dx=0,dy=0;
   if (Smooth::active()) {
-    fx=visual_fx; fy=visual_fy;
-    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+    screen.set_fine(0,0,visual_fx,visual_fy,[&] {
       const double s=Smooth::pixels_per_unit()*65536.0;
-      dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
-      dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
-      // Re-evaluate the periodic anchor using the exact residual so the
-      // four wrapped draws cover the same domain across a fractional seam.
-      x=ff_render::wrap_fixed_anchor(x,xsize,Smooth::pixels_per_unit(),dx);
-      y=ff_render::wrap_fixed_anchor(y,ysize,Smooth::pixels_per_unit(),dy);
-      screen.set_fine_exact(0,0,visual_fx,visual_fy,dx,dy);
-    } else screen.set_fine(0,0,visual_fx,visual_fy);
+      const long long dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
+      const long long dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
+      screen.set_fine_wrapped(0,0,visual_fx,visual_fy,dx,dy,x,y,xsize,ysize,Smooth::pixels_per_unit);
+      return true;
+    });
   }
   auto emit=[&](int px,int py,int i) {
     screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
