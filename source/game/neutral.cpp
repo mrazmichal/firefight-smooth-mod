@@ -1245,7 +1245,7 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   int ex,ey; weather_margins(screen,ex,ey);
-  const bool expanded=screen.visual_offset_x || screen.visual_offset_y || false;
+  const bool expanded=screen.visual_offset_x || screen.visual_offset_y;
   const double alpha=Smooth::weather_fraction();
   if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
     const int block=screen.convert(1);

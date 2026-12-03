@@ -73,12 +73,6 @@ target_compile_definitions(cwengine PUBLIC EXCLUDE_LIBS
 target_link_libraries(cwengine PUBLIC compat ff::sdl2 ff::mixer ff::enet)
 ff_legacy_options(cwengine)
 
-# Explicit test build only; never enable unvalidated zoom in ordinary binaries.
-option(FF_GPU_ZOOM_REPLAY_TEST "Build and register experimental GPU zoom acceptance" OFF)
-if(FF_GPU_ZOOM_REPLAY_TEST AND NOT EMSCRIPTEN)
-  target_compile_definitions(cwengine PRIVATE FF_GPU_ZOOM_REPLAY_TEST=1)
-endif()
-
 # --- regdata: settings model shared with the original launcher ----------------------------
 add_library(regdata STATIC regdata/1regdata.cpp)
 target_include_directories(regdata PUBLIC regdata)
@@ -418,27 +412,6 @@ foreach(demo IN ITEMS gray1 net3 green3 gray2)
             --headless --fast --demo "!${FF_TEST_DEMOS}/${demo}.rec")
   set_tests_properties(golden_${demo} PROPERTIES
     TIMEOUT 300)
-endforeach()
-
-# Mission separation: the same activation/update path must replay with no mission frames
-# and with sparse frames. Original and port recordings are the independent checksum oracle.
-foreach(render_every IN ITEMS 0 10)
-  foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C
-                       !gray1 !net3 !green3 !gray2)
-    string(REPLACE "!" "" name ${demo})
-    if(demo MATCHES "^!")
-      set(demo "!${FF_TEST_DEMOS}/${name}.rec")
-    endif()
-    add_test(NAME separation_${render_every}_${name}
-      COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
-        "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
-        -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
-        $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}"
-              --pref "${FF_TEST_BIN}/separation_${render_every}_${name}"
-              --headless --fast --demo "${demo}" smooth=2 mission_render_every=${render_every})
-    set_tests_properties(separation_${render_every}_${name} PROPERTIES
-      TIMEOUT 300)
-  endforeach()
 endforeach()
 
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.

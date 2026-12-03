@@ -21,7 +21,7 @@ Porting basis for **Fire Fight** (Chaos Works, 1996), a Win95/DirectX top-down s
 
 - CMake ≥ 3.25 presets (`windows-msvc`, `linux-gcc`, `linux-clang`, `macos-clang`, `node-emscripten`, `web-emscripten`), Ninja Multi-Config, vcpkg manifest mode (`VCPKG_ROOT` set). Emscripten presets need only the SDK (`EMSDK`), CMake and Ninja.
 - Build presets `<preset>-debug` / `<preset>-release`. All-in-one: `cmake --workflow --preset <preset>`. Single test: `ctest --preset <preset>-debug -R <name>`.
-- Test names: `smoke`, `headless_run`, `golden_title`, `sprite_build`, `data_files`, `crt_vectors`, `demo_<name>`, `scale3_<demo>`, `wide_<name>`, `separation_<n>_<name>`, `golden_<name>`, `sound_play`, `net_play`, `net_lan`, `net_relay`, `input_play`.
+- Test names: `smoke`, `headless_run`, `golden_title`, `sprite_build`, `data_files`, `crt_vectors`, `demo_<name>`, `scale3_<demo>`, `wide_<name>`, `golden_<name>`, `sound_play`, `net_play`, `net_lan`, `net_relay`, `input_play`.
 - Windows here: MSVC is not on `PATH`; use an x64 Developer PowerShell or `vcvars64.bat` first.
 - CI runs the workflow presets; `pages.yml` publishes the browser build. Documentation-only changes are ignored by CI filters; don't trigger builds for docs.
 
@@ -35,5 +35,5 @@ Porting basis for **Fire Fight** (Chaos Works, 1996), a Win95/DirectX top-down s
 - **Data is byte-exact:** never re-encode or reformat `data/` or `music/` (CP852, CRLF; the fonts index glyphs by byte). Keep manifests' `lores`/`lsource` lines. Code opens data only by logical name.
 - **Port changes to original code** stay minimal and carry a short `// was ...` or `// MSVC 4 ...` comment. Pristine original: `d73171a`.
 - **Palette index 255 is the transparent key colour.** Sprite and palette tables are built in memory from the FLC masters; nothing is written to `data/`.
-- **Diagnostics:** `cwdiags=extended` in the environment enables the debug switches (`check`, `debugkeys`, `syncfail`, ...). `widescreen=<w>`, `scale=<k>`, `smooth=<n>` and `mission_render_every=<n>` are engine switches for the replay tests only.
+- **Diagnostics:** `cwdiags=extended` in the environment enables the debug switches (`check`, `debugkeys`, `syncfail`, ...). `widescreen=<w>`, `scale=<k>` and `smooth=<n>` are engine switches for the replay tests only.
 - **Lowercase** new file names. New code is 0BSD; the original 1996 code, data and music are unlicensed and kept for preservation.

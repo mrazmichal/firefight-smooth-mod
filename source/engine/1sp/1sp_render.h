@@ -655,6 +655,4 @@ inline void executeScreenCommand(const Command& c) {
   CpuBackend cpu(executeLegacySprite);
   ScopedRenderTarget::execute(c,cpu);
 }
-// Transitional per-command GPU transaction; false leaves CPU bytes unchanged.
-bool tryGpuSprite(const Command&, bool verify);
 } // namespace ff_render
