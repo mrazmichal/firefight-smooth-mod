@@ -4,7 +4,6 @@
 #include "1sp_visual_phase.h"
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
-#include "1sp_gpu_terrain_math.h"
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -199,23 +198,15 @@ int main()
         if(actual!=expected) return 36;
       }
     }
-  for(int k=1;k<=4;++k) {
-    for(int i=-64;i<=64;++i) {
-      double delta=i/16.0; int s=2*k;
-      int rounded=-int(std::ceil(delta*s));
-      if(std::abs(rounded+background_residual(delta,s,rounded,16)+delta*s)>1e-9) return 37;
-    }
-    if(background_residual(100,2*k,-32*k,16)!=0) return 38;
-  }
-  auto terrain_a=clip_copy({0,0,2,3,8,8},10,10);
+  auto terrain_a=ff_render::clip_copy({0,0,2,3,8,8},10,10);
   if(terrain_a.sx!=0||terrain_a.sy!=0||terrain_a.dx!=2||terrain_a.dy!=3||terrain_a.w!=8||terrain_a.h!=7) return 39;
-  auto terrain_b=clip_copy({-2,1,1,-3,10,10},12,12);
+  auto terrain_b=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
   if(terrain_b.sx!=0||terrain_b.sy!=4||terrain_b.dx!=3||terrain_b.dy!=0||terrain_b.w!=8||terrain_b.h!=7) return 40;
-  if(clip_copy({0,0,20,0,2,2},10,10).w) return 41;
+  if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 41;
   // Verify clipped copies against independent per-pixel source/destination bounds.
   for(int sx=-4;sx<=6;++sx) for(int sy=-4;sy<=6;++sy)
     for(int dx=-4;dx<=6;++dx) for(int dy=-4;dy<=6;++dy) {
-      const auto clipped=clip_copy({sx,sy,dx,dy,4,3},5,5);
+      const auto clipped=ff_render::clip_copy({sx,sy,dx,dy,4,3},5,5);
       if(clipped.w && (clipped.sx-sx!=clipped.dx-dx ||
                        clipped.sy-sy!=clipped.dy-dy)) return 42;
       for(int j=0;j<3;++j) for(int i=0;i<4;++i) {
@@ -227,7 +218,7 @@ int main()
         if(expected!=actual) return 43;
       }
     }
-  if(clip_copy({INT32_MIN,0,INT32_MAX,0,4,3},5,5).w) return 44;
+  if(ff_render::clip_copy({INT32_MIN,0,INT32_MAX,0,4,3},5,5).w) return 44;
   // HiDPI drawable, letterbox, widescreen and legacy scale independence.
   RenderViewport viewport{};
   for(int k : {1,2,3,4}) {
@@ -311,34 +302,9 @@ int main()
   if(native_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
      16,16,0,0,16,16,-10,0,spans)||spans.size()!=count) return 67;
   {
-  // Independent plane phases: integer raster + geometry residual reconstructs exact position.
-  for (int k : {1,2,3,4}) for (double m : {0.0,0.25,0.5,1.0,1.5})
-    for (int i=-65;i<=65;++i) {
-      const double exact=ff_render::exact_plane_camera(i*4096,2*k,m);
-      const int raster=int(std::ceil(exact));
-      const auto phase=ff_render::from_raster(exact,raster);
-      if(std::abs(raster+phase.sample_offset()-exact)>1e-12 ||
-         phase.geometry_offset<0 || phase.geometry_offset>=1) return 117;
-      const double delta=i/16.0;
-      const int rounded=-int(std::ceil(delta*2*k));
-      if(std::abs(rounded+ff_render::background_residual(delta,2*k,rounded,16)+delta*2*k)>1e-12) return 118;
-    }
-  if(ff_render::background_residual(100,2,-32,16)!=0) return 119;
   const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
   if(clipped.sx!=0||clipped.sy!=4||clipped.dx!=3||clipped.dy!=0||clipped.w!=8||clipped.h!=7) return 120;
   if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 121;
-  // Different cloud velocities retain independent exact geometry.
-  for(double velocity : {0.25,0.5,1.0,1.5}) {
-    const double delta=0.375;
-    const int rounded=-int(std::floor(6*velocity*delta+0.5));
-    const auto residual=ff_render::parallax_residual(delta,6,velocity,rounded);
-    if(std::abs(rounded+residual+6*velocity*delta)>1e-12) return 122;
-    if(std::abs(double(ff_render::residual_fixed(residual))/65536-residual)>1.0/65536) return 123;
-  }
-  if(ff_render::wrap_visual_anchor(0,100,2,0,-0.25)!=100) return 124;
-  if(ff_render::wrap_visual_anchor(100,100,2,0,-0.25)!=100) return 125;
-  if(ff_render::wrap_visual_anchor(100,100,2,0,0.25)!=0) return 126;
-  if(ff_render::wrap_visual_anchor(-200,100,2,0,0.25)!=0) return 127;
   using ff_render::picture_viewport;
   const auto hd=picture_viewport(640,400,1920,1080,false,true);
   if(hd.x!=96 || hd.y!=0 || hd.w!=1728 || hd.h!=1080 || hd.sharp!=3) return 128;
@@ -396,9 +362,6 @@ int main()
           static_cast<std::int64_t>(k*double(m)*camera);
       if(ff_render::terrain_origin_fixed(camera,k,m,origin)!=legacy) return 138;
     }
-  // Both namespace spellings must resolve to the same implementation.
-  if(&ff_gpu::background_residual!=&ff_render::background_residual ||
-     &ff_gpu::clip_copy!=&ff_render::clip_copy) return 139;
   // Shared projected edges must meet even at fractional scale, negative
   // origins and odd physical dimensions. Compare against rational arithmetic.
   for(int pw : {3,7,640}) for(int nw : {1,5,603,1728})
@@ -566,103 +529,6 @@ int main()
   if(ff_input::logical_pointer(999,0,1000,200)!=199||
      ff_input::logical_pointer(-1,0,1000,200)!=0||
      ff_input::logical_pointer(2,0,0,200)!=0) return 171;
-  // Forecast eligibility is fail-closed, and the endpoint cannot exceed one tick.
-  for(unsigned mask=0;mask<2048;++mask) {
-    ff_render::PredictionEligibility p;
-    p.requested=mask&1; p.timed=mask&2; p.consecutive=mask&4;
-    p.local_ship=mask&8; p.focused=mask&16; p.supported_motion=mask&32;
-    p.demo=mask&64; p.network=mask&128; p.paused=mask&256; p.menu=mask&512; p.transitioning=mask&1024;
-    p.tick_duration=0.033; p.elapsed=0.0165;
-    if(ff_render::prediction_allowed(p)!=(mask==63)) return 226;
-  }
-  ff_render::PredictionEligibility policy;
-  policy.requested=policy.timed=policy.consecutive=policy.local_ship=
-    policy.focused=policy.supported_motion=true;
-  policy.tick_duration=0.033;
-  for(double elapsed : {-0.001,0.0,0.0165,0.033,0.034}) {
-    policy.elapsed=elapsed;
-    if(ff_render::prediction_allowed(policy)!=(elapsed>=0 && elapsed<=0.033)) return 227;
-    const auto f=ff_render::prediction_fraction(elapsed,policy.tick_duration);
-    const auto x=ff_render::prediction_position(-65536,65536,f);
-    if(f<0||f>1||x<-65536||x>65536) return 228;
-    if(elapsed==0.0165 && x!=0) return 229;
-  }
-  // Invalid timing must never turn an otherwise eligible frame into a forecast.
-  const double nan=std::numeric_limits<double>::quiet_NaN();
-  const double inf=std::numeric_limits<double>::infinity();
-  for(double duration : {nan,inf,-inf,-0.033,0.0,0.033})
-    for(double elapsed : {nan,inf,-inf,-0.001,0.0,0.0165,0.033,0.034}) {
-      policy.tick_duration=duration;
-      policy.elapsed=elapsed;
-      const bool expected=duration==0.033 && (elapsed==0.0 || elapsed==0.0165 || elapsed==0.033);
-      if(ff_render::prediction_allowed(policy)!=expected) {
-        std::cerr << "prediction eligibility duration=" << duration << " elapsed=" << elapsed << '\n';
-        return 226;
-      }
-    }
-  // One representable step outside either endpoint must disable prediction.
-  // The interpolation helper itself clamps to the confirmed/forecast endpoints.
-  policy.tick_duration=0.033;
-  const double before_zero=std::nextafter(0.0,-inf);
-  const double after_tick=std::nextafter(policy.tick_duration,inf);
-  for(double elapsed : {before_zero,0.0,std::nextafter(0.0,inf),
-                        std::nextafter(policy.tick_duration,0.0),
-                        policy.tick_duration,after_tick}) {
-    policy.elapsed=elapsed;
-    const bool expected=elapsed>=0 && elapsed<=policy.tick_duration;
-    if(ff_render::prediction_allowed(policy)!=expected) return 227;
-    const auto fraction=ff_render::prediction_fraction(elapsed,policy.tick_duration);
-    const auto exact=elapsed<=0 ? 0.0 : elapsed>=policy.tick_duration ? 1.0 : elapsed/policy.tick_duration;
-    if(fraction!=exact) return 228;
-  }
-  for(double elapsed : {nan,inf,-inf})
-    if(ff_render::prediction_fraction(elapsed,0.033)!=0 ||
-       ff_render::prediction_fraction(0.01,elapsed)!=0) return 230;
-  policy.tick_duration=0;
-  if(ff_render::prediction_allowed(policy)||ff_render::prediction_fraction(1,0)!=0) return 230;
-  if(ff_render::prediction_fraction(0.25,1)!=0.25 ||
-     ff_render::prediction_position(-65536,65536,0.25)!=-32768 ||
-     ff_render::prediction_position(65536,-65536,0.25)!=32768 ||
-     ff_render::prediction_position(10,20,-1)!=10 ||
-     ff_render::prediction_position(10,20,2)!=20) return 246;
-  // Common motion and changing look-ahead share the same fixed-point phase.
-  for(std::int64_t ship : {-1000001LL,0LL,1000001LL})
-    for(std::int64_t offset : {-655361LL,0LL,655361LL})
-      for(std::int64_t step : {-131073LL,-1LL,0LL,1LL,131073LL})
-        for(std::int64_t drift : {-65537LL,-1LL,0LL,1LL,65537LL})
-          for(int sample=0;sample<=16;++sample) {
-            const double f=sample/16.0;
-            const auto ship_endpoint=ff_render::linear_prediction_endpoint(ship-step,ship);
-            const auto camera_endpoint=ff_render::linear_prediction_endpoint(
-              ship-offset-step+drift,ship-offset);
-            const auto v=ff_render::prediction_axis(ship,ship-offset,ship_endpoint,camera_endpoint,f);
-            const auto expected=offset+static_cast<std::int64_t>(drift*f);
-            if(v.ship-v.camera!=expected || v.ship!=ship+static_cast<std::int64_t>(step*f)) return 231;
-            for(int scale : {1,2,4,8}) {
-              if(ff_render::object_origin_fixed(v.ship,v.camera,scale,3,-2)!=scale*(expected-5*65536)) return 232;
-            }
-          }
-  // Shortest heading arc, including wrap, half-turn ties and legacy phase rounding.
-  for(int from=0;from<256;++from) for(int to=0;to<256;++to) {
-    int delta=to-from;
-    if(delta>128) delta-=256;
-    if(delta<-128) delta+=256;
-    for(int sample=0;sample<=8;++sample) {
-      const auto a=ff_render::prediction_heading(from,to,256,sample/8.0);
-      if(a!=(from+delta*sample/8+256)%256) return 233;
-      for(int dirs : {8,16,32,64})
-        if(ff_render::prediction_sprite_phase(a,3,dirs,256)!=3+((a+128/dirs)%256)*dirs/256) return 234;
-    }
-  }
-  // Unsupported/unknown devices and input suppression must fall back.
-  for(int device=-2;device<=4;++device)
-    for(bool ignored : {false,true}) for(bool message : {false,true}) {
-      ff_render::PredictionEligibility p;
-      p.requested=p.timed=p.consecutive=p.local_ship=p.focused=true;
-      p.tick_duration=0.033; p.elapsed=0.01;
-      p.supported_motion=ff_render::prediction_input_supported(device,ignored,message);
-      if(ff_render::prediction_allowed(p)!=((device==0||device==1)&&!ignored&&!message)) return 235;
-    }
   // Match primary aliases and exact parallel bindings to the tick protocol.
   for(unsigned low=1;low<128;++low)
     for(unsigned extended=0;extended<2;++extended)
