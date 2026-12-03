@@ -1,3 +1,6 @@
+#include <1sp_exact_math.h>
+#include <cstring>
+#include <vector>
 #include "headers.h"
 
 //KLASA EXPLODE
@@ -662,6 +665,20 @@ void Background::prepare_visual(void)
   visual_fy=smooth_fine(my,wy,1);
 }
 
+void Background::set_visual_origin(Screen& screen,int refx,int refy)
+{
+  screen.set_fine(refx,refy,visual_fx,visual_fy,[&] {
+    const double s=Smooth::pixels_per_unit()*65536.0;
+    const double lim=s*smooth_margin;
+    const double dx=-s*Smooth::parallax_delta(mx,wx,0);
+    const double dy=-s*Smooth::parallax_delta(my,wy,1);
+    const auto fx=static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx);
+    const auto fy=static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy);
+    screen.set_fine16(refx,refy,visual_fx,visual_fy,fx,fy);
+    return true;
+  });
+}
+
 void Background::draw_object(Screen& screen,int plane)
 {
   DBG_CHECK(!plane);
@@ -682,18 +699,19 @@ void Background::draw_object(Screen& screen,int plane)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - drawn at the drawing camera, over a margin m for the shift.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
-  int x=this->x-e;
+  const int ex=Video::wide_extra,ey=0; // simulation weather periods and particle counts stay stock
+  const int e=ex+m,t=ey+m;
+  int x=this->x-e,y=this->y-t;
   if (x<0) x+=xsize;
-  int y=this->y-m;
   if (y<0) y+=ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    screen.set_fine(-e,-m,visual_fx,visual_fy);
-  look_at(screen,x,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
-  look_at(screen,x-xsize,y-ysize,Mp::SX+2*e,Mp::SY+2*m);
+    set_visual_origin(screen,-e,-t);
+  const int width=Mp::SX+2*e,height=Mp::SY+2*t;
+  look_at(screen,x,y,width,height);
+  look_at(screen,x-xsize,y,width,height);
+  look_at(screen,x,y-ysize,width,height);
+  look_at(screen,x-xsize,y-ysize,width,height);
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -822,14 +840,24 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
-  if (Smooth::active())
-    screen.set_fine(0,0,visual_fx,visual_fy);
+  if (Smooth::active()) {
+    screen.set_fine(0,0,visual_fx,visual_fy,[&] {
+      const double s=Smooth::pixels_per_unit()*65536.0;
+      const long long dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
+      const long long dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
+      screen.set_fine_wrapped(0,0,visual_fx,visual_fy,dx,dy,x,y,xsize,ysize,Smooth::pixels_per_unit);
+      return true;
+    });
+  }
+  auto emit=[&](int px,int py,int i) {
+    screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+  };
   for(int i=0;i<get_phases_num();i++)
   {
-    screen.shape(x,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x-xsize,y,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    screen.shape(x-xsize,y-ysize,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
+    emit(x,y,i);
+    emit(x-xsize,y,i);
+    emit(x,y-ysize,i);
+    emit(x-xsize,y-ysize,i);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
@@ -893,8 +921,6 @@ void Night::draw_object(Screen& screen,int plane)
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
-
-
   for(int i=0;i<get_phases_num()-status;i++)
   {
     screen.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
@@ -908,9 +934,7 @@ void Night::draw_object(Screen& screen,int plane)
   {
     for (int k=0;k<e;k++)
     {
-      int d=k;  // strip column's distance from the join
-      int t=(d-1)%6;
-      int j=(d==0)?0:1+((t<=3)?t:6-t);
+      const int j=ff_render::night_edge_column(k);
       Screen left(screen,e-1-k,0,1,Mp::SY);
       Screen right(screen,e+Mp::SX+k,0,1,Mp::SY);
       for(int i=0;i<get_phases_num()-status;i++)
@@ -948,6 +972,7 @@ Visible(View::NEXPL)
     dott[i].x=rnd[i].x=RAND%Mp::SX;
     dott[i].y=rnd[i].y=RAND%Mp::SY;//-movesize2;
     dott[i].count=RAND%movesize;
+    dott[i].visual_dx=dott[i].visual_dy=0;
   }
 
   make_tool();
@@ -1060,8 +1085,10 @@ void Rain::run(void)
   for (int i=0;i<dottsize;i++)
   {
     t=&dott[i];
-    t->x+=move[t->count].x-_x;
-    t->y+=move[t->count].y-_y;
+    t->visual_dx=move[t->count].x-_x;
+    t->visual_dy=move[t->count].y-_y;
+    t->x+=t->visual_dx;
+    t->y+=t->visual_dy;
     if (t->x<0)  t->x+=Mp::SX;
     if (t->x>=Mp::SX)  t->x-=Mp::SX;
 
@@ -1074,6 +1101,7 @@ void Rain::run(void)
       t->x=rnd[i].x;
       t->y=rnd[i].y;
       t->count=0;
+      t->visual_dx=t->visual_dy=0;
     }
   }
   time+=KbdStat::time();
@@ -1116,23 +1144,15 @@ void Rain::draw_object(Screen& screen,int plane)
   //screen.print(160,185,"weather=%d,ltime=%d,time=%d",weather_level,ltime,time);
 
 
+  const int ex=Video::wide_extra,ey=0;
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
-    if (ltime>75)
-    {
-      screen.rectangle(*tool[0],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
-    }
-    else
-    {
-      screen.rectangle(*tool[1],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
-    }
+    Tool& flash=*tool[ltime>75?0:1];
+    screen.rectangle(flash,-ex,-ey,Mp::SX+2*ex,Mp::SY+2*ey);
   }
   else
   {
-    for (int i=0;i<tsize;i++)
-    {
-      screen.plot(color,dott[i].x,dott[i].y);
-    }
+    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
   }
   screen.origin(ox,oy);
 }
@@ -1179,6 +1199,7 @@ Visible(View::NEXPL)
     dott[i].x=rnd[i].x=RAND%Mp::SX;
     dott[i].y=rnd[i].y=RAND%Mp::SY;//-movesize2;
     dott[i].count=RAND%movesize;
+    dott[i].visual_dx=dott[i].visual_dy=0;
   }
 
   for (i=0;i<movesize;i++)
@@ -1265,16 +1286,17 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - as in Background::draw_object.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int e=Video::wide_extra+m;
+  const int ex=Video::wide_extra,ey=0; // simulation weather periods and particle counts stay stock
+  const int e=ex+m,t=ey+m;
   int SX=Mp::SX+2*e;
-  int SY=Mp::SY+2*m;
+  int SY=Mp::SY+2*t;
   x-=e;
   if (x<0) x+=back->xsize;
-  y-=m;
+  y-=t;
   if (y<0) y+=back->ysize;
-  screen.origin(-e,-m);
+  screen.origin(-e,-t);
   if (m)
-    screen.set_fine(-e,-m,back->visual_fx,back->visual_fy);
+    back->set_visual_origin(screen,-e,-t);
   if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
@@ -1340,8 +1362,10 @@ void Snow::run(void)
   for (int i=0;i<dottsize;i++)
   {
     Pair* t=&dott[i];
-    t->x+=move[t->count].x-_x;
-    t->y+=move[t->count].y-_y;
+    t->visual_dx=move[t->count].x-_x;
+    t->visual_dy=move[t->count].y-_y;
+    t->x+=t->visual_dx;
+    t->y+=t->visual_dy;
     if (t->x<0)  t->x+=Mp::SX;
     if (t->x>=Mp::SX)  t->x-=Mp::SX;
 
@@ -1354,6 +1378,7 @@ void Snow::run(void)
       t->x=rnd[i].x;
       t->y=rnd[i].y;
       t->count=0;
+      t->visual_dx=t->visual_dy=0;
     }
   }
   time+=KbdStat::time();
@@ -1381,7 +1406,7 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  for (int i=0;i<tsize;i++) screen.plot(color,dott[i].x,dott[i].y);
+  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
   screen.origin(ox,oy);
 }
 
@@ -1398,7 +1423,7 @@ Visible(Mysprites::cloud,View::NEXPL)
   plane=GameManager::weather_text.value("plane");
   GameManager::weather_text.endarea();
   cloud=(Cloud::Elm*)Heap::alloc(sizeof(Elm)*max,gobjects_mbn);
-  visual_offsets=(VisualOffset*)Heap::alloc(sizeof(VisualOffset)*max,gobjects_mbn);
+  cloud_offsets=(CloudOffset*)Heap::alloc(sizeof(CloudOffset)*max,gobjects_mbn);
   for (int i=0;i<max;i++)
   {
     cloud[i].x=RAND%(Mp::SX+2*overscan)-overscan;
@@ -1425,7 +1450,7 @@ Visible(Mysprites::cloud,View::NEXPL)
 
 Cloud::~Cloud(void)
 {
-  Heap::free(visual_offsets);
+  Heap::free(cloud_offsets);
   if (cloud!=NULL)
   {
     Heap::free((void*)cloud);
@@ -1469,8 +1494,8 @@ void Cloud::prepare_visual(void)
   double dy=Smooth::parallax_delta(my,wy,1);
   for (int i=0;i<max;i++)
   {
-    visual_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
-    visual_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
+    cloud_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
+    cloud_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
   }
 }
 
@@ -1485,9 +1510,22 @@ void Cloud::draw_object(Screen& screen,int plane)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
-    if (Smooth::active())
-      screen.set_fine(0,0,visual_offsets[i].fx,visual_offsets[i].fy);
-    screen.put(t->x,t->y,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+    if (Smooth::active()) {
+      const auto& offset=cloud_offsets[i];
+      screen.set_fine(0,0,offset.fx,offset.fy,[&] {
+        const double s=Smooth::pixels_per_unit()*65536.0;
+        const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
+        const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
+        screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
+        return true;
+      });
+    }
+    auto emit=[&](int px,int py) {
+      screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
+    };
+    const int ex=Video::wide_extra,ey=0;
+    screen.draw_weather_repeats(t->x,t->y,Mp::SX,Mp::SY,ex,ey,overscan,Background::smooth_margin,
+      [&]() -> const Phase& { return get_sprite()[t->spr]; },emit);
   }
   screen.clear_fine();
   screen.origin(ox,oy);
@@ -1768,7 +1806,9 @@ void Destroy::run(void)
     {
       if ((global_time-=KbdStat::time())<0)
       {
-        if (!object_mission&&get_life()>0) return;
+        if (!object_mission&&get_life()>0) {
+          return;
+        }
         if (!object_mission&&get_life()>0)
         {
           if (smoke) smoke->kill();

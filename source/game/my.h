@@ -24,6 +24,7 @@ public Sound
    void reset(void);
    virtual void run(void);
    virtual void draw_object(Screen& screen,int plane);
+   void draw_panel(Screen& screen,bool upper,bool lower);
 };
 //KLASA USER
 const int MAX_USERLEVELS=20;
@@ -430,6 +431,7 @@ public Sound
    void beaming_attract(int _x,int _y);
    void kill(int killer_id);
    virtual void draw_object(Screen& screen,int plane);
+   void draw_hud(Screen& screen,bool upper);
    virtual void draw_shadow(Screen& screen,int plane);
 };
 //KLASA TELEPORT

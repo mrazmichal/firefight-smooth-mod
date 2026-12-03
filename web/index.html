@@ -106,13 +106,14 @@ function show(text, withButtons) {
 }
 
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
-// ?demo=level1&stretch gives --demo level1 --stretch. ?asyncify is the page's own: it picks the
+// ?demo=level1&fast gives --demo level1 --fast. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
 const pageOptions = ['asyncify'];
 
 function argumentsFromUrl() {
+  const options = new URLSearchParams(location.search);
   const args = [];
-  for (const [key, value] of new URLSearchParams(location.search)) {
+  for (const [key, value] of options) {
     if (pageOptions.includes(key))
       continue;
     args.push('--' + key);
@@ -139,6 +140,14 @@ function start(fullscreen) {
 document.getElementById('play').addEventListener('click', () => start(false));
 document.getElementById('play-fullscreen').addEventListener('click', () => start(true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+// Show which build this is (written by the web workflow next to the page), so a stale
+// deployment is obvious: commit and build time under the title, and in the console.
+fetch('build-info.json', {cache: 'no-store'}).then((r) => r.json()).then((info) => {
+  const text = 'Build ' + String(info.sha).slice(0, 7) + ', ' + info.built_at;
+  document.getElementById('note').textContent += ' ' + text + '.';
+  console.log('Fire Fight web ' + text);
+}).catch(() => {});
 
 // Ctrl+W closes the tab, and a page can't prevent it; Left Ctrl fires and W thrusts. While the
 // game runs, the browser asks before the page goes.

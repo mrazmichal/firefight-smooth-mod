@@ -62,8 +62,14 @@ void World::set_current_displayed(int id)
   displayed_now=id;
 }
 
-void World::display(Screen& screen,int nine_plane)
+void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
 {
+  // Caller must provide a matching expanded render surface/projection.
+  // Gather only active objects, even in newly visible margins. Dormant objects
+  // may pop in when stock simulation activation reaches them; drawing must not
+  // invoke builders or extend the simulation activation bounds.
+  if(extra_x<0 || extra_y<0 || extra_x>32767-Video::wide_extra || extra_y>32767)
+    FAILURE("invalid world render margin");
   char planes_str[1024];
   int beg_plane=1;
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) beg_plane=3;
@@ -72,7 +78,8 @@ void World::display(Screen& screen,int nine_plane)
   for (plane=beg_plane;plane<9;plane++)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
-    int e=Video::wide_extra;  // mods: widescreen, 0 when off
+    const int e=Video::wide_extra+extra_x;
+    const int t=extra_y;
     int fx=0,fy=0;
     if (Smooth::active())
     {
@@ -80,18 +87,19 @@ void World::display(Screen& screen,int nine_plane)
       // at the drawing camera, rounded once for this plane, one unit wider for the fraction.
       int lmin[2];
       Smooth::prepared_plane(plane,lmin,fx,fy);
-      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin);
+      level.look_at(get_x(),get_y(),sx+1,sy+1,planes_str,0,1,e,lmin,t);
     }
     else
     {
       // Read-only gather; activation uses stock camera bounds in the tick.
-      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
+      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e,0,t);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
-    screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
+    // Remove gather-only margins; preserve stock-relative drawing coordinates.
+    screen.origin(a-e,b-t);
     if (Smooth::active())
-      screen.set_fine(a-e,b,fx,fy);  // mods: smooth scrolling
+      screen.set_fine(a-e,b-t,fx,fy,plane,Smooth::prepared_plane_exact,Smooth::plane_camera16);
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
@@ -258,9 +266,11 @@ Parameters* Update::params;
 
 void Update::freez(World* world)
 {
-  lobject=(Lobject*)Heap::alloc(world->get_level().size*sizeof(Lobject),"Update::lobjects");
+  // Level::size includes the reserved index zero. Snapshot only [1,size).
+  const size_t object_bytes=size_t(world->get_level().size-1)*sizeof(Lobject);
+  lobject=(Lobject*)Heap::alloc(object_bytes,"Update::lobjects");
   params=(Parameters*)Heap::alloc(LevImp::parameters_indx*sizeof(Parameters),"Update::params");
-  memcpy(lobject,&world->get_level()[1],world->get_level().size*sizeof(Lobject));
+  memcpy(lobject,&world->get_level()[1],object_bytes);
   memcpy(params,LevImp::parameters,LevImp::parameters_indx*sizeof(Parameters));
 }
 
@@ -274,6 +284,10 @@ void Update::realase(World* world,GameManager* gm)
   {
     throw TerminateMission();
   }
+  // Invalidate borrowed gameplay object pointers before in-place destruction.
+  View::flush();
+  Radar::restart_visual();
+  Smooth::restart_visual();
   Display::clear_vga(gamemanager->get_sublevel());
   Rand::unlock();
   KbdStat::done();
@@ -284,7 +298,7 @@ void Update::realase(World* world,GameManager* gm)
   Brick::quit();
   NoNet::quit_resources();
   gm->clean_up();
-  memcpy(&world->get_level()[1],lobject,world->get_level().size*sizeof(Lobject));
+  memcpy(&world->get_level()[1],lobject,size_t(world->get_level().size-1)*sizeof(Lobject));
   memcpy(LevImp::parameters,params,LevImp::parameters_indx*sizeof(Parameters));
   world->get_level().update(0);
   Counter::run(&world->get_level());
@@ -292,6 +306,7 @@ void Update::realase(World* world,GameManager* gm)
   Game::_clear_flags();
   Listmanager::init();
   NoNet::init_resources();
+  world->set_current_displayed(NoNet::get_this_id());
   world->register_builders();
   gm->load_events();
   gamemanager->weather(&world->get_level());
@@ -712,7 +727,7 @@ void Statistics::drawNet(Screen& screen,Tool& tool)
   if (!Menu::in_use())
   {
     if (rent) put_netback();
-    backscreen->copy(screen);
+    backscreen->copy(screen,0,0,true);
     int size=Mysprites::level_pictures[0].r-Mysprites::level_pictures[0].l+Layout::STATSPRITEW;
     int ysize=Mysprites::level_pictures[0].d-Mysprites::level_pictures[0].u;
     int levels_numb=NoNet::get_levels_number();
@@ -1281,7 +1296,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
   {
     if (rent) put_singleback();
     //screen.copy(*backscreen);
-    backscreen->copy(screen);
+    backscreen->copy(screen,0,0,true);
     int levels_numb=GameManager::level_descript.size("Missions_order");
     int size=(Mysprites::missions_pics_nor[0].d-Mysprites::missions_pics_nor[0].u+3)*MAX_SINGLELEVEL;
     int sizew=Mysprites::missions_pics_nor[0].r-Mysprites::missions_pics_nor[0].l;
@@ -1409,7 +1424,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
     int i;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (((!Pilot::level_status(i)&&prev)||Pilot::level_status(i))&&i<GameManager::level_descript.size("Missions_order"))
+      if (i<levels_numb&&(prev||Pilot::level_status(i)))
       {
         screen.put(x,__y+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)
@@ -1425,7 +1440,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
     prev=1;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (((!Pilot::level_status(i)&&prev)||Pilot::level_status(i))&&i<GameManager::level_descript.size("Missions_order"))
+      if (i<levels_numb&&(prev||Pilot::level_status(i)))
       {
         screen.put(x,__y-size+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)

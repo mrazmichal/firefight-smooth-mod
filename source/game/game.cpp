@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "1sp_viewport.h"
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -21,6 +22,7 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
+
 int Game::gamma_changed=0;
 int Game::sfu=0;
 int Game::sfu_timer=0;
@@ -72,6 +74,11 @@ int game_main(char *command_line)
     Game::quit_all();
   }
   catch (Failure)          {WARNING("WinMain() - Quit procedure failed.");Game::raise_failure_detection();}
+  // Release the video context and its C++ ownership state before static
+  // destruction. Video::quit is idempotent; the registered Spr::quit callback
+  // can still run later. Keep the legacy heap/log alive for static destructors.
+  try { Spr::shutdown_video(); }
+  catch (Failure) { WARNING("WinMain() - Video quit failed."); Game::raise_failure_detection(); }
   return 0;
 }
 
@@ -426,9 +433,8 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
-  // Diagnostic only: skip mission frames without bypassing the tick/activation path.
-  const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
-  unsigned batches=0;
+  const bool draw_each_tick=!Smooth::interpolated_frames_enabled()&&
+    !Eem::untimed&&!Comm::headless;
   do
   {
     int stepped=0;
@@ -438,7 +444,7 @@ void Game::main_loop(void)
       int step;
       do
       {
-        if (render_every==1&&KbdStat::between_steps()&&Smooth::frame_due())
+        if (KbdStat::between_steps()&&Smooth::frame_due())
           step=0;
         else
           step=KbdStat::poll_step((unsigned)last_sync());
@@ -451,10 +457,12 @@ void Game::main_loop(void)
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
+      if (draw_each_tick)
+        break;
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    if (render_every==1||(render_every>1&&++batches%(unsigned)render_every==0))
+    if (!draw_each_tick||stepped)
       render_frame(stepped);
   } while (1);
 }
@@ -478,11 +486,14 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
+  Video::EndRedraw end_redraw;
   Smooth::begin_frame(stepped);
+  struct EndVisualFrame { ~EndVisualFrame() { Smooth::end_frame(); } } end_visual_frame;
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
-  display_service(Display::screen());
+  Screen& picture=Display::screen();
+  display_service(picture);
   double draw_t1=Smooth::now();
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
@@ -800,15 +811,17 @@ void Game::display_service(Screen& screen)
   Game::work_mode=DISPLAYING;
   screen.debug_origins=display_org;
   int fade_in_use=Fade::in_use(0)||Fade::in_use(world->get_current_displayed());
-  int display_nine=(!fade_in_use&&!Menu::in_use()&&capt!=NODISPINFO);
+  const bool world_visible=!Menu::in_use()&&capt!=NODISPINFO;
+  int display_nine=world_visible&&!fade_in_use;
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   world->display(screen,display_nine);
   if (display_nine)
   {
     Debuginfo::draw(screen);
     draw_snail(screen);
-    MManager::display(screen);
-    NetMsg::draw(screen);
+    MManager::display_system(screen);
+    MManager::display_mission(screen);
+    if(NoNet::is_network_mode()) NetMsg::draw(screen);
     if (display_fps)
     {
       draw_fps(screen);
@@ -846,10 +859,13 @@ void Game::display_service(Screen& screen)
 
 void Game::draw_snail(Screen &screen)
 {
-  int phs=Mysprites::snail.phases>0?(int)((long long)(Smooth::now()*30.0)%Mysprites::snail.phases):0;
-  if (Video::frame_rate<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
-  else if (Video::frame_rate<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
-  else if (Video::frame_rate<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
+  // Keep the snail visible in parity runs so its sprite path is still tested.
+  const int fps=Video::frame_rate;
+  const long long animation_tick=(long long)(Smooth::now()*30.0);
+  int phs=Mysprites::snail.phases>0?(int)(animation_tick%Mysprites::snail.phases):0;
+  if (fps<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
+  else if (fps<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
+  else if (fps<14) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tsphard,(void*)&tsp);
 }
 
                             
@@ -1098,7 +1114,6 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   cp.class_name="Firefight";
   cp.log_file="Firefght.log";
   Cwe::init(&cp);
-
   Registry::set_mode(Registry::mode_Machine);
   unsigned tmp_len=sizeof(patch_path_buffer);
   if(Registry::get_string(NULL,"patch",NULL,patch_path_buffer,&tmp_len))

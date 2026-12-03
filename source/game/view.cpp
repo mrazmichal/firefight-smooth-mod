@@ -10,14 +10,8 @@ int View::first_free;
 void View::init(void)
 {
   DBG_CHECK(!initialized);
-  int i,j;
-  for (i=0;i<planes_numb;i++)
-    for (j=0;j<View::AFTERSHD+1;j++)
-    {
-      begin[i][j]=NIL;
-    }
-  first_free=0;
   initialized=1;
+  flush();
 }
 
 void View::quit(void)
@@ -63,7 +57,7 @@ void View::run(Screen& screen,int plane)
     j=begin[plane][i];
     while (j!=NIL)
     {
-      Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
+      Smooth::view_object(screen,space[j].ptr,plane,rx,ry);
       space[j].ptr->draw_object(screen,plane);
       j=space[j].next;
     }

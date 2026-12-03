@@ -1,4 +1,5 @@
 #include "1ee_hdrs.h"
+#include <SDL.h>
 
 Bitflag Vkey::status(0);
 Array<Vkey::Item> *Vkey::array;
@@ -219,3 +220,13 @@ char *Vkey::get_scan_name(int scan)
 }
 //---------------------------------------------------------------------------                                                                              
 
+
+int Vkey::live_is(int code)
+{
+  if (!is_initialized()||!array||code<=0||code>=quantity||!SDL_GetKeyboardFocus()) return 0;
+  const Item &item=(*array)[code];
+  if (item.device==dev_Kbd) return Kbd::live_scan(item.scan)||(item.parallel_scan&&Kbd::live_scan(item.parallel_scan,false));
+  if (item.device==dev_Mouse&&item.scan>=1&&item.scan<=3)
+    return (SDL_GetMouseState(NULL,NULL)&SDL_BUTTON(item.scan==2?SDL_BUTTON_MIDDLE:item.scan==3?SDL_BUTTON_RIGHT:SDL_BUTTON_LEFT))!=0;
+  return 0;
+}

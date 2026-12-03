@@ -5,6 +5,7 @@
 #define NIL -1
 
 class Visible;
+class Destroy;
 class View
 {
    enum {planes_numb=10,max_objects=800};

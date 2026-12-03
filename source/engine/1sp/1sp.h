@@ -1,6 +1,10 @@
 #ifndef _1SP_H_INCLUDED
 #define _1SP_H_INCLUDED
 
+#include "1sp_render.h"
+#include "1sp_exact_math.h"
+
+
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
 #pragma comment(lib,"1spd.lib")
@@ -43,6 +47,8 @@ public:
   enum work_modes   {work_normal, work_debug, work_safe };
   static HWND       create_window (work_modes work_mode, HINSTANCE hinstance, char *class_name, char *window_name);
   static void       init          (work_modes work_mode, int use_320x200=0, int use_640x400=0);
+  // Close video before static destruction; registered quit remains private.
+  static void       shutdown_video();
 
   //----- metody
   static void       load_prologue (int toload=-1);
@@ -163,6 +169,9 @@ public:
   //----- metody
   void load (char *file_name);
   void convert (Tool &t);
+  size_t definition_extent(int type, const unsigned char* def) const;
+  uint64_t render_asset() const;
+  uint64_t render_revision() const;
 
 private:
 
@@ -176,9 +185,12 @@ private:
     Data          *prev,*next;
     Phase         *phase;
     int           phases;
+    size_t        rle_size[3];
+    uint64_t      render_id, revision;
   };
   Data *data;
   static Data first;
+  static uint64_t next_render_id;
 
   Phase         *phase;
   Phase &poper (int ph);
@@ -192,18 +204,28 @@ class Screen: public Heap_object
 public:
 
   //----- zmienne
-  unsigned char *adr;
+  // Immediate CPU borrows; active CPU/GPU visual targets reject raw access.
+  const unsigned char *cpu_read() const { return ff_render::ScopedRenderTarget::legacyRead(surface_); }
+  unsigned char *cpu_write() { return ff_render::ScopedRenderTarget::legacyWrite(surface_); }
+  const ff_render::SurfaceView &render_view() const { return surface_; }
+  void invalidate_storage() { if(surface_.storage) surface_.storage->invalidateExternal(); }
   int type,ink,crsx,crsy;
   int sx,sy,llen,ox,oy;
   int real_sx,real_sy,real_llen,real_ox,real_oy;
   int debug_origins;
 
-  Screen *onscreen;
-  int onx,ony;
+  Screen *onscreen=nullptr;
+  int onx=0,ony=0;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
+  // Optional exact visual shift in real picture pixels, signed 16.16.
+  bool fine_exact=false;
+  int64_t fine_x16=0,fine_y16=0;
+  // Ground-lock camera (see ff_render::Command::groundLock); only with fine_exact.
+  bool ground_lock=false;
+  int64_t ground_x16=0,ground_y16=0;
 
   //----- inicjalizacje
   Screen () {}
@@ -212,6 +234,8 @@ public:
   Screen (Screen &scr, int x, int y, int sx, int sy, int type=0)
     { init (scr,x,y,sx,sy,type); }
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
+  void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
+  // Scene-only clipped picture-pixel view, including half-world-unit edges.
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje
@@ -228,20 +252,89 @@ public:
   //----- metody modyfikacji wlasciwosci ekranu
   void origin (int ox, int oy);
   void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  // Evaluate the exact origin only for the target that can use it.
+  template<class SetExact>
+  void set_fine(int refx,int refy,int fx,int fy,SetExact set_exact)
+  {
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && set_exact()) return;
+    set_fine(refx,refy,fx,fy);
+  }
+  void set_fine(int refx,int refy,int fx,int fy,int plane,
+                bool (*prepared_plane_exact)(int,long long&,long long&),
+                bool (*plane_camera16)(int,long long&,long long&));
+  static void prepare_plane_exact(long long x,long long y,int s,float mulx,float muly,
+                                  const int *origin,long long& fx16,long long& fy16,
+                                  long long& cam16x,long long& cam16y);
+  static int plane_camera_pixels(long long camera,int scale,float multiplier);
+  template<class VisualPosition>
+  void set_fine_object(const int& refx,const int& refy,int fx,int fy,int ax,int ay,
+                       const int& sim_cam_x,const int& sim_cam_y,int (*scale)(),
+                       VisualPosition visual_position)
+  {
+    long long x,y,cx,cy;
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && visual_position(x,y,cx,cy)) {
+      const int s=scale();
+      set_fine16(refx,refy,fx,fy,
+        ff_render::object_origin_fixed(x,cx,s,ax,sim_cam_x),
+        ff_render::object_origin_fixed(y,cy,s,ay,sim_cam_y));
+      set_ground_lock(cx*s,cy*s);  // ground lock: objects round like the ground
+    } else set_fine(refx,refy,fx,fy);
+  }
+  void set_fine16(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
+  void set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
+                        int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)());
+  void set_ground_lock(int64_t x16,int64_t y16) { ground_lock=fine_exact; ground_x16=x16; ground_y16=y16; }
   void clear_fine (void);                               // mods: smooth scrolling
   void reinit (int type=0);
   //----- metody kopiowania ekranu
-  void copy (Screen &dst, int x=0, int y=0);
+  void copy (Screen &dst, int x=0, int y=0, bool cache_source=false);
   void copy (int key_color, Screen &dst, int x=0, int y=0);
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
+  // Explicit same-root shadow source, independent of CPU framebuffer addresses.
+  void shadow_copy(int x,int y,Sprite& s,int p,int mirror,const Screen& source);
   unsigned char *check (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, int mask=0xff);
   //----- metody rysowania na ekranie
   void plot (int color, int x, int y);
+  // Render-only repetition of the stock weather torus across widescreen strips.
+  // Keep the simulation particles and their period intact.
+  template<class Particle>
+  void draw_weather_wide(int color,const Particle* particles,int count,int width,int height,
+                         int ex,double (*weather_fraction)())
+  {
+    const int ey=0;
+    const double alpha=weather_fraction();
+    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && alpha<1.0) {
+      const int block=convert(1);
+      for(int i=0;i<count;++i) {
+        const auto& p=particles[i];
+        plot_weather_exact(color,p.x,p.y,p.visual_dx,p.visual_dy,alpha,width,height,ex,ey,block);
+      }
+      return;
+    }
+    for(int i=0;i<count;++i)
+      plot_weather(color,particles[i].x,particles[i].y,width,height,ex,ey);
+  }
+  template<class GetPhase,class Emit>
+  void draw_weather_repeats(int x,int y,int width,int height,int ex,int ey,
+                            int overscan,int margin,GetPhase get_phase,Emit emit)
+  {
+    if(ex>overscan || ey>overscan) {
+      const auto& phase=get_phase();
+      const int mx=std::max(abs(phase.l),abs(phase.r))+margin;
+      const int my=std::max(abs(phase.u),abs(phase.d))+margin;
+      ff_render::weather_repeats(x,width+2*overscan,-ex-mx,width+ex+mx,[&](double px) {
+        ff_render::weather_repeats(y,height+2*overscan,-ey-my,height+ey+my,[&](double py) {
+          emit(int(px),int(py));
+        });
+      });
+    } else emit(x,y);
+  }
+  void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
   int  checknc (int x, int y, int mask=0xff);
@@ -258,6 +351,10 @@ public:
   void capture (void);
 
 private:
+  void plot_weather(int color,int x,int y,int width,int height,int ex,int ey);
+  void plot_weather_exact(int color,int current_x,int current_y,int visual_dx,int visual_dy,
+                          double alpha,int width,int height,int ex,int ey,int block);
+  ff_render::SurfaceView surface_;
   friend class Spr;
   static int convert_accelerator[];
 };
@@ -301,6 +398,14 @@ private:
 class Video
 {
 public:
+  // A full world draw is a safe point to recover a lost GL context.
+  struct EndRedraw
+  {
+    EndRedraw();
+    ~EndRedraw() noexcept;
+    EndRedraw(const EndRedraw&) = delete;
+    EndRedraw& operator=(const EndRedraw&) = delete;
+  };
 
   //----- zmienne
 
@@ -312,12 +417,10 @@ public:
   static Color palette [256], vpalette [10][256];
   static int vpalette_num;
   static int fullscreen;    // port: desktop full screen instead of a window
-  static int stretch_43;    // port: show 640x400 at 4:3 like a CRT instead of square pixels
   static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off
   static double t_convert, t_present;// mods: fps, seconds spent in present(): palette to texture, and render + vsync wait (summed; the game averages them)
-  static int shot_downscale;// mods: scale, frame dumps at 640x400 (one pixel of each k*k block; tests)
   static int quit_frames;   // port: request quit (as if the window were closed) after this many frames
   static int frames;        // port: frames shown so far
   static void (*frame_proc) (int frame);  // port: called after each shown frame (input scripts)
@@ -529,7 +632,7 @@ public:
   char palette_name[max_sprname+1];
 
   void look_at (int x, int y, int sx, int sy, char *gplanes="1123456789",
-    int byes=1, int oyes=1, int wide=0, const int *lmin=0);  // mods: was (..., byes, oyes)
+    int byes=1, int oyes=1, int wide=0, const int *lmin=0, int tall=0);  // mods: was (..., byes, oyes)
   //
   // pierwszy znak planes to numer poziomu, nastepne to numery planow
   // jesli w stringu wystapi '*' to nastepny znak to znowu numer poziomu
@@ -538,6 +641,7 @@ public:
   // 'byes' decyduje czy wolac buildery, 'oyes' czy pobierac do bufora
   // mods: 'wide' widens the area by that many columns on each side (screen units, every plane);
   // widescreen drawing only, so pass it without builders (byes=0)
+  // 'tall' expands both vertical edges, also only for read-only gathering.
   // mods: 'lmin', when given, is the plane's top left corner {x, y} in plane units, used instead
   // of x*mulx and y*muly (smooth scrolling's drawing camera; drawing only, so byes=0)
 

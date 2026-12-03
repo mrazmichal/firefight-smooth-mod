@@ -135,6 +135,9 @@ jobs:
 
       - name: Verify game entry point
         run: test -f build/web-emscripten/web/Release/index.html
+      - name: Record web build revision
+        run: |
+          jq -n --arg sha "$GITHUB_SHA" --arg built_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg run_id "$GITHUB_RUN_ID" '{sha:$sha,built_at:$built_at,run_id:$run_id}' > build/web-emscripten/web/Release/build-info.json
       - uses: actions/upload-artifact@v4
         with:
           name: playable-web

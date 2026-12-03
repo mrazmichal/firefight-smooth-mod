@@ -75,10 +75,16 @@ int DispInfo::number_sx(Sprite& spr,int number)
 void DispInfo::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  draw_panel(screen,true,true);
+}
+
+void DispInfo::draw_panel(Screen& screen,bool upper,bool lower)
+{
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
   screen.origin(-Op::DISPINFOORGX,-Op::DISPINFOORGY);
 
+  if (upper)
   {
     int totalx=Op::DISPINFOLIFEX;
     int totaly=Op::DISPINFOLIFEY;
@@ -105,6 +111,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
+  if (upper)
   {
     int weapx=Op::DISPINFOWEAPX;
     int weapy=Op::DISPINFOWEAPY;
@@ -132,7 +139,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
-  if (NoNet::is_network_mode())
+  if (lower && NoNet::is_network_mode())
   {
     int statx=Op::DISPINFOWEAPX;
     int staty=Mp::SY-Op::DISPINFOWEAPSY-Op::DISPINFOWEAPY;
@@ -186,6 +193,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
+  if (upper)
   {
     int invx=Op::DISPINFOINVX;
     int invy=Op::DISPINFOINVY;
@@ -2664,8 +2672,15 @@ void Myship::draw_object(Screen& screen,int plane)
         screen.origin(orgx,orgy);
       }
     }
-    dispinfo->draw_object(screen,plane);
+    // Radar and aim markers belong to the world pass; ship panels do not.
+    dispinfo->draw_object(screen,9);
   }
+}
+
+void Myship::draw_hud(Screen& screen,bool upper)
+{
+  if(id==world->get_current_displayed())
+    dispinfo->draw_panel(screen,upper,!upper);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)

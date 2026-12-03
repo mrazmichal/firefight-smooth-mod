@@ -5,18 +5,16 @@
 
 int screen_sx=320;  // mods: was enum, 320
 
-// Mods: widescreen. Settings [Mods] widescreen: 1 = match the desktop aspect (default), 0 = off
-// (stock 640x400), or a width in pixels (e.g. 712 for 16:9). Display only: the simulation keeps the
-// stock 320x200 view, so demos and network games stay in sync. Off for headless runs (tests), unless
-// the engine switch widescreen=<width> asks for it (it overrides the setting and isn't saved).
+// Mods: widescreen. The picture matches the desktop's aspect at a height of 400. Display only: the
+// simulation keeps the stock 320x200 view, so demos and network games stay in sync. Off for headless
+// runs (tests), unless the test switch widescreen=<width> asks for it.
 static void choose_wide (void)
 {
   static int chosen=0;
   if(chosen)
     return;
   chosen=1;
-  int req=(int)Registry::get_int("Mods","widescreen",1);
-  Registry::set_int("Mods","widescreen",(unsigned)req);
+  int req=1;
   if(Comm::headless)
     req=0;
   req=(int)Cmd_line::get_int("widescreen",req);
@@ -33,22 +31,16 @@ static void choose_wide (void)
   screen_sx=sx;
   Video::wide_extra=(sx-320)/2;
   SYSINFO("mods: widescreen %dx400 (%d columns each side)",sx*2,Video::wide_extra*2);
-  // Mods: [Mods] fullscreen=1 (default) starts in desktop full screen like the 1996 game, as in
-  // Ma77i7yahu/fire-fight-port-mods; 0 starts in a window. --fullscreen always asks for it.
-  int fs=(int)Registry::get_int("Mods","fullscreen",1);
-  Registry::set_int("Mods","fullscreen",(unsigned)(fs!=0));
+  // Mods: starts in desktop full screen like the 1996 game, as in Ma77i7yahu/fire-fight-port-mods.
 #ifndef __EMSCRIPTEN__
-  if(fs&&!Comm::headless)
+  if(!Comm::headless)
     Video::fullscreen=1;
 #endif
   vd_sdl_fit_window();
-  // Mods: scale. Settings [Mods] scale: 0 = what fits the window or the screen (default), or
-  // 1-4 framebuffer pixels for each pixel of the 640x400 picture: sprites are drawn as blocks,
-  // and smooth scrolling places things to a framebuffer pixel. Headless runs use 1, unless the
-  // engine switch scale=<n> asks (it overrides the setting and isn't saved). Fixed for the run:
-  // screens keep their memory.
-  int k=(int)Registry::get_int("Mods","scale",0);
-  Registry::set_int("Mods","scale",(unsigned)k);
+  // Mods: scale. The whole multiple of the 640x400 picture that fits the window or the screen
+  // (framebuffer pixels for each picture pixel). Headless runs use 1, unless the test switch
+  // scale=<n> asks. Fixed for the run: screens keep their memory.
+  int k=0;
   if(Comm::headless)
     k=1;
   k=(int)Cmd_line::get_int("scale",k);
@@ -59,7 +51,6 @@ static void choose_wide (void)
   if((k>1)&&(Spr::hires_scale!=1))
     k=1;  // scaled screens assume hires sprites at 1x1
   Screen::k=k;
-  Video::shot_downscale=(int)Cmd_line::get_int("shot_downscale",0);
   SYSINFO("mods: scale %d (framebuffer %dx%d)",k,screen_sx*2*k,screen_sy*2*k);
 }
 
@@ -154,6 +145,12 @@ void Video::load_palette (char *fname, int update_tsp)
       // palette's "target" file (.spp) and rebuilt it, with a progress bar, when it was missing.
       char pal[256][3];
       open_flic("source");
+      // The palette animation uses the closest-color table as scratch.
+      if(flic_desc.x_size<=0 || flic_desc.y_size<=0 ||
+         (unsigned long long)flic_desc.x_size*flic_desc.y_size>cc_size) {
+        close_flic();
+        FAILURE("palette FLC exceeds scratch buffer");
+      }
       for(int f=0; f<10; f++)
       {
         get_frame(tmp,pal);

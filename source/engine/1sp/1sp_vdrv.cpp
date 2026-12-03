@@ -1,6 +1,9 @@
+#include "1sp_viewport.h"
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include "1sp_gpu_backend.h"
+#include "1sp_gpu_geometry.h"
 #include <compat/browser.h>
 #include <SDL.h>
 #include <1ba.h>
@@ -59,22 +62,65 @@ void    VD_none::clear_screen (HDC hdc)
 static SDL_Window   *sdl_window;
 static SDL_Renderer *sdl_renderer;
 static SDL_Texture  *sdl_texture;
+static int texture_w=0,texture_h=0;
 static RECT          mouse_rect;   // the picture's area in the window, as last given to the mouse
-// Mods: fill. Settings [Mods] fill: 1 = the picture fills the window or screen (default), 0 = whole
-// multiples only, with black borders (as before). Filling scales the picture up by whole pixels to
-// a size over the window's and then smoothly down to it ("sharp bilinear"), so the pixels stay
-// sharp and even; only their edges get a one-pixel blend.
-static int           fill_screen=-1;
+// Mods: fill. The picture is scaled up by whole pixels to a size over the window's and then
+// smoothly down to it ("sharp bilinear"), so the pixels stay sharp and even; only their edges get a
+// one-pixel blend. The SDL renderer fallback keeps its fill_texture for that.
 static SDL_Texture  *fill_texture;  // the whole multiple, scaled down to the window
 static int           fill_w, fill_h;
-// Mods: gl. Settings [Mods] gl: 1 = the palette and the scaling in a shader (default; 1sp_gl.cpp),
-// 0 = the SDL renderer, which converts the palette on the CPU. The engine switch gl=<n> overrides it
-// for one run. A GL that can't start (context, shaders) falls back to the renderer by itself.
+// The game draws on the GPU (1sp_gl.cpp, the scene GPU scene) whenever a GL context is available.
+// A GL that can't start (context, shaders) falls back to the CPU framebuffer and the SDL renderer
+// by itself; headless runs use the CPU framebuffer too.
+static std::unique_ptr<ff_render::GpuBackend> indexed_backend;
+static std::unique_ptr<ff_render::ScopedRenderTarget> indexed_binding;
+static ff_render::SurfaceView indexed_root;
+static ff_render::SurfaceView scene_root;
+static std::unique_ptr<ff_render::SceneCommandBackend> scene_backend;
+static bool gpu_scene=false;
+static bool scene_indexed() { return gpu_scene; }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
+static bool gameplay_redraw=false;
+static bool context_redraw_pending=false;
+static VdGlFrameTransfers context_transfer_baseline;
+static bool same_frame_transfers(const VdGlFrameTransfers& a,const VdGlFrameTransfers& b)
+{
+  return a.legacy_uploads==b.legacy_uploads &&
+         a.scene_readbacks==b.scene_readbacks && a.uploaded_pixels==b.uploaded_pixels &&
+         a.readback_pixels==b.readback_pixels;
+}
+// A browser can lose WebGL while C++ is suspended in frame/event pacing.
+// Fail explicitly rather than use stale handles or silently upload CPU bytes.
+// Partial-screen paths still fail closed; only a full gameplay redraw may recover.
+// The WebGL loss event is asynchronous. The actual context can already
+// be lost before the sticky JS notification has been delivered.
+static bool gl_loss_pending()
+{
+#ifdef __EMSCRIPTEN__
+  return gl_on && (browser_gl_context_lost() || vd_gl_context_lost());
+#else
+  return false;
+#endif
+}
+static void check_browser_gl_loss(const char* boundary)
+{
+  if(!gl_loss_pending()) return;
+  MESSAGE("WebGL loss outside recovery boundary: %s", (char*)boundary);
+  vd_gl_quit_lost();
+  indexed_binding.reset();
+  scene_backend.reset();
+  indexed_backend.reset();
+  if(scene_root.storage && indexed_root.storage)
+    indexed_root.storage->invalidateGpu();
+  gl_on=0;
+  throw std::logic_error("WebGL context lost; restart required");
+}
+
 static void open_window (void);
 static void output_size (int *w, int *h);
+static void layout(int width,int height,int out_w,int out_h,SDL_Rect* dst,int* sharp);
 
 // The 20 colours Windows reserved in an 8-bit palette. The DirectDraw device kept them at
 // indices 0-9 and 246-255 (GetSystemPaletteEntries), so those indices always showed these
@@ -96,20 +142,14 @@ int vd_sdl_auto_wide_sx (void)
 {
   if((desktop_mode.w<=0)||(desktop_mode.h<=0))
     return 320;
-  // 200 half-res rows shown at the desktop's aspect (a 4:3 stretch makes rows 1.2 times taller).
-  double rows=Video::stretch_43 ?240.0 :200.0;
+  // 200 half-res rows shown at the desktop's aspect.
+  double rows=200.0;
   return (int)(rows*desktop_mode.w/desktop_mode.h+0.5);
 }
 
 int vd_sdl_fill (void)
 {
-  if(fill_screen<0)
-  {
-    fill_screen=(int)Registry::get_int("Mods","fill",1);  // mods: fill
-    Registry::set_int("Mods","fill",(unsigned)fill_screen);
-    fill_screen=(int)Cmd_line::get_int("fill",fill_screen);  // this run only, not saved
-  }
-  return fill_screen;
+  return 1;  // the picture always fills the window or screen
 }
 
 // Mods: scale. The whole multiple of the picture that fits the window or the screen: so many
@@ -120,7 +160,7 @@ int vd_sdl_auto_scale (void)
   open_window();
   if(!sdl_window||(!sdl_renderer&&!gl_on))
     return 1;
-  int pw=screen_sx*2, ph=Video::stretch_43 ?480 :400;
+  int pw=screen_sx*2, ph=400;
   int w=0,h=0;
   output_size(&w,&h);
   if(Video::fullscreen&&(desktop_mode.w>0))
@@ -155,7 +195,7 @@ void vd_sdl_fit_window (void)
 #endif
   if(!sdl_window)
     return;
-  if(Video::fullscreen)  // mods: [Mods] fullscreen, set after the window was made
+  if(Video::fullscreen)  // mods: full screen, set after the window was made
   {
     if(!(SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_FULLSCREEN_DESKTOP))
       SDL_SetWindowFullscreen(sdl_window,SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -163,7 +203,7 @@ void vd_sdl_fit_window (void)
   }
   int w,h;
   SDL_GetWindowSize(sdl_window,&w,&h);
-  int base_h=Video::stretch_43 ?480 :400;
+  int base_h=400;
   int nw=(int)((long long)screen_sx*2*h/base_h);
   if(nw!=w)
   {
@@ -172,8 +212,8 @@ void vd_sdl_fit_window (void)
   }
 }
 
-// Port: the window opens on first use (open_window), when the settings ([Mods] gl, fullscreen,
-// widescreen) are known: the registry starts after create_window.
+// Port: the window opens on first use (open_window), when the settings are known: the registry
+// starts after create_window.
 void    VD_sdl::create_window (const char *title)
 {
   if(SDL_InitSubSystem(SDL_INIT_VIDEO)!=0)
@@ -191,28 +231,34 @@ static void open_window (void)
 {
   if(sdl_window||!window_wanted)
     return;
+  if(browser_gl_context_lost())
+    throw std::logic_error("WebGL context lost; restart required");
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
-  int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
+  int base_w=screen_sx*2, base_h=400;  // mods: was 640
   int scale=2;
   if(desktop_mode.w>0)
     while((scale>1)&&((base_w*scale>desktop_mode.w*9/10)||(base_h*scale>desktop_mode.h*9/10)))
       scale--;
+  int window_w=base_w*scale,window_h=base_h*scale;
   Uint32 flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
   if(Video::fullscreen)
     flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
-  // Mods: gl (see gl_on).
-  int want_gl=(int)Registry::get_int("Mods","gl",1);
-  Registry::set_int("Mods","gl",(unsigned)(want_gl!=0));
-  want_gl=(int)Cmd_line::get_int("gl",want_gl);  // this run only, not saved
-  if(want_gl)
   {
     vd_gl_attributes();
     sdl_window=SDL_CreateWindow(window_title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
-      base_w*scale,base_h*scale,flags|SDL_WINDOW_OPENGL);
+      window_w,window_h,flags|SDL_WINDOW_OPENGL);
     const char *error=SDL_GetError();
     if(sdl_window&&vd_gl_init(sdl_window,&error))
     {
+#ifndef __EMSCRIPTEN__
+#ifdef NDEBUG
+      vd_gl_set_checks(false);
+#else
+      vd_gl_set_checks(true);
+#endif
+#endif
       gl_on=1;
+      gpu_scene=true;
       SYSINFO("video: OpenGL %s, %s", (char*)vd_gl_info(), Video::fullscreen ?"full screen" :"window");
     }
     else
@@ -251,14 +297,130 @@ static void output_size (int *w, int *h)
     SDL_GetRendererOutputSize(sdl_renderer,w,h);
 }
 
+// Rebuild only at screen acquisition, never while presenting a completed
+// command stream. Minimized windows keep the last valid target.
+static bool refresh_scene_target(int picture_w,int picture_h)
+{
+  int dw,dh,sharp;
+  SDL_Rect dst;
+  output_size(&dw,&dh);
+  if(dw<=0||dh<=0) return false;
+  layout(picture_w,picture_h,dw,dh,&dst,&sharp);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
+                                  screen_sx,screen_sy,viewport)) return false;
+  if(scene_root.storage && scene_root.rect.w==dst.w && scene_root.rect.h==dst.h)
+    return true;
+  // Preserve the logical token and its views; retire the drawable generation
+  // before allocating the replacement. No seed/readback on resize.
+  indexed_binding.reset();
+  scene_backend.reset();
+  const auto retired=scene_root;
+  const auto generation=vd_gl_scene_generation();
+  const auto transfers=vd_gl_frame_transfers();
+  indexed_backend->end();
+  scene_root=ff_render::SurfaceView();
+  scene_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+    dst.w,dst.h,dst.w,ff_render::Role::gpu));
+  indexed_backend->begin(scene_root,0);
+  if(retired.storage && (retired.storage->valid() ||
+       retired.generation==retired.storage->generation() || vd_gl_scene_generation()==generation ||
+       !same_frame_transfers(transfers,vd_gl_frame_transfers())))
+    throw std::logic_error("scene resize failed generation or transfer contract");
+  indexed_root.storage->gpuWritten();
+  scene_backend=std::make_unique<ff_render::SceneCommandBackend>(
+    indexed_root,scene_root,*indexed_backend,viewport);
+  indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+    indexed_root,scene_root,*scene_backend);
+  return true;
+}
+
+// Enter the redraw scope before acquiring the screen. Do not recover in
+// arbitrary UI/partial-screen drawing or resume a lost command stream.
+static void vd_sdl_begin_gameplay_redraw()
+{
+  if(gl_loss_pending() && scene_indexed()) {
+    MESSAGE("CONTEXTTRACE lost");
+    const unsigned loss_epoch=browser_gl_wait_for_restoration(10000u);
+    if(!loss_epoch || vd_gl_context_lost())
+      throw std::logic_error("WebGL context restoration timed out");
+    const int picture_w=indexed_root.rect.w,picture_h=indexed_root.rect.h;
+    const auto old_generation=vd_gl_scene_generation();
+    const auto transfers=vd_gl_frame_transfers();
+    // Abandon old GL names first: ending the old backend must not touch the
+    // restored context. The new scene is blank until the full redraw below.
+    indexed_binding.reset();
+    scene_backend.reset();
+    MESSAGE("WebGL recovery: rebuilding presentation resources");
+    if(!vd_gl_restore_presentation()) {
+      MESSAGE("WebGL recovery: presentation rebuild failed: %s", (char*)vd_gl_scene_error());
+      throw std::logic_error("cannot restore WebGL presentation resources");
+    }
+    indexed_backend.reset();
+    indexed_root.storage->invalidateGpu();
+    scene_root=ff_render::SurfaceView();
+    indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+      picture_w,picture_h,picture_w,ff_render::Role::gpu));
+    indexed_backend=std::make_unique<ff_render::GpuBackend>();
+    MESSAGE("WebGL recovery: rebuilding indexed drawable");
+    if(!refresh_scene_target(picture_w,picture_h) ||
+       vd_gl_scene_generation()==old_generation)
+      throw std::logic_error("cannot rebuild scene GPU scene after WebGL loss");
+    const auto after=vd_gl_frame_transfers();
+    if(!same_frame_transfers(after,transfers))
+      throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");
+    if(!browser_gl_acknowledge_restoration(loss_epoch))
+      throw std::logic_error("WebGL context lost again during recovery");
+    context_transfer_baseline=transfers;
+    context_redraw_pending=true;
+    MESSAGE("CONTEXTTRACE restored");
+  }
+  gameplay_redraw=true;
+}
+
+static void vd_sdl_end_gameplay_redraw() noexcept
+{
+  gameplay_redraw=false;
+}
+
+Video::EndRedraw::EndRedraw()
+{
+  vd_sdl_begin_gameplay_redraw();
+}
+
+Video::EndRedraw::~EndRedraw() noexcept
+{
+  vd_sdl_end_gameplay_redraw();
+}
+
 void    VD_sdl::init(int x, int y)
 {
   width=x;
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
-  screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   open_window();
-  if(gl_on&&!vd_gl_texture(x,y))
+  if(scene_indexed()&&(!gl_on||Video::headless))
+    throw std::logic_error("strict indexed renderer requires a GL drawable");
+  if(scene_indexed()) {
+    if(Video::mode_flag!=Spr::hires)
+      throw std::logic_error("strict indexed renderer requires hires GL");
+    indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
+      width,height,width,ff_render::Role::gpu));
+    indexed_backend=std::make_unique<ff_render::GpuBackend>();
+    if(scene_indexed()) {
+      if(!refresh_scene_target(width,height))
+        throw std::logic_error("scene indexed renderer requires positive drawable");
+      MESSAGE("scene GPU scene active");
+    } else {
+      indexed_backend->begin(indexed_root,0);
+      indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
+        indexed_root,*indexed_backend);
+    }
+    last_screen.init_visual(indexed_root,screen_sx,screen_sy,Video::mode_flag);
+  } else {
+    screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
+  }
+  if(!scene_indexed()&&gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
@@ -266,14 +428,35 @@ void    VD_sdl::init(int x, int y)
     if(!sdl_texture)
       FAILURE2(Spr_error::ddraw_failure,"cannot create texture: %s",(char*)SDL_GetError());
   }
+  if(!scene_indexed()) { texture_w=x; texture_h=y; }
   for (int i=0; i<256; i++)
     argb[i]=::argb(0,0,0);
 }
 
 void    VD_sdl::quit(int changemode)
 {
+  texture_w=texture_h=0;
+  context_redraw_pending=false;
+  // Exit/mode changes can follow a lost-context event without another
+  // render boundary. Never issue deletes against that context.
+  const bool lost=gl_loss_pending();
+  if(lost) vd_gl_quit_lost();
+  indexed_binding.reset();
+  scene_backend.reset();
+  indexed_backend.reset();
+  if(scene_root.storage) {
+    indexed_root.storage->invalidateGpu();
+    scene_root=ff_render::SurfaceView();
+  }
+  if(indexed_root.storage) {
+    // End the owning pass before destroying its scene and mode-local caches.
+    // Even a same-size replacement mode must acquire a fresh scene generation.
+    if(gl_on) vd_gl_scene_free();
+    indexed_root=ff_render::SurfaceView();
+  }
   if(screen_buf)
   {
+    last_screen.invalidate_storage();
     Heap::free(screen_buf);
     screen_buf=NULL;
   }
@@ -289,6 +472,12 @@ void    VD_sdl::quit(int changemode)
   }
   if(gl_on)  // mods: gl
     vd_gl_free_texture();
+  if(lost) {
+    // A mode change cannot retain a dead GL window/context. Force the normal
+    // window destruction path; the sticky browser loss flag remains set.
+    gl_on=0;
+    changemode=0;
+  }
   if(!changemode)
   {
     if(gl_on)
@@ -334,16 +523,32 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 
 Screen *VD_sdl::get_screen (int mode)
 {
-  last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
+  check_browser_gl_loss("get_screen");
+  // Explicit strict integration path, not the default GL CPU presentation.
+  // Headless/Node keep their CPU-only device.
+  if(scene_indexed()) {
+    if(!gl_on || mode!=Spr::hires || Video::headless)
+      throw std::logic_error("strict indexed renderer requires hires GL");
+    if(scene_indexed()) refresh_scene_target(width,height);
+    if(!indexed_binding)
+      throw std::logic_error("strict indexed renderer has no scene");
+    last_screen.init_visual(indexed_root,screen_sx,screen_sy,mode);
+  } else last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
   if(Video::wide_extra)
   {
     // Mods: widescreen. Everything is drawn shifted by wide_extra (the stock layout centred); the
     // world fills the side strips itself. Clear them for screens that don't (title, menus).
     int e=Screen::convert(Video::wide_extra,mode), w=Screen::convert(screen_sx,mode);
-    for (int y=0; y<height; y++)
-    {
-      memset(screen_buf+y*w,0,e);
-      memset(screen_buf+y*w+w-e,0,e);
+    if(indexed_binding) {
+      ff_render::Command strip(ff_render::Operation::rectangle,last_screen.render_view());
+      strip.area={0,0,e,height}; ff_render::executeScreenCommand(strip);
+      strip.area={w-e,0,e,height}; ff_render::executeScreenCommand(strip);
+    } else {
+      for (int y=0; y<height; y++)
+      {
+        memset(screen_buf+y*w,0,e);
+        memset(screen_buf+y*w+w-e,0,e);
+      }
     }
     last_screen.base_ox=Video::wide_extra;
     last_screen.origin(0,0);
@@ -356,39 +561,90 @@ void    VD_sdl::release_screen (void)
 }
 
 // Letterboxed: the largest whole-number scale that fits, or a fractional one when the window is
-// smaller than the picture. Square pixels by default; Video::stretch_43 shows 640x400 at 4:3.
+// smaller than the picture. Square pixels.
 // Mods: fill. *sharp is the whole multiple the picture is scaled up to before it is scaled down
 // to dst (see fill_screen), 0 for a plain nearest copy.
 static void layout (int width, int height, int out_w, int out_h, SDL_Rect *dst, int *sharp)
 {
-  double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
-  double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
-  if((scale>=1.0)&&!vd_sdl_fill())
-    scale=SDL_floor(scale);
-  dst->w=(int)(width*scale);
-  dst->h=(int)(aspect_h*scale);
-  dst->x=(out_w-dst->w)/2;
-  dst->y=(out_h-dst->h)/2;
-  int k=(int)SDL_ceil(SDL_max(scale,aspect_h*scale/height));
-  *sharp=(fill_screen&&(k>=2)&&((dst->w!=width*k)||(dst->h!=height*k))) ?k :0;
+  const auto view=ff_render::picture_viewport(width,height,out_w,out_h,
+    false,vd_sdl_fill()!=0);
+  *dst={view.x,view.y,view.w,view.h};
+  *sharp=view.sharp;
+}
+
+static void ensure_picture_texture(int w,int h)
+{
+  if(texture_w==w && texture_h==h && (gl_on || sdl_texture))
+    return;
+  if(gl_on) {
+    texture_w=texture_h=0;
+    if(!vd_gl_texture(w,h))
+      throw std::logic_error("cannot resize indexed presentation texture");
+  } else {
+    SDL_Texture* replacement=SDL_CreateTexture(sdl_renderer,SDL_PIXELFORMAT_ARGB8888,
+                                                SDL_TEXTUREACCESS_STREAMING,w,h);
+    if(!replacement)
+      throw std::logic_error("cannot resize SDL presentation texture");
+    SDL_SetTextureScaleMode(replacement,SDL_ScaleModeNearest);
+    if(sdl_texture) SDL_DestroyTexture(sdl_texture);
+    sdl_texture=replacement;
+  }
+  texture_w=w; texture_h=h;
 }
 
 void    VD_sdl::present (void)
 {
-  if((!sdl_texture&&!gl_on)||!screen_buf)
+  check_browser_gl_loss("present-before");
+  if((!sdl_texture&&!gl_on)||(!screen_buf&&!indexed_binding))
     return;
   Uint64 pc0=SDL_GetPerformanceCounter();  // mods: fps
   Uint64 pc1;
   int out_w,out_h,sharp;
   SDL_Rect dst;
-  if(gl_on)  // mods: gl. The upload, then the shader looks up the palette and scales.
+  bool indexed_submitted=false;
+  const auto picture=last_screen.render_view();
+  const bool indexed=ff_render::ScopedRenderTarget::gpuOwns(picture);
+  const unsigned char* frame=screen_buf;
+  if(!indexed) ensure_picture_texture(width,height);
+  if(gl_on)  // The upload, then the shader looks up the palette and scales.
   {
-    vd_gl_upload(screen_buf,argb);
+    if(!indexed) {
+      if(scene_indexed()||!frame)
+        throw std::logic_error("strict indexed presentation requires GPU scene");
+      vd_gl_upload(frame,argb);
+    }
     pc1=SDL_GetPerformanceCounter();
     Video::t_convert+=(double)(pc1-pc0)/SDL_GetPerformanceFrequency();
     output_size(&out_w,&out_h);
+    // A minimized drawable cannot be laid out or presented. Still yield
+    // to the browser: skipping the swap must not skip its frame pacing.
+    if(scene_root.storage && (out_w<=0||out_h<=0)) {
+      Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
+      browser_next_frame();
+      return;
+    }
     layout(width,height,out_w,out_h,&dst,&sharp);
-    vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    // A resize between screen acquisition and presentation is deferred to
+    // the next acquisition; never scale or destroy the completed scene frame.
+    if(scene_root.storage &&
+       (dst.w!=scene_root.rect.w||dst.h!=scene_root.rect.h)) {
+      Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
+      browser_next_frame();
+      return;
+    }
+    if(indexed) {
+      ff_gpu::RenderViewport viewport{};
+      if(ff_gpu::viewport_from_world(out_w,out_h,dst.x,dst.y,dst.w,dst.h,
+                                      screen_sx,screen_sy,viewport)) {
+        ff_render::ScopedRenderTarget::present(last_screen.render_view(),argb,
+          viewport.drawable_w,viewport.drawable_h,
+          {viewport.x,viewport.y,viewport.w,viewport.h});
+        indexed_submitted=true;
+      } else if(out_w>0 && out_h>0 && dst.w>0 && dst.h>0)
+        throw std::logic_error("invalid indexed presentation viewport");
+    } else {
+      vd_gl_draw(out_w,out_h,dst.x,dst.y,dst.w,dst.h,sharp);
+    }
 #ifndef __EMSCRIPTEN__
     // In a browser the canvas shows while the game waits for the next frame (browser_next_frame);
     // SDL's swap there would only yield once more (emscripten_sleep(0)).
@@ -397,13 +653,15 @@ void    VD_sdl::present (void)
   }
   else
   {
+    if(indexed)
+      throw std::logic_error("GPU scene requires GL presentation");
     void *pixels;
     int pitch;
     if(SDL_LockTexture(sdl_texture,NULL,&pixels,&pitch)!=0)
       return;
     for (int y=0; y<height; y++)
     {
-      const unsigned char *src=screen_buf+y*width;
+      const unsigned char *src=frame+size_t(y)*width;
       unsigned *row=(unsigned*)((char*)pixels+y*pitch);
       int x=0;
       for (; x+4<=width; x+=4)  // mods: four pixels a step (one 32-bit read)
@@ -425,7 +683,7 @@ void    VD_sdl::present (void)
     output_size(&out_w,&out_h);
     layout(width,height,out_w,out_h,&dst,&sharp);
     SDL_SetRenderDrawColor(sdl_renderer,0,0,0,255);
-    // Mods: fill. A scale between whole multiples goes through fill_texture (see fill_screen).
+    // Mods: fill. A scale between whole multiples goes through fill_texture.
     int k=sharp;
     if(sharp&&(!fill_texture||(fill_w!=width*k)||(fill_h!=height*k)))
     {
@@ -478,14 +736,29 @@ void    VD_sdl::present (void)
   }
   // In a browser the frame shows only when the game waits for the next one.
   browser_next_frame();
+  if(indexed_submitted) {
+    // A loss during the browser wait invalidates this submission. Leave the
+    // sticky flag for the next full gameplay redraw; never certify this frame.
+    if(gameplay_redraw && scene_indexed() && gl_loss_pending())
+      return;
+    check_browser_gl_loss("present-after");
+    if(gameplay_redraw && context_redraw_pending) {
+      // Resource rebuilding alone does not establish that the first recovered
+      // frame avoided a stale framebuffer upload or a readback.
+      if(!same_frame_transfers(vd_gl_frame_transfers(),context_transfer_baseline))
+        throw std::logic_error("unexpected framebuffer transfer before recovered gameplay presentation");
+      context_redraw_pending=false;
+    }
+  }
 }
 
 // Saves the frame as it would be shown (after the palette) when Video::shot_interval is due.
 void    VD_sdl::dump_frame (void)
 {
+  check_browser_gl_loss("dump_frame");
   static Uint32 next_shot=0;
   static int shots=0;
-  if(!screen_buf)
+  if(!screen_buf&&!indexed_binding)
     return;
   if(Video::shot_every>0)
   {
@@ -503,29 +776,24 @@ void    VD_sdl::dump_frame (void)
       return;
     next_shot=now+Video::shot_interval;
   }
-  // Mods: scale. With Video::shot_downscale the frame is saved at 640x400, one pixel of each k*k
-  // block, and only if every block is one colour (the scale invariance tests compare it with a
-  // frame drawn at k=1).
-  int k=(Video::shot_downscale&&(Screen::k>1)) ?Screen::k :1;
-  int sw=width/k, sh=height/k;
-  if(k>1)
-    for (int y=0; y<height; y++)
-    {
-      const unsigned char *row=screen_buf+y*width, *top=screen_buf+(y/k*k)*width;
-      for (int x=0; x<width; x++)
-        if(row[x]!=top[x/k*k])
-        {
-          MESSAGE("frame %d not saved: the %dx%d block at %d,%d isn't one colour",
-                  Video::frames,k,k,x/k*k,y/k*k);
-          return;
-        }
-    }
+  const int capture_w=scene_root.storage?scene_root.rect.w:width;
+  const int capture_h=scene_root.storage?scene_root.rect.h:height;
+  std::vector<uint8_t> captured;
+  const unsigned char* frame=screen_buf;
+  if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
+    captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
+    if(captured.size()!=size_t(capture_w)*capture_h)
+      throw std::logic_error("GPU frame capture size mismatch");
+    frame=captured.data();
+  }
+  const int k=1;
+  const int sw=capture_w, sh=capture_h;
   SDL_Surface *shot=SDL_CreateRGBSurfaceWithFormat(0,sw,sh,32,SDL_PIXELFORMAT_ARGB8888);
   if(!shot)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=screen_buf+(y*k)*width;
+    const unsigned char *src=frame+(y*k)*capture_w;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
     for (int x=0; x<sw; x++)
       dst[x]=argb[src[x*k]];
@@ -560,7 +828,11 @@ void    VD_sdl::show_screen (HDC hdc)
 void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
-  if(screen_buf)
+  check_browser_gl_loss("clear_screen");
+  if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
+    ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
+    ff_render::executeScreenCommand(clear);
+  } else if(screen_buf)
     memset(screen_buf,0,(size_t)width*height);
   present();
 }
