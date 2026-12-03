@@ -667,7 +667,7 @@ void Background::prepare_visual(void)
 
 void Background::set_visual_origin(Screen& screen,int refx,int refy)
 {
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
+  screen.set_fine(refx,refy,visual_fx,visual_fy,[&] {
     const double s=Smooth::pixels_per_unit()*65536.0;
     const double lim=s*smooth_margin;
     const double dx=-s*Smooth::parallax_delta(mx,wx,0);
@@ -675,9 +675,8 @@ void Background::set_visual_origin(Screen& screen,int refx,int refy)
     const auto fx=static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx);
     const auto fy=static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy);
     screen.set_fine_exact(refx,refy,visual_fx,visual_fy,fx,fy);
-  } else {
-    screen.set_fine(refx,refy,visual_fx,visual_fy);
-  }
+    return true;
+  });
 }
 
 void Background::draw_object(Screen& screen,int plane)

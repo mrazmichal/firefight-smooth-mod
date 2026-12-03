@@ -251,6 +251,13 @@ public:
   //----- metody modyfikacji wlasciwosci ekranu
   void origin (int ox, int oy);
   void set_fine (int refx, int refy, int fx, int fy);  // mods: smooth scrolling
+  // Evaluate the exact origin only for the target that can use it.
+  template<class SetExact>
+  void set_fine(int refx,int refy,int fx,int fy,SetExact set_exact)
+  {
+    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && set_exact()) return;
+    set_fine(refx,refy,fx,fy);
+  }
   void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void set_snap_camera(int64_t x16,int64_t y16) { snap_cam=fine_exact; snap_x16=x16; snap_y16=y16; }
   void clear_fine (void);                               // mods: smooth scrolling
