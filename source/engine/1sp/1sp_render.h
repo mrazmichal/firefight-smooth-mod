@@ -10,7 +10,7 @@
 #include "1sp_gpu_rle.h"
 
 namespace ff_render {
-enum class Role { cpu, visual, synchronized };
+enum class Role { cpu, visual };
 enum class Authority { cpu, gpu, both, invalid };
 struct Rect { int x=0,y=0,w=0,h=0; };
 inline bool contains(Rect a, Rect b) {
@@ -64,27 +64,9 @@ public:
   uint8_t* cpuWrite() {
     auto p=cpuRead(); authority_=Authority::cpu; return const_cast<uint8_t*>(p);
   }
-  void uploaded() {
-    if(role_!=Role::synchronized) throw std::logic_error("not synchronized");
-    cpuRead(); authority_=Authority::both;
-  }
   void gpuWritten() {
     if(role_==Role::cpu) throw std::logic_error("CPU-only surface");
     authority_=Authority::gpu;
-  }
-  // Called only after an ordered, complete readback into independent memory.
-  void readback(const std::vector<uint8_t>& data) {
-    if(role_!=Role::synchronized || authority_!=Authority::gpu || data.size()!=bytes_.size())
-      throw std::logic_error("invalid readback");
-    bytes_=data; authority_=Authority::both;
-  }
-  // Explicit GPU-to-CPU transition preserves non-picture stride padding.
-  void readbackPacked(const std::vector<uint8_t>& data) {
-    if(role_!=Role::synchronized || authority_!=Authority::gpu ||
-       data.size()!=size_t(w_)*h_) throw std::logic_error("invalid packed readback");
-    for(int y=0;y<h_;++y)
-      std::memcpy(bytes_.data()+size_t(y)*stride_,data.data()+size_t(y)*w_,w_);
-    authority_=Authority::both;
   }
   void invalidateGpu() {
     if(role_==Role::cpu) return;
@@ -311,8 +293,7 @@ public:
   static bool owns(const SurfaceView& view) {
     return current_ && view.aliases(current_->root_);
   }
-  // Legacy Screen borrows must not bypass an active visual target, even
-  // if a synchronized surface has acquired CPU bytes during a handoff.
+  // Legacy Screen borrows must not bypass an active visual target.
   // Independent CPU work/collision surfaces retain their original path.
   static const uint8_t* legacyRead(const SurfaceView& view) {
     if(owns(view) || (current_ && current_->physical_.storage &&

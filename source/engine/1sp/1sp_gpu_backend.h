@@ -383,44 +383,11 @@ public:
     active_=true;
     root_.storage->gpuWritten();
   }
-  // Explicit transition from authoritative CPU bytes; one upload per pass.
-  // GPU-only data cannot be used as a CPU seed, even after context loss.
-  void beginSeeded(SurfaceView root) {
-    validateRoot(root);
-    if(root.storage->role()!=Role::synchronized)
-      throw std::logic_error("seed requires synchronized root");
-    const auto* src=root.cpuRead();
-    std::vector<uint8_t> packed(size_t(root.rect.w)*root.rect.h);
-    for(int y=0;y<root.rect.h;++y)
-      std::memcpy(packed.data()+size_t(y)*root.rect.w,
-                  src+size_t(y)*root.storage->stride(),root.rect.w);
-    root_=root;
-    if(!vd_gl_scene_resize(root.rect.w,root.rect.h) ||
-       !vd_gl_scene_seed(packed.data(),root.rect.w,root.rect.h) ||
-       !vd_gl_scene_begin_seeded()) fail();
-    sceneGeneration_=vd_gl_scene_generation();
-    active_=true;
-    root_.storage->gpuWritten();
-  }
   void end() {
     if(!active_) return;
     if(sceneGeneration_==vd_gl_scene_generation()) vd_gl_scene_end();
     active_=false;
     root_.storage->invalidateGpu();
-  }
-  // Explicit CPU handoff; no per-command transfers. The pass is closed
-  // before CPU bytes become authoritative again.
-  void endReadback() {
-    validatePass();
-    if(root_.storage->role()!=Role::synchronized)
-      throw std::logic_error("readback requires synchronized root");
-    auto bytes=capture();
-    root_.storage->readbackPacked(bytes);
-    vd_gl_scene_end();
-    active_=false;
-    // No GPU lease survives the handoff. Keep CPU bytes and existing CPU
-    // views valid; the scene may be reused by a different backend.
-    root_.storage->cpuWrite();
   }
   // Capture while the pass owns the scene; the returned bytes are tightly
   // packed and independent of the surface stride.

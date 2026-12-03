@@ -1214,49 +1214,34 @@ static int shadow_commands()
 static int ownership_commands()
 {
   using namespace ff_render;
-  auto storage=std::make_shared<SurfaceStorage>(7,5,11,Role::synchronized);
+  auto storage=std::make_shared<SurfaceStorage>(7,5,7,Role::visual);
   auto root=SurfaceView(storage);
-  auto* cpu=root.cpuWrite();
-  for(int y=0;y<5;++y) for(int x=0;x<11;++x)
-    cpu[y*11+x]=static_cast<uint8_t>(x<7?y*7+x:199);
   GpuBackend backend;
-  backend.beginSeeded(root);
+  backend.begin(root,9);
   if(storage->authority()!=Authority::gpu) return 45;
   {
     const auto generation=storage->generation();
     const auto scene=vd_gl_scene_generation();
     GpuBackend contender;
-    auto other=std::make_shared<SurfaceStorage>(9,7,9,Role::synchronized);
-    auto otherView=SurfaceView(other);
-    otherView.cpuWrite()[0]=123;
+    auto other=std::make_shared<SurfaceStorage>(9,7,9,Role::visual);
     try { contender.begin(root,0); return 71; } catch(const std::logic_error&) {}
-    try { contender.beginSeeded(otherView); return 72; } catch(const std::logic_error&) {}
+    try { contender.begin(SurfaceView(other),0); return 72; } catch(const std::logic_error&) {}
     if(storage->generation()!=generation || vd_gl_scene_generation()!=scene ||
-       storage->authority()!=Authority::gpu || otherView.cpuRead()[0]!=123 ||
-       backend.capture()[0]!=0) return 73;
+       storage->authority()!=Authority::gpu || backend.capture()[0]!=9) return 73;
   }
   try { root.cpuRead(); return 46; } catch(const std::logic_error&) {}
   Command rect(Operation::rectangle,root);
   rect.area={1,2,4,2}; rect.color=77; backend.execute(rect);
-  backend.endReadback();
-  if(storage->authority()!=Authority::cpu) return 47;
-  for(int y=0;y<5;++y) for(int x=0;x<11;++x) {
-    const int expected=x>=7?199:(y>=2 && y<4 && x>=1 && x<5?77:y*7+x);
-    if(root.cpuRead()[y*11+x]!=expected) return 48;
-  }
-  root.cpuWrite()[0]=91;
-  backend.beginSeeded(root);
-  if(backend.capture()[0]!=91) return 49;
-  // Destroy the indexed target while a pass owns it; old views cannot
-  // subsequently seed a replacement target from stale CPU memory.
+  if(backend.capture()[2*7+1]!=77 || backend.capture()[0]!=9) return 48;
+  // Destroy the indexed target while a pass owns it; the pass and its
+  // views are dead afterwards, and a new pass on the storage starts clean.
   vd_gl_scene_free();
   try { backend.execute(rect); return 50; } catch(const std::logic_error&) {}
   if(storage->authority()!=Authority::invalid) return 51;
-  try { backend.beginSeeded(SurfaceView(storage)); return 52; } catch(const std::logic_error&) {}
   try { root.validate(); return 53; } catch(const std::logic_error&) {}
   backend.begin(SurfaceView(storage),12);
-  backend.endReadback();
-  if(storage->cpuRead()[0]!=12 || storage->cpuRead()[7]!=199) return 54;
+  if(backend.capture()[0]!=12) return 54;
+  backend.end();
   return 0;
 }
 
