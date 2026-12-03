@@ -139,6 +139,11 @@ struct ScopedRenderTarget {
     static void worldMargins(int,int& x,int& y) { x=160; y=100; }
     static bool nativeCpuOwns(int) { return cpu_expanded; }
     static void reflectedNightMask(int,int,int,const char*,bool) { ++masks; }
+    // This fixture records the CPU mask and striped fallback paths.
+    static bool nightSetsAvailable(int) { return false; }
+    static void reflectedNightSets(int,const unsigned char*,int,int,int,const unsigned char*) {
+        assert(false);
+    }
 };
 }
 struct Phase { int l=-4,r=4,u=-3,d=3; };
@@ -193,6 +198,9 @@ struct Night {
     int status=0;
     Tool layers[2]; Tool* tools[2]={&layers[0],&layers[1]};
     Sprite sprite;
+    std::vector<unsigned char> set_map,set_table;
+    int set_key[5]={-1,-1,-1,-1,-1};
+    bool set_ok=false;
     int get_phases_num() { return 2; }
     Sprite& get_sprite() { return sprite; }
     void draw_object(Screen&,int);
