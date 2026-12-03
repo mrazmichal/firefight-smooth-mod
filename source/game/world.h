@@ -108,7 +108,7 @@ class Statistics
    static int Single(void);
    static void runSingle(void);
    static Tool tools[7];
-   static void drawSingle(Screen &screen,Tool&,Tool&,Tool&);
+   static void drawSingle(Screen &screen,Tool&,Tool&,Tool&,bool unlock_all);
 };
 //CHAT
 class Chat

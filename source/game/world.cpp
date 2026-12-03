@@ -940,6 +940,8 @@ int Statistics::Single(void)
     available=levels_numb-1;
     posit[myposit]=0;
   }
+  const bool unlock_all=Cmd_line::get_int("unlock_missions",0)==1;
+  if (unlock_all) available=levels_numb-1;
 
   t_time=t_secret=t_kill=0;
   int global_sec=0;
@@ -1206,7 +1208,7 @@ int Statistics::Single(void)
     else time=secret=kill=-1;
 
     Screen scr=Display::screen();
-    Statistics::drawSingle(scr,light1,light2,dark);
+    Statistics::drawSingle(scr,light1,light2,dark,unlock_all);
     if (demo_status)
     {
       int orgx=scr.ox;
@@ -1309,7 +1311,7 @@ void Statistics::put_singleback(void)
 }
 
 
-void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
+void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark,bool unlock_all)
 {
   if (!Menu::in_use())
   {
@@ -1443,7 +1445,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
     int i;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (((!Pilot::level_status(i)&&prev)||Pilot::level_status(i))&&i<GameManager::level_descript.size("Missions_order"))
+      if (i<levels_numb&&(unlock_all||prev||Pilot::level_status(i)))
       {
         screen.put(x,__y+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)
@@ -1459,7 +1461,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
     prev=1;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (((!Pilot::level_status(i)&&prev)||Pilot::level_status(i))&&i<GameManager::level_descript.size("Missions_order"))
+      if (i<levels_numb&&(unlock_all||prev||Pilot::level_status(i)))
       {
         screen.put(x,__y-size+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)

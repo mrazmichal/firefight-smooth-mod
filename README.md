@@ -22,6 +22,8 @@ The integration branch implements legacy CPU drawing, experimental Native CPU dr
 
 For a single desktop run, use engine switches such as `renderer=gpu zoom=125` or the corresponding `--renderer gpu --zoom 125` arguments. The browser build of this branch starts with `renderer=gpu` and `smooth=2`. Use `?renderer=cpu` to select CPU drawing or `?zoom=125` to show more of the mission map. Headless runs and `?gl=0` keep their existing renderer selection.
 
+Use `?unlock_missions=1` to select any single-player campaign mission for the current run. The switch leaves the pilot's completion records intact.
+
 | Option | Current behavior |
 |---|---|
 | `renderer=cpu` | Legacy indexed CPU drawing (engine default). `gl=1` uses OpenGL for presentation; `gl=0` uses SDL presentation. |
