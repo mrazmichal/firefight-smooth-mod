@@ -3,7 +3,6 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
-#include <1sp_visual_phase.h>
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
@@ -388,14 +387,9 @@ void Smooth::begin_frame(int after_step)
     const auto& plane=level.plane[gamemanager->get_sublevel()][i];
     auto& p=planes[i];
     plane_origin(plane.mulx,plane.muly,p.origin,p.fx,p.fy);
-    // Keep the legacy gather origin, but retain the exact residual relative
-    // to that origin. Quantize once to signed 16.16 picture pixels.
     const int s=scale();
-    p.fx16=ff_render::terrain_origin_fixed(cam.x,s,plane.mulx,p.origin[0]);
-    p.fy16=ff_render::terrain_origin_fixed(cam.y,s,plane.muly,p.origin[1]);
-    // Ground lock: the same exact camera the terrain origin was made from, in 16.16 picture px.
-    p.cam16x=static_cast<long long>(ff_render::exact_plane_camera(cam.x,s,plane.mulx)*65536.0);
-    p.cam16y=static_cast<long long>(ff_render::exact_plane_camera(cam.y,s,plane.muly)*65536.0);
+    Screen::prepare_plane_exact(cam.x,cam.y,s,plane.mulx,plane.muly,p.origin,
+                                p.fx16,p.fy16,p.cam16x,p.cam16y);
   }
 }
 
@@ -545,7 +539,7 @@ static int plane_pixels(float mul,long long c)
 {
   if (mul==1.0f)
     return to_pixels_up(c);
-  return ff_render::plane_camera_pixels(c,scale(),mul);
+  return Screen::plane_camera_pixels(c,scale(),mul);
 }
 
 void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)

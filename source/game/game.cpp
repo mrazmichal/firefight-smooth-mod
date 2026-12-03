@@ -481,9 +481,7 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
-  // A full world draw is a safe recovery boundary; an arbitrary UI draw is not.
-  vd_sdl_begin_gameplay_redraw();
-  struct EndRedraw { ~EndRedraw() { vd_sdl_end_gameplay_redraw(); } } end_redraw;
+  Video::EndRedraw end_redraw;
   Smooth::begin_frame(stepped);
   struct EndVisualFrame { ~EndVisualFrame() { Smooth::end_frame(); } } end_visual_frame;
   View::for_each(prepare_visual_object);

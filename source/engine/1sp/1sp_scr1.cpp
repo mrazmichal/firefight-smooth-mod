@@ -517,6 +517,24 @@ void Screen::set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long 
   set_fine_exact(refx,refy,fx,fy,dx,dy);
 }
 
+void Screen::prepare_plane_exact(long long x,long long y,int s,float mulx,float muly,
+                                 const int *origin,long long& fx16,long long& fy16,
+                                 long long& cam16x,long long& cam16y)
+{
+  // Keep the legacy gather origin, but retain the exact residual relative
+  // to that origin. Quantize once to signed 16.16 picture pixels.
+  fx16=ff_render::terrain_origin_fixed(x,s,mulx,origin[0]);
+  fy16=ff_render::terrain_origin_fixed(y,s,muly,origin[1]);
+  // Ground lock: the same exact camera the terrain origin was made from, in 16.16 picture px.
+  cam16x=static_cast<long long>(ff_render::exact_plane_camera(x,s,mulx)*65536.0);
+  cam16y=static_cast<long long>(ff_render::exact_plane_camera(y,s,muly)*65536.0);
+}
+
+int Screen::plane_camera_pixels(long long camera,int scale,float multiplier)
+{
+  return ff_render::plane_camera_pixels(camera,scale,multiplier);
+}
+
 void Screen::set_fine(int refx,int refy,int fx,int fy,int plane,
                       bool (*prepared_plane_exact)(int,long long&,long long&),
                       bool (*plane_camera16)(int,long long&,long long&))

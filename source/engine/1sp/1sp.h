@@ -262,6 +262,10 @@ public:
   void set_fine(int refx,int refy,int fx,int fy,int plane,
                 bool (*prepared_plane_exact)(int,long long&,long long&),
                 bool (*plane_camera16)(int,long long&,long long&));
+  static void prepare_plane_exact(long long x,long long y,int s,float mulx,float muly,
+                                  const int *origin,long long& fx16,long long& fy16,
+                                  long long& cam16x,long long& cam16y);
+  static int plane_camera_pixels(long long camera,int scale,float multiplier);
   template<class VisualPosition>
   void set_fine_object(const int& refx,const int& refy,int fx,int fy,int ax,int ay,
                        const int& sim_cam_x,const int& sim_cam_y,int (*scale)(),
@@ -391,13 +395,17 @@ private:
 
 //--- karta video ------------------------------------------------------------
 
-// A full world draw is a safe point to recover a lost GL context (1sp_vdrv.cpp).
-void vd_sdl_begin_gameplay_redraw();
-void vd_sdl_end_gameplay_redraw() noexcept;
-
 class Video
 {
 public:
+  // A full world draw is a safe point to recover a lost GL context.
+  struct EndRedraw
+  {
+    EndRedraw();
+    ~EndRedraw() noexcept;
+    EndRedraw(const EndRedraw&) = delete;
+    EndRedraw& operator=(const EndRedraw&) = delete;
+  };
 
   //----- zmienne
 

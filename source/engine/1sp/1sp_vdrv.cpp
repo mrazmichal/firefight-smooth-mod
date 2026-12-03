@@ -335,9 +335,9 @@ static bool refresh_native_target(int picture_w,int picture_h)
   return true;
 }
 
-// Only Game::render_frame calls this, before acquiring the screen. Do not
-// recover in arbitrary UI/partial-screen drawing or resume a lost command stream.
-void vd_sdl_begin_gameplay_redraw()
+// Enter the redraw scope before acquiring the screen. Do not recover in
+// arbitrary UI/partial-screen drawing or resume a lost command stream.
+static void vd_sdl_begin_gameplay_redraw()
 {
   if(gl_loss_pending() && native_indexed()) {
     MESSAGE("CONTEXTTRACE lost");
@@ -378,9 +378,19 @@ void vd_sdl_begin_gameplay_redraw()
   gameplay_redraw=true;
 }
 
-void vd_sdl_end_gameplay_redraw() noexcept
+static void vd_sdl_end_gameplay_redraw() noexcept
 {
   gameplay_redraw=false;
+}
+
+Video::EndRedraw::EndRedraw()
+{
+  vd_sdl_begin_gameplay_redraw();
+}
+
+Video::EndRedraw::~EndRedraw() noexcept
+{
+  vd_sdl_end_gameplay_redraw();
 }
 
 void    VD_sdl::init(int x, int y)
