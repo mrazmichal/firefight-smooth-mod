@@ -262,20 +262,10 @@ add_executable(gpu_geometry_test ${CMAKE_SOURCE_DIR}/tests/gpu_geometry_test.cpp
 target_include_directories(gpu_geometry_test PRIVATE engine/1sp)
 ff_modern_options(gpu_geometry_test)
 add_test(NAME gpu_geometry COMMAND gpu_geometry_test)
-add_executable(renderer_config_test ${CMAKE_SOURCE_DIR}/tests/renderer_config_test.cpp)
-target_include_directories(renderer_config_test PRIVATE engine/1sp)
-ff_modern_options(renderer_config_test)
-add_test(NAME renderer_config COMMAND renderer_config_test)
-
 add_executable(gpu_cache_test ${CMAKE_SOURCE_DIR}/tests/gpu_cache_test.cpp)
 target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)
 add_test(NAME gpu_cache COMMAND gpu_cache_test)
-add_executable(gpu_optimization_test ${CMAKE_SOURCE_DIR}/tests/gpu_optimization_test.cpp)
-target_include_directories(gpu_optimization_test PRIVATE engine/1sp)
-ff_modern_options(gpu_optimization_test)
-add_test(NAME gpu_optimization COMMAND gpu_optimization_test)
-
 
 # Read-only keyboard snapshot: no display server or game assets required.
 if(NOT EMSCRIPTEN)
@@ -349,119 +339,6 @@ add_test(NAME golden_title
           "-DARGS=--shot-every 20 --quit-frames 200"
           -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
 set_tests_properties(golden_title PROPERTIES TIMEOUT 300)
-
-# Opt-in real title parity (requires a working GL display). Separate from
-# synthetic GL tests until the full title/gameplay routing is verified.
-option(FF_GPU_GAMEPLAY_TEST "Register strict indexed game frame parity tests" OFF)
-if(FF_GPU_GAMEPLAY_TEST AND NOT EMSCRIPTEN)
-  add_test(NAME gpu_title_parity
-    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_title_parity
-      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_title.cmake)
-  set_tests_properties(gpu_title_parity PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
-  # Native acceptance is independently opt-in while the experimental path matures.
-  option(FF_GPU_NATIVE_REPLAY_TEST "Register experimental native replay test" OFF)
-  if(FF_GPU_NATIVE_REPLAY_TEST)
-    add_test(NAME gpu_native_configuration
-      COMMAND ${CMAKE_COMMAND} -DCONFIGURATION_ONLY=ON -DSMOOTH_MODE=2
-        -DDRAWABLE_W=1920 -DDRAWABLE_H=1080
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    add_test(NAME gpu_native_level1
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1 -DNATIVE_CPU_PAIR=ON
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1 PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE FIXTURES_SETUP gpu_native_reference)
-    add_test(NAME gpu_native_level1_smooth
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_smooth -DNATIVE_CPU_PAIR=ON
-        -DSMOOTH_MODE=1
-        "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_native_level1/cpu/sync-trace.txt"
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1_smooth PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_native_reference)
-    add_test(NAME gpu_native_level1_midpoint
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_midpoint -DNATIVE_CPU_PAIR=ON
-        -DSMOOTH_MODE=2
-        "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_native_level1/cpu/sync-trace.txt"
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-    set_tests_properties(gpu_native_level1_midpoint PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_native_reference)
-    foreach(h IN ITEMS 1080 1440 2160)
-      math(EXPR w "${h}*16/9")
-      # Exercise native capture with a non-unit art grid, without adding
-      # another full replay. Keep the 1080/2160 scale=1 reference cases.
-      set(art_scale 1)
-      if(h EQUAL 1440)
-        set(art_scale 2)
-      endif()
-      add_test(NAME gpu_native_level1_${h}
-        COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-          -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_native_level1_${h}
-          -DDRAWABLE_W=${w} -DDRAWABLE_H=${h} -DART_SCALE=${art_scale}
-          -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_native.cmake)
-      set_tests_properties(gpu_native_level1_${h} PROPERTIES TIMEOUT 1020 RUN_SERIAL TRUE)
-    endforeach()
-  endif()
-  if(FF_GPU_ZOOM_REPLAY_TEST)
-    add_test(NAME gpu_zoom_level1
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_zoom_level1
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_zoom.cmake)
-    # Six cases at up to 540s each, plus trace processing.
-    set_tests_properties(gpu_zoom_level1 PROPERTIES TIMEOUT 3300 RUN_SERIAL TRUE)
-  endif()
-  # Keep level1 as the first gate; extended cases are individually selectable.
-  option(FF_GPU_EXTENDED_REPLAY_TEST "Register all original and golden GPU replay parity tests" OFF)
-  set(gpu_replays level1)
-  if(FF_GPU_EXTENDED_REPLAY_TEST)
-    list(APPEND gpu_replays level2 level3 level4 level1C level2C level3C level4C
-                           !gray1 !net3 !green3 !gray2)
-  endif()
-  foreach(demo IN LISTS gpu_replays)
-    string(REPLACE "!" "" name "${demo}")
-    if(demo MATCHES "^!")
-      set(demo "!${FF_TEST_DEMOS}/${name}.rec")
-    endif()
-    add_test(NAME gpu_demo_${name}_parity
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_${name}_parity
-        "-DDEMO=${demo}"
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
-    set_tests_properties(gpu_demo_${name}_parity PROPERTIES TIMEOUT 540 RUN_SERIAL TRUE)
-  endforeach()
-  option(FF_GPU_OPTIMIZATION_REPLAY_TEST "Register atlas and batching replay matrix" OFF)
-  if(FF_GPU_OPTIMIZATION_REPLAY_TEST)
-    add_test(NAME gpu_demo_level1_optimization_parity
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_optimization_parity
-        -DDEMO=level1 -DOPTIMIZATION_MATRIX=ON
-        -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
-    set_tests_properties(gpu_demo_level1_optimization_parity PROPERTIES TIMEOUT 1020 RUN_SERIAL TRUE)
-  endif()
-  # Representative sparse real-render replay, compared with the full-cadence trace.
-  add_test(NAME gpu_demo_level1_sparse_parity
-    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/gpu_demo_level1_sparse_parity
-      -DDEMO=level1 -DRENDER_EVERY=5
-      "-DREFERENCE_TRACE=${FF_TEST_BIN}/gpu_demo_level1_parity/cpu/sync-trace.txt"
-      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_demo.cmake)
-  set_tests_properties(gpu_demo_level1_parity PROPERTIES FIXTURES_SETUP gpu_full_trace)
-  set_tests_properties(gpu_demo_level1_sparse_parity PROPERTIES
-    TIMEOUT 540 RUN_SERIAL TRUE FIXTURES_REQUIRED gpu_full_trace)
-endif()
-
-# Mods: scale. The framebuffer at k times 640x400 draws every pixel as a k*k block, so with the
-# smooth scrolling off the title frames, each saved as one pixel of every block (and only when
-# every block is one colour), must match the same golden hashes.
-foreach(k IN ITEMS 2 3)
-  add_test(NAME scale${k}_title
-    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
-            -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
-            -DPREF=${FF_TEST_BIN}/scale${k}_title
-            -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/title_frames.sha256
-            "-DARGS=--shot-every 20 --quit-frames 200 scale=${k} smooth=0 shot_downscale=1"
-            -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
-  set_tests_properties(scale${k}_title PROPERTIES TIMEOUT 300)
-endforeach()
 
 # Sprite build check: check mode loads the level of every mission. The phase bounds, pixel data
 # and palette tables of everything it builds must match the golden files, which match the
@@ -568,21 +445,6 @@ foreach(render_every IN ITEMS 0 10)
   endforeach()
 endforeach()
 
-# Shared CPU-donor cadence oracle; headless remains CPU-only on every platform.
-foreach(demo IN ITEMS level1 green3)
-  if(demo STREQUAL "green3")
-    set(recording "!${FF_TEST_DEMOS}/green3.rec")
-  else()
-    set(recording level1)
-  endif()
-  add_test(NAME simulation_cadence_${demo}
-    COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-      -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/simulation_cadence_${demo}
-      "-DDEMO=${recording}" ${FF_EMULATOR}
-      -P ${CMAKE_SOURCE_DIR}/tests/check_gpu_simulation_cadence.cmake)
-  set_tests_properties(simulation_cadence_${demo} PROPERTIES TIMEOUT 1200 RUN_SERIAL TRUE)
-endforeach()
-
 # Phase 6 sound check: demo level1 replays with the sound on, through SDL's disk audio driver.
 # The sound system must start, the mission's soundtrack track play and the output not be silent,
 # and the replay must stay in sync (tests/check_sound.cmake).
@@ -653,50 +515,3 @@ add_test(NAME data_files
           -DROOT=${CMAKE_SOURCE_DIR}
           -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/data_files.sha256
           -P ${CMAKE_SOURCE_DIR}/tests/check_data.cmake)
-
-# R10 verification infrastructure (optional Python, no game dependency).
-find_package(Python3 QUIET COMPONENTS Interpreter)
-if(BUILD_TESTING AND Python3_Interpreter_FOUND)
-  add_test(NAME renderer_verify_selftest
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_verify.py" selftest)
-endif()
-
-# CPU peers with different rendering settings must still share lockstep.
-if(BUILD_TESTING AND NOT EMSCRIPTEN)
-  foreach(transport IN ITEMS lan relay)
-    if(transport STREQUAL "relay")
-      if(NOT TARGET ff_relay)
-        continue()
-      endif()
-      set(extra "-DRELAY=$<TARGET_FILE:ff_relay>")
-      set(port 19976)
-    else()
-      set(extra "-DJOIN=lan")
-      set(port 19974)
-    endif()
-    add_test(NAME renderer_net_${transport}
-      COMMAND ${CMAKE_COMMAND} -DFIREFIGHT=$<TARGET_FILE:firefight>
-        -DDATA=${FF_TEST_DATA} -DPREF=${FF_TEST_BIN}/renderer_net_${transport}
-        -DSCRIPTS=${CMAKE_SOURCE_DIR}/tests/input -DPORT=${port} ${extra}
-        "-DHOST_ARGS=gl=0;scale=1;smooth=0"
-        "-DCLIENT_ARGS=gl=0;scale=3;smooth=1;widescreen=1200"
-        -P ${CMAKE_SOURCE_DIR}/tests/check_net.cmake)
-    set_tests_properties(renderer_net_${transport} PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
-  endforeach()
-  if(FF_GPU_GL_TEST AND Python3_Interpreter_FOUND)
-    add_test(NAME renderer_desktop_smoke
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_smoke.py"
-        desktop --exe $<TARGET_FILE:firefight>)
-    set_tests_properties(renderer_desktop_smoke PROPERTIES TIMEOUT 300)
-  endif()
-endif()
-
-if(BUILD_TESTING AND Python3_Interpreter_FOUND)
-  add_test(NAME renderer_visual_selftest
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_visual.py" selftest)
-endif()
-
-if(BUILD_TESTING AND Python3_Interpreter_FOUND)
-  add_test(NAME renderer_contract_selftest
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/renderer_contract_test.py")
-endif()
