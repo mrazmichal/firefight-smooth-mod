@@ -405,7 +405,6 @@ public Sound
    void set_vy(int _vy) {vy=_vy;}
    User *get_user(void) {return myuser;}
    void go(void);
-   int visual_phase(void);
    int is_alive(void) {return myuser->is_alive();}
    int get_id(void) {return id;}
    int get_speed(void) {return Move::get_speed();}

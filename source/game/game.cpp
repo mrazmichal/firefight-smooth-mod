@@ -1,10 +1,6 @@
 #include "headers.h"
 #include "1sp_viewport.h"
 
-// The private device header is not part of 1cw.h.
-extern void vd_sdl_begin_gameplay_redraw();
-extern void vd_sdl_end_gameplay_redraw() noexcept;
-
 DATE_STAMP;
 char *builders_mbn="builders";
 char *gobjects_mbn="game objects";

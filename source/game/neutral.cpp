@@ -3,13 +3,6 @@
 #include <vector>
 #include "headers.h"
 
-// Keep all simulation weather periods and particle counts at their stock values.
-static void weather_margins(Screen&,int& ex,int& ey)
-{
-  ex=Video::wide_extra;
-  ey=0;
-}
-
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
 Posit(_x,_y,chl),
@@ -707,9 +700,7 @@ void Background::draw_object(Screen& screen,int plane)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - drawn at the drawing camera, over a margin m for the shift.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int ex,ey;
-  weather_margins(screen,ex,ey);
-  const bool expanded=ex>Video::wide_extra || ey>0;
+  const int ex=Video::wide_extra,ey=0; // simulation weather periods and particle counts stay stock
   const int e=ex+m,t=ey+m;
   int x=this->x-e,y=this->y-t;
   if (x<0) x+=xsize;
@@ -718,18 +709,10 @@ void Background::draw_object(Screen& screen,int plane)
   if (m)
     set_visual_origin(screen,-e,-t);
   const int width=Mp::SX+2*e,height=Mp::SY+2*t;
-  if(expanded && xsize>0 && ysize>0) {
-    ff_render::background_repeats(x,xsize,width,[&](int xx) {
-      ff_render::background_repeats(y,ysize,height,[&](int yy) {
-        look_at(screen,xx,yy,width,height);
-      });
-    });
-  } else {
-    look_at(screen,x,y,width,height);
-    look_at(screen,x-xsize,y,width,height);
-    look_at(screen,x,y-ysize,width,height);
-    look_at(screen,x-xsize,y-ysize,width,height);
-  }
+  look_at(screen,x,y,width,height);
+  look_at(screen,x-xsize,y,width,height);
+  look_at(screen,x,y-ysize,width,height);
+  look_at(screen,x-xsize,y-ysize,width,height);
   screen.clear_fine();
   screen.origin(scr_orgx,scr_orgy);
 }
@@ -1158,7 +1141,7 @@ void Rain::run(void)
 template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
-  int ex,ey; weather_margins(screen,ex,ey);
+  const int ex=Video::wide_extra,ey=0;
   const double alpha=Smooth::weather_fraction();
   if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && alpha<1.0) {
     const int block=screen.convert(1);
@@ -1211,7 +1194,7 @@ void Rain::draw_object(Screen& screen,int plane)
   //screen.print(160,185,"weather=%d,ltime=%d,time=%d",weather_level,ltime,time);
 
 
-  int ex,ey; weather_margins(screen,ex,ey);
+  const int ex=Video::wide_extra,ey=0;
   if (tool[0]&&ltime>0&&weather_level>dottsize&&counter)
   {
     Tool& flash=*tool[ltime>75?0:1];
@@ -1353,9 +1336,7 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   // Mods: widescreen - the backdrop also covers the side strips (was origin(0,0), x, Mp::SX).
   // Mods: smooth scrolling - as in Background::draw_object.
   int m=Smooth::active()?Background::smooth_margin:0;
-  int ex,ey;
-  weather_margins(screen,ex,ey);
-  const bool expanded=ex>Video::wide_extra || ey>0;
+  const int ex=Video::wide_extra,ey=0; // simulation weather periods and particle counts stay stock
   const int e=ex+m,t=ey+m;
   int SX=Mp::SX+2*e;
   int SY=Mp::SY+2*t;
@@ -1366,15 +1347,7 @@ void Snow::draw_snow(Screen& screen,Background* back,int x,int y)
   screen.origin(-e,-t);
   if (m)
     back->set_visual_origin(screen,-e,-t);
-  if(expanded && back->xsize>0 && back->ysize>0) {
-    ff_render::background_repeats(x,back->xsize,SX,[&](int xx) {
-      ff_render::background_repeats(y,back->ysize,SY,[&](int yy) {
-        if(tool_level<=0) back->look_at(screen,xx,yy,SX,SY);
-        else back->look_at(screen,xx,yy,SX,SY,tool[tool_level]);
-      });
-    });
-  }
-  else if (tool_level<=0)
+  if (tool_level<=0)
   {
     back->look_at(screen,x,y,SX,SY);
     back->look_at(screen,x-back->xsize,y,SX,SY);
@@ -1602,7 +1575,7 @@ void Cloud::draw_object(Screen& screen,int plane)
     auto emit=[&](int px,int py) {
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
     };
-    int ex,ey; weather_margins(screen,ex,ey);
+    const int ex=Video::wide_extra,ey=0;
     if(ex>overscan || ey>overscan) {
       const auto& phase=get_sprite()[t->spr];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;

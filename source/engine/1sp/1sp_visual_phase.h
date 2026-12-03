@@ -1,5 +1,5 @@
 #pragma once
-// Backend-independent visual math, extracted from feature/subpixel-scrolling and R6.
+// Backend-independent visual math for exact (16.16) positions.
 // Residuals are in legacy picture pixels, not drawable pixels.
 #include <algorithm>
 #include <cmath>

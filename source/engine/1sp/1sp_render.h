@@ -113,7 +113,6 @@ struct Command {
   // area.w/h retain scaled artwork extent, nativeW/H are physical extents.
   int64_t x16=0,y16=0;
   double nativeW=0,nativeH=0;
-  int texelWidth=0;
   // Optional exact sprite origin in destination-view-local legacy picture
   // pixels (signed 16.16). The parity area remains authoritative for CPU
   // and strict indexed rendering. Only the native adapter consumes this.
@@ -126,9 +125,8 @@ struct Command {
   // Native-only fractional solid rectangle, clipped in picture space.
   bool logicalRectangleOrigin=false;
   int64_t logicalX16=0,logicalY16=0;
-  uint64_t asset=0, revision=0, lutRevision=0;
+  uint64_t asset=0, revision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
-  uint64_t sequence=0;
   int rows=0, phase=0, artworkType=0, definitionMirror=0;
   // Signed root byte offset for sprite mode 4 (legacy ordered shadow copy).
   int64_t shadowOffset=0;

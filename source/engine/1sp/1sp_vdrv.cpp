@@ -79,7 +79,6 @@ static ff_render::SurfaceView native_root;
 static std::unique_ptr<ff_render::NativeCommandBackend> native_backend;
 static bool gpu_scene=false;
 static bool native_indexed() { return gpu_scene; }
-static bool strict_indexed() { return gpu_scene; }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -390,9 +389,9 @@ void    VD_sdl::init(int x, int y)
   height=y;
   memset(&mouse_rect,0,sizeof(mouse_rect));  // Video::get_screen gave the framebuffer area
   open_window();
-  if(strict_indexed()&&(!gl_on||Video::headless))
+  if(native_indexed()&&(!gl_on||Video::headless))
     throw std::logic_error("strict indexed renderer requires a GL drawable");
-  if(strict_indexed()) {
+  if(native_indexed()) {
     if(Video::mode_flag!=Spr::hires)
       throw std::logic_error("strict indexed renderer requires hires GL");
     indexed_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
@@ -411,7 +410,7 @@ void    VD_sdl::init(int x, int y)
   } else {
     screen_buf=(unsigned char*)Heap::alloc(x*y,"main screen");
   }
-  if(!strict_indexed()&&gl_on&&!vd_gl_texture(x,y))
+  if(!native_indexed()&&gl_on&&!vd_gl_texture(x,y))
     FAILURE2(Spr_error::ddraw_failure,"cannot create the %dx%d GL texture",x,y);
   if(sdl_renderer)
   {
@@ -419,7 +418,7 @@ void    VD_sdl::init(int x, int y)
     if(!sdl_texture)
       FAILURE2(Spr_error::ddraw_failure,"cannot create texture: %s",(char*)SDL_GetError());
   }
-  if(!strict_indexed()) { texture_w=x; texture_h=y; }
+  if(!native_indexed()) { texture_w=x; texture_h=y; }
   for (int i=0; i<256; i++)
     argb[i]=::argb(0,0,0);
 }
@@ -517,7 +516,7 @@ Screen *VD_sdl::get_screen (int mode)
   check_browser_gl_loss("get_screen");
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
-  if(strict_indexed()) {
+  if(native_indexed()) {
     if(!gl_on || mode!=Spr::hires || Video::headless)
       throw std::logic_error("strict indexed renderer requires hires GL");
     if(native_indexed()) refresh_native_target(width,height);
@@ -600,7 +599,7 @@ void    VD_sdl::present (void)
   if(gl_on)  // The upload, then the shader looks up the palette and scales.
   {
     if(!indexed) {
-      if(strict_indexed()||!frame)
+      if(native_indexed()||!frame)
         throw std::logic_error("strict indexed presentation requires GPU scene");
       vd_gl_upload(frame,argb);
     }

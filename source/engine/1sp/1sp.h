@@ -327,6 +327,10 @@ private:
 
 //--- karta video ------------------------------------------------------------
 
+// A full world draw is a safe point to recover a lost GL context (1sp_vdrv.cpp).
+void vd_sdl_begin_gameplay_redraw();
+void vd_sdl_end_gameplay_redraw() noexcept;
+
 class Video
 {
 public:
