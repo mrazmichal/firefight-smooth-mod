@@ -1,9 +1,7 @@
 #include "headers.h"
 #include "1sp_viewport.h"
 
-// SDL presentation submission evidence; the private device header is not part of 1cw.h.
-extern unsigned long vd_sdl_presentation_submission_serial(void);
-extern const char* vd_sdl_presentation_submission_backend(void);
+// The private device header is not part of 1cw.h.
 extern void vd_sdl_begin_gameplay_redraw();
 extern void vd_sdl_end_gameplay_redraw() noexcept;
 
@@ -28,94 +26,6 @@ GameManager *gamemanager=NULL;
 int Game::capt=Game::IDLE;
 // Presentation-to-update notification, never written into the message manager by drawing.
 static bool screenshot_complete=false;
-// Armed only by an opt-in in-place restart after recreation completes.
-static bool restart_present_pending=false;
-static bool restart_gameplay_drawn=false;
-// Logical extents of the world actually drawn for the pending restart submission.
-static struct RestartWorldExtent {
-  int base_w=0,base_h=0,world_w=0,world_h=0;
-} restart_world_extent;
-// Opt-in presentation-only lifecycle trace; reset for every full mission.
-static bool lifecycle_trace=false;
-static bool presentation_camera_trace=false;
-static bool mission_transition_test=false;
-static int lifecycle_presented_state=-1;
-static int lifecycle_drawn_state=-1;
-void restart_trace_arm_present() { restart_present_pending=true; }
-// Opt-in parity harness: keep real-time HUD/audio telemetry out of frame comparisons.
-static bool deterministic_replay_visuals=false;
-static unsigned replay_visual_ticks=0;
-static bool replay_sync_trace=false;
-// General opt-in uses the same checksum publication as the replay diagnostic.
-static bool simulation_trace_enabled=false;
-static unsigned replay_sync_tick=0;
-static bool simulation_state_trace_enabled=false;
-static bool simulation_state_trace_updated=false;
-static unsigned long simulation_state_tick=0;
-static uint32_t authoritative_state_hash(unsigned& active)
-{
-  uint32_t hash=2166136261u;
-  auto add=[&](uint32_t v) {
-    for(unsigned i=0;i<4;++i) { hash^=(v>>(i*8))&255u; hash*=16777619u; }
-  };
-  add(Rand::curr_indx());
-  FOR_ALL_USERS(ID)
-  {
-    Myship* ship=NoNet::get_ship(ID);
-    add(ID);
-    add(ship!=NULL);
-    if(!ship) continue;
-    add(ship->get_fine_x()); add(ship->get_fine_y());
-    add(ship->get_angle()); add(ship->get_life());
-    add(world->get_x(ID)); add(world->get_y(ID));
-    User* user=ship->get_user();
-    add(user->get_weap_in_use());
-    for(int i=0;i<User::weap_num;++i) add(user->get_weap_ammo(i));
-    for(int i=User::MEDIKIT;i<User::_LAST;++i) add(user->item_numb(User::Invent(i)));
-  }
-  Level& level=world->get_level();
-  add(level.size);
-  active=0;
-  for(int i=1;i<level.size;++i) {
-    const Lobject& o=level[i];
-    add(o.active);
-    if(!o.active) continue;
-    ++active;
-    add(o.status); add(o.x); add(o.y); add(o.type); add(o.phase); add(o.sprite);
-  }
-  return hash;
-}
-
-// Validation-only wrapper: observe the same authoritative fields as STATETRACE.
-// Check even a rejected forecast; the detached calculation must be read-only.
-bool Game::checked_prediction(Myship& ship,long long& px,long long& py,
-                              long long& cx,long long& cy,int& heading)
-{
-  const auto frame=KbdStat::local_frame();
-  const auto rng=Rand::curr_indx();
-  const auto tick=replay_sync_tick;
-  const auto state_tick=simulation_state_tick;
-  const auto checksum=sync;
-  unsigned active_before=0,active_after=0;
-  const auto before=authoritative_state_hash(active_before);
-  const bool predicted=ship.predict_visual(px,py,cx,cy,heading);
-  const auto after=authoritative_state_hash(active_after);
-  if(before!=after || active_before!=active_after ||
-     frame!=KbdStat::local_frame() || rng!=Rand::curr_indx() ||
-     tick!=replay_sync_tick || state_tick!=simulation_state_tick || checksum!=sync)
-    FAILURE("Prediction changed authoritative state");
-  if(predicted)
-    MESSAGE("PREDICTSTATE unchanged frame=%d",frame);
-  return predicted;
-}
-
-static void trace_authoritative_state()
-{
-  unsigned active=0;
-  const uint32_t hash=authoritative_state_hash(active);
-  fprintf(stdout,"STATETRACE %lu %u %u\n",++simulation_state_tick,(unsigned)hash,active);
-  fflush(stdout);
-}
 
 int Game::gamma_changed=0;
 int Game::sfu=0;
@@ -375,11 +285,6 @@ void Game::loop_init(void)
 {                                           
   Game::work_mode=OTHER;
   Smooth::mission_start();  // mods: smooth scrolling
-  lifecycle_trace=Cmd_line::get_int("lifecycle_trace",0)==1;
-  presentation_camera_trace=Cmd_line::get_int("camera_present_trace",0)==1 && !Comm::headless;
-  lifecycle_presented_state=-1;
-  lifecycle_drawn_state=-1;
-  if(lifecycle_trace) MESSAGE("LIFECYCLETRACE mission-begin %d",Pilot::get_level());
   if (KbdStat::is_demo())
   {
     Rand::reinit();
@@ -481,8 +386,6 @@ void Game::loop_init(void)
 
 void Game::loop_quit(void)
 {
-  if(lifecycle_trace) MESSAGE("LIFECYCLETRACE mission-end %d",Pilot::get_level());
-  lifecycle_trace=false;
   Smooth::mission_end();  // mods: smooth scrolling
   Game::work_mode=OTHER;
   Comm::end_run_section();
@@ -534,30 +437,9 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
-  // Diagnostic only: skip mission frames without bypassing the tick/activation path.
+  // Test switch: skip mission frames without bypassing the tick/activation path.
   const int render_every=(int)Cmd_line::get_int("mission_render_every",1);
   unsigned batches=0;
-  const bool irregular_render=render_every==-1;
-  static const unsigned irregular_gaps[]={1,3,2,7,1,4,9,2};
-  unsigned irregular_index=0,irregular_left=1;
-  // Opt-in one-shot lifecycle diagnostic, never active in demos or multiplayer.
-  const int restart_test_tick=Cmd_line::get_int("restart_test_tick",0);
-  const bool restart_test_death=Cmd_line::get_int("restart_test_death",0)==1;
-  const bool restart_test_trace=Cmd_line::get_int("restart_trace",0)==1;
-  bool restart_test_requested=false;
-  unsigned mission_ticks=0;
-  // Measure real timed gameplay only; never count synthetic replay frames.
-  const bool cadence_trace=Cmd_line::get_int("cadence_trace",0)==1 &&
-    !Eem::untimed && !Comm::headless && !KbdStat::is_demo() &&
-    !NoNet::is_network_mode() && render_every==1;
-  double cadence_start=0;
-  unsigned long cadence_frames=0;
-  unsigned cadence_ticks=0, cadence_between=0;
-  bool cadence_active=false;
-  auto cadence_eligible=[&]() {
-    return !paused && !Menu::in_use() && !Fade::in_use() &&
-      !gamemanager->get_restart();
-  };
   do
   {
     int stepped=0;
@@ -576,41 +458,7 @@ void Game::main_loop(void)
       if (!step)
         break;
       double step_t0=Smooth::now();
-      if(restart_test_trace && restart_test_tick>0 && !restart_test_requested &&
-         !NoNet::is_network_mode() && !KbdStat::is_demo() && !paused &&
-         !Menu::in_use() && !Fade::in_use() && !gamemanager->get_restart() &&
-         ++mission_ticks>=unsigned(restart_test_tick)) {
-        if (mission_transition_test)
-        {
-          // Wait for a real gameplay submission rather than substituting a restart.
-          if (lifecycle_presented_state==0)
-          {
-            MESSAGE("MISSIONTRANSITIONTRACE end-request %d",Pilot::get_level());
-            throw TerminateMission();
-          }
-        }
-        else
-        {
-          Myship* ship=NoNet::get_ship(NoNet::get_this_id());
-          if(!restart_test_death || (ship && ship->is_alive())) {
-            restart_test_requested=true;
-            if(restart_test_death) {
-              MESSAGE("RESTARTTRACE test-death %d",KbdStat::local_frame());
-              ship->get_user()->decrease_life(ship->get_life());
-            } else {
-              MESSAGE("RESTARTTRACE test-request %d",KbdStat::local_frame());
-              gamemanager->set_restart(GameManager::RESTART);
-            }
-          }
-        }
-      }
-      if(cadence_trace && cadence_active && !cadence_eligible())
-        cadence_active=false;
       simulation_step();
-      if(cadence_trace && cadence_active) {
-        if(cadence_eligible()) ++cadence_ticks;
-        else cadence_active=false;
-      }
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
@@ -618,64 +466,13 @@ void Game::main_loop(void)
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
     bool draw=render_every==1||(render_every>1&&++batches%(unsigned)render_every==0);
-    if(irregular_render && stepped && --irregular_left==0) {
-      draw=true;
-      irregular_index=(irregular_index+1)%(sizeof(irregular_gaps)/sizeof(irregular_gaps[0]));
-      irregular_left=irregular_gaps[irregular_index];
-    }
     if(draw)
-    {
-      const auto cadence_before=cadence_trace?vd_sdl_presentation_submission_serial():0UL;
       render_frame(stepped);
-      if(cadence_trace) {
-        const double now=Smooth::now();
-        const auto serial=vd_sdl_presentation_submission_serial();
-        if(!cadence_eligible()) cadence_active=false;
-        else if(!cadence_active) {
-          cadence_start=now;
-          cadence_frames=serial;
-          cadence_ticks=cadence_between=0;
-          cadence_active=true;
-        } else {
-          if(!stepped && serial!=cadence_before) ++cadence_between;
-          if(now-cadence_start>=5.0) {
-            MESSAGE("CADENCETRACE ms=%lu frames=%lu ticks=%u between=%u backend=%s",
-              (unsigned long)((now-cadence_start)*1000.0),
-              serial-cadence_frames,cadence_ticks,cadence_between,
-              (char*)vd_sdl_presentation_submission_backend());
-            cadence_start=now;
-            cadence_frames=serial;
-            cadence_ticks=cadence_between=0;
-          }
-        }
-      }
-      // Explicit replay-only visual probe. Exercise the no-step render path
-      // once per rendered tick without polling input or advancing simulation.
-      if (stepped && render_every==1 && Eem::untimed && !Comm::headless &&
-          Smooth::interpolated_frames_enabled() &&
-          Cmd_line::get_int("replay_interpolation_probe",0) &&
-          Cmd_line::get_int("replay_visual_clock",0) &&
-          Cmd_line::get_int("fast",0) && Cmd_line::get_int("sos_none",0))
-      {
-        // The probe must not consume input or mutate authoritative state.
-        const auto frame=KbdStat::local_frame();
-        const auto rng=Rand::curr_indx();
-        const auto tick=replay_sync_tick;
-        unsigned active_before=0,active_after=0;
-        const auto state=authoritative_state_hash(active_before);
-        render_frame(0);
-        const auto after=authoritative_state_hash(active_after);
-        if(KbdStat::local_frame()!=frame || Rand::curr_indx()!=rng ||
-           replay_sync_tick!=tick || after!=state || active_after!=active_before)
-          FAILURE("Replay midpoint render changed authoritative state");
-      }
-    }
   } while (1);
 }
 
 void Game::simulation_step(void)
 {
-  simulation_state_trace_updated=false;
   run_service();
   // Keep the legacy checksum before activation and the post-service pause/menu gate.
   // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
@@ -686,10 +483,6 @@ void Game::simulation_step(void)
     world->activate_display_layers();
     work_mode=OTHER;
   }
-  // Preserve the established demo trace cadence. In live play, sample only
-  // actual updates (not paused/menu service calls), after display activation.
-  if(simulation_state_trace_enabled && (KbdStat::is_demo() || simulation_state_trace_updated))
-    trace_authoritative_state();
   Smooth::tick_done();
 }
 
@@ -705,58 +498,12 @@ void Game::render_frame(int stepped)
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
-  restart_gameplay_drawn=false;
-  restart_world_extent={};
-  lifecycle_drawn_state=-1;
-  struct NativeFrameGuard {
-    bool bound;
-    bool presented=false;
-    ~NativeFrameGuard() { if(bound) Video::end_native_frame(presented); }
-  };
   Screen& picture=Display::screen();
-  NativeFrameGuard native{Video::begin_native_frame(picture,world->get_cls_color())};
   display_service(picture);
   double draw_t1=Smooth::now();
-  const auto submission_before=vd_sdl_presentation_submission_serial();
-  const bool trace_submission=presentation_camera_trace && lifecycle_drawn_state==0;
-  const int presented_tick=trace_submission?KbdStat::local_frame():0;
-  const double presented_alpha=trace_submission?Smooth::weather_fraction():1.0;
   Display::copy2vga();
-  if(native.bound) {
-    Video::end_native_frame(vd_sdl_presentation_submission_serial()!=submission_before);
-    native.bound=false;
-  }
-  if(trace_submission) {
-    const auto submission_after=vd_sdl_presentation_submission_serial();
-    // Only certify a single completed submission from this world draw.
-    if(submission_after-submission_before==1UL)
-      MESSAGE("CAMERAPRESENTTRACE serial=%lu tick=%d alpha=%.6f time=%.6f backend=%s",
-        submission_after,presented_tick,presented_alpha,Smooth::now(),
-        (char*)vd_sdl_presentation_submission_backend());
-  }
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
-  if(lifecycle_trace && lifecycle_drawn_state>=0 &&
-     lifecycle_drawn_state!=lifecycle_presented_state &&
-     vd_sdl_presentation_submission_serial()!=submission_before) {
-    lifecycle_presented_state=lifecycle_drawn_state;
-    const char* state=lifecycle_drawn_state==2?"menu":lifecycle_drawn_state==1?"paused":"gameplay";
-    MESSAGE("LIFECYCLETRACE %s-present %d",state,Pilot::get_level());
-    if(lifecycle_drawn_state==0)
-      MESSAGE("LIFECYCLEBACKENDTRACE gameplay backend=%s",
-        (char*)vd_sdl_presentation_submission_backend());
-    if(mission_transition_test && lifecycle_drawn_state==0)
-      MESSAGE("MISSIONTRANSITIONTRACE gameplay-present %d backend=%s",
-        Pilot::get_level(),(char*)vd_sdl_presentation_submission_backend());
-  }
-  if(restart_present_pending && restart_gameplay_drawn &&
-     vd_sdl_presentation_submission_serial()!=submission_before) {
-    restart_present_pending=false;
-    MESSAGE("RESTARTTRACE gameplay-present %d backend=%s base=%dx%d world=%dx%d",KbdStat::local_frame(),
-      (char*)vd_sdl_presentation_submission_backend(),
-      restart_world_extent.base_w,restart_world_extent.base_h,
-      restart_world_extent.world_w,restart_world_extent.world_h);
-  }
 }
 
 void Game::header_net(void)
@@ -953,14 +700,6 @@ void Game::run_service(void)
   {
     Rand::unlock();
     timer+=KbdStat::time();
-    if (deterministic_replay_visuals)
-    {
-      // Advance only with the authoritative mission update, never on presentation.
-      const unsigned before=replay_visual_ticks++;
-      const unsigned frequency=Eem::get_frequency();
-      Sounds::advance_test_clock((unsigned)((1000ull*replay_visual_ticks)/frequency-
-                                            (1000ull*before)/frequency));
-    }
     if (Mp::DEBUG)
     {
       sfu_timer-=KbdStat::time();
@@ -1012,16 +751,6 @@ void Game::run_service(void)
     GameManager::check_restart();
     Rand::lock();
     make_csum();
-    simulation_state_trace_updated=simulation_state_trace_enabled;
-    if (simulation_trace_enabled || (replay_sync_trace&&KbdStat::is_demo()))
-    {
-      // Observe the existing checksum boundary, without advancing RNG.
-      // Local single-player sync is deliberately zero; use STATETRACE for
-      // its selected state hash (which also includes RNG).
-      fprintf(stdout,"FF_SYNC tick=%u rng=%u checksum=%d\n",
-              ++replay_sync_tick,(unsigned)Rand::curr_indx(),sync);
-      fflush(stdout);
-    }
   }
   if (!NoNet::is_network_mode())
   {
@@ -1092,81 +821,21 @@ void Game::display_service(Screen& screen)
   const bool world_visible=!Menu::in_use()&&capt!=NODISPINFO;
   int display_nine=world_visible&&!fade_in_use;
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
-  restart_gameplay_drawn=restart_present_pending && display_nine && !paused;
-  if(restart_gameplay_drawn)
-    restart_world_extent={screen.sx,screen.sy,screen.sx,screen.sy};
-  if((lifecycle_trace || presentation_camera_trace) && !fade_in_use && capt!=NODISPINFO)
-    lifecycle_drawn_state=Menu::in_use()?2:paused?1:0;
-  // Keep the mission zoom while the screen-space fade bars uncover the world.
-  const bool expanded=world_visible && Video::draw_expanded_world(screen,
-    [](Screen& target,int extra_x,int extra_y,void* context) {
-      // Test-only guard: compare within the render pass, not just at ticks.
-      if(Cmd_line::get_int("gpu_zoom_replay_test",0)==1 &&
-         Cmd_line::get_int("simulation_state_trace",0)==1 && KbdStat::is_demo()) {
-        const auto frame=KbdStat::local_frame();
-        const auto rng=Rand::curr_indx();
-        const auto tick=replay_sync_tick;
-        unsigned active_before=0,active_after=0;
-        const auto before=authoritative_state_hash(active_before);
-        world->display(target,*static_cast<int*>(context),extra_x,extra_y);
-        const auto after=authoritative_state_hash(active_after);
-        if(before!=after || active_before!=active_after ||
-           frame!=KbdStat::local_frame() || rng!=Rand::curr_indx() ||
-           tick!=replay_sync_tick)
-          FAILURE("Expanded world render changed authoritative state");
-        static bool reported=false;
-        if(!reported) {
-          reported=true;
-          MESSAGE("ZOOMTRACE expanded state guard passed");
-        }
-      } else {
-        world->display(target,*static_cast<int*>(context),extra_x,extra_y);
-      }
-      if(restart_gameplay_drawn) {
-        restart_world_extent.world_w=target.sx;
-        restart_world_extent.world_h=target.sy;
-      }
-    },&display_nine);
-  using ff_render::NativeProjectionScope;
-  const auto draw_overlay=[&](void (*draw)(Screen&),NativeProjectionScope projection) {
-    if(expanded) Video::draw_zoom_overlay(screen,draw,projection);
-    else draw(screen);
-  };
-  if(!expanded)
-    world->display(screen,display_nine);
-  else {
-    // Restore the same logical camera origin that World::display leaves on
-    // the legacy Screen. HUD is composed after the expanded world scope.
-    screen.clear_fine();
-    screen.origin(-world->get_x(),-world->get_y());
-    if(display_nine) {
-      draw_overlay([](Screen& target) { View::run_hud(target,true); },NativeProjectionScope::hudTop);
-      if(NoNet::is_network_mode())
-        draw_overlay([](Screen& target) { View::run_hud(target,false); },NativeProjectionScope::hudBottom);
-    }
-  }
-  Video::native_world_input(expanded && display_nine && !paused);
+  world->display(screen,display_nine);
   if (display_nine)
   {
     Debuginfo::draw(screen);
-    draw_overlay(draw_snail,NativeProjectionScope::hudBottomRight);
-    draw_overlay(MManager::display_system,NativeProjectionScope::hudTop);
-    if(expanded) {
-      draw_overlay([](Screen& target) { MManager::display_mission(target,MManager::MissionText::portrait); },
-                   NativeProjectionScope::hudBottomLeft);
-      draw_overlay([](Screen& target) { MManager::display_mission(target,MManager::MissionText::centered); },
-                   NativeProjectionScope::hudBottom);
-    } else {
-      MManager::display_mission(screen);
-    }
-    if(NoNet::is_network_mode()) draw_overlay(NetMsg::draw,NativeProjectionScope::hudBottom);
+    draw_snail(screen);
+    MManager::display_system(screen);
+    MManager::display_mission(screen);
+    if(NoNet::is_network_mode()) NetMsg::draw(screen);
     if (display_fps)
     {
-      draw_overlay(draw_fps,NativeProjectionScope::hudTop);
+      draw_fps(screen);
     }
     if (display_sfu&&Mp::DEBUG)
     {
-      draw_overlay(draw_sfu,NativeProjectionScope::hudTop);
+      draw_sfu(screen);
     }
   }
   Fade::draw(screen);
@@ -1174,7 +843,7 @@ void Game::display_service(Screen& screen)
   {
     if (display_pause&&flicker<=10)
     {
-      draw_overlay(draw_paused,NativeProjectionScope::hud);
+      draw_paused(screen);
     }
   }
   Menu::display(screen);
@@ -1186,11 +855,11 @@ void Game::display_service(Screen& screen)
   }
   if (KbdStat::is_demo()==KbdStat::SAVE_DEMO)
   {
-    draw_overlay(draw_demorecord,NativeProjectionScope::hudBottomRight);
+    draw_demorecord(screen);
   }
   else if (KbdStat::is_demo()==KbdStat::PLAY_DEMO)
   {
-    draw_overlay(draw_demoplay,NativeProjectionScope::hud);
+    draw_demoplay(screen);
   }
   Game::work_mode=OTHER;
 }
@@ -1198,8 +867,8 @@ void Game::display_service(Screen& screen)
 void Game::draw_snail(Screen &screen)
 {
   // Keep the snail visible in parity runs so its sprite path is still tested.
-  const int fps=deterministic_replay_visuals?9:Video::frame_rate;
-  const long long animation_tick=deterministic_replay_visuals?replay_visual_ticks:(long long)(Smooth::now()*30.0);
+  const int fps=Video::frame_rate;
+  const long long animation_tick=(long long)(Smooth::now()*30.0);
   int phs=Mysprites::snail.phases>0?(int)(animation_tick%Mysprites::snail.phases):0;
   if (fps<10)     screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs); 
   else if (fps<12) screen.put(Mp::SX-1,Mp::SY,Mysprites::snail,phs,Spr::with_tspsoft,(void*)&tsp);
@@ -1347,29 +1016,6 @@ void Game::go(void)
       MESSAGE("demo %s: in sync to the end (%u blocks)",name,blocks);
     throw TerminateGame();
   }
-  // Explicit diagnostic: enter the first single-player mission without title/menu input.
-  // Keep the pilot frozen for this run, including exception/quit paths.
-  if (Cmd_line::get_int("restart_test_autostart",0)==1 &&
-      Cmd_line::get_int("restart_trace",0)==1 &&
-      Cmd_line::get_int("restart_test_tick",0)>0 &&
-      !Mp::BUILDSPRITESMODE && !NoNet::is_network_mode())
-  {
-    Pilot::freeze();
-    Pilot::set_level(0);
-    // Only the explicit, timed local diagnostic can schedule a second mission.
-    mission_transition_test=Cmd_line::get_int("mission_transition_test",0)==1 &&
-      Cmd_line::get_int("lifecycle_trace",0)==1 && !Eem::untimed && !Comm::headless &&
-      !KbdStat::is_demo() && GameManager::level_descript.size("missions_order")>1;
-    MESSAGE("RESTARTTRACE autostart");
-    play();
-    // After normal mission teardown, load a different mission in this process.
-    if (mission_transition_test)
-    {
-      Pilot::set_level(1);
-      play();
-    }
-    throw TerminateGame();
-  }
   if (Mp::BUILDSPRITESMODE)
   {
     while (1)
@@ -1442,9 +1088,6 @@ void Game::_clear_flags(void)
 {
   Game::capt=IDLE;
   screenshot_complete=false;
-  restart_present_pending=false;
-  restart_gameplay_drawn=false;
-  restart_world_extent={};
   Game::gamma_changed=0;
   Game::sfu=0;
   Game::sfu_timer=0;
@@ -1478,20 +1121,6 @@ void Game::init_all(HINSTANCE this_instance, HINSTANCE previous_instance,
   cp.class_name="Firefight";
   cp.log_file="Firefght.log";
   Cwe::init(&cp);
-  replay_sync_trace=Cmd_line::get_int("replay_sync_trace",0)!=0;
-  simulation_trace_enabled=Cmd_line::get_int("simulation_trace",0)!=0;
-  simulation_state_trace_updated=false;
-  replay_sync_tick=0;
-  simulation_state_tick=0;
-  simulation_state_trace_enabled=Cmd_line::get_int("simulation_state_trace",0)!=0;
-  deterministic_replay_visuals=Cmd_line::get_int("replay_visual_clock",0)!=0;
-  if (deterministic_replay_visuals)
-  {
-    CHECK(Cmd_line::get_int("fast",0)&&Cmd_line::get_int("sos_none",0));
-    Sounds::enable_test_clock();
-    replay_visual_ticks=0;
-  }
-
   Registry::set_mode(Registry::mode_Machine);
   unsigned tmp_len=sizeof(patch_path_buffer);
   if(Registry::get_string(NULL,"patch",NULL,patch_path_buffer,&tmp_len))

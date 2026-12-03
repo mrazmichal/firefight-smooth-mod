@@ -104,8 +104,6 @@ class Game
   static void run_service(void);
   static void display_service(Screen& screen);
  public:
-  static bool checked_prediction(class Myship& ship,long long& px,long long& py,
-                                 long long& cx,long long& cy,int& heading);
   static void play_song(void);
   static void play_CD(int track=-1,int repeat=1);
   static void stop_CD(void);

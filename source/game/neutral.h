@@ -447,7 +447,6 @@ public Radar
    static int destcount;
    Destroy(int _x,int _y,int _chl,Sprite& _sprite,int _level_num,int _plane,int status=0);
    virtual ~Destroy(void);
-   bool zoom_building_visible(void);
    virtual void run(void);
    virtual void draw_object(Screen&,int plane);
    virtual void draw_shadow(Screen& screen,int plane);

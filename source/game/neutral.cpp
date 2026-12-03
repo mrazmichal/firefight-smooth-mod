@@ -21,22 +21,6 @@ static void weather_margins(Screen& screen,int& ex,int& ey)
   }
 }
 
-// Opt-in command-emission diagnostics only. A row is not a GPU submission
-// or a framebuffer observation. No readback, simulation or RNG changes.
-static bool weather_trace_enabled()
-{
-  return Cmd_line::get_int("weather_trace",0)==1;
-}
-static void weather_trace_copy(bool enabled,const char* layer,Screen& screen,
-  int item,int phase,int x,int y,int fx,int fy,long long dx,long long dy,int px,int py)
-{
-  if(!enabled) return;
-  MESSAGE("WEATHERTRACE layer=%s native=%d viewport=%d,%d offset=%d,%d item=%d phase=%d anchor=%d,%d fine=%d,%d exact16=%lld,%lld period=%d,%d",
-    layer,int(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())),
-    screen.sx,screen.sy,screen.visual_offset_x,screen.visual_offset_y,
-    item,phase,x,y,fx,fy,dx,dy,px,py);
-}
-
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
 Posit(_x,_y,chl),
@@ -701,8 +685,7 @@ void Background::prepare_visual(void)
 
 void Background::set_visual_origin(Screen& screen,int refx,int refy)
 {
-  const bool trace=weather_trace_enabled();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
     const double s=Smooth::pixels_per_unit()*65536.0;
     const double lim=s*smooth_margin;
     const double dx=-s*Smooth::parallax_delta(mx,wx,0);
@@ -710,10 +693,8 @@ void Background::set_visual_origin(Screen& screen,int refx,int refy)
     const auto fx=static_cast<long long>(dx>lim?lim:dx<-lim?-lim:dx);
     const auto fy=static_cast<long long>(dy>lim?lim:dy<-lim?-lim:dy);
     screen.set_fine_exact(refx,refy,visual_fx,visual_fy,fx,fy);
-    weather_trace_copy(trace,"background-scope",screen,0,0,refx,refy,visual_fx,visual_fy,fx,fy,0,0);
   } else {
     screen.set_fine(refx,refy,visual_fx,visual_fy);
-    weather_trace_copy(trace,"background-scope",screen,0,0,refx,refy,visual_fx,visual_fy,0,0,0,0);
   }
 }
 
@@ -888,12 +869,11 @@ void Fog::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
   (void)plane;
   int x=visual_x,y=visual_y;
-  const bool trace=weather_trace_enabled();
   int fx=0,fy=0;
   long long dx=0,dy=0;
   if (Smooth::active()) {
     fx=visual_fx; fy=visual_fy;
-    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
+    if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
       const double s=Smooth::pixels_per_unit()*65536.0;
       dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
       dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
@@ -906,7 +886,6 @@ void Fog::draw_object(Screen& screen,int plane)
   }
   auto emit=[&](int px,int py,int i) {
     screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
-    weather_trace_copy(trace,"fog",screen,0,i,px,py,fx,fy,dx,dy,xsize,ysize);
   };
   int ex,ey; weather_margins(screen,ex,ey);
   if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) && xsize>0 && ysize>0) {
@@ -1289,10 +1268,9 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   int ex,ey; weather_margins(screen,ex,ey);
-  const bool cpu=ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view());
   const bool expanded=screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view());
   const double alpha=Smooth::weather_fraction();
-  if((cpu || ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) && (alpha<1.0 || expanded)) {
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
     const int block=screen.convert(1);
     for(int i=0;i<count;++i) {
       const auto& p=particles[i];
@@ -1307,13 +1285,6 @@ static void draw_weather_wide(Screen& screen,int color,const Particle* particles
           c.logicalY16=Video::upside_down?
             int64_t(screen.real_sy-screen.real_oy-block)*65536-py:
             int64_t(screen.real_oy)*65536+py;
-          if(cpu) {
-            c.logicalRectangleOrigin=false;
-            c.coordinates=ff_render::Coordinates::fractional16;
-            c.cpuFractionalGeometry=true;
-            c.cpuX16=c.logicalX16; c.cpuY16=c.logicalY16;
-            c.w16=c.h16=int64_t(block)*65536;
-          }
           c.color=(unsigned char)color;
           ff_render::executeScreenCommand(c);
         });
@@ -1734,7 +1705,6 @@ void Cloud::draw_object(Screen& screen,int plane)
   screen.origin(0,0);
 
   (void)plane;
-  const bool trace=weather_trace_enabled();
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
@@ -1743,7 +1713,7 @@ void Cloud::draw_object(Screen& screen,int plane)
     if (Smooth::active()) {
       const auto& offset=visual_offsets[i];
       fx=offset.fx; fy=offset.fy;
-      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) {
+      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view())) {
         const double s=Smooth::pixels_per_unit()*65536.0;
         dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
         dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
@@ -1752,8 +1722,6 @@ void Cloud::draw_object(Screen& screen,int plane)
     }
     auto emit=[&](int px,int py) {
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
-      weather_trace_copy(trace,"cloud",screen,i,t->spr,px,py,fx,fy,dx,dy,
-        Mp::SX+2*overscan,Mp::SY+2*overscan);
     };
     int ex,ey; weather_margins(screen,ex,ey);
     if((screen.visual_offset_x || screen.visual_offset_y || ff_render::ScopedRenderTarget::expandedWorld(screen.render_view())) &&
@@ -2030,26 +1998,6 @@ Destroy::~Destroy(void)
   destcount--;
 }
 
-bool Destroy::zoom_building_visible(void)
-{
-  // Only verified map types with a live sprite and no intact shadow.
-  const auto* parameters=LevImp::get_parameters(lobject->type);
-  if (get_life()<=0 || blocked || object_mission || !to_return ||
-      parameters->is_object!=Parameters::DESTROY || !parameters->disp_type || parameters->action || parameters->blocked ||
-      lobject->special || lobject->link || LevImp::action[level_num]) return false;
-
-  const int sublevel=gamemanager->get_sublevel();
-  auto& level=world->get_level();
-  const char* type=level.type[lobject->type];
-  const char* sprite=level.sprite[lobject->sprite].name;
-  if (sublevel==6 && !strcmpi(world->get_name(),"green")) {
-    return (!strcmpi(type,"destroy_1") && !strcmpi(sprite,"PALMA")) ||
-           (!strcmpi(type,"destroy_5") && !strcmpi(sprite,"BECZKA"));
-  }
-  return sublevel==1 && !strcmpi(world->get_name(),"gray") &&
-    !strcmpi(type,"destroy_6") && !strcmpi(sprite,"SB4");
-}
-
 void Destroy::run(void)
 {
   if (blocked)
@@ -2068,7 +2016,6 @@ void Destroy::run(void)
       if ((global_time-=KbdStat::time())<0)
       {
         if (!object_mission&&get_life()>0) {
-          View::add_zoom_building(this,plane);
           return;
         }
         if (!object_mission&&get_life()>0)

@@ -1122,80 +1122,9 @@ void Myship::steering_service(void)
   }
 }
 
-// Copy only the value-only motion bases; never construct or run a gameplay object.
-namespace {
-struct VisualMotion : public Move
-{
-  VisualMotion(const Posit &p,const Move &m):Posit(p),Move(m) {}
-  ~VisualMotion() {}
-  // Expose the inherited operations only on the detached value object.
-  using Move::set_max_speed;
-  using Move::set_strafe_speed;
-  using Move::strafe_left;
-  using Move::strafe_right;
-  using Move::faster;
-  using Move::rear_faster;
-  using Move::update_speed;
-  using Move::auto_brake;
-  using Move::vx;
-  using Move::vy;
-  using Turn::set_turn_speed;
-  using Turn::turn_left;
-  using Turn::turn_right;
-  using Turn::get_angle;
-  using Turn::turn_point;
-  using Turn::angle;
-};
-}
-
-bool Myship::can_predict_visual()
-{
-  return (mode==USER||mode==TURBO)&&!shake_time&&is_alive()&&id==NoNet::get_this_id();
-}
-
-bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading)
-{
-  const int device=SysSet::get(SysSet::INPUT_DEVICE);
-  if (!can_predict_visual()||(device!=0&&device!=1))
-    return false;
-  VisualMotion m(*this,*this);
-  const int turbo=!!SysSet::get(SysSet::AUTORUN)!=
-      !!Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_TurboShift]);
-  m.set_max_speed(turbo?Op::MYSHIPTURBOMAXSPEED:Op::myship.max_speed);
-  m.set_strafe_speed(turbo?Op::MYSHIPTURBOSTRAFESPEED:Op::myship.strafe_speed);
-  m.set_turn_speed(turbo?Op::MYSHIPTURBOTURNSPEED:Op::myship.turn_speed);
-  const int shift=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeShift]);
-  const int left=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveLeft]);
-  const int right=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveRight]);
-  if (!shift&&left!=right) { if (left) m.turn_left(); else m.turn_right(); }
-  if ((left&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeLeft]))) m.strafe_left();
-  if ((right&&shift)||(!shift&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_StrafeRight]))) m.strafe_right();
-  const int forward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveForward]);
-  const int backward=Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_MoveBack]);
-  const int mouse=device==1&&Vkey::live_is(RegData::Controls.VKeys[RegData::ctl_GotoMouse]);
-  if (forward) { m.faster(); if(turbo) m.faster(); }
-  else if (backward) { m.rear_faster(); if(turbo) m.rear_faster(); }
-  if (mouse)
-  {
-    int mx,my; Mouse::live_xy(&mx,&my);
-    mx+=world->get_x(id); my+=world->get_y(id);
-    int a=m.get_angle(mx,my);
-    m.turn_point(mx,my);
-    m.faster(a); if(turbo) m.faster(a);
-  }
-  if (!forward&&!backward&&!mouse) { m.update_speed(); m.auto_brake(); }
-  // Visual approximation: anticipate steering before movement.
-  px=get_fine_x()+(long long)m.vx*KbdStat::time();
-  py=get_fine_y()+(long long)m.vy*KbdStat::time();
-  cx=px-((long long)(world->get_sx()>>1)<<16)+scrcatch->dx;
-  cy=py-((long long)(world->get_sy()>>1)<<16)+scrcatch->dy;
-  heading=m.angle;
-  return true;
-}
-
 int Myship::visual_phase(void)
 {
-  return Smooth::ship_phase(this,get_phase(),get_downrange(),get_dirs());
+  return get_phase();
 }
 
 void Myship::go(void)
@@ -2741,28 +2670,6 @@ void Myship::draw_object(Screen& screen,int plane)
       }
       if (KbdStat::steering_mode(id)==1)
       {
-        static int marker_trace_width=-1;
-        static int marker_trace_height=-1;
-        static int marker_trace_mouse_x=-1;
-        static int marker_trace_mouse_y=-1;
-        if(Cmd_line::get_int("lifecycle_trace",0)==1)
-        {
-          const auto view=screen.render_view();
-          const int mouse_x=KbdStat::mouse_x(id);
-          const int mouse_y=KbdStat::mouse_y(id);
-          if(marker_trace_width!=view.rect.w || marker_trace_height!=view.rect.h ||
-             marker_trace_mouse_x!=mouse_x || marker_trace_mouse_y!=mouse_y)
-          {
-            const int zoom=Cmd_line::get_int("zoom",100);
-            MESSAGE("WORLD_MARKERTRACE radar=%d aim=1 view=%dx%d expanded=%d mouse=%d,%d",
-              id==NoNet::get_this_id()?1:0,view.rect.w,view.rect.h,
-              zoom>100?1:0,mouse_x,mouse_y);
-            marker_trace_width=view.rect.w;
-            marker_trace_height=view.rect.h;
-            marker_trace_mouse_x=mouse_x;
-            marker_trace_mouse_y=mouse_y;
-          }
-        }
         int orgx=screen.ox;
         int orgy=screen.oy;
         screen.origin(0,0);

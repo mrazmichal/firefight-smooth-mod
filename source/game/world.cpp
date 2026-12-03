@@ -100,7 +100,7 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
     screen.origin(a-e,b-t);
     if (Smooth::active()) {
       long long fx16,fy16;
-      if((ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) || ff_render::ScopedRenderTarget::nativeCpuOwns(screen.render_view())) &&
+      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
          Smooth::prepared_plane_exact(plane,fx16,fy16))
       {
         screen.set_fine_exact(a-e,b-t,fx,fy,fx16,fy16);
@@ -136,7 +136,7 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
   #endif
       }
     }
-    View::run(screen,plane,extra_x!=0 || extra_y!=0);
+    View::run(screen,plane);
   }
   if (nine_plane)
   {
@@ -293,11 +293,6 @@ void Update::realase(World* world,GameManager* gm)
   {
     throw TerminateMission();
   }
-  const bool trace=Cmd_line::get_int("restart_trace",0)!=0;
-  if(trace) {
-    MESSAGE("RESTARTTRACE reason %d",gamemanager->get_restart());
-    MESSAGE("RESTARTTRACE begin %d",KbdStat::local_frame());
-  }
   // Invalidate borrowed gameplay object pointers before in-place destruction.
   View::flush();
   Radar::restart_visual();
@@ -337,11 +332,6 @@ void Update::realase(World* world,GameManager* gm)
   SManager::unlock();
   Rand::lock();
   Display::clear_vga(gamemanager->get_sublevel());
-  if(trace) {
-    MESSAGE("RESTARTTRACE restored %d",KbdStat::local_frame());
-    extern void restart_trace_arm_present();
-    restart_trace_arm_present();
-  }
 }
 
 void Update::quit(void)
@@ -940,8 +930,6 @@ int Statistics::Single(void)
     available=levels_numb-1;
     posit[myposit]=0;
   }
-  const bool unlock_all=Cmd_line::get_int("unlock_missions",0)==1;
-  if (unlock_all) available=levels_numb-1;
 
   t_time=t_secret=t_kill=0;
   int global_sec=0;
@@ -1208,7 +1196,7 @@ int Statistics::Single(void)
     else time=secret=kill=-1;
 
     Screen scr=Display::screen();
-    Statistics::drawSingle(scr,light1,light2,dark,unlock_all);
+    Statistics::drawSingle(scr,light1,light2,dark);
     if (demo_status)
     {
       int orgx=scr.ox;
@@ -1311,7 +1299,7 @@ void Statistics::put_singleback(void)
 }
 
 
-void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark,bool unlock_all)
+void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark)
 {
   if (!Menu::in_use())
   {
@@ -1445,7 +1433,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark,
     int i;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (i<levels_numb&&(unlock_all||prev||Pilot::level_status(i)))
+      if (i<levels_numb&&(prev||Pilot::level_status(i)))
       {
         screen.put(x,__y+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)
@@ -1461,7 +1449,7 @@ void Statistics::drawSingle(Screen &screen,Tool& light1,Tool& light2,Tool& dark,
     prev=1;
     for (i=0;i<MAX_SINGLELEVEL;i++)
     {
-      if (i<levels_numb&&(unlock_all||prev||Pilot::level_status(i)))
+      if (i<levels_numb&&(prev||Pilot::level_status(i)))
       {
         screen.put(x,__y-size+Layout::SINGLEBRICKY,Mysprites::missions_pics_nor,i);
         if (!Pilot::level_status(i)&&prev)

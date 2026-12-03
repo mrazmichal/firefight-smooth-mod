@@ -106,19 +106,13 @@ function show(text, withButtons) {
 }
 
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
-// ?demo=level1&stretch gives --demo level1 --stretch. ?asyncify is the page's own: it picks the
+// ?demo=level1&fast gives --demo level1 --fast. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
 const pageOptions = ['asyncify'];
 
 function argumentsFromUrl() {
   const options = new URLSearchParams(location.search);
   const args = [];
-  if (!options.has('headless')) {
-    if (!options.has('renderer') && options.get('gl') !== '0')
-      args.push('--renderer', 'gpu');
-    if (!options.has('smooth'))
-      args.push('--smooth', '2');
-  }
   for (const [key, value] of options) {
     if (pageOptions.includes(key))
       continue;
