@@ -263,6 +263,39 @@ void Screen::plot (int color, int x, int y)
     cpu_write()[y*real_llen+x]=(unsigned char)color;
 }
 
+void Screen::plot_weather(int color,int x,int y,int width,int height,int ex,int ey)
+{
+  if(!ex && !ey) {
+    plot(color,x,y);
+    return;
+  }
+  ff_render::weather_repeats(x,width,-ex,width+ex,[&](double px) {
+    if(!ey) plot(color,int(px),y);
+    else ff_render::weather_repeats(y,height,-ey,height+ey,
+      [&](double py) { plot(color,int(px),int(py)); });
+  });
+}
+
+void Screen::plot_weather_exact(int color,int current_x,int current_y,int visual_dx,int visual_dy,
+                                double alpha,int width,int height,int ex,int ey,int block)
+{
+  const double x=ff_render::weather_anchor(current_x,visual_dx,alpha,width);
+  const double y=ff_render::weather_anchor(current_y,visual_dy,alpha,height);
+  ff_render::weather_dot_repeats(x,width,ex,block,[&](int64_t px) {
+    ff_render::weather_dot_repeats(y,height,ey,block,[&](int64_t py) {
+      ff_render::Command c(ff_render::Operation::rectangle,render_view());
+      c.area={0,0,block,block};
+      c.logicalRectangleOrigin=true;
+      c.logicalX16=int64_t(real_ox)*65536+px;
+      c.logicalY16=Video::upside_down?
+        int64_t(real_sy-real_oy-block)*65536-py:
+        int64_t(real_oy)*65536+py;
+      c.color=(unsigned char)color;
+      ff_render::executeScreenCommand(c);
+    });
+  });
+}
+
 void Screen::plot_sampled(Tool &tool,int x,int y)
 {
   // Preserve the original check/plot pair for CPU surfaces.

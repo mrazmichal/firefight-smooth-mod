@@ -1128,49 +1128,6 @@ void Rain::run(void)
   log_to_view(8);
 }
 
-// Render-only repetition of the stock weather torus across widescreen strips.
-// Do not allocate extra simulation particles, advance RNG or change their period.
-// Screen::plot retains the active indexed command target and normal clipping.
-template<class Particle>
-static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
-{
-  const int ex=Video::wide_extra,ey=0;
-  const double alpha=Smooth::weather_fraction();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && alpha<1.0) {
-    const int block=screen.convert(1);
-    for(int i=0;i<count;++i) {
-      const auto& p=particles[i];
-      const double x=ff_render::weather_anchor(p.x,p.visual_dx,alpha,Mp::SX);
-      const double y=ff_render::weather_anchor(p.y,p.visual_dy,alpha,Mp::SY);
-      ff_render::weather_dot_repeats(x,Mp::SX,ex,block,[&](int64_t px) {
-        ff_render::weather_dot_repeats(y,Mp::SY,ey,block,[&](int64_t py) {
-          ff_render::Command c(ff_render::Operation::rectangle,screen.render_view());
-          c.area={0,0,block,block};
-          c.logicalRectangleOrigin=true;
-          c.logicalX16=int64_t(screen.real_ox)*65536+px;
-          c.logicalY16=Video::upside_down?
-            int64_t(screen.real_sy-screen.real_oy-block)*65536-py:
-            int64_t(screen.real_oy)*65536+py;
-          c.color=(unsigned char)color;
-          ff_render::executeScreenCommand(c);
-        });
-      });
-    }
-    return;
-  }
-  for(int i=0;i<count;++i) {
-    if(!ex && !ey) {
-      screen.plot(color,particles[i].x,particles[i].y);
-      continue;
-    }
-    ff_render::weather_repeats(particles[i].x,Mp::SX,-ex,Mp::SX+ex,[&](double x) {
-      if(!ey) screen.plot(color,int(x),particles[i].y);
-      else ff_render::weather_repeats(particles[i].y,Mp::SY,-ey,Mp::SY+ey,
-        [&](double y) { screen.plot(color,int(x),int(y)); });
-    });
-  }
-}
-
 void Rain::draw_object(Screen& screen,int plane)
 {
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
@@ -1195,7 +1152,7 @@ void Rain::draw_object(Screen& screen,int plane)
   }
   else
   {
-    draw_weather_wide(screen,color,dott,tsize);
+    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
   }
   screen.origin(ox,oy);
 }
@@ -1449,7 +1406,7 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  draw_weather_wide(screen,color,dott,tsize);
+  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
   screen.origin(ox,oy);
 }
 

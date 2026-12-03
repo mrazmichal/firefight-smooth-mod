@@ -278,6 +278,25 @@ public:
     int p=0, int function=Spr::nomirror, int mask=0xff);
   //----- metody rysowania na ekranie
   void plot (int color, int x, int y);
+  // Render-only repetition of the stock weather torus across widescreen strips.
+  // Keep the simulation particles and their period intact.
+  template<class Particle>
+  void draw_weather_wide(int color,const Particle* particles,int count,int width,int height,
+                         int ex,double (*weather_fraction)())
+  {
+    const int ey=0;
+    const double alpha=weather_fraction();
+    if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && alpha<1.0) {
+      const int block=convert(1);
+      for(int i=0;i<count;++i) {
+        const auto& p=particles[i];
+        plot_weather_exact(color,p.x,p.y,p.visual_dx,p.visual_dy,alpha,width,height,ex,ey,block);
+      }
+      return;
+    }
+    for(int i=0;i<count;++i)
+      plot_weather(color,particles[i].x,particles[i].y,width,height,ex,ey);
+  }
   void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
@@ -295,6 +314,9 @@ public:
   void capture (void);
 
 private:
+  void plot_weather(int color,int x,int y,int width,int height,int ex,int ey);
+  void plot_weather_exact(int color,int current_x,int current_y,int visual_dx,int visual_dy,
+                          double alpha,int width,int height,int ex,int ey,int block);
   ff_render::SurfaceView surface_;
   friend class Spr;
   static int convert_accelerator[];
