@@ -458,18 +458,6 @@ public:
                   full.data()+size_t(view.rect.y+y)*root_.rect.w+view.rect.x,view.rect.w);
     return out;
   }
-  // One scene copy and one draw: out = table[set][previous]. pixels are RG8
-  // (set, coverage) top-down at physical root size; table is 256x256 bytes.
-  void nightSets(const std::vector<uint8_t>& pixels,int w,int h,const uint8_t* table) {
-    validatePass();
-    if(w!=root_.rect.w||h!=root_.rect.h||pixels.size()!=size_t(w)*h*2)
-      throw std::logic_error("invalid GPU night set map");
-    const unsigned texture=vd_gl_sprite_create(w,h,pixels.data());
-    if(!texture) throw std::logic_error("GPU night set upload failed");
-    const int ok=vd_gl_scene_effect(texture,0,0,float(w),float(h),5,0,table,65536);
-    vd_gl_sprite_free(texture);
-    if(!ok) throw std::logic_error("GPU night set draw failed");
-  }
   void execute(const Command& c) override {
     validatePass();
     try {

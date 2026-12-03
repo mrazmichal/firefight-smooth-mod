@@ -554,38 +554,6 @@ int main()
   // Donor's explicit legacy dither pattern, independent of partition coverage.
   const int night_columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};
   for(int i=0;i<13;++i) if(ff_render::night_edge_column(i)!=night_columns[i]) return 244;
-  // Night mask partition: every destination pixel is covered once,
-  // the central mask is unchanged and all reflected samples stay in bounds.
-  for(int wide : {0,53,80})
-    for(int block : {2,4,6,8}) {
-    for(int stock : {320*block,200*block}) {
-      const int extent=(stock==320*block?320+2*wide:200)*block;
-      const int start=(extent-stock)/2;
-      std::vector<int> samples(extent,-1);
-      bool valid=true;
-      ff_render::night_axis_clips(extent,stock,start,block,[&](int dst,int src,int len) {
-        if(dst<0||src<0||len<=0||dst+len>extent||src+len>stock) {valid=false;return;}
-        for(int p=0;p<len;++p) {
-          if(samples[dst+p]!=-1) valid=false;
-          samples[dst+p]=src+p;
-        }
-      });
-      if(!valid) return 160;
-      for(int p=0;p<extent;++p) {
-        if(samples[p]<0) return 161;
-        if(p>=start && p<start+stock && samples[p]!=p-start) return 162;
-        // Independent legacy reflection oracle, including partial blocks.
-        const int distance=p<start?start-1-p:p-start-stock;
-        if(distance>=0 && (p<start || p>=start+stock)) {
-          const int d=distance/block;
-          const int j=d==0?0:1+std::min((d-1)%6,6-(d-1)%6);
-          const int source=p<start?(j+1)*block-1-distance%block:
-            stock-(j+1)*block+distance%block;
-          if(samples[p]!=source) return 163;
-        }
-      }
-    }
-  }
   for(int value=-100;value<=1100;++value) {
     const int p=ff_input::remap_pointer(value,0,1000,167,833);
     if(p<167||p>=833) return 168;

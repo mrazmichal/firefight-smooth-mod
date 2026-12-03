@@ -179,10 +179,6 @@ public:
   // Must complete in submission order; async implementations retain resources
   // until their fence completes. No silent fallback for unsupported commands.
   virtual void execute(const Command&)=0;
-  // GPU backends: apply composed night LUTs selected by a per-pixel set map
-  // (stock picture pixels, 0 = untouched); table is 256 rows of 256 entries.
-  virtual bool nightSetsAvailable(const SurfaceView&) const { return false; }
-  virtual void reflectedNightSets(const SurfaceView&,const uint8_t*,int,int,int,const uint8_t*) { throw std::logic_error("night sets unavailable"); }
   virtual void presentView(const SurfaceView&,const unsigned*,int,int,Rect) {
     throw std::logic_error("backend presentation unavailable");
   }
@@ -524,13 +520,6 @@ class ScopedRenderTarget {
   SurfaceView physical_;
   inline static ScopedRenderTarget* current_=nullptr;
 public:
-  static bool nightSetsAvailable(const SurfaceView& view) {
-    return nativeOwns(view) && current_->backend_.nightSetsAvailable(view);
-  }
-  static void reflectedNightSets(const SurfaceView& view,const uint8_t* sets,int w,int h,int unit,const uint8_t* table) {
-    if(!nightSetsAvailable(view)) throw std::logic_error("night sets require expanded GPU world");
-    current_->backend_.reflectedNightSets(view,sets,w,h,unit,table);
-  }
   ScopedRenderTarget(SurfaceView root,Backend& backend):root_(std::move(root)),backend_(backend) {
     root_.validate();
     const auto bounds=root_.storage->bounds();

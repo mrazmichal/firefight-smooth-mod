@@ -3,16 +3,11 @@
 #include <vector>
 #include "headers.h"
 
-// Only the expanded visual Screen carries these offsets. Keep all
-// simulation weather periods and particle counts at their stock values.
-static void weather_margins(Screen& screen,int& ex,int& ey)
+// Keep all simulation weather periods and particle counts at their stock values.
+static void weather_margins(Screen&,int& ex,int& ey)
 {
   ex=Video::wide_extra;
   ey=0;
-  if(screen.visual_offset_x || screen.visual_offset_y) {
-    ex+=(screen.sx-Mp::SX-2*Video::wide_extra+1)/2;
-    ey=(screen.sy-Mp::SY+1)/2;
-  }
 }
 
 //KLASA EXPLODE
@@ -881,19 +876,7 @@ void Fog::draw_object(Screen& screen,int plane)
   auto emit=[&](int px,int py,int i) {
     screen.shape(px,py,get_sprite(),i,Spr::with_tool,(void*)tools[i]);
   };
-  int ex,ey; weather_margins(screen,ex,ey);
-  if((screen.visual_offset_x || screen.visual_offset_y) && xsize>0 && ysize>0) {
-    for(int i=0;i<get_phases_num();++i) {
-      const auto& phase=get_sprite()[i];
-      const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
-      const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;
-      ff_render::weather_repeats(x,xsize,-ex-mx,Mp::SX+ex+mx,[&](double px) {
-        ff_render::weather_repeats(y,ysize,-ey-my,Mp::SY+ey+my,[&](double py) {
-          emit(int(px),int(py),i);
-        });
-      });
-    }
-  } else for(int i=0;i<get_phases_num();i++)
+  for(int i=0;i<get_phases_num();i++)
   {
     emit(x,y,i);
     emit(x-xsize,y,i);
@@ -962,75 +945,6 @@ void Night::draw_object(Screen& screen,int plane)
   int ox=screen.ox;
   int oy=screen.oy;
   screen.origin(0,0);
-  if(ff_render::ScopedRenderTarget::nightSetsAvailable(screen.render_view())) {
-    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY),unit=screen.convert(1);
-    const int phases=get_phases_num()-status;
-    if(phases<=0) { screen.origin(ox,oy); return; }
-    const int key[5]={status,w,h,unit,get_phases_num()};
-    if(memcmp(key,set_key,sizeof(key))) {
-      memcpy(set_key,key,sizeof(key));
-      set_ok=false;
-      std::vector<unsigned char> storage(size_t(w)*h);
-      Screen mask(storage.data(),Mp::SX,Mp::SY,Mp::SX,screen.type);
-      mask.origin(0,0);
-      Tool mark;
-      memset(mark.conv,1,sizeof(mark.conv));
-      std::vector<unsigned> bits(size_t(w)*h,0u);
-      for(int i=0;i<phases;i++) {
-        mask.cls(0);
-        mask.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)&mark);
-        for(size_t p=0;p<bits.size();++p) if(storage[p]) bits[p]|=1u<<i;
-      }
-      // Pixels covered by the same phases share one set; the LUTs compose in phase order.
-      std::vector<unsigned> sets(1,0u);
-      set_map.assign(bits.size(),0);
-      bool fits=true;
-      for(size_t p=0;p<bits.size()&&fits;++p) if(bits[p]) {
-        size_t s=1;
-        while(s<sets.size() && sets[s]!=bits[p]) ++s;
-        if(s==sets.size()) { if(sets.size()>=256) { fits=false; break; } sets.push_back(bits[p]); }
-        set_map[p]=(unsigned char)s;
-      }
-      if(fits) {
-        set_table.assign(65536,0);
-        for(size_t s=0;s<sets.size();++s) for(int c=0;c<256;++c) {
-          unsigned v=c;
-          for(int i=0;i<phases;++i) if(sets[s]&(1u<<i)) v=tools[i+status]->conv[v];
-          set_table[s*256+c]=(unsigned char)v;
-        }
-        set_ok=true;
-      }
-    }
-    if(set_ok) {
-      ff_render::ScopedRenderTarget::reflectedNightSets(screen.render_view(),
-        set_map.data(),w,h,unit,set_table.data());
-      screen.origin(ox,oy);
-      return;
-    }
-  }
-
-  if(screen.visual_offset_x || screen.visual_offset_y) {
-    const int block=screen.convert(1);
-    const int w=screen.convert(Mp::SX),h=screen.convert(Mp::SY);
-    // Partition rather than overlap LUT applications. Pixel clips preserve
-    // the exact centered join even when the world extent is odd.
-    ff_render::night_axis_clips(screen.real_sx,w,screen.real_ox,block,
-      [&](int dx,int sx,int cw) {
-        ff_render::night_axis_clips(screen.real_sy,h,screen.real_oy,block,
-          [&](int dy,int sy,int ch) {
-            Screen clip;
-            clip.init_visual_pixels(screen,dx,dy,cw,ch);
-            clip.visual_offset_x=-sx;
-            clip.visual_offset_y=-sy;
-            clip.origin(0,0);
-            for(int i=0;i<get_phases_num()-status;++i)
-              clip.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
-          });
-      });
-    screen.origin(ox,oy);
-    return;
-  }
-
   for(int i=0;i<get_phases_num()-status;i++)
   {
     screen.shape(Mp::SX/2,Mp::SY/2,get_sprite(),i,Spr::with_tool,(void*)tools[i+status]);
@@ -1245,9 +1159,8 @@ template<class Particle>
 static void draw_weather_wide(Screen& screen,int color,const Particle* particles,int count)
 {
   int ex,ey; weather_margins(screen,ex,ey);
-  const bool expanded=screen.visual_offset_x || screen.visual_offset_y;
   const double alpha=Smooth::weather_fraction();
-  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && (alpha<1.0 || expanded)) {
+  if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) && alpha<1.0) {
     const int block=screen.convert(1);
     for(int i=0;i<count;++i) {
       const auto& p=particles[i];
@@ -1690,8 +1603,7 @@ void Cloud::draw_object(Screen& screen,int plane)
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
     };
     int ex,ey; weather_margins(screen,ex,ey);
-    if((screen.visual_offset_x || screen.visual_offset_y) &&
-       (ex>overscan || ey>overscan)) {
+    if(ex>overscan || ey>overscan) {
       const auto& phase=get_sprite()[t->spr];
       const int mx=std::max(abs(phase.l),abs(phase.r))+Background::smooth_margin;
       const int my=std::max(abs(phase.u),abs(phase.d))+Background::smooth_margin;

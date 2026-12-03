@@ -216,7 +216,6 @@ public:
   Screen *onscreen=nullptr;
   int onx=0,ony=0;
   int base_ox;  // mods: added to every origin (centres the stock 320 layout in a wide frame)
-  int visual_offset_x=0,visual_offset_y=0; // real picture pixels, expanded GPU root only
   // Mods: smooth scrolling. A shift in real (hires) pixels, added while the origin is the
   // reference one (fine_refx, fine_refy); the drawing only, never the simulation.
   int fine_on,fine_refx,fine_refy,fine_x,fine_y;
@@ -236,7 +235,6 @@ public:
   void init (unsigned char *mem, int sx, int sy, int llen, int type=0);
   void init_visual(const ff_render::SurfaceView&,int sx,int sy,int type);
   // Native-only clipped picture-pixel view, including half-world-unit edges.
-  void init_visual_pixels(Screen& root,int x,int y,int w,int h);
   void init (Screen &scr, int x, int y, int sx, int sy, int type=0);
 
   //----- funkcje
