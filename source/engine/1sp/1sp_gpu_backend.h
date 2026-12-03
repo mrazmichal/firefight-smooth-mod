@@ -124,9 +124,7 @@ inline bool project_native_copy(Command& c,const ff_gpu::RenderViewport& viewpor
 // Unsupported commands fail explicitly; never dispatch to a CPU fallback.
 inline bool project_native_legacy_command(const Command& logical,
     const SurfaceView& physical,const ff_gpu::RenderViewport& viewport,
-    int picture_w,int picture_h,Command& out,
-    NativeProjectionScope scope=NativeProjectionScope::overlay,int zoom=100,
-    bool expandedWorldRoot=false)
+    int picture_w,int picture_h,Command& out)
 {
   if(picture_w<=0||picture_h<=0||!logical.destination.storage||
      !physical.storage||logical.coordinates!=Coordinates::parity||
@@ -139,30 +137,8 @@ inline bool project_native_legacy_command(const Command& logical,
   const auto d=logical.destination.rect;
   const double ux=viewport.world_w/picture_w,uy=viewport.world_h/picture_h;
   if(!std::isfinite(ux)||!std::isfinite(uy)||ux<=0||uy<=0) return false;
-  // HUD coordinates retain their original spacing and scale about their anchor.
-  int extent_w=picture_w,extent_h=picture_h;
-  // An explicitly expanded world root already includes both zoom margins.
-  // Its commands and clips are root-local; applying the centered offset a
-  // second time would shrink the scene and lose the newly gathered edges.
-  if(expandedWorldRoot && scope!=NativeProjectionScope::world) return false;
-  if(expandedWorldRoot || (scope!=NativeProjectionScope::overlay && zoom!=100)) {
-    if(viewport.world_w<1||viewport.world_h<1||viewport.world_w>32767||
-       viewport.world_h>32767||std::floor(viewport.world_w)!=viewport.world_w||
-       std::floor(viewport.world_h)!=viewport.world_h) return false;
-    const auto z=zoom_extent(int(viewport.world_w),int(viewport.world_h),zoom);
-    if(!z.valid()) return false;
-    const int logical_w=expandedWorldRoot?z.width:z.base_w;
-    const int logical_h=expandedWorldRoot?z.height:z.base_h;
-    if(picture_w%logical_w||picture_h%logical_h) return false;
-    if(expandedWorldRoot && picture_w/logical_w!=picture_h/logical_h) return false;
-    const int64_t ew=int64_t(z.width)*(picture_w/logical_w);
-    const int64_t eh=int64_t(z.height)*(picture_h/logical_h);
-    if(ew>32767||eh>32767) return false;
-    extent_w=int(ew); extent_h=int(eh);
-  }
-  const auto [margin_x,margin_y]=zoom_origin(picture_w,picture_h,extent_w,extent_h,scope);
   auto mappedQuad=[&](int64_t x,int64_t y,int64_t w,int64_t h) {
-    return project_quad(x+margin_x,y+margin_y,w,h,extent_w,extent_h,
+    return project_quad(x,y,w,h,picture_w,picture_h,
                         viewport.w,viewport.h);
   };
   Command c=logical;
@@ -231,8 +207,8 @@ inline bool project_native_legacy_command(const Command& logical,
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
          c.lut.size()!=256) return false;
-      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768+margin_x,extent_w,viewport.w);
-      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768+margin_y,extent_h,viewport.h);
+      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
+      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
       if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
         return false;
       c.sourceArea={int(sx/65536),int(sy/65536),1,1};
@@ -242,8 +218,8 @@ inline bool project_native_legacy_command(const Command& logical,
       if(sa.w!=a.w||sa.h!=a.h) return false;
       if(logical.source.aliases(logical.destination)) {
         if(c.transparent < -1 || c.transparent > 255) return false;
-        const int ix=project_translation(s.x+sa.x-d.x-a.x,extent_w,viewport.w);
-        const int iy=project_translation(s.y+sa.y-d.y-a.y,extent_h,viewport.h);
+        const int ix=project_translation(s.x+sa.x-d.x-a.x,picture_w,viewport.w);
+        const int iy=project_translation(s.y+sa.y-d.y-a.y,picture_h,viewport.h);
         const auto dest=pixelRect(quad);
         const auto pair=clip_copy({dest.x+ix,dest.y+iy,dest.x,dest.y,dest.w,dest.h},
                                    viewport.w,viewport.h);
@@ -271,8 +247,8 @@ inline bool project_native_legacy_command(const Command& logical,
                                logical.logicalShadowDx) return false;
       // Preserve the GPU pixel-center half-tie rule, using exact rational
       // arithmetic rather than a floating point multiply/divide.
-      const int ix=project_translation(int(logical.logicalShadowDx),extent_w,viewport.w);
-      const int iy=project_translation(int(logical.logicalShadowDy),extent_h,viewport.h);
+      const int ix=project_translation(int(logical.logicalShadowDx),picture_w,viewport.w);
+      const int iy=project_translation(int(logical.logicalShadowDy),picture_h,viewport.h);
       if(std::abs(ix)>viewport.w||std::abs(iy)>viewport.h) return false;
       c.nativeShadow=true; c.shadowDx=int(ix); c.shadowDy=int(iy);
       c.shadowOffset=0;
@@ -651,9 +627,6 @@ class NativeCommandBackend final : public Backend {
   SurfaceView logical_,physical_;
   GpuBackend& gpu_;
   ff_gpu::RenderViewport viewport_;
-  NativeProjectionScope scope_=NativeProjectionScope::overlay;
-  int zoom_=100;
-  bool expanded_=false;
   void validate(const SurfaceView& view) const {
     logical_.validate(); physical_.validate(); view.validate();
     if(!view.aliases(logical_)||logical_.storage->authority()!=Authority::gpu||
@@ -674,63 +647,6 @@ public:
        physical_.rect.h!=physical_.storage->bounds().h)
       throw std::logic_error("invalid native roots");
   }
-  // Explicit, exception-safe scope for future mission drawing callsites.
-  // Default remains stock; no runtime zoom configuration is wired here.
-  class ProjectionScope {
-    NativeCommandBackend& backend_;
-    NativeProjectionScope saved_;
-    int saved_zoom_;
-  public:
-    ProjectionScope(NativeCommandBackend& backend,NativeProjectionScope scope,int zoom)
-      :backend_(backend),saved_(backend.scope_),saved_zoom_(backend.zoom_) {
-      if(backend_.expanded_) throw std::logic_error("nested projection inside expanded world");
-      backend_.scope_=scope;
-      backend_.zoom_=std::max(100,std::min(150,zoom));
-    }
-    ~ProjectionScope() { backend_.scope_=saved_; backend_.zoom_=saved_zoom_; }
-    ProjectionScope(const ProjectionScope&)=delete;
-    ProjectionScope& operator=(const ProjectionScope&)=delete;
-  };
-  // The expanded token is bound only for world drawing. Stock HUD/overlay
-  // commands resume after destruction, including exception unwinding.
-  class ExpandedWorldScope {
-    NativeCommandBackend& backend_;
-    SurfaceView saved_;
-    NativeProjectionScope saved_scope_;
-    int saved_zoom_;
-    ScopedRenderTarget::NativeRootScope binding_;
-    static SurfaceView checked(NativeCommandBackend& b,SurfaceView next,int zoom) {
-      if(b.expanded_) throw std::logic_error("nested expanded world");
-      b.validate(b.logical_);
-      next.validate();
-      const auto w=b.viewport_.world_w,h=b.viewport_.world_h;
-      if(!std::isfinite(w)||!std::isfinite(h)||w<1||h<1||w>32767||h>32767||
-         std::floor(w)!=w||std::floor(h)!=h)
-        throw std::logic_error("invalid stock world extent");
-      const auto z=zoom_extent(int(w),int(h),zoom);
-      const auto picture=zoom_picture(z,b.logical_.rect.w,b.logical_.rect.h);
-      if(!picture.valid()||next.rect.w!=picture.width||next.rect.h!=picture.height)
-        throw std::logic_error("invalid expanded world dimensions");
-      return next;
-    }
-  public:
-    ExpandedWorldScope(NativeCommandBackend& b,SurfaceView next,int zoom)
-      :backend_(b),saved_(b.logical_),saved_scope_(b.scope_),saved_zoom_(b.zoom_),
-       binding_(b,b.logical_,checked(b,next,zoom)) {
-      backend_.logical_=std::move(next);
-      backend_.scope_=NativeProjectionScope::world;
-      backend_.zoom_=std::max(100,std::min(150,zoom));
-      backend_.expanded_=true;
-    }
-    ~ExpandedWorldScope() {
-      backend_.logical_=std::move(saved_);
-      backend_.scope_=saved_scope_;
-      backend_.zoom_=saved_zoom_;
-      backend_.expanded_=false;
-    }
-    ExpandedWorldScope(const ExpandedWorldScope&)=delete;
-    ExpandedWorldScope& operator=(const ExpandedWorldScope&)=delete;
-  };
   void execute(const Command& c) override {
     validate(c.destination);
     Command projected(Operation::rectangle,physical_);
@@ -758,7 +674,7 @@ public:
       return msg.str();
     };
     if(!project_native_legacy_command(c,physical_,viewport_,logical_.rect.w,
-                                     logical_.rect.h,projected,scope_,zoom_,expanded_))
+                                     logical_.rect.h,projected))
       throw std::logic_error(describe("projection rejected"));
     try {
       gpu_.execute(projected);
@@ -766,44 +682,8 @@ public:
       throw std::logic_error(describe(e.what()));
     }
   }
-  bool nightSetsAvailable(const SurfaceView& view) const override {
-    return expanded_ && scope_==NativeProjectionScope::world && view.aliases(logical_);
-  }
-  // Same pixel-center reflection contract as NativeCpuTarget::reflectedNightMask.
-  void reflectedNightSets(const SurfaceView& view,const uint8_t* sets,int w,int h,int unit,
-                          const uint8_t* table) override {
-    validate(view);
-    if(!nightSetsAvailable(view)||!sets||!table||unit<=0||w/unit<5||h/unit<5||w%unit||h%unit||
-       w>logical_.rect.w||h>logical_.rect.h)
-      throw std::logic_error("invalid reflected night sets");
-    const int ow=physical_.rect.w,oh=physical_.rect.h;
-    const auto map=[](int pixel,int output,int expanded,int stock,int unit) {
-      int64_t fixed=(int64_t(2)*pixel+1)*expanded*32768/output-int64_t(expanded-stock)*32768;
-      int p=int(fixed>=0?fixed/65536:-((-fixed+65535)/65536));
-      if(p>=0&&p<stock) return p;
-      const bool low=p<0;
-      const int d=low?-1-p:p-stock;
-      const int j=night_edge_column(d/unit);
-      const int sub=((p%unit)+unit)%unit;
-      return (low?j*unit:stock-(j+1)*unit)+sub;
-    };
-    std::vector<int> xs(ow),ys(oh);
-    for(int x=0;x<ow;++x) xs[x]=map(x,ow,logical_.rect.w,w,unit);
-    for(int y=0;y<oh;++y) ys[y]=map(y,oh,logical_.rect.h,h,unit);
-    std::vector<uint8_t> pixels(size_t(ow)*oh*2,0);
-    for(int y=0;y<oh;++y) {
-      const uint8_t* row=sets+size_t(ys[y])*w;
-      uint8_t* out=pixels.data()+size_t(y)*ow*2;
-      for(int x=0;x<ow;++x) {
-        const uint8_t s=row[xs[x]];
-        if(s) { out[2*x]=s; out[2*x+1]=1; }
-      }
-    }
-    gpu_.nightSets(pixels,ow,oh,table);
-  }
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);
-    if(expanded_) throw std::logic_error("cannot present expanded world scope");
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||
        view.rect.h!=logical_.rect.h||dst.w!=physical_.rect.w||dst.h!=physical_.rect.h)
       throw std::logic_error("native presentation requires full root without scaling");
@@ -811,7 +691,6 @@ public:
   }
   std::vector<uint8_t> captureView(const SurfaceView& view) override {
     validate(view);
-    if(expanded_) throw std::logic_error("cannot capture expanded world scope");
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||view.rect.h!=logical_.rect.h)
       throw std::logic_error("native capture requires full root");
     return gpu_.captureView(physical_);

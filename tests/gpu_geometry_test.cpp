@@ -478,68 +478,13 @@ int main()
     if(x!=(unwrapped<0?unwrapped+320:unwrapped)) return 148;
     if(ff_render::weather_anchor(17,0,alpha,200)!=17) return 149;
   }
-  // Latest CPU donor: retain fractional drawable edges through HiDPI conversion.
-  const auto input=ff_render::stock_input_viewport({0,0,603,303,0},
-      320,200,320,200,150,603,303,800,400);
-  if(input.x!=133||input.y!=66||input.w!=533||input.h!=267) return 135;
-  const auto odd_input=ff_render::stock_input_viewport({3,7,601,301,0},
-      320,200,320,200,150,611,317,777,401);
-  if(odd_input.x!=131||odd_input.y!=72||odd_input.w!=509||odd_input.h!=254) return 136;
-  if(ff_render::stock_input_viewport({-1,0,603,303,0},
-      320,200,320,200,150,603,303,800,400).valid()||
-     ff_render::stock_input_viewport({1,0,603,303,0},
-      320,200,320,200,150,603,303,800,400).valid()) return 137;
-  }
-  // The token allocator and scope validator share this art-grid extent.
-  for(int bw : {320,321,426}) for(int k : {1,2,3,4})
-    for(int percent=100;percent<=150;++percent) {
-      const auto z=ff_render::zoom_extent(bw,200,percent);
-      const auto p=ff_render::zoom_picture(z,bw*2*k,400*k);
-      if(!p.valid()||p.width!=((bw*percent+50)/100)*2*k||
-         p.height!=((200*percent+50)/100)*2*k||
-         p.margin_x*2!=p.width-bw*2*k||p.margin_y*2!=p.height-400*k)
-        return 218;
-    }
-  if(ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),641,400).valid()||
-     ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),640,800).valid()||
-     ff_render::zoom_picture(ff_render::zoom_extent(320,200,150),320*100,200*100).valid())
-    return 219;
-  // Centered zoom preserves the stock camera and physical target, including
-  // odd expanded extents and widescreen. Independent rational edge oracle.
-  for(int bw : {320,321,400}) for(int percent=100;percent<=150;++percent) {
-    RenderViewport base{};
-    if(!viewport_from_world(1920,1080,96,0,1728,1080,bw,200,base)) return 150;
-    const int ew=(bw*percent+50)/100,eh=(200*percent+50)/100;
-    const int64_t cx=-1234567,cy=987654;
-    ViewTransform zoomed{};
-    if(!centered_world_transform(base,percent,cx,cy,zoomed)) return 151;
-    const auto center=zoomed.project(cx+int64_t(bw)*32768,cy+200LL*32768);
-    const auto first=zoomed.project(cx-int64_t(ew-bw)*32768,cy-int64_t(eh-200)*32768);
-    const auto last=zoomed.project(cx+int64_t(ew+bw)*32768,cy+int64_t(eh+200)*32768);
-    if(std::abs(center.x-864)>1e-9||std::abs(center.y-540)>1e-9||
-       std::abs(first.x)>1e-9||std::abs(first.y)>1e-9||
-       std::abs(last.x-1728)>1e-9||std::abs(last.y-1080)>1e-9||
-       base.world_w!=bw||base.world_h!=200||zoomed.camera_x!=cx||zoomed.camera_y!=cy)
-      return 152;
-    if(percent==100) {
-      ViewTransform stock{};
-      if(!base.transform(cx,cy,stock)||stock.origin_x!=zoomed.origin_x||
-         stock.origin_y!=zoomed.origin_y||stock.pixels_per_unit_x!=zoomed.pixels_per_unit_x||
-         stock.pixels_per_unit_y!=zoomed.pixels_per_unit_y) return 153;
-    }
-  }
-  {
-    RenderViewport invalid{};
-    ViewTransform keep{1,2,3,4,5,6};
-    if(centered_world_transform(invalid,150,0,0,keep)||keep.origin_x!=5) return 154;
   }
   // Dynamic sprite culling uses the expanded picture, not the stock
   // simulation rectangle. Exercise all four margins and fractional edges.
   {
     constexpr int64_t u=65536;
-    for(int percent=100;percent<=150;++percent) {
-      const auto z=ff_render::zoom_extent(320,200,percent);
-      const int w=z.width*2,h=z.height*2;
+    {
+      const int w=640,h=400;
       const int64_t mx=int64_t(w-640)*u/2,my=int64_t(h-400)*u/2;
       const int64_t xs[]={-mx-4*u,-mx-4*u+1,-mx,0,640*u,640*u+mx-1,640*u+mx};
       const int64_t ys[]={-my-6*u,-my-6*u+1,-my,0,400*u,400*u+my-1,400*u+my};
@@ -585,23 +530,6 @@ int main()
       }
       if(actual!=expected) return 220;
     }
-  // Expanded weather copies retain the stock torus and include fractional
-  // anchors crossing either seam. Check against an independent lattice.
-  for(int percent=100;percent<=150;++percent) {
-    const auto z=ff_render::zoom_extent(320,200,percent);
-    const int ex=z.gatherExtraX(),ey=z.gatherExtraY();
-    for(double x : {0.0,0.25,319.75}) for(double y : {0.0,0.5,199.75}) {
-      std::vector<double> xs,ys,expected_x,expected_y;
-      ff_render::weather_repeats(x,320,-ex-1,320+ex,[&](double p){xs.push_back(p);});
-      ff_render::weather_repeats(y,200,-ey-1,200+ey,[&](double p){ys.push_back(p);});
-      for(int k=-3;k<=3;++k) {
-        const double px=x+k*320,py=y+k*200;
-        if(px>=-ex-1 && px<320+ex) expected_x.push_back(px);
-        if(py>=-ey-1 && py<200+ey) expected_y.push_back(py);
-      }
-      if(xs!=expected_x || ys!=expected_y) return 159;
-    }
-  }
   // Snow uses the same periodic emitter as rain. Interpolate the actual
   // signed displacement across seams, but never interpolate a respawn.
   for(int period : {200,320}) for(int current : {0,1,period-2,period-1})
@@ -628,11 +556,10 @@ int main()
   for(int i=0;i<13;++i) if(ff_render::night_edge_column(i)!=night_columns[i]) return 244;
   // Night mask partition: every destination pixel is covered once,
   // the central mask is unchanged and all reflected samples stay in bounds.
-  for(int wide : {0,53,80}) for(int zoom=100;zoom<=150;++zoom)
+  for(int wide : {0,53,80})
     for(int block : {2,4,6,8}) {
-    const auto z=ff_render::zoom_extent(320+2*wide,200,zoom);
     for(int stock : {320*block,200*block}) {
-      const int extent=(stock==320*block?z.width:z.height)*block;
+      const int extent=(stock==320*block?320+2*wide:200)*block;
       const int start=(extent-stock)/2;
       std::vector<int> samples(extent,-1);
       bool valid=true;
@@ -659,43 +586,6 @@ int main()
       }
     }
   }
-  // Composed-frame input keeps the wire rectangle 320x200 and switches
-  // only for submitted native aiming frames, including high-DPI/wide output.
-  for(int percent=100;percent<=150;++percent) {
-    for(bool native : {false,true}) for(bool aiming : {false,true}) {
-      const int effective=ff_render::input_zoom_percent(native,aiming,percent);
-      if(effective!=(native&&aiming?percent:100)) return 165;
-      const auto z=ff_render::zoom_extent(426,200,effective);
-      const auto rect=ff_render::stock_input_viewport({20,40,1704,800,0},
-        426,200,320,200,effective,1800,900,900,450);
-      if(!rect.valid()) return 166;
-      const int l=int((20+1704.0*(z.width-320)/(2*z.width))/2);
-      const int r=int((20+1704.0*(z.width+320)/(2*z.width))/2);
-      const int top=int((40+800.0*(z.height-200)/(2*z.height))/2);
-      const int bottom=int((40+800.0*(z.height+200)/(2*z.height))/2);
-      if(rect.x!=l||rect.y!=top||rect.w!=r-l||rect.h!=bottom-top) return 167;
-    }
-  }
-  // Programmatic pointer warps must invert the composed viewport mapping,
-  // including fractional HiDPI edges, letterbox and resized windows.
-  for(int percent=100;percent<=150;++percent) for(int dpi : {1,2,3})
-    for(int width : {800,901,1280}) {
-      const auto rect=ff_render::stock_input_viewport(
-        {13*dpi,17*dpi,(width-26)*dpi,480*dpi,0},
-        426,200,320,200,percent,width*dpi,520*dpi,width,520);
-      if(!rect.valid()) return 223;
-      for(int axis=0;axis<2;++axis) {
-        const int lo=axis?rect.y:rect.x,hi=lo+(axis?rect.h:rect.w);
-        const int extent=axis?200:320;
-        for(int cell=-1;cell<=extent;++cell) {
-          const int point=ff_input::window_pointer(cell,lo,hi,extent);
-          if(point<lo||point>=hi) return 224;
-          const int expected=std::max(0,std::min(cell,extent-1));
-          const int actual=ff_input::logical_pointer(point,lo,hi,extent);
-          if(actual!=expected) return 225;
-        }
-      }
-    }
   for(int value=-100;value<=1100;++value) {
     const int p=ff_input::remap_pointer(value,0,1000,167,833);
     if(p<167||p>=833) return 168;

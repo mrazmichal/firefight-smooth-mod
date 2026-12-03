@@ -111,25 +111,6 @@ inline bool viewport_from_world(int drawable_w,int drawable_h,
   out={drawable_w,drawable_h,x,y,w,h,double(world_w),double(world_h)};
   return true;
 }
-// Presentation-only world projection. The stock camera origin remains unchanged;
-// center the expanded extent using fractional physical margins, not a rounded
-// gather origin. Keep the original viewport for UI and device allocation.
-inline bool centered_world_transform(const RenderViewport& base,int percent,
-    std::int64_t cx,std::int64_t cy,ViewTransform& out)
-{
-  if(!std::isfinite(base.world_w)||!std::isfinite(base.world_h)||
-     base.world_w<1||base.world_h<1||base.world_w>32767||base.world_h>32767||
-     std::floor(base.world_w)!=base.world_w||std::floor(base.world_h)!=base.world_h)
-    return false;
-  const auto z=ff_render::zoom_extent(int(base.world_w),int(base.world_h),percent);
-  ViewTransform next{};
-  if(!z.valid()||!drawable_view(cx,cy,base.w,base.h,z.width,z.height,next))
-    return false;
-  next.origin_x=double(z.extraX16())/65536.0*next.pixels_per_unit_x;
-  next.origin_y=double(z.extraY16())/65536.0*next.pixels_per_unit_y;
-  out=next;
-  return true;
-}
 // Native sprite geometry: position is world 16.16, extent is in world units,
 // not CPU framebuffer pixels. Clipping is a separate physical scissor; never
 // shrink the projected quad (that would change the artwork sampling phase).

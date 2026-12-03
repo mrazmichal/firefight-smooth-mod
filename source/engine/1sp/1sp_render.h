@@ -556,30 +556,6 @@ public:
   ~ScopedRenderTarget() { current_=nullptr; }
   ScopedRenderTarget(const ScopedRenderTarget&)=delete;
   ScopedRenderTarget& operator=(const ScopedRenderTarget&)=delete;
-  // Temporarily substitute a GPU-only logical token while retaining the
-  // physical target and backend. No CPU allocation or GPU scene transition.
-  class NativeRootScope {
-    ScopedRenderTarget* binding_;
-    SurfaceView saved_;
-  public:
-    NativeRootScope(Backend& backend,const SurfaceView& expected,SurfaceView next)
-      :binding_(current_) {
-      next.validate();
-      if(!binding_ || &binding_->backend_!=&backend ||
-         !binding_->physical_.storage || !binding_->root_.aliases(expected) ||
-         next.aliases(binding_->physical_) || next.aliases(binding_->root_) ||
-         next.storage->role()!=Role::visual || next.storage->authority()!=Authority::gpu ||
-         next.rect.x||next.rect.y||next.rect.w!=next.storage->bounds().w||
-         next.rect.h!=next.storage->bounds().h)
-        throw std::logic_error("invalid alternate native root");
-      binding_->root_.validate(); binding_->physical_.validate();
-      saved_=binding_->root_;
-      binding_->root_=std::move(next);
-    }
-    ~NativeRootScope() { binding_->root_=std::move(saved_); }
-    NativeRootScope(const NativeRootScope&)=delete;
-    NativeRootScope& operator=(const NativeRootScope&)=delete;
-  };
   // A transient GL diagnostic must not resize or seed the persistent scene,
   // even when its destination is a separate CPU-only surface.
   static bool active() { return current_!=nullptr; }
