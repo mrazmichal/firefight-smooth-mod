@@ -3,7 +3,6 @@
 
 #include "1sp_render.h"
 
-namespace ff_render { enum class NativeProjectionScope; }
 
 #ifndef EXCLUDE_LIBS
 #ifdef _DEBUG
@@ -344,12 +343,10 @@ public:
   static Color palette [256], vpalette [10][256];
   static int vpalette_num;
   static int fullscreen;    // port: desktop full screen instead of a window
-  static int stretch_43;    // port: show 640x400 at 4:3 like a CRT instead of square pixels
   static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off
   static double t_convert, t_present;// mods: fps, seconds spent in present(): palette to texture, and render + vsync wait (summed; the game averages them)
-  static int shot_downscale;// mods: scale, frame dumps at 640x400 (one pixel of each k*k block; tests)
   static int quit_frames;   // port: request quit (as if the window were closed) after this many frames
   static int frames;        // port: frames shown so far
   static void (*frame_proc) (int frame);  // port: called after each shown frame (input scripts)
@@ -364,13 +361,6 @@ public:
   static int  closest (int r, int g, int b) {return closest(Color(r,g,b));}
   //----- metody wspolpracy z ekranami
   static Screen *get_screen (void);
-  // Gated presentation-only world pass; callback receives gather margins.
-  static bool draw_expanded_world(Screen& stock,void (*draw)(Screen&,int,int,void*),void* context);
-  static void draw_zoom_overlay(Screen& stock,void (*draw)(Screen&),ff_render::NativeProjectionScope projection);
-  static void native_world_input(bool aiming) noexcept;
-  static bool begin_native_frame(Screen& picture,int clear_index);
-  static void end_native_frame(bool presented=false);
-  static void restore_legacy_frame();
   static void release_screen (void);
   static void set_mode (int mode_flag);
   static void show_screen (void);
