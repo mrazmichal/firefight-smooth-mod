@@ -433,6 +433,8 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
+  const bool draw_each_tick=!Smooth::interpolated_frames_enabled()&&
+    !Eem::untimed&&!Comm::headless;
   do
   {
     int stepped=0;
@@ -455,10 +457,13 @@ void Game::main_loop(void)
       Smooth::fps_step(Smooth::now()-step_t0);
       stepped=1;
       Smooth::fps_note_tick();
+      if (draw_each_tick)
+        break;
     }
     if (Smooth::fps_poll_key())
       display_fps=!display_fps;
-    render_frame(stepped);
+    if (!draw_each_tick||stepped)
+      render_frame(stepped);
   } while (1);
 }
 

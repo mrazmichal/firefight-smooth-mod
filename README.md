@@ -5,10 +5,10 @@
 A modified version of the [Fire Fight port](https://github.com/tosiabunio/firefight-port) of the 1996 top-down shooter by Chaos Works. The game rules and the simulation (30.3 steps a second) are unchanged; recorded demos replay in sync. What the mod changes is how the game is drawn:
 
 - **GPU rendering** (OpenGL 3.3 on the desktop, WebGL 2 in a browser). If OpenGL can't start, the game falls back to the original CPU drawing and the SDL renderer.
-- **Smooth scrolling.** Frames are drawn at the display's rate, between the simulation steps, with objects anchored to the ground (the camera is rounded once).
+- **Scrolling.** Each simulation step draws one frame from its current state, with objects anchored to the ground (the camera is rounded once).
 - **Widescreen.** The picture takes the screen's aspect ratio at a height of 400 pixels.
 - **Whole-number scaling** to fit the window, and a picture that fills the screen (sharp bilinear).
-- **Unlocked frame rate**, in the browser through the animation frame. The ` key (left of 1) shows an FPS counter.
+- **Simulation-paced gameplay rendering** at about 30.3 frames per second. The ` key (left of 1) shows an FPS counter.
 - **Full screen** on the desktop.
 
 There are no settings for these; they are always on.

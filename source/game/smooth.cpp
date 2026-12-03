@@ -196,8 +196,8 @@ void Smooth::init(void)
   if (done)
     return;
   done=1;
-  // Always smooth with in-between frames. The engine switch smooth=<n> is for the replay tests only.
-  int req=(int)Cmd_line::get_int("smooth",FRAMES);
+  // Keep fine positions while drawing the current tick. Replay tests can still request interpolation.
+  int req=(int)Cmd_line::get_int("smooth",FINE);
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
