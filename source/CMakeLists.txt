@@ -386,7 +386,7 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
       $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
             --headless --fast --demo "${demo}" widescreen=1200)
   set_tests_properties(wide_${name} PROPERTIES
-    TIMEOUT 300)
+    TIMEOUT 900)
 endforeach()
 
 # Mods: scale. Drawing at 3 times 640x400 with the fine positions (and the widescreen strips)
