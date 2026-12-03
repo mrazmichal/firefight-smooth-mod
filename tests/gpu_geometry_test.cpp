@@ -145,8 +145,8 @@ int main()
   if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 243;
   // Letterbox-excluded 4:3 rectangle, a wider world extent (480x300).
   if(!drawable_view(0,0,2880,2160,480,300,native)) return 16;
-  const auto wide=native.project(240LL*65536,150LL*65536);
-  if(wide.x!=1440 || wide.y!=1080) return 17;
+  const auto wide480=native.project(240LL*65536,150LL*65536);
+  if(wide480.x!=1440 || wide480.y!=1080) return 17;
   if(drawable_view(0,0,0,2160,320,200,native) ||
      drawable_view(0,0,1920,1080,0,200,native) ||
      drawable_view(0,0,1920,1080,NAN,200,native)) return 18;
