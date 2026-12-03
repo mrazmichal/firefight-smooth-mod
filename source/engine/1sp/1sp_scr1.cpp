@@ -517,6 +517,21 @@ void Screen::set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long 
   set_fine_exact(refx,refy,fx,fy,dx,dy);
 }
 
+void Screen::set_fine(int refx,int refy,int fx,int fy,int plane,
+                      bool (*prepared_plane_exact)(int,long long&,long long&),
+                      bool (*plane_camera16)(int,long long&,long long&))
+{
+  long long fx16,fy16;
+  if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) &&
+     prepared_plane_exact(plane,fx16,fy16))
+  {
+    set_fine_exact(refx,refy,fx,fy,fx16,fy16);
+    long long cx16,cy16;
+    if(plane_camera16(plane,cx16,cy16)) set_snap_camera(cx16,cy16);
+  }
+  else set_fine(refx,refy,fx,fy);
+}
+
 void Screen::set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16)
 {
   set_fine(refx,refy,fx,fy);

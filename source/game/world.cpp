@@ -98,17 +98,8 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
     int b=level.buf[1].orgy;
     // Remove gather-only margins; preserve stock-relative drawing coordinates.
     screen.origin(a-e,b-t);
-    if (Smooth::active()) {
-      long long fx16,fy16;
-      if(ff_render::ScopedRenderTarget::nativeOwns(screen.render_view()) &&
-         Smooth::prepared_plane_exact(plane,fx16,fy16))
-      {
-        screen.set_fine_exact(a-e,b-t,fx,fy,fx16,fy16);
-        long long cx16,cy16;
-        if(Smooth::plane_camera16(plane,cx16,cy16)) screen.set_snap_camera(cx16,cy16);
-      }
-      else screen.set_fine(a-e,b-t,fx,fy);
-    }
+    if (Smooth::active())
+      screen.set_fine(a-e,b-t,fx,fy,plane,Smooth::prepared_plane_exact,Smooth::plane_camera16);
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];

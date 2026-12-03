@@ -259,6 +259,9 @@ public:
     if(ff_render::ScopedRenderTarget::nativeOwns(render_view()) && set_exact()) return;
     set_fine(refx,refy,fx,fy);
   }
+  void set_fine(int refx,int refy,int fx,int fy,int plane,
+                bool (*prepared_plane_exact)(int,long long&,long long&),
+                bool (*plane_camera16)(int,long long&,long long&));
   void set_fine_exact(int refx,int refy,int fx,int fy,int64_t fx16,int64_t fy16);
   void set_fine_wrapped(int refx,int refy,int fx,int fy,long long dx,long long dy,
                         int& x,int& y,int xsize,int ysize,int (*pixels_per_unit)());
