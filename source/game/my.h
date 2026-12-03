@@ -405,6 +405,7 @@ public Sound
    void set_vy(int _vy) {vy=_vy;}
    User *get_user(void) {return myuser;}
    void go(void);
+   bool can_predict_visual();
    bool predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading);
    int visual_phase(void);
    int is_alive(void) {return myuser->is_alive();}

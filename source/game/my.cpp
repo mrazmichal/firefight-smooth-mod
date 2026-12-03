@@ -1148,11 +1148,15 @@ struct VisualMotion : public Move
 };
 }
 
+bool Myship::can_predict_visual()
+{
+  return (mode==USER||mode==TURBO)&&!shake_time&&is_alive()&&id==NoNet::get_this_id();
+}
+
 bool Myship::predict_visual(long long &px,long long &py,long long &cx,long long &cy,int &heading)
 {
   const int device=SysSet::get(SysSet::INPUT_DEVICE);
-  if ((mode!=USER&&mode!=TURBO)||shake_time||!is_alive()||
-      id!=NoNet::get_this_id()||(device!=0&&device!=1))
+  if (!can_predict_visual()||(device!=0&&device!=1))
     return false;
   VisualMotion m(*this,*this);
   const int turbo=!!SysSet::get(SysSet::AUTORUN)!=

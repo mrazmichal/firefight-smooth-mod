@@ -774,7 +774,10 @@ int main()
         for(std::int64_t drift : {-65537LL,-1LL,0LL,1LL,65537LL})
           for(int sample=0;sample<=16;++sample) {
             const double f=sample/16.0;
-            const auto v=ff_render::prediction_axis(ship,ship-offset,ship+step,ship+step-offset-drift,f);
+            const auto ship_endpoint=ff_render::linear_prediction_endpoint(ship-step,ship);
+            const auto camera_endpoint=ff_render::linear_prediction_endpoint(
+              ship-offset-step+drift,ship-offset);
+            const auto v=ff_render::prediction_axis(ship,ship-offset,ship_endpoint,camera_endpoint,f);
             const auto expected=offset+static_cast<std::int64_t>(drift*f);
             if(v.ship-v.camera!=expected || v.ship!=ship+static_cast<std::int64_t>(step*f)) return 231;
             for(int scale : {1,2,4,8}) {

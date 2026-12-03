@@ -40,6 +40,8 @@ enum {TABLE_SIZE=2048};  // a power of two, over View::max_objects twice
 struct Step
 {
   int frame;            // KbdStat::local_frame() of that step, -1 when empty
+  Myship *linear_ship;  // eligible local ship for this confirmed tick
+  double linear_time;
   Spot camera[IDS];
   int camera_set[IDS];
   Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
@@ -67,14 +69,14 @@ unsigned long frame_trace_seq=0;
 unsigned frame_trace_ticks=0;
 double frame_trace_step=0,frame_trace_prev=0,frame_trace_interval=0;
 double frame_trace_convert=0,frame_trace_present=0;
-// Desktop prediction is an experimental explicit opt-in. Web remains gated
-// until browser validation; per-frame eligibility and fallback are unchanged.
+// Active, input-based prediction remains a desktop opt-in.
 #ifdef __EMSCRIPTEN__
 constexpr bool validated_prediction=false;
 #else
 constexpr bool validated_prediction=true;
 #endif
 bool prediction_requested=false;
+bool linear_prediction=false;
 int forecast_heading=-1;
 bool prediction_stats=false;
 // Diagnostic sample survives frame end, but never a mission/restart boundary.
@@ -124,6 +126,7 @@ unsigned slot_of(Visible *v)
 void clear_step(Step &s)
 {
   s.frame=-1;
+  s.linear_ship=nullptr;
   for (int i=0;i<IDS;i++)
     s.camera_set[i]=s.ship_set[i]=0;
   for (int i=0;i<TABLE_SIZE;i++)
@@ -255,6 +258,7 @@ void Smooth::mission_end(void)
   frames_after_step=frames_between=0;
   restart_visual();
   prediction_requested=false;
+  linear_prediction=false;
   prediction_stats=false;
   frame_trace=false;
   in_main_loop=0;
@@ -282,8 +286,11 @@ void Smooth::mission_start(void)
   frame_trace_step=frame_trace_prev=frame_trace_interval=0;
   const auto prediction=RendererConfig::prediction(Cmd_line::get_int("presentation",0),
     smooth_mode,validated_prediction,Comm::headless);
-  prediction_requested=prediction==RendererConfig::Prediction::enabled;
-  if(prediction_requested) {
+  linear_prediction=prediction==RendererConfig::Prediction::linear;
+  prediction_requested=linear_prediction || prediction==RendererConfig::Prediction::enabled;
+  if(linear_prediction)
+    MESSAGE("prediction enabled: linear extrapolation");
+  else if(prediction_requested) {
 #ifdef FF_PREDICTION_VALIDATION
     MESSAGE("prediction enabled: experimental desktop validation mode");
 #else
@@ -340,6 +347,15 @@ void Smooth::tick_done(void)
     }
     s.camera[ID]=c;
     s.camera_set[ID]=1;
+  }
+  if(linear_prediction && !Game::get_paused() && !Menu::in_use() && SDL_GetKeyboardFocus() &&
+     !Fade::in_use() && !gamemanager->get_restart()) {
+    const int id=NoNet::get_this_id();
+    Myship *ship=id>=0 && id<IDS && s.ship_set[id] ? NoNet::get_ship(id) : nullptr;
+    if(ship && ship->can_predict_visual() && !Fade::in_use(id)) {
+      s.linear_ship=ship;
+      s.linear_time=now_seconds();
+    }
   }
   if(prediction_stats && forecast_sample.frame>=0 && frame!=forecast_sample.frame) {
     const auto sample=forecast_sample;
@@ -431,6 +447,10 @@ void Smooth::begin_frame(int after_step)
     return;
   }
   int frame=KbdStat::local_frame();
+  if(linear_prediction && (Game::get_paused() || Menu::in_use() || !SDL_GetKeyboardFocus())) {
+    steps[0].linear_ship=nullptr;
+    steps[1].linear_ship=nullptr;
+  }
   if (forecast_sample.frame>=0 &&
       (forecast_sample.frame!=frame ||
        Game::get_paused() || Menu::in_use() || !SDL_GetKeyboardFocus() ||
@@ -516,17 +536,29 @@ void Smooth::begin_frame(int after_step)
         policy.paused=Game::get_paused()!=0;
         policy.menu=Menu::in_use()!=0;
         policy.transitioning=Fade::in_use()!=0 || Fade::in_use(id)!=0 || gamemanager->get_restart()!=0;
-        policy.supported_motion=ff_render::prediction_input_supported(
-          SysSet::get(SysSet::INPUT_DEVICE),KbdStat::prediction_input_ignored(),NetMsg::in_use()!=0);
-        // predict_visual additionally checks ship mode, life and shake.
         policy.elapsed=last_frame-tick_time;
         policy.tick_duration=tick_seconds();
+        // A hidden window can resume without drawing an unfocused frame.
+        policy.supported_motion=linear_prediction
+          ? n.linear_ship==ship && o.linear_ship==ship && ship->can_predict_visual() &&
+            last_frame-o.linear_time<=2*policy.tick_duration
+          : ff_render::prediction_input_supported(
+              SysSet::get(SysSet::INPUT_DEVICE),KbdStat::prediction_input_ignored(),NetMsg::in_use()!=0);
         if(ff_render::prediction_allowed(policy)) {
           Spot target, camera;
-          int heading;
-          const bool predicted=Cmd_line::get_int("prediction_state_check",0)==1
-            ? Game::checked_prediction(*ship,target.x,target.y,camera.x,camera.y,heading)
-            : ship->predict_visual(target.x,target.y,camera.x,camera.y,heading);
+          int heading=ship->get_angle();
+          bool predicted=true;
+          if(linear_prediction) {
+            using ff_render::linear_prediction_endpoint;
+            target={linear_prediction_endpoint(o.ship[id].x,n.ship[id].x),
+                    linear_prediction_endpoint(o.ship[id].y,n.ship[id].y)};
+            camera={linear_prediction_endpoint(o.camera[id].x,n.camera[id].x),
+                    linear_prediction_endpoint(o.camera[id].y,n.camera[id].y)};
+          } else {
+            predicted=Cmd_line::get_int("prediction_state_check",0)==1
+              ? Game::checked_prediction(*ship,target.x,target.y,camera.x,camera.y,heading)
+              : ship->predict_visual(target.x,target.y,camera.x,camera.y,heading);
+          }
           if(predicted) {
             // Reject discontinuities in both the confirmed and forecast endpoints.
             const long long delta[]={
@@ -544,7 +576,8 @@ void Smooth::begin_frame(int after_step)
               const auto y=ff_render::prediction_axis(n.ship[id].y,n.camera[id].y,target.y,camera.y,f);
               ship_fine={x.ship,y.ship};
               c={x.camera,y.camera};
-              forecast_heading=ff_render::prediction_heading(ship->get_angle(),heading,Mp::TURNQUALITY,f);
+              if(!linear_prediction)
+                forecast_heading=ff_render::prediction_heading(ship->get_angle(),heading,Mp::TURNQUALITY,f);
               if(prediction_stats)
                 forecast_sample=ForecastSample{frame,id,ship,target,camera,heading,f};
             }

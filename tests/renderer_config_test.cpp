@@ -22,8 +22,9 @@ int main() {
   for(int mode=-1;mode<=3;++mode) for(int smooth=0;smooth<=2;++smooth)
     for(bool validated : {false,true}) for(bool headless : {false,true}) {
       const auto actual=prediction(mode,smooth,validated,headless);
-      const auto expected=mode!=2?Prediction::interpolation:
+      const auto expected=(mode!=1&&mode!=2)?Prediction::interpolation:
         (smooth!=2||headless)?Prediction::incompatible:
+        mode==1?Prediction::linear:
         validated?Prediction::enabled:Prediction::pending_validation;
       if(actual!=expected) return 18;
     }

@@ -37,8 +37,9 @@ Use `?unlock_missions=1` to select any single-player campaign mission for the cu
 | `fullscreen=1` | Desktop full screen. Use `[Mods] fullscreen=0` in settings.ini for windowed startup; `--fullscreen` requests full screen. |
 | `gpu_atlas=1` | Optional experimental GPU sprite atlas; requires strict GPU. |
 | `gpu_batch=1` | Optional GPU sprite batching; requires `gpu_atlas=1`. |
+| `presentation=0` | Interpolate between confirmed simulation ticks with `smooth=2`. This is the default and the fallback for demos and multiplayer. |
 | `presentation=1` | Experimental linear extrapolation of the local ship and camera, up to one tick ahead, with `smooth=2`. Available on desktop and web (`?presentation=1`) in graphical single-player. |
-| `presentation=2` | Experimental local input-based prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the default and the fallback for unsupported modes, including demos and multiplayer. Input-based prediction remains gated on web. |
+| `presentation=2` | Experimental local input-based prediction opt-in on desktop (`smooth=2 presentation=2`); requires graphical output. Interpolation remains the fallback for unsupported modes, including demos and multiplayer. Input-based prediction remains gated on web. |
 
 The saved renderer preference is `[Mods] renderer=cpu`, `gpu` or `auto` in settings.ini; an explicit renderer switch overrides it. Smooth and widescreen also have saved `[Mods]` preferences. For example, on desktop:
 

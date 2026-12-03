@@ -19,10 +19,11 @@ inline Mode parse(const char* value) {
 }
 // Presentation is independent of renderer selection. The existing smooth
 // setting remains authoritative; prediction requires explicit opt-in.
-enum class Prediction { interpolation, pending_validation, enabled, incompatible };
+enum class Prediction { interpolation, linear, pending_validation, enabled, incompatible };
 inline Prediction prediction(int presentation,int smooth,bool validated,bool headless=false) {
-  if(presentation!=2) return Prediction::interpolation;
+  if(presentation!=1 && presentation!=2) return Prediction::interpolation;
   if(smooth!=2 || headless) return Prediction::incompatible;
+  if(presentation==1) return Prediction::linear;
   return validated?Prediction::enabled:Prediction::pending_validation;
 }
 enum class Backend { cpu, parity, native, invalid };

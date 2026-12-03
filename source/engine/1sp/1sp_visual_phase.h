@@ -183,6 +183,9 @@ inline int prediction_sprite_phase(int heading,int first,int dirs,int period) {
   return first+int((std::int64_t(a)*((std::int64_t(dirs)<<16)/period))>>16);
 }
 struct PredictionAxis { std::int64_t ship,camera; };
+inline std::int64_t linear_prediction_endpoint(std::int64_t previous,std::int64_t current) {
+  return current+(current-previous);
+}
 inline PredictionAxis prediction_axis(std::int64_t ship,std::int64_t camera,
                                       std::int64_t target_ship,std::int64_t target_camera,double fraction) {
   const auto pos=prediction_position(ship,target_ship,fraction);
