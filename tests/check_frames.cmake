@@ -1,7 +1,7 @@
 # Runs the game headless and compares the frames it saves with golden hashes.
 #
 #   cmake [-DEMULATOR=<node>] -DFIREFIGHT=<exe> -DDATA=<dir> -DPREF=<dir> -DEXPECTED=<file>
-#         -DARGS="<options>" -P check_frames.cmake
+#         [-DINPUT=<script>] -DARGS="<options>" -P check_frames.cmake
 #
 # EXPECTED holds one "<sha256>  <frame file>" line per frame (the format of `sha256sum`). The
 # frames are written by --shot-every into PREF, which is emptied first. EMULATOR runs the
@@ -9,6 +9,9 @@
 
 file(REMOVE_RECURSE "${PREF}")
 separate_arguments(args NATIVE_COMMAND "${ARGS}")
+if(DEFINED INPUT)
+  list(APPEND args --input "${INPUT}")
+endif()
 execute_process(
   COMMAND ${EMULATOR} "${FIREFIGHT}" --data "${DATA}" --pref "${PREF}" --headless --fast ${args}
   RESULT_VARIABLE result

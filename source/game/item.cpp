@@ -229,7 +229,7 @@ void RButtItem::draw(Screen& screen,int x,int y,int active)
   for (int i=0;i<size;i++)
   {
     char label[1024];
-    strcpy(label,label);
+    strcpy(label,text[i]);
     label[0]=i==status?'\xc8':'\xc9';
     char temp[3];
     for (int j=0;j<2;j++)
