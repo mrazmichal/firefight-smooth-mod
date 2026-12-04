@@ -2,7 +2,7 @@
 // original game (game_main in game.cpp, formerly WinMain).
 //
 //   firefight [--data <dir>] [--pref <dir>] [--music <dir>] [--headless] [--sound]
-//             [--quit-after <s>] [--fullscreen] [--stretch] [--shots <s>] [--fast]
+//             [--quit-after <s>] [--shots <s>] [--fast]
 //             [--shot-every <n>] [--quit-frames <n>] [--demo <name>] [--input <file>]
 //             [--host <players> | --join <address>] [--port <port>] [--relay <relay>]
 //             [--code <code>] [switch ...]
@@ -18,8 +18,6 @@
 //   --sound           with --headless, keep the sound (drop sos_none=1); for tests with SDL's
 //                     dummy or disk audio driver
 //   --quit-after <s>  act as if the window were closed after s seconds (quit_after=<ms>)
-//   --fullscreen      desktop full screen (fullscreen=1)
-//   --stretch         show the 640x400 picture at 4:3 like a CRT (stretch=1); default: square pixels
 //   --shots <s>       save the displayed frame every s seconds as frame_NNNN.bmp in the
 //                     preferences directory (shots=<ms>)
 //   --fast            no clock: one simulation step per frame, as fast as possible (fast=1)
@@ -188,10 +186,6 @@ int main(int argc, char *argv[])
       line += " net_relay=" + std::string(argv[++i]);
     else if (arg == "--code" && i + 1 < argc)
       line += " net_code=" + std::string(argv[++i]);
-    else if (arg == "--fullscreen")
-      line += " fullscreen=1";
-    else if (arg == "--stretch")
-      line += " stretch=1";
     else
       line += " " + arg;
   }

@@ -1,5 +1,6 @@
 #include "1ee_hdrs.h"
 #include <SDL.h>
+#include "1ee_mouse_geometry.h"
 
 //----------------------------------------------------------------------------
 // Mouse buttons
@@ -157,15 +158,9 @@ void Mouse::goto_xy(int x, int y)
   if (clip_rect)
   {
     if (screen_sx)
-    {
-      x=((clip_rect->right-clip_rect->left)*x)/screen_sx;
-      x = x+clip_rect->left;
-    }
+      x=ff_input::window_pointer(x,clip_rect->left,clip_rect->right,screen_sx);
     if (screen_sy)
-    {
-      y=((clip_rect->bottom-clip_rect->top)*y)/screen_sy;
-      y = y+clip_rect->top;
-    }
+      y=ff_input::window_pointer(y,clip_rect->top,clip_rect->bottom,screen_sy);
   }
   // Port: was SetCursorPos, with the window's client area when there was no clip rectangle.
   pointer_x = x;
@@ -193,8 +188,12 @@ void Mouse::set_ex_param (RECT *rc, int sx, int sy)
     // same spot of it (the first time, in its centre).
     if (clip_rect&&(cr.right>cr.left)&&(cr.bottom>cr.top))
     {
-      pointer_x=rc->left+(pointer_x-cr.left)*(rc->right-rc->left)/(cr.right-cr.left);
-      pointer_y=rc->top+(pointer_y-cr.top)*(rc->bottom-rc->top)/(cr.bottom-cr.top);
+      pointer_x=ff_input::remap_pointer(pointer_x,cr.left,cr.right,rc->left,rc->right);
+      pointer_y=ff_input::remap_pointer(pointer_y,cr.top,cr.bottom,rc->top,rc->bottom);
+      // Queued input is still consumed by the normal tick path. Keep the
+      // previously consumed pointer in the same normalized position too.
+      last_x=ff_input::remap_pointer(last_x,cr.left,cr.right,rc->left,rc->right);
+      last_y=ff_input::remap_pointer(last_y,cr.top,cr.bottom,rc->top,rc->bottom);
     }
     else
     {
@@ -421,8 +420,8 @@ void Mouse::complete (void)
       my=last_y;
     // Port: SetCursorPos dropped here. In relative mode the pointer is already kept on the
     // picture (sdl_event); a visible system pointer in a window is left where it is.
-    mx=((mx-clip_rect->left)*screen_sx)/(clip_rect->right-clip_rect->left);
-    my=((my-clip_rect->top)*screen_sy)/(clip_rect->bottom-clip_rect->top);
+    mx=ff_input::logical_pointer(mx,clip_rect->left,clip_rect->right,screen_sx);
+    my=ff_input::logical_pointer(my,clip_rect->top,clip_rect->bottom,screen_sy);
   }
   else
   {
@@ -434,3 +433,12 @@ void Mouse::complete (void)
   st->y = (short)my;
 }
 //===========================================================================
+
+// Presentation reads the latest pointer, not the tick-assigned last_x/y.
+void Mouse::live_xy(int *x,int *y)
+{
+  *x=*y=0;
+  if (!clip_rect) return;
+  *x=ff_input::logical_pointer(pointer_x,clip_rect->left,clip_rect->right,screen_sx);
+  *y=ff_input::logical_pointer(pointer_y,clip_rect->top,clip_rect->bottom,screen_sy);
+}

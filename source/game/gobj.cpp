@@ -1147,6 +1147,7 @@ void LowColis::delete_cworld(int id)
   DBG_CHECK(mem_for_cworld[id]!=NULL);
   if (mem_for_cworld[id]!=NULL)
   {
+    cworld[id].invalidate_storage();
     Heap::free(mem_for_cworld[id],FILE_LINE);
     mem_for_cworld[id]=NULL;
     cm[id].free();
@@ -1615,7 +1616,6 @@ void Link::send_impulse(int lev_num)
 
 //KLASA RADAR
 NoQueue<Radar*> *Radar::dott;
-unsigned char Radar::points[32];
 unsigned char Radar::queue[32];
 int     Radar::range;
 int     Radar::R;
@@ -1669,7 +1669,7 @@ void Radar::init(void)
   R=Mp::TURNQUALITY/Mysprites::radar_point.phases;
   ttime=time=last=0;
   range=Mp::RADARDISTANCE/Tools::max_radartools;
-  for(int i=0;i<32;i++) points[i]=queue[i]=0;
+  for(int i=0;i<32;i++) queue[i]=0;
   dott=NEW(NoQueue<Radar*>(70,"Radar Queue"),queue_mbn);
   memset((void*)cur_type,0,sizeof(int)*5);
   current=NULL;
@@ -1733,9 +1733,9 @@ void Radar::radar_log(void)
   }
 }
 
-void Radar::login(void)
+void Radar::login(unsigned char* points)
 {
-  int _id;
+  int _id=0;
   int t=Turn::get_dangle(x-X,y-Y)/R;
   if (NoNet::is_network_mode())
   {
@@ -1758,6 +1758,7 @@ void Radar::login(void)
 void Radar::login(Screen& screen)
 {
   int prc=life_percent();
+  Smooth::fine_at(screen,dynamic_cast<Visible*>(this),x,y);  // mods: smooth scrolling, on the target
   if (targeting)
   {
     if (prc>0)
@@ -1774,6 +1775,7 @@ void Radar::login(Screen& screen)
   int t=Turn::get_dangle(x-X+dx,y-Y+dy)/R;
   int s=(Tools::max_radartools-1)-road/(2*range);
   if (s<0) s=0;
+  Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, on the ship
   screen.shape(X,Y,Mysprites::radar_target,t,Spr::with_tool,(void*)&Tools::radar_tool[s]);
 }
 
@@ -1840,17 +1842,35 @@ void Radar::compute(void)
   }
 }
 
+// Presentation scratch is rebuilt before every frame, including smooth=0.
+static unsigned char radar_visual_points[32];
+void Radar::restart_visual(void)
+{
+  // The queue and selected target borrow mission objects. In-place restart
+  // destroys those objects before the next simulation tick can clean them.
+  // Unlike clean(), this must not advance radar animation time.
+  dott->flush();
+  current=NULL;
+  for (int i=0;i<32;i++) radar_visual_points[i]=0;
+}
+
+void Radar::prepare_visual(void)
+{
+  for (int i=0;i<32;i++) radar_visual_points[i]=0;
+  for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
+    if (temp) (*temp)->login(radar_visual_points);
+}
+
 void Radar::draw(Screen& screen)
 {
-  for (Radar** temp=dott->see_first();temp;temp=dott->see_next())
-    if (temp) (*temp)->login();
 
+  Smooth::fine_at(screen,Smooth::followed_ship(),X,Y);  // mods: smooth scrolling, the ring on the ship
   for (int i=0;i<32;i++)
   {
-    put(screen,i,points[i]);
-    points[i]=0;
+    put(screen,i,radar_visual_points[i]);
   }
   if (current)  current->login(screen);
+  screen.clear_fine();  // mods: smooth scrolling
 }
 
 void Radar::get_target(int* tx,int* ty)

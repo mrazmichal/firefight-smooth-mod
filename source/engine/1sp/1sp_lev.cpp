@@ -32,7 +32,7 @@ static char F_nlsprite[]  = "unable to access level sprite %d (check '*' flag)";
 static int now_building;
 #endif
 
-const int buffer_size=2048;
+const int buffer_size=65536;  // expanded presentation gathers
 static unsigned short buffer[buffer_size];
 static int    lsize;
 
@@ -677,8 +677,12 @@ void Level::build (int num, int l, int p)
 #endif
 }
 
-void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int oyes, int wide)
+void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int oyes, int wide, const int *lmin, int tall)
 {
+  // Expanded bounds are read-only: never invoke builders from a render gather.
+  if(wide<0 || tall<0 || wide>32767 || tall>32767 ||
+     ((wide || tall) && (byes || !oyes)))
+    FAILURE("invalid expanded render gather");
   int i,l,aplane,lminx,lminy,lmaxx,lmaxy;
   char *gplanes=gp;
 
@@ -707,11 +711,12 @@ void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int o
       p=(*(gplanes++))-'0';
       Reginfo *reginfo=plane[l][p].reginfo;
 
-      lminx=(int)(wx*plane[l][p].mulx)-wide;  // mods: was without -wide
-      lminy=(int)(wy*plane[l][p].muly);
+      lminx=(lmin?lmin[0]:(int)(wx*plane[l][p].mulx))-wide;  // mods: was without lmin, -wide
+      lminy=(lmin?lmin[1]:(int)(wy*plane[l][p].muly))-tall;          // mods: was without lmin
       lmaxx=lminx+wsx+2*wide;                 // mods: was lminx+wsx
-      lmaxy=lminy+wsy;
+      lmaxy=lminy+wsy+2*tall;
 
+      if(lsize>=buffer_size) FAILURE("level gather buffer exhausted");
       buf[aplane].object=&buffer[lsize];
       buf[aplane].orgx=(short)-lminx;
       buf[aplane].orgy=(short)-lminy;
@@ -755,6 +760,7 @@ void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int o
                 {
                   if (oyes)
                   {
+                    if(lsize>=buffer_size-1) FAILURE("level gather buffer exhausted");
                     buffer[lsize]=(unsigned short)i;
                     lsize++;
                   }
@@ -768,9 +774,9 @@ void Level::look_at (int wx, int wy, int wsx, int wsy, char *gp, int byes, int o
           }
         }
         msvc4_qsort(&buffer[olsize],lsize-olsize,sizeof(short),lgcompare);  // was qsort (compat/msvc4.h)
+      if(lsize>=buffer_size) FAILURE("level gather buffer exhausted");
       buffer[lsize] = 0;
       lsize++;
-      CHECK(lsize<buffer_size);
     }
   }
 }

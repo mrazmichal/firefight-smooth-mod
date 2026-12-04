@@ -33,9 +33,11 @@ add_library(cwengine STATIC
   engine/1mm/1mm.cpp
   engine/1rg/1rg.cpp
   engine/1sp/1sp_asm.cpp
+  engine/1sp/1sp_render.cpp
   engine/1sp/1sp_data.cpp
   engine/1sp/1sp_flic.cpp
   engine/1sp/1sp_font.cpp
+  engine/1sp/1sp_gl.cpp
   engine/1sp/1sp_ldsa.cpp
   engine/1sp/1sp_lev.cpp
   engine/1sp/1sp_lmai.cpp
@@ -104,6 +106,7 @@ add_library(firefight_game OBJECT
   game/pilots.cpp
   game/print.cpp
   game/queue.cpp
+  game/smooth.cpp
   game/stale.cpp
   game/stale_gen.cpp
   game/sysset.cpp
@@ -160,6 +163,8 @@ if(FF_BROWSER)
   find_program(FF_FILE_PACKAGER NAMES file_packager file_packager.bat
     PATHS "${EMSCRIPTEN_ROOT_PATH}/tools" NO_DEFAULT_PATH REQUIRED)
   file(GLOB_RECURSE FF_DATA_FILES "${FF_DATA_DIR}/*")
+  option(FF_REUSE_WEB_ASSETS "Reuse CI-validated cached browser assets (Release only)" OFF)
+  if(NOT FF_REUSE_WEB_ASSETS)
   add_custom_command(OUTPUT "${FF_WEB_DIR}/firefight.data" "${FF_WEB_DIR}/firefight-data.js"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${FF_WEB_DIR}"
     COMMAND "${FF_FILE_PACKAGER}" "${FF_WEB_DIR}/firefight.data"
@@ -168,6 +173,7 @@ if(FF_BROWSER)
     COMMENT "Packaging data/ for the browser"
     VERBATIM)
   add_custom_target(web_data ALL DEPENDS "${FF_WEB_DIR}/firefight.data")
+  endif()
 
   # About 104 kbit/s at quality 3: 27 MB for the 35 minutes, instead of 232 MB of FLAC.
   find_program(FF_OGGENC oggenc)
@@ -178,18 +184,34 @@ if(FF_BROWSER)
     foreach(flac IN LISTS FF_FLAC_TRACKS)
       get_filename_component(track "${flac}" NAME_WE)
       set(ogg "${FF_WEB_DIR}/music/${track}.ogg")
+      if(NOT FF_REUSE_WEB_ASSETS)
       add_custom_command(OUTPUT "${ogg}"
         COMMAND "${FF_OGGENC}" -Q -q 3 -o "${ogg}" "${flac}"
         DEPENDS "${flac}"
         COMMENT "Encoding ${track} as Ogg Vorbis"
         VERBATIM)
+      endif()
       list(APPEND FF_WEB_MUSIC "${ogg}")
       list(APPEND FF_WEB_TRACKS "'${track}.ogg'")
     endforeach()
   else()
     message(WARNING "oggenc (vorbis-tools) not found: the browser build has no music")
   endif()
-  add_custom_target(web_music ALL DEPENDS ${FF_WEB_MUSIC})
+  if(NOT FF_REUSE_WEB_ASSETS)
+    add_custom_target(web_music ALL DEPENDS ${FF_WEB_MUSIC})
+  else()
+    foreach(asset IN ITEMS "${CMAKE_BINARY_DIR}/web/Release/firefight.data" "${CMAKE_BINARY_DIR}/web/Release/firefight-data.js")
+      if(NOT EXISTS "${asset}")
+        message(FATAL_ERROR "Missing cached web asset: ${asset}")
+      endif()
+    endforeach()
+    foreach(flac IN LISTS FF_FLAC_TRACKS)
+      get_filename_component(track "${flac}" NAME_WE)
+      if(NOT EXISTS "${CMAKE_BINARY_DIR}/web/Release/music/${track}.ogg")
+        message(FATAL_ERROR "Missing cached music: ${track}")
+      endif()
+    endforeach()
+  endif()
 
   # The data package's size, the sum of the files in data/. The page measures the download with it:
   # a server that compresses the package reports the compressed length, which the loader takes
@@ -205,6 +227,54 @@ if(FF_BROWSER)
   configure_file("${CMAKE_SOURCE_DIR}/web/index.html" "${CMAKE_CURRENT_BINARY_DIR}/index.html" @ONLY)
   file(GENERATE OUTPUT "${FF_WEB_DIR}/index.html" INPUT "${CMAKE_CURRENT_BINARY_DIR}/index.html")
   return()
+endif()
+
+# GPU sprite decoder: independent of GL context, including Node/WASM.
+
+add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
+target_include_directories(gpu_rle_test PRIVATE engine/1sp)
+ff_modern_options(gpu_rle_test)
+add_test(NAME gpu_rle COMMAND gpu_rle_test)
+add_executable(flic_decode_test ${CMAKE_SOURCE_DIR}/tests/flic_decode_test.cpp)
+target_include_directories(flic_decode_test PRIVATE engine/1sp)
+ff_modern_options(flic_decode_test)
+add_test(NAME flic_decode COMMAND flic_decode_test)
+add_executable(gpu_geometry_test ${CMAKE_SOURCE_DIR}/tests/gpu_geometry_test.cpp)
+target_include_directories(gpu_geometry_test PRIVATE engine/1sp)
+ff_modern_options(gpu_geometry_test)
+add_test(NAME gpu_geometry COMMAND gpu_geometry_test)
+add_executable(gpu_cache_test ${CMAKE_SOURCE_DIR}/tests/gpu_cache_test.cpp)
+target_include_directories(gpu_cache_test PRIVATE engine/1sp)
+ff_modern_options(gpu_cache_test)
+add_test(NAME gpu_cache COMMAND gpu_cache_test)
+
+# Read-only keyboard snapshot: no display server or game assets required.
+if(NOT EMSCRIPTEN)
+  add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp
+    engine/1sp/1sp_gpu_test_stamp.cpp)
+  target_link_libraries(keyboard_live_test PRIVATE cwengine)
+  ff_legacy_options(keyboard_live_test)
+  add_test(NAME keyboard_live COMMAND keyboard_live_test)
+  set_tests_properties(keyboard_live PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy" TIMEOUT 15)
+endif()
+
+# Real GL context required. Opt-in so existing headless CI remains unchanged.
+option(FF_GPU_GL_TEST "Build and register strict desktop GPU integration test" OFF)
+if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
+  add_executable(gpu_gl_test ${CMAKE_SOURCE_DIR}/tests/gpu_gl_test.cpp engine/1sp/1sp_gl.cpp engine/1sp/1sp_gpu_test_stamp.cpp)
+  target_include_directories(gpu_gl_test PRIVATE engine/1sp)
+  target_link_libraries(gpu_gl_test PRIVATE cwengine ff::sdl2)
+  ff_modern_options(gpu_gl_test)
+  option(FF_GPU_GL_REQUIRE_HARDWARE "Reject known software GL renderers in strict tests" OFF)
+  set(ff_gpu_hardware_arg)
+  if(FF_GPU_GL_REQUIRE_HARDWARE)
+    set(ff_gpu_hardware_arg --require-hardware)
+  endif()
+  add_test(NAME gpu_gl COMMAND gpu_gl_test ${ff_gpu_hardware_arg})
+  option(FF_GPU_GLES_TEST "Register strict native GLES 3.0 integration test" OFF)
+  if(FF_GPU_GLES_TEST)
+    add_test(NAME gpu_gl_es COMMAND gpu_gl_test --gles ${ff_gpu_hardware_arg})
+  endif()
 endif()
 
 # Tests that run the game from a script (tests/check_*.cmake) start it through EMULATOR: Node.js
@@ -230,11 +300,12 @@ endif()
 # missing sprite caches in data/ (git-ignored). The log is echoed to stderr, where the test
 # requires the loaded sprite totals, the demo's interactive section and a clean finish.
 add_test(NAME headless_run
-  COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/pref"
+  COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+    "-DEXPECTED_LOG=99 sprites, 2510 phases.*INTERACTIVE section entered.*quit time reached.*heap ok.*Program status:  completed successfully" "-DUNEXPECTED_LOG=execution failed"
+    -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+    $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/pref"
           --headless --quit-after 30)
 set_tests_properties(headless_run PROPERTIES
-  PASS_REGULAR_EXPRESSION "99 sprites, 2510 phases.*INTERACTIVE section entered.*quit time reached.*heap ok.*Program status:  completed successfully"
-  FAIL_REGULAR_EXPRESSION "execution failed"
   TIMEOUT 300)
 
 # Phase 3 rendering check: in fast mode (one simulation step per frame) every 20th frame of the
@@ -276,11 +347,12 @@ add_test(NAME crt_vectors
 # early (game.cpp, Game::go).
 foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4C)
   add_test(NAME demo_${demo}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/demo_${demo}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/demo_${demo}"
             --headless --fast --demo ${demo})
   set_tests_properties(demo_${demo} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 
@@ -293,11 +365,29 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
     set(demo "!${FF_TEST_DEMOS}/${name}.rec")
   endif()
   add_test(NAME wide_${name}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/wide_${name}"
             --headless --fast --demo "${demo}" widescreen=1200)
   set_tests_properties(wide_${name} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
+    TIMEOUT 900)
+endforeach()
+
+# Mods: scale. Drawing at 3 times 640x400 with the fine positions (and the widescreen strips)
+# must not touch the simulation either.
+foreach(demo IN ITEMS level1 level4C !net3 !green3)
+  string(REPLACE "!" "" name ${demo})
+  if(demo MATCHES "^!")
+    set(demo "!${FF_TEST_DEMOS}/${name}.rec")
+  endif()
+  add_test(NAME scale3_${name}
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/scale3_${name}"
+            --headless --fast --demo "${demo}" scale=3 smooth=1 widescreen=1200)
+  set_tests_properties(scale3_${name} PROPERTIES
     TIMEOUT 300)
 endforeach()
 
@@ -306,11 +396,12 @@ endforeach()
 # replay in sync to the end on every platform, the cross-platform determinism gate.
 foreach(demo IN ITEMS gray1 net3 green3 gray2)
   add_test(NAME golden_${demo}
-    COMMAND firefight --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/golden_${demo}"
+    COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+      "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+      -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+      $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/golden_${demo}"
             --headless --fast --demo "!${FF_TEST_DEMOS}/${demo}.rec")
   set_tests_properties(golden_${demo} PROPERTIES
-    PASS_REGULAR_EXPRESSION "in sync to the end"
-    FAIL_REGULAR_EXPRESSION "without object_deleted"
     TIMEOUT 300)
 endforeach()
 

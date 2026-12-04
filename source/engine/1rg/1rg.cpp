@@ -563,7 +563,7 @@ char *Cmd_line::get_string(char *label, char *def)
             ptr++;
         }
       }
-      if (strnicmp(label, label_start, label_len)==0)
+      if (label_len==llen && strnicmp(label, label_start, label_len)==0)
       {
         if (value_len)
         {

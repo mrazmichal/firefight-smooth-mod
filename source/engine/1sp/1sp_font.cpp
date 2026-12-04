@@ -554,3 +554,26 @@ extern "C" void _font_put_char (void *font, int c, unsigned char *p, int llen, i
       if (mask&1)
         p[x]=ink;
 }
+
+// Mods: scale. The same glyph with every pixel a k*k block (Screen::k), for a scaled screen.
+extern "C" void _font_put_char_scaled (void *font, int c, unsigned char *p, int llen, int color, int k)
+{
+  const unsigned short *rows;
+  int height;
+  if (font==&font_hi)
+  {
+    rows=font_hi_rows[c&255];
+    height=8;
+  }
+  else
+  {
+    rows=font_lo_rows[c&255];
+    height=5;
+  }
+  unsigned char ink=(unsigned char)color;
+  for (int r=0; r<height; r++)
+    for (int j=0; j<k; j++, p+=llen)
+      for (unsigned mask=rows[r], x=0; mask!=0; mask>>=1, x+=k)
+        if (mask&1)
+          memset(p+x,ink,(size_t)k);
+}

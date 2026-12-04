@@ -34,9 +34,9 @@ endif()
 execute_process(
   ${relay_command}
   COMMAND "${FIREFIGHT}" ${common} --pref "${PREF}/host" --host 2 ${host_extra}
-          --input "${SCRIPTS}/net_host.txt"
+          --input "${SCRIPTS}/net_host.txt" ${HOST_ARGS}
   COMMAND "${FIREFIGHT}" ${common} --pref "${PREF}/client" --join ${JOIN}
-          --input "${SCRIPTS}/net_client.txt"
+          --input "${SCRIPTS}/net_client.txt" ${CLIENT_ARGS}
   RESULTS_VARIABLE results
   OUTPUT_VARIABLE output
   ERROR_VARIABLE output

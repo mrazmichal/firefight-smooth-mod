@@ -263,6 +263,7 @@ public:
   static int  press   (int code);
   static int  release (int code);
   static int  dblclk  (int code);
+  static void live_xy(int *x,int *y);
   static void get_xy  (int *x, int *y); 
 	static void goto_xy (int x, int y);
   static int  is_initialized(void);
@@ -386,6 +387,8 @@ public:
   static char *get_key_name(int code);
   static char *get_scan_name(unsigned char scan);
   static unsigned char get_scan(int code);
+  // Presentation-only snapshot; does not pump or consume input events.
+  static int live_scan(unsigned char scan,bool aliases=true);
   static char *get_struck_name(void);
   static unsigned char get_struck(void);
 };
@@ -427,6 +430,7 @@ public:
   static void reset_content(void);
   static int  set(int device, unsigned char scan, char *name, unsigned char parallel_scan=0);
   static int  is (int code);
+  static int live_is(int code);
   static int  struck (int code);
   static int  press  (int code);
   static int  release (int code);
@@ -619,6 +623,7 @@ public:
   // Port: run without the clock (--fast): one tick per read, as fast as possible, while the
   // game still counts 1/frequency seconds per tick.
   static int   untimed;
+  static int   queued (void) { return(queue_size-queue_free); }  // mods: smooth scrolling
   static int   dump;     // port: input_dump=1, see dump_state
 private:
   static int   queue_tail;

@@ -9,7 +9,7 @@ inline void *operator new(size_t)
 }
 #endif
 
-#define _INC_MATH
+#include <cmath>
 
 #include <first.h>
 #include <compat/win32.h>
@@ -58,6 +58,7 @@ extern GameManager *gamemanager;
 #include "my.h"
 #include "myweap.h"
 #include "neutral.h"
+#include "smooth.h"
 #include "alien.h"
 #include "alienwea.h"
 #include "resource.h"

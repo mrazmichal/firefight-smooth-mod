@@ -204,7 +204,22 @@ static inline int get_formated_text (char *&dst, char *&src, int &len, int &line
   return(1);
 }
 
-static inline int get_menu_text (char *&dst, char *&src, int &len, int &lines, int *&tnum)
+// Parsed labels are variable-length, so their following integer counts
+// need not be aligned. Preserve the packed format with byte copies.
+static inline int packed_text_count(const char *p)
+{
+  int count;
+  memcpy(&count,p,sizeof(count));
+  return count;
+}
+
+static inline void increment_packed_text_count(char *p)
+{
+  const int count=packed_text_count(p)+1;
+  memcpy(p,&count,sizeof(count));
+}
+
+static inline int get_menu_text (char *&dst, char *&src, int &len, int &lines, char *tnum)
 {
   int str_len;
   src++;
@@ -213,7 +228,7 @@ static inline int get_menu_text (char *&dst, char *&src, int &len, int &lines, i
   do
   {
     while (((*src==' ')||(*src=='\t'))&&(len>0)) {src++; len--;}
-    if (len==0) return (*tnum);
+    if (len==0) return packed_text_count(tnum);
     str_len=0;
     while ((*src!=';')&&(*src!='#')&&(*src!=CR)&&(*src!=LF)&&(*src!=0x1a)&&(len>0))
     {
@@ -230,7 +245,7 @@ static inline int get_menu_text (char *&dst, char *&src, int &len, int &lines, i
     dst++;
     if (str_len==0) return (1);
     *(dst++)=0;
-    (*tnum)++;
+    increment_packed_text_count(tnum);
     if (len==0) return (1);
   } while (skip_eoln(src,len,lines));
   return (1);
@@ -267,7 +282,7 @@ static inline void convert_texts(char *dst, char *src, int len, int &groups_num,
   int lines=1;
   char *dsts=dst;
   int ready=0;
-  int *tnum;
+  char *tnum;
   int area_cnt=0,section_cnt=0;
   int win_area_opened=0;
   int txt_area_opened=0;
@@ -362,10 +377,10 @@ static inline void convert_texts(char *dst, char *src, int len, int &groups_num,
         }
         else
         {
-          if ((tnum!=NULL)&&(*tnum))
+          if ((tnum!=NULL)&&packed_text_count(tnum))
           {
             groups_num++;
-            strings_num+=(*tnum);
+            strings_num+=packed_text_count(tnum);
           }
           if (len==0)
           {
@@ -376,8 +391,9 @@ static inline void convert_texts(char *dst, char *src, int len, int &groups_num,
             int labelline=lines;
             if (get_label(dst,src,len,lines))
             {
-              tnum=(int*)dst;
-              *tnum=0;
+              tnum=dst;
+              const int zero=0;
+              memcpy(tnum,&zero,sizeof(zero));
               dst+=sizeof(int);
               find_char(src,len,lines);
               if (((*src!='"')&&(*src!='{')&&(*src!=':')&&(*src!='=')) || (len==0))
@@ -397,13 +413,13 @@ static inline void convert_texts(char *dst, char *src, int len, int &groups_num,
         {
           if (get_text(dst,src,len)==0)
             FAILURE(E_syntax2,openline,lines);
-          (*tnum)++;
+          increment_packed_text_count(tnum);
         }
         else if (*src=='{') // jeśli to string w nawiasach
         {
           if (get_formated_text(dst,src,len,lines)==0)
             FAILURE(E_syntax2,openline,lines);
-          (*tnum)++;
+          increment_packed_text_count(tnum);
         }
         else if (*src==':') // etykieta zakończona dwukropkiem
         {
@@ -414,7 +430,7 @@ static inline void convert_texts(char *dst, char *src, int len, int &groups_num,
         {
           if (get_line_text(dst,src,len)==0)
             FAILURE(E_syntax,lines);
-          (*tnum)++;
+          increment_packed_text_count(tnum);
         }
       }
     }
@@ -910,7 +926,7 @@ void Text::endarea(void)
   if (arealen>0)
   {
     arealen--;
-    while ((areaid[arealen-1]!=area_char)&&arealen)
+    while (arealen && areaid[arealen-1]!=area_char)
       arealen--;
     areaid[arealen]=0;
   }

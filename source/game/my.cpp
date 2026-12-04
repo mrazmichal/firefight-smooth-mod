@@ -75,10 +75,16 @@ int DispInfo::number_sx(Sprite& spr,int number)
 void DispInfo::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  draw_panel(screen,true,true);
+}
+
+void DispInfo::draw_panel(Screen& screen,bool upper,bool lower)
+{
   int scr_orgx=screen.ox;
   int scr_orgy=screen.oy;
   screen.origin(-Op::DISPINFOORGX,-Op::DISPINFOORGY);
 
+  if (upper)
   {
     int totalx=Op::DISPINFOLIFEX;
     int totaly=Op::DISPINFOLIFEY;
@@ -105,6 +111,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
+  if (upper)
   {
     int weapx=Op::DISPINFOWEAPX;
     int weapy=Op::DISPINFOWEAPY;
@@ -132,7 +139,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
-  if (NoNet::is_network_mode())
+  if (lower && NoNet::is_network_mode())
   {
     int statx=Op::DISPINFOWEAPX;
     int staty=Mp::SY-Op::DISPINFOWEAPSY-Op::DISPINFOWEAPY;
@@ -186,6 +193,7 @@ void DispInfo::draw_object(Screen& screen,int plane)
     }
   }
 
+  if (upper)
   {
     int invx=Op::DISPINFOINVX;
     int invy=Op::DISPINFOINVY;
@@ -1151,6 +1159,12 @@ void Myship::update_position(void)
     }
   }
   world->update_my_xy(id,wx,wy,get_offset_x(),get_offset_y());
+  // Mods: smooth scrolling. The same camera with the fractions (the drawing only)
+  long long half_sx=(long long)(world->get_sx()>>1)<<16;
+  long long half_sy=(long long)(world->get_sy()>>1)<<16;
+  Smooth::set_camera(id,((long long)wx<<16)+fractx-half_sx+scrcatch->dx,
+                        ((long long)wy<<16)+fracty-half_sy+scrcatch->dy,
+                        get_fine_x(),get_fine_y());
 }
 
 void Myship::landing_service(void)
@@ -2658,8 +2672,15 @@ void Myship::draw_object(Screen& screen,int plane)
         screen.origin(orgx,orgy);
       }
     }
-    dispinfo->draw_object(screen,plane);
+    // Radar and aim markers belong to the world pass; ship panels do not.
+    dispinfo->draw_object(screen,9);
   }
+}
+
+void Myship::draw_hud(Screen& screen,bool upper)
+{
+  if(id==world->get_current_displayed())
+    dispinfo->draw_panel(screen,upper,!upper);
 }
 
 void Myship::draw_shadow(Screen& screen,int plane)

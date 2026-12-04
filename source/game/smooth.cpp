@@ -1,0 +1,672 @@
+// Mods: smooth scrolling (smooth.h). Code written for the port, 0BSD (LICENSE).
+// MSVC needs the CRT math declarations before the legacy headers define _INC_MATH.
+#ifdef _MSC_VER
+#include <math.h>
+#endif
+#include "headers.h"
+#include <SDL.h>
+#include <typeinfo>
+
+int Smooth::smooth_mode=Smooth::OFF;
+int Smooth::frame_active=0;
+int Smooth::in_main_loop=0;
+
+namespace {
+
+// Positions in 16.16 units, as Posit keeps them.
+const long long ONE=65536;
+const long long MAX_OBJECT_STEP=32*ONE;  // a longer step is a jump (teleport, wrap): no blend
+const long long MAX_CAMERA_STEP=64*ONE;
+const int IDS=NoNet::max_users+1;
+
+struct Spot
+{
+  long long x,y;
+};
+
+// What each drawn object's position was after a step, keyed by the object's address (and its
+// class: FastAlloc reuses addresses).
+struct Entry
+{
+  Visible *v;
+  const std::type_info *type;
+  Spot p;
+};
+
+enum {TABLE_SIZE=2048};  // a power of two, over View::max_objects twice
+
+struct Step
+{
+  int frame;            // KbdStat::local_frame() of that step, -1 when empty
+  Spot camera[IDS];
+  int camera_set[IDS];
+  Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
+  int ship_set[IDS];
+  Entry table[TABLE_SIZE];
+};
+
+Step steps[2];          // the last two steps, by frame parity
+Spot live_camera[IDS];
+Spot live_ship[IDS];
+int live_camera_frame[IDS];
+
+double tick_time=0;     // when the last step should have happened, seconds
+double last_frame=0;    // when the last frame started drawing
+double refresh_gap=1.0/60;
+int frames_after_step=0,frames_between=0;  // for the log
+
+// The frame being drawn
+double alpha=1;
+int blend=0;            // steps[prev] holds the step before the current one
+int cur_step=0,prev_step=1;
+Spot cam={0,0};         // the same, 16.16
+int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
+Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
+Spot ship_fine={0,0};
+
+// Frame-owned transforms, prepared once before any draw call.
+struct VisualEntry { Visible *v; int px,py; };
+VisualEntry visual[TABLE_SIZE];
+struct PlaneTransform { int origin[2]; int fx,fy; long long fx16,fy16; long long cam16x,cam16y; };
+PlaneTransform planes[9];
+void prepare_object(Visible *v);
+
+double now_seconds(void)
+{
+  return (double)SDL_GetPerformanceCounter()/(double)SDL_GetPerformanceFrequency();
+}
+
+double tick_seconds(void)
+{
+  int frequency=Eem::get_frequency();
+  if (frequency<=0)
+    frequency=30;
+  return (1000/frequency)/1000.0;  // the timer runs at whole milliseconds (Eem::init)
+}
+
+unsigned slot_of(Visible *v)
+{
+  uintptr_t a=(uintptr_t)v;
+  return (unsigned)((a>>4)^(a>>13))&(TABLE_SIZE-1);
+}
+
+void clear_step(Step &s)
+{
+  s.frame=-1;
+  for (int i=0;i<IDS;i++)
+    s.camera_set[i]=s.ship_set[i]=0;
+  for (int i=0;i<TABLE_SIZE;i++)
+    s.table[i].v=NULL;
+}
+
+Step *filling=NULL;
+
+void note_object(Visible *v)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    Entry &e=filling->table[i];
+    if (e.v==v)
+      return;  // already noted (an object can be in more than one plane)
+    if (e.v==NULL)
+    {
+      e.v=v;
+      e.type=&typeid(*v);
+      e.p.x=v->get_fine_x();
+      e.p.y=v->get_fine_y();
+      return;
+    }
+  }
+}
+
+const Entry *find_object(const Step &s,Visible *v)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    const Entry &e=s.table[i];
+    if (e.v==v)
+      return &e;
+    if (e.v==NULL)
+      return NULL;
+  }
+  return NULL;
+}
+
+long long floor_div(long long a,long long b)
+{
+  long long q=a/b;
+  if ((a%b!=0)&&((a<0)!=(b<0)))
+    q--;
+  return q;
+}
+
+int scale(void)  // pixels of the picture per unit: 2 at 640x400, 2K at K times that
+{
+  return Screen::convert(1,Spr::hires);
+}
+
+int to_pixels(long long fine)  // 16.16 units to whole pixels of the picture (floor)
+{
+  return (int)floor_div(fine*scale(),ONE);
+}
+
+int to_pixels_up(long long fine)  // the same, rounded up
+{
+  return -(int)floor_div(-fine*scale(),ONE);
+}
+
+int ifloor_d(double v) {return Smooth::ifloor(v);}
+int iceil_d(double v) {return -Smooth::ifloor(-v);}
+
+// Where an object at p (16.16) shows, in pixels from the picture's top left, for the drawing
+// camera cam. Every world object and the level planes with a multiplier of 1 use this one formula
+// (an object at a whole unit then sits exactly on the ground): floor((p - cam) * scale). A
+// standing object can instead keep to the ground's grid (floor(p*scale) - ceil(cam*scale)), so a
+// fraction left in its position doesn't make it shimmer against the ground while the view scrolls.
+int screen_pixels(long long p,long long c,int standing)
+{
+  if (standing)
+    return to_pixels(p)-to_pixels_up(c);
+  return to_pixels(p-c);
+}
+
+long long blended(long long prev,long long cur,long long max_step)
+{
+  long long d=cur-prev;
+  if (d>max_step||d<-max_step)
+    return cur;
+  return prev+(long long)Smooth::ifloor((double)d*alpha+0.5);
+}
+
+int is_screen_space(Visible *v)
+{
+  // Drawn at screen coordinates, not at the camera; the ones with a parallax shift themselves.
+  return dynamic_cast<Background*>(v)||dynamic_cast<Fog*>(v)||dynamic_cast<Cloud*>(v)||
+         dynamic_cast<Rain*>(v)||dynamic_cast<Snow*>(v)||dynamic_cast<Night*>(v)||
+         dynamic_cast<DispInfo*>(v)||dynamic_cast<Countdown*>(v);
+}
+
+}  // namespace
+
+void Smooth::init(void)
+{
+  static int done=0;
+  if (done)
+    return;
+  done=1;
+  // Keep fine positions while drawing the current tick. Replay tests can still request interpolation.
+  int req=(int)Cmd_line::get_int("smooth",FINE);
+  if (req<OFF) req=OFF;
+  if (req>FRAMES) req=FRAMES;
+  smooth_mode=req;
+  SDL_DisplayMode m;
+  if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
+    refresh_gap=1.0/m.refresh_rate;
+  SYSINFO("mods: smooth scrolling %s (display %.0f Hz)",
+          (req==FRAMES)?"with in-between frames":(req==FINE)?"fine positions only":"off",
+          1.0/refresh_gap);
+}
+
+void Smooth::mission_end(void)
+{
+  if (frames_after_step||frames_between)
+    MESSAGE("mods: smooth scrolling drew %d frames after a step and %d in between",
+            frames_after_step,frames_between);
+  frames_after_step=frames_between=0;
+  restart_visual();
+  in_main_loop=0;
+}
+
+void Smooth::restart_visual(void)
+{
+  clear_step(steps[0]);
+  clear_step(steps[1]);
+  for(int i=0;i<IDS;++i) live_camera_frame[i]=-1;
+  for(auto& entry:visual) entry.v=nullptr;
+  filling=nullptr;
+  end_frame();
+  tick_time=0;
+}
+
+void Smooth::mission_start(void)
+{
+  init();
+  restart_visual();
+  in_main_loop=0;
+}
+
+void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy)
+{
+  if (smooth_mode==OFF||id<0||id>=IDS)
+    return;
+  live_camera[id].x=fx;
+  live_camera[id].y=fy;
+  live_ship[id].x=sx;
+  live_ship[id].y=sy;
+  live_camera_frame[id]=KbdStat::local_frame();
+}
+
+void Smooth::tick_done(void)
+{
+  if (smooth_mode==OFF)
+    return;
+  int frame=KbdStat::local_frame();
+  Step &s=steps[frame&1];
+  clear_step(s);
+  s.frame=frame;
+  FOR_ALL_USERS(ID)
+  {
+    if (ID<0||ID>=IDS)
+      continue;
+    long long sx=(long long)world->get_x(ID)*ONE;
+    long long sy=(long long)world->get_y(ID)*ONE;
+    Spot c={sx,sy};
+    // The ship's camera, if it set one this step and it rounds to the simulation's camera
+    if (live_camera_frame[ID]==frame)
+    {
+      long long dx=floor_div(live_camera[ID].x,ONE)-world->get_x(ID);
+      long long dy=floor_div(live_camera[ID].y,ONE)-world->get_y(ID);
+      if (dx>=-2&&dx<=2&&dy>=-2&&dy<=2)
+      {
+        c=live_camera[ID];
+        s.ship[ID]=live_ship[ID];
+        s.ship_set[ID]=1;
+      }
+    }
+    s.camera[ID]=c;
+    s.camera_set[ID]=1;
+  }
+  filling=&s;
+  View::for_each(note_object);
+  filling=NULL;
+
+  double now=now_seconds();
+  double period=tick_seconds();
+  double t=tick_time+period;
+  if (t<now-period) t=now-period;
+  if (t>now) t=now;
+  tick_time=t;
+}
+
+int Smooth::frame_due(void)
+{
+  if (!in_main_loop||smooth_mode<FRAMES||Eem::untimed||Comm::headless)
+    return 0;
+  Comm::process_messages();  // input, and the timer's step if it is due
+  if (Eem::queued())
+    return 0;  // a step or input is waiting: read it first
+  unsigned to_tick=Timer::ms_to_next();
+  if (to_tick<2)
+    return 0;
+  // At most one frame a display refresh. With vsync the last present has already waited for it;
+  // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
+#ifdef FF_BROWSER
+  // The browser: the page's animation frame (browser_next_frame in present) sets the pace at the
+  // display's rate; SDL reports no refresh rate there, so a 1/60 s wait here capped it at ~60.
+  double wait=0;
+#else
+  double wait=refresh_gap*0.85-(now_seconds()-last_frame);
+#endif
+  if (wait>0)
+  {
+    unsigned ms=(unsigned)(wait*1000)+1;
+    if (ms+2>=to_tick)
+      return 0;  // the step comes first
+    SDL_Delay(ms);
+  }
+  return 1;
+}
+
+void Smooth::begin_frame(int after_step)
+{
+  if (after_step) frames_after_step++; else frames_between++;
+  last_frame=now_seconds();
+  end_frame();
+  if (smooth_mode==OFF)
+    return;
+  int frame=KbdStat::local_frame();
+  cur_step=frame&1;
+  prev_step=cur_step^1;
+  if (steps[cur_step].frame!=frame)
+    return;  // the step wasn't noted (a step outside Game::main_loop): draw as before
+  frame_active=1;
+  blend=(smooth_mode==FRAMES)&&!Eem::untimed&&!Comm::headless&&
+    (steps[prev_step].frame==frame-1);
+  if (blend)
+  {
+    alpha=(now_seconds()-tick_time)/tick_seconds();
+    if (alpha<0) alpha=0;
+    if (alpha>1) alpha=1;
+  }
+  int id=world->get_current_displayed();
+  sim_cam_x=world->get_x();
+  sim_cam_y=world->get_y();
+  Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
+  ship_v=NULL;
+  if ((id>=0)&&(id<IDS)&&steps[cur_step].camera_set[id])
+  {
+    const Step &n=steps[cur_step],&o=steps[prev_step];
+    c=n.camera[id];
+    int has_ship=n.ship_set[id];
+    Spot sh=n.ship[id];
+    if (blend&&o.camera_set[id]&&(!has_ship||o.ship_set[id]))
+    {
+      // The camera and the ship blend together or not at all (a jump of either: teleport,
+      // respawn, ScrCatch::reset), so the ship keeps its place on the screen.
+      long long d[4]={n.camera[id].x-o.camera[id].x,n.camera[id].y-o.camera[id].y,
+                      has_ship?n.ship[id].x-o.ship[id].x:0,has_ship?n.ship[id].y-o.ship[id].y:0};
+      int jump=0;
+      for (int i=0;i<4;i++)
+        if (d[i]>MAX_CAMERA_STEP||d[i]<-MAX_CAMERA_STEP)
+          jump=1;
+      if (!jump)
+      {
+        c.x=blended(o.camera[id].x,c.x,MAX_CAMERA_STEP);
+        c.y=blended(o.camera[id].y,c.y,MAX_CAMERA_STEP);
+        if (has_ship)
+        {
+          sh.x=blended(o.ship[id].x,sh.x,MAX_CAMERA_STEP);
+          sh.y=blended(o.ship[id].y,sh.y,MAX_CAMERA_STEP);
+        }
+      }
+    }
+    if (has_ship)
+    {
+      Myship *ship=NoNet::get_ship(id);
+      ship_v=ship?(Visible*)ship:NULL;
+      ship_fine=sh;
+    }
+  }
+  cam=c;
+  for (int i=0;i<TABLE_SIZE;i++) visual[i].v=NULL;
+  View::for_each(prepare_object);
+  Level &level=world->get_level();
+  for (int i=1;i<9;i++) {
+    const auto& plane=level.plane[gamemanager->get_sublevel()][i];
+    auto& p=planes[i];
+    plane_origin(plane.mulx,plane.muly,p.origin,p.fx,p.fy);
+    const int s=scale();
+    Screen::prepare_plane_exact(cam.x,cam.y,s,plane.mulx,plane.muly,p.origin,
+                                p.fx16,p.fy16,p.cam16x,p.cam16y);
+  }
+}
+
+double Smooth::weather_fraction(void)
+{
+  return frame_active&&blend?alpha:1.0;
+}
+
+void Smooth::end_frame(void)
+{
+  frame_active=0;
+  ship_v=nullptr;
+  ship_fine={0,0};
+  cam={0,0};
+  blend=0;
+  alpha=1;
+}
+
+// The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
+// position model wants it (screen_pixels); View::run's origin is the simulation's camera.
+static void resolve_object_position(Visible *v,long long &x,long long &y,int &standing)
+{
+  x=v->get_fine_x();
+  y=v->get_fine_y();
+  standing=0;
+  if (v==ship_v)
+  {
+    x=ship_fine.x;
+    y=ship_fine.y;
+  }
+  else
+  {
+    const Entry *e=find_object(steps[prev_step],v);
+    if (e&&((e->type!=&typeid(*v))||(steps[prev_step].frame!=steps[cur_step].frame-1)))
+      e=NULL;
+    if (e&&(e->p.x==x)&&(e->p.y==y))
+      standing=1;
+    else if (e&&blend)
+    {
+      x=blended(e->p.x,x,MAX_OBJECT_STEP);
+      y=blended(e->p.y,y,MAX_OBJECT_STEP);
+    }
+  }
+}
+
+bool Smooth::visual_position(Visible *v,long long &x,long long &y,
+                             long long &cx,long long &cy)
+{
+  if (!frame_active||!v||is_screen_space(v))
+    return false;
+  int standing;
+  resolve_object_position(v,x,y,standing);
+  cx=cam.x;
+  cy=cam.y;
+  return true;
+}
+
+static void calculate_object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  long long x,y;
+  int standing;
+  resolve_object_position(v,x,y,standing);
+  int s=scale();
+  fx=screen_pixels(x,cam.x,standing)-s*(ax-sim_cam_x);
+  fy=screen_pixels(y,cam.y,standing)-s*(ay-sim_cam_y);
+}
+
+namespace {
+void prepare_object(Visible *v)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    VisualEntry &e=visual[i];
+    if (e.v==v) return;
+    if (!e.v)
+    {
+      calculate_object_shift(v,0,0,e.px,e.py);
+      e.v=v;
+      return;
+    }
+  }
+}
+}
+
+static void object_shift(Visible *v,int ax,int ay,int &fx,int &fy)
+{
+  unsigned i=slot_of(v);
+  for (int n=0;n<TABLE_SIZE;n++,i=(i+1)&(TABLE_SIZE-1))
+  {
+    const VisualEntry &e=visual[i];
+    if (e.v==v)
+    {
+      fx=e.px-scale()*ax;
+      fy=e.py-scale()*ay;
+      return;
+    }
+    if (!e.v) break;
+  }
+  // Radar targets can be outside the view list. Retain the same visual model.
+  calculate_object_shift(v,ax,ay,fx,fy);
+}
+
+void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
+{
+  if (!frame_active)
+    return;
+  if ((plane>=9)||is_screen_space(v))  // plane 9: the radar, the mouse spot and the panel
+  {
+    screen.clear_fine();
+    return;
+  }
+  int fx,fy;
+  const int ax=v->get_x(),ay=v->get_y();
+  object_shift(v,ax,ay,fx,fy);
+  // Preserve the original integer shift for all legacy paths. The exact
+  // shift is relative to the same simulation camera and object anchor.
+  screen.set_fine_object(refx,refy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      return visual_position(v,x,y,cx,cy);
+    });
+}
+
+void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
+{
+  if (!frame_active||!v)
+    return;
+  int fx,fy;
+  object_shift(v,ax,ay,fx,fy);
+  // Scene targets: the same exact shift and ground-lock rounding as view_object, so the radar
+  // follows its ship or target in whole drawable pixels like everything else.
+  screen.set_fine_object(screen.ox,screen.oy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      return visual_position(v,x,y,cx,cy);
+    });
+}
+
+Visible *Smooth::followed_ship(void)
+{
+  return frame_active?ship_v:NULL;
+}
+
+// Plane units for the top left corner and the shift in pixels, for a plane with the multiplier
+// (mulx, muly): the tiles (whole units) then show at floor((t - mul*cam) * scale), which at a
+// multiplier of 1 is exactly where screen_pixels puts objects.
+static int plane_pixels(float mul,long long c)
+{
+  if (mul==1.0f)
+    return to_pixels_up(c);
+  return Screen::plane_camera_pixels(c,scale(),mul);
+}
+
+void Smooth::plane_origin(float mulx,float muly,int *lmin,int &fx,int &fy)
+{
+  int s=scale();
+  int px=plane_pixels(mulx,cam.x);
+  int py=plane_pixels(muly,cam.y);
+  lmin[0]=(int)floor_div(px,s);
+  lmin[1]=(int)floor_div(py,s);
+  fx=s*lmin[0]-px;
+  fy=s*lmin[1]-py;
+}
+
+void Smooth::prepared_plane(int plane,int *lmin,int &fx,int &fy)
+{
+  const PlaneTransform &p=planes[plane];
+  lmin[0]=p.origin[0]; lmin[1]=p.origin[1];
+  fx=p.fx; fy=p.fy;
+}
+
+bool Smooth::prepared_plane_exact(int plane,long long &fx16,long long &fy16)
+{
+  if(!frame_active||plane<1||plane>=9) return false;
+  fx16=planes[plane].fx16; fy16=planes[plane].fy16;
+  return true;
+}
+
+bool Smooth::plane_camera16(int plane,long long &x16,long long &y16)
+{
+  if(!frame_active||plane<1||plane>=9) return false;
+  x16=planes[plane].cam16x; y16=planes[plane].cam16y;
+  return true;
+}
+
+int Smooth::parallax_fine(double mul,int w,int vertical)
+{
+  if (!frame_active)
+    return 0;
+  return -(plane_pixels((float)mul,vertical?cam.y:cam.x)-scale()*w);
+}
+
+double Smooth::parallax_delta(double mul,int w,int vertical)
+{
+  if (!frame_active)
+    return 0;
+  const double c=double(vertical?cam.y:cam.x)/ONE;
+  return mul*c-w;
+}
+
+int Smooth::pixels_per_unit(void)
+{
+  return scale();
+}
+
+// Mods: fps. The ` key (grave, left of 1) toggles the frame counter (as Ctrl+Alt+F does); `[Mods] fps` = 1 (or the engine
+// switch fps=1) starts with it on. It also counts simulation steps a second. Drawing only: it
+// reads nothing the simulation uses.
+static int fps_ticks=0, fps_shown=0, fps_f12_down=0, fps_init=0;
+static unsigned fps_tick_time=0;
+
+void Smooth::fps_note_tick(void)
+{
+  fps_ticks++;
+  unsigned now=SDL_GetTicks();
+  if (now-fps_tick_time>=1000)
+  {
+    fps_shown=(int)(fps_ticks*1000.0/(now-fps_tick_time)+0.5);
+    fps_ticks=0;
+    fps_tick_time=now;
+  }
+}
+
+int Smooth::fps_steps(void)
+{
+  return fps_shown;
+}
+
+int Smooth::fps_poll_key(void)
+{
+  if (Comm::headless)
+    return 0;
+  int toggle=0;
+  if (!fps_init)
+  {
+    fps_init=1;
+  }
+  int down=SDL_GetKeyboardState(NULL)[SDL_SCANCODE_GRAVE]?1:0;
+  if (down&&!fps_f12_down)
+    toggle=1;
+  fps_f12_down=down;
+  return toggle;
+}
+
+// Mods: fps. Where a frame goes, averaged over a second: display_service (drawing into the
+// framebuffer), the palette conversion and texture upload, and render + present (which also waits
+// for vsync). Timing only; nothing the simulation reads.
+static double tm_draw=0, tm_n=0, tm_t0=0, tm_step=0, tm_steps=0;
+static char tm_text[64]="";
+
+void Smooth::fps_step(double seconds)
+{
+  tm_step+=seconds;
+  tm_steps++;
+}
+
+void Smooth::fps_frame(double draw_seconds)
+{
+  tm_draw+=draw_seconds;
+  tm_n++;
+  double now=now_seconds();
+  if (tm_t0==0) tm_t0=now;
+  if (now-tm_t0>=1.0)
+  {
+    snprintf(tm_text,sizeof tm_text,"STEP %.1f DRAW %.1f CONV %.1f PRES %.1f MS",
+             tm_steps>0 ?tm_step*1000/tm_steps :0.0,tm_draw*1000/tm_n,Video::t_convert*1000/tm_n,Video::t_present*1000/tm_n);
+    tm_draw=tm_n=tm_step=tm_steps=0;
+    Video::t_convert=Video::t_present=0;
+    tm_t0=now;
+  }
+}
+
+const char *Smooth::fps_timing(void)
+{
+  return tm_text;
+}
+
+double Smooth::now(void)
+{
+  return now_seconds();
+}

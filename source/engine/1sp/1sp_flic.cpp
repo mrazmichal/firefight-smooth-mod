@@ -1,3 +1,4 @@
+#include "1sp_flic_decode.h"
 #include "1sp_hdrs.h"
 
 #pragma pack (push,flic_cpp)
@@ -88,207 +89,6 @@ typedef unsigned short int word;
 static File ff;
 struct FLIC_DESC flic_desc;
 
-static void decode_palette_64 (byte *buf, void *palette)
-{
-  word cnt, num, i;
-  byte *pal;
-
-  pal=(byte*)palette;
-  cnt=*(word*)buf;
-  buf+=2;
-  while (cnt>0)
-  {
-    pal+=*buf++*3;
-    if ((num=*buf++)==0) num = 256;
-    for  (i=0; i<num*3; i++)
-      *pal++=*buf++;
-    cnt--;
-  }
-}
-
-static void decode_palette_256 (byte *buf, void *palette)
-{
-  word cnt, num, i;
-  byte *pal;
-
-  pal=(byte*)palette;
-  cnt=*(word*)buf;
-  buf+=2;
-  while (cnt>0)
-  {
-    pal+=*buf++*3;
-    if ((num=*buf++)==0) num = 256;
-    for  (i=0; i<num*3; i++)
-      *pal++=(byte)((*buf++)>>2);
-    cnt--;
-  }
-}
-
-static void decode_brun (byte *buf, void *screen, unsigned row_cnt)
-{
-  word row;
-  byte *scr, len, op_cnt, color, i;
-
-  for (row=0; row<row_cnt; row++)
-  {
-    scr=(byte*)screen;
-    scr+=flic_desc.x_size*row;
-    op_cnt=*buf++;
-    {
-      int sss=flic_desc.x_size;
-      do
-      {
-        if ((len=*buf++)&0x80)
-        {
-          for (i=0; i<256-len; i++)
-          {
-            *scr++=*buf++;
-            sss--;
-          }
-        }
-        else
-        {
-          color=*buf++;
-          for (i=0; i<len; i++)
-          {
-            *scr++=color;
-            sss--;
-          }
-        }
-      }
-      while(sss);
-    }
-  }
-}
-
-static void decode_delta_fli (byte *buf, void *screen)
-{
-  word  row, row_cnt, tmp;
-  byte *scr, cnt, len, op_cnt, color, i, *scr_org;
-
-  tmp=*(word*)buf;
-  buf+=2;
-  scr_org=(byte*)screen;
-  scr_org+=(tmp*flic_desc.x_size);
-  row_cnt=*(word*)buf;
-  buf+=2;
-
-  for (row=0; row<row_cnt; row++)
-  {
-    scr=scr_org;
-    scr+=flic_desc.x_size*row;
-    op_cnt=*buf++;
-    for (cnt=0; cnt<op_cnt; cnt++)
-    {
-      scr+=*buf++;        /* pixels to skip */
-      if ((len=*buf++)&0x80)
-      {
-        color=*buf++;
-        for (i=0; i<256-len; i++)
-          *scr++=color;
-      }
-      else
-      {
-        for (i=0; i<len; i++)
-          *scr++=*buf++;
-      }
-    }
-  }
-}
-
-typedef struct
-{
-  unsigned char pixels [2];
-}
-Pixels2;
-
-static void decode_delta_flc (byte *data, void *screen)
-{
-  int xorg=0;
-  int yorg=0;
-  int width=flic_desc.x_size;
-  int x,y;
-  short int lp_count;
-  short int opcount;
-  short int psize;
-  union {unsigned short int *w; byte *ub; char *b; Pixels2 *p2;} wpt;
-  int lastx;
-
-  byte *scr;
-
-  scr=(byte *)screen;
-  lastx=xorg+width-1;
-  wpt.ub=data;
-  lp_count=*wpt.w++;
-  y=yorg;
-
-  goto LPACK;
-
-SKIPLINES:      /* Advance over some lines. */
-  y-=opcount;
-
-LPACK:          // do next line
-  if ((opcount=*wpt.w++)>=0) goto DO_SS2OPS;
-
-  if (((unsigned short int)opcount)&0x4000) goto SKIPLINES; // skip lines
-
-  *(scr+y*width+lastx)=(byte)opcount;
-
-  if ((opcount=*wpt.w++)==0)
-  {
-    ++y;
-    if (--lp_count>0) goto LPACK;
-    goto LEAVEPROC;
-  }
-
-DO_SS2OPS:
-  x=xorg;
-
-PPACK:                          /* do next packet */
-  x+=*wpt.ub++;
-
-  signed char sc;
-  sc=*wpt.b++;
-  psize=(short int)sc;
-
-  if ((psize=(short)(psize+psize))>=0)
-  {
-    byte *p, *s;
-    p=wpt.ub;
-    s=scr+y*width+x;
-    for (int cntr=psize; cntr>0; cntr--)
-      *s++=*p++;
-
-    x+=psize;
-    wpt.ub+=psize;
-
-    if (--opcount!=0) goto PPACK;
-    ++y;
-    if (--lp_count>0) goto LPACK;
-  }
-  else
-  {
-    psize=(short)-psize;
-
-    word *p, *s;
-    p=(word*)wpt.p2;
-    s=(word *)(scr+y*width+x);
-    for (int cntr=psize>>1; cntr>0; cntr--)
-      *s++=*p;
-
-    wpt.p2++;
-    x+=psize;
-
-    if (--opcount!=0) goto PPACK;
-    ++y;
-    if (--lp_count>0) goto LPACK;
-  }
-
-LEAVEPROC:
-  return;
-}
-
-
 void open_flic (char *name)
 {
   try
@@ -314,6 +114,7 @@ void open_flic (char *name)
   }
 }
 
+// Decode into caller-owned asset/palette scratch, never a bound visual target.
 void get_frame (void *frame_buffer, void *palette)
 {
   byte *buf;
@@ -326,36 +127,51 @@ void get_frame (void *frame_buffer, void *palette)
     for (int cnt=1; cnt<=frame.chunks; cnt++)
     {
       ff.read((char*)&chunk, sizeof (chunk));
-      buf=(byte*)Heap::alloc (chunk.size-sizeof (chunk),"[spr] tmp flic buf");
-      if((frame.chunks==1)&&(chunk.type==LITERAL))
-        ff.read((char*)buf,chunk.size-4);
-      else
-        ff.read((char*)buf,chunk.size-sizeof(chunk));
+      if(chunk.size<int(sizeof(chunk)))
+        FAILURE("invalid FLC chunk size");
+      // Preserve the original special-case literal read length, including
+      // its two extra bytes, but allocate exactly as many bytes as we read.
+      const int payload=(frame.chunks==1 && chunk.type==LITERAL)?
+        chunk.size-4:chunk.size-int(sizeof(chunk));
+      if(chunk.type==LITERAL &&
+         (flic_desc.x_size<=0 || flic_desc.y_size<=0 ||
+          (unsigned long long)flic_desc.x_size*flic_desc.y_size>(unsigned)payload))
+        FAILURE("truncated FLC literal frame");
+      buf=(byte*)Heap::alloc(payload,"[spr] tmp flic buf");
+      try {
+      ff.read((char*)buf,payload);
       switch (chunk.type)
       {
         case DELTA_FLC:
-          decode_delta_flc (buf, frame_buffer);
+          ff_flic::decode_delta_flc(buf,payload,frame_buffer,flic_desc.x_size,flic_desc.y_size);
           break;
         case PSTAMP:
           break;
         case COLOR_256:
-          decode_palette_256 (buf, palette);
+          ff_flic::decode_palette(buf,payload,palette,true);
           break;
         case COLOR_64:
-          decode_palette_64 (buf, palette);
+          ff_flic::decode_palette(buf,payload,palette,false);
           break;
         case DELTA_FLI:
-          decode_delta_fli (buf, frame_buffer);
+          ff_flic::decode_delta_fli(buf,payload,frame_buffer,flic_desc.x_size,flic_desc.y_size);
           break;
         case BLACK:
           memset(frame_buffer, 0, flic_desc.x_size*flic_desc.y_size);
           break;
         case BYTE_RUN:
-          decode_brun (buf, frame_buffer, flic_desc.y_size);
+          ff_flic::decode_brun(buf,payload,frame_buffer,flic_desc.x_size,flic_desc.y_size);
           break;
         case LITERAL:
           memcpy(frame_buffer, buf, flic_desc.x_size*flic_desc.y_size);
           break;
+      }
+      } catch(const std::runtime_error&) {
+        Heap::free(buf,FILE_LINE);
+        FAILURE("invalid compressed FLC packet");
+      } catch(...) {
+        Heap::free(buf,FILE_LINE);
+        throw;
       }
       Heap::free (buf,FILE_LINE);
     }

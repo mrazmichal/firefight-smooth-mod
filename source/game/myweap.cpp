@@ -461,7 +461,8 @@ void MyBomb::draw_object(Screen& screen,int plane)
         int orgx=screen.ox;
         int orgy=screen.oy;
         screen.origin(0,0);
-        screen.rectangle(Tools::tool[phs],-Video::wide_extra,0,Mp::SX+2*Video::wide_extra,Mp::SY);  // mods: was 0,0,Mp::SX
+        const int ex=Video::wide_extra;
+        screen.rectangle(Tools::tool[phs],-ex,0,Mp::SX+2*ex,Mp::SY);
         screen.origin(orgx,orgy);
       }
     }
@@ -747,7 +748,7 @@ void ChGun::draw_object(Screen& screen,int plane)
   {
     if (body[i].time>0)
     {
-      screen.plot(Tools::tool[Tools::LIGHT16][screen.check(body[i].x>>8,body[i].y>>8)],body[i].x>>8,body[i].y>>8);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
     }
   }
 }
@@ -1367,7 +1368,7 @@ void Weapon::fire_service(void)
               Sound::play(Mysound::ship_shotgun);
               NoNet::get_ship(id)->kick_ship(Turn::get_angle(Mp::HALFANGLE),Move::MEDIUM);
               NEW(ShootGun(x,y,angle,id),gobjects_mbn);
-              cannon_fire=KbdStat::local_frame();
+              cannon_fire=1;
               myuser->decrease_weap_ammo(4,1);
               weap_stat=Mp::METRONQUALITY;
               mode=IDLE;
@@ -1398,14 +1399,12 @@ void Weapon::time_service(void)
   {
     weap_stat-=weap_freq[weap_in_use]*KbdStat::time();
   }
-  if (cannon_fire>0&&KbdStat::local_frame()-cannon_fire>10)
-  {
-    cannon_fire=0;
-  }
 }
 
 void Weapon::run(int _x,int _y,int _vx,int _vy,int _dir,int _angle,int _fire,Myship::ServMode _ship_mode)
 {
+  // A shot is visible for its simulation tick, regardless of frame count.
+  cannon_fire=0;
   x=_x+Mysprites::ship[_dir].r-Mysprites::ship_tower_point[_dir].r;
   y=_y+Mysprites::ship[_dir].d-Mysprites::ship_tower_point[_dir].d;
   vx=_vx;
@@ -1671,11 +1670,7 @@ void Weapon::draw_object(Screen& screen,int plane,int flash,int cloak,Tool *net_
       }
       else if (cannon_fire>0)
       {
-        if (KbdStat::local_frame()-cannon_fire<10)
-        {
-          screen.put(x,y,Mysprites::shotgunfire,fire_phase);
-        }
-        cannon_fire=0;
+        screen.put(x,y,Mysprites::shotgunfire,fire_phase);
       }
     }
   }

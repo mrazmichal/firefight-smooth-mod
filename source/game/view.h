@@ -5,6 +5,7 @@
 #define NIL -1
 
 class Visible;
+class Destroy;
 class View
 {
    enum {planes_numb=10,max_objects=800};
@@ -44,6 +45,7 @@ class View
    static void run(Screen& screen,int plane);
    static void add(Visible* ptr,int plane,View::Vprty prty);
    static void flush(void);
+   static void for_each(void (*f)(Visible*));  // mods: smooth scrolling
 #if HI_DEBUG
    static void statistics(void);
 #endif

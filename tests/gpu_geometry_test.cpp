@@ -1,0 +1,544 @@
+#include "../source/engine/1ee/1ee_mouse_geometry.h"
+#include "../source/engine/1ee/1ee_scan_match.h"
+#include "1sp_viewport.h"
+#include "1sp_exact_math.h"
+#include "1sp_gpu_effects.h"
+#include "1sp_gpu_geometry.h"
+#include <cmath>
+#include <iostream>
+#include <limits>
+int main()
+{
+  using namespace ff_gpu;
+  // At 8 drawable pixels per world unit, a quarter unit moves two pixels.
+  const ViewTransform view{65536, -65536, 8, 8, 10, 20};
+  const auto p = view.project(65536 + 16384, -65536 - 8192);
+  if (p.x != 12 || p.y != 19) return 1;
+  const ViewTransform moved{65536 + 4096, -65536, 8, 8, 10, 20};
+  if (moved.project(65536 + 16384, -65536).x != 11.5) return 2;
+  const ViewTransform large{INT64_MAX - 1, INT64_MIN, 65536, 65536, 0, 0};
+  const auto q = large.project(INT64_MAX, INT64_MIN + 1);
+  if (q.x != 1 || q.y != 1) return 3;
+  const ViewTransform negative{INT64_MIN+1,INT64_MAX,65536,65536,0,0};
+  const auto r=negative.project(INT64_MIN,INT64_MAX-1);
+  if (r.x!=-1 || r.y!=-1) return 4;
+  const ViewTransform wide{0,0,4,12,100,-20};
+  const auto w=wide.project(-8192,16384);
+  if (w.x!=99.5 || w.y!=-17) return 5;
+  // Cross the full signed range without signed subtraction overflow.
+  const ViewTransform extremes{INT64_MIN,INT64_MAX,1,1,0,0};
+  const auto e=extremes.project(INT64_MAX,INT64_MIN);
+  if (e.x!=281474976710656.0 || e.y!=-281474976710656.0) return 6;
+  const auto a=effectCopyBounds(100,80,10,20,5,4,0,0);
+  if(a.x!=9 || a.y!=55 || a.w!=7 || a.h!=6) return 7;
+  const auto flip=effectCopyBounds(100,80,10,24,5,-4,0,0);
+  if(flip.x!=a.x || flip.y!=a.y || flip.w!=a.w || flip.h!=a.h) return 8;
+  const auto source=effectCopyBounds(100,80,10,20,5,4,-10,5);
+  if(source.x!=0 || source.y!=60 || source.w!=6 || source.h!=6) return 9;
+  const auto edge=effectCopyBounds(100,80,-3,78,8,5,0,0);
+  if(edge.x!=0 || edge.y!=0 || edge.w!=6 || edge.h!=3) return 10;
+  const auto off=effectCopyBounds(100,80,200,20,5,4,0,0);
+  if(off.w || off.h) return 11;
+  const auto frac=effectCopyBounds(100,80,10.25,20,5,4,0,0);
+  if(frac.x!=9 || frac.y!=55 || frac.w!=8 || frac.h!=6) return 12;
+  // Every potentially sampled texel must be inside the copied region.
+  // Independent pixel-center oracle, with signed translations, mirrored
+  // geometry, fractional positions and clipping at all four edges.
+  for(int ix=-8;ix<=24;ix+=2) for(int iy=-8;iy<=24;iy+=2)
+    for(int iw : {-13,-4,1,7,13}) for(int ih : {-11,-4,1,7,11})
+      for(int dx : {-3,0,3}) for(int dy : {-2,0,2}) {
+        const double x=ix/4.0,y=iy/4.0,w=iw/4.0,h=ih/4.0;
+        const auto region=effectCopyBounds(6,5,x,y,w,h,dx,dy);
+        if(region.x<0||region.y<0||region.w<0||region.h<0||
+           region.x+region.w>6||region.y+region.h>5) return 68;
+        for(int py=0;py<5;++py) for(int px=0;px<6;++px) {
+          if(px+0.5<std::min(x,x+w)||px+0.5>std::max(x,x+w)||
+             py+0.5<std::min(y,y+h)||py+0.5>std::max(y,y+h)) continue;
+          const int sx=px+dx,sy=4-py+dy;
+          if(sx<0||sx>=6||sy<0||sy>=5) continue;
+          if(sx<region.x||sx>=region.x+region.w||
+             sy<region.y||sy>=region.y+region.h) return 69;
+        }
+      }
+  const auto small=effectCopyBounds(3456,2160,100.25,200.75,10.5,8.5,0,0);
+  if(small.w!=13||small.h!=12) return 70;
+  // A camera and object translating together must retain their exact
+  // relative picture position, even when either gather anchor crosses zero.
+  for(int k : {1,2,3,4}) for(int delta=-131072;delta<=131072;delta+=1024) {
+    const std::int64_t camera=delta-32768, object=camera+90112;
+    const int gather=int(std::floor(double(camera)/65536));
+    const int anchor=int(std::floor(double(object)/65536));
+    const auto residual=ff_render::object_origin_fixed(object,camera,2*k,anchor,gather);
+    if(std::int64_t(2*k)*(anchor-gather)*65536+residual!=std::int64_t(2*k)*90112)
+      return 210;
+  }
+  // A sprite on a unit-parallax tile shares its exact camera-relative
+  // edge, independent of artwork scale and the legacy rounded shift.
+  for(int k : {1,2,3,4}) for(int phase=-65536;phase<=65536;phase+=4096) {
+    const int scale=2*k, gather=0, anchor=3, picture=400*k;
+    const auto residual=ff_render::object_origin_fixed(3*65536,phase,scale,anchor,gather);
+    const int rounded=int(std::floor(double(residual)/65536));
+    const auto sprite=ff_render::exact_picture_origin(scale*anchor+rounded,rounded,residual);
+    const auto terrain=std::int64_t(scale*anchor)*65536+
+      ff_render::terrain_origin_fixed(phase,scale,1.0,gather);
+    if(sprite!=terrain) return 211;
+    const auto mirrored=ff_render::exact_picture_origin(picture-scale*anchor-rounded-k,
+      rounded,residual,true);
+    if(mirrored!=std::int64_t(picture-k)*65536-sprite) return 212;
+    const auto edge=ff_render::project_edge(sprite,640*k,1728);
+    if(edge!=ff_render::project_edge(std::int64_t(3*65536-phase)*2,640,1728))
+      return 213;
+    const auto a=ff_render::project_quad(terrain,0,k*65536,65536,640*k,picture,1728,1080);
+    const auto b=ff_render::project_quad(terrain+k*65536,0,k*65536,65536,640*k,picture,1728,1080);
+    if(a.x+a.w!=b.x || a.x!=edge) return 214;
+  }
+  // Each parallax layer rounds independently, not from a rounded camera.
+  for(int k : {1,2,3,4}) for(int i=-257;i<=257;++i)
+    for(double m : {0.0,0.125,0.25,0.5,0.75,1.0,1.5}) {
+      const std::int64_t camera=std::int64_t(i)*4097;
+      const int scale=2*k;
+      const double expected=double(camera)*scale*m/65536.0;
+      const int raster=ff_render::plane_camera_pixels(camera,scale,m);
+      if(raster!=int(std::ceil(expected))) return 215;
+      const int gather=int(std::floor(double(raster)/scale));
+      const auto shift=ff_render::terrain_origin_fixed(camera,scale,m,gather);
+      const auto actual=std::int64_t(scale)*gather*65536-shift;
+      if(actual!=std::int64_t(expected*65536)) return 216;
+    }
+  // Exact periodic fog anchors: signed multi-period shifts and seam ties.
+  for(int scale : {2,4,6,8}) for(int anchor : {-300,-100,-1,0,1,100,300})
+    for(int turns=-4;turns<=4;++turns) for(int fraction : {-1,0,1,32768}) {
+      const auto unit=std::int64_t(scale)*65536;
+      const auto shift=std::int64_t(turns)*100*unit+fraction;
+      const int wrapped=ff_render::wrap_fixed_anchor(anchor,100,scale,shift);
+      const auto pos=wrapped*unit+shift;
+      if(pos<0||pos>=100*unit||(wrapped-anchor)%100!=0) return 217;
+    }
+  // Scene viewport math, independent of the CPU framebuffer scale.
+  ViewTransform scene{};
+  for(int height : {1080,1440,2160}) {
+    const int width=height*16/9;
+    if(!drawable_view(65536,-65536,width,height,320,200,scene)) return 13;
+    const auto origin=scene.project(65536,-65536);
+    const auto corner=scene.project(65536+320LL*65536,-65536+200LL*65536);
+    if(origin.x!=0 || origin.y!=0 ||
+       std::abs(corner.x-width)>1e-9 || std::abs(corner.y-height)>1e-9) return 14;
+    const auto sub=scene.project(65536+8192,-65536);
+    if(std::abs(sub.x-width/2560.0)>1e-9) return 15;
+  }
+  // Donor fixture: isotropic subpixel motion in a widescreen world, and
+  // independent axis scales for odd-sized drawables (no integer rounding).
+  for(int h : {1080,1440,2160}) {
+    const int w=h*16/9;
+    if(!drawable_view(0,0,w,h,200.0*16/9,200,scene)) return 238;
+    const auto motion=scene.project(8192,8192);
+    const double expected=h/1600.0;
+    if(std::abs(motion.x-expected)>1e-12 || std::abs(motion.y-expected)>1e-12) return 239;
+    if(!drawable_view(8192,8192,w,h,200.0*16/9,200,scene)) return 240;
+    const auto stationary=scene.project(8192,8192);
+    const auto ground=scene.project(0,0);
+    if(stationary.x!=0 || stationary.y!=0 ||
+       std::abs(ground.x+motion.x)>1e-12 || std::abs(ground.y+motion.y)>1e-12) return 241;
+  }
+  if(!drawable_view(-65536,65536,1001,701,320,200,scene)) return 242;
+  const auto half=scene.project(-32768,98304);
+  if(std::abs(half.x-1001.0/640)>1e-12 || std::abs(half.y-701.0/400)>1e-12) return 243;
+  // Letterbox-excluded 4:3 rectangle, a wider world extent (480x300).
+  if(!drawable_view(0,0,2880,2160,480,300,scene)) return 16;
+  const auto wide480=scene.project(240LL*65536,150LL*65536);
+  if(wide480.x!=1440 || wide480.y!=1080) return 17;
+  if(drawable_view(0,0,0,2160,320,200,scene) ||
+     drawable_view(0,0,1920,1080,0,200,scene) ||
+     drawable_view(0,0,1920,1080,NAN,200,scene)) return 18;
+  // Invalid input must not overwrite the previously valid transform.
+  if(scene.project(240LL*65536,150LL*65536).x!=1440) return 19;
+  // Quad placement preserves artwork extent independently of CPU scale.
+  if(!drawable_view(65536,-65536,1920,1080,320,200,scene)) return 20;
+  DrawableQuad quad{};
+  if(!project_quad(scene,65536-8192,-65536+16384,2,5,false,quad)) return 21;
+  if(quad.x!=-0.75 || std::abs(quad.y-1.35)>1e-9 ||
+     quad.w!=12 || quad.h!=27) return 22;
+  if(!project_quad(scene,65536-8192,-65536+16384,2,5,true,quad)) return 23;
+  if(quad.x!=-0.75 || std::abs(quad.y-28.35)>1e-9 ||
+     quad.w!=12 || quad.h!=-27) return 24;
+  if(project_quad(scene,0,0,0,5,false,quad) ||
+     project_quad(scene,0,0,2,NAN,false,quad)) return 25;
+  if(quad.h!=-27) return 26;
+  const ViewTransform huge{INT64_MAX-1,INT64_MIN,65536,65536,0,0};
+  if(!project_quad(huge,INT64_MAX,INT64_MIN+1,1,1,false,quad) ||
+     quad.x!=1 || quad.y!=1 || quad.w!=65536 || quad.h!=65536) return 27;
+  CopyBounds scissor{};
+  if(!drawable_scissor(1920,1080,-0.75,1.35,11.25,28.35,scissor) ||
+     scissor.x!=0 || scissor.y!=1052 || scissor.w!=11 || scissor.h!=27) return 28;
+  CopyBounds left{},right{};
+  if(!drawable_scissor(1920,1080,0,0,960.5,1080,left) ||
+     !drawable_scissor(1920,1080,960.5,0,1920,1080,right) ||
+     left.x+left.w!=right.x || left.w+right.w!=1920) return 29;
+  if(!drawable_scissor(3840,2160,-1e300,-1e300,1e300,1e300,scissor) ||
+     scissor.x||scissor.y||scissor.w!=3840||scissor.h!=2160) return 30;
+  if(!drawable_scissor(1920,1080,2000,0,3000,10,scissor) || scissor.w!=0) return 31;
+  if(drawable_scissor(1920,1080,3,0,2,1,scissor) ||
+     drawable_scissor(1920,1080,0,NAN,1,1,scissor) ||
+     drawable_scissor(0,1080,0,0,1,1,scissor)) return 32;
+  if(scissor.w!=0 || scissor.x!=1920) return 33;
+  // Exhaustively compare fractional clips to an independent pixel-center oracle.
+  // Include empty, adjacent, partially visible and entirely offscreen intervals.
+  for(int l=-8;l<=24;++l) for(int rr=l;rr<=24;++rr)
+    for(int t=-4;t<=12;++t) for(int b=t;b<=12;++b) {
+      const double x0=l/4.0,x1=rr/4.0,y0=t/4.0,y1=b/4.0;
+      if(!drawable_scissor(4,3,x0,y0,x1,y1,scissor)) return 34;
+      if(scissor.x<0 || scissor.y<0 || scissor.w<0 || scissor.h<0 ||
+         scissor.x+scissor.w>4 || scissor.y+scissor.h>3) return 35;
+      for(int y=0;y<3;++y) for(int x=0;x<4;++x) {
+        const bool expected=x+0.5>=x0 && x+0.5<x1 &&
+                            y+0.5>=y0 && y+0.5<y1;
+        const int gy=2-y;
+        const bool actual=x>=scissor.x && x<scissor.x+scissor.w &&
+                          gy>=scissor.y && gy<scissor.y+scissor.h;
+        if(actual!=expected) return 36;
+      }
+    }
+  auto terrain_a=ff_render::clip_copy({0,0,2,3,8,8},10,10);
+  if(terrain_a.sx!=0||terrain_a.sy!=0||terrain_a.dx!=2||terrain_a.dy!=3||terrain_a.w!=8||terrain_a.h!=7) return 39;
+  auto terrain_b=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
+  if(terrain_b.sx!=0||terrain_b.sy!=4||terrain_b.dx!=3||terrain_b.dy!=0||terrain_b.w!=8||terrain_b.h!=7) return 40;
+  if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 41;
+  // Verify clipped copies against independent per-pixel source/destination bounds.
+  for(int sx=-4;sx<=6;++sx) for(int sy=-4;sy<=6;++sy)
+    for(int dx=-4;dx<=6;++dx) for(int dy=-4;dy<=6;++dy) {
+      const auto clipped=ff_render::clip_copy({sx,sy,dx,dy,4,3},5,5);
+      if(clipped.w && (clipped.sx-sx!=clipped.dx-dx ||
+                       clipped.sy-sy!=clipped.dy-dy)) return 42;
+      for(int j=0;j<3;++j) for(int i=0;i<4;++i) {
+        const bool expected=sx+i>=0 && sx+i<5 && sy+j>=0 && sy+j<5 &&
+                            dx+i>=0 && dx+i<5 && dy+j>=0 && dy+j<5;
+        const bool actual=clipped.w>0 && clipped.h>0 &&
+                          sx+i>=clipped.sx && sx+i<clipped.sx+clipped.w &&
+                          sy+j>=clipped.sy && sy+j<clipped.sy+clipped.h;
+        if(expected!=actual) return 43;
+      }
+    }
+  if(ff_render::clip_copy({INT32_MIN,0,INT32_MAX,0,4,3},5,5).w) return 44;
+  // HiDPI drawable, letterbox, widescreen and legacy scale independence.
+  RenderViewport viewport{};
+  for(int k : {1,2,3,4}) {
+    if(!render_viewport(3840,2160,192,0,3456,2160,640*k,400*k,k,viewport)) return 45;
+    if(viewport.world_w!=320 || viewport.world_h!=200 ||
+       !viewport.transform(65536,-65536,scene)) return 46;
+    const auto corner=scene.project(321LL*65536,199LL*65536);
+    if(std::abs(corner.x-3456)>1e-9 || std::abs(corner.y-2160)>1e-9) return 47;
+  }
+  if(!render_viewport(2560,1440,0,0,2560,1440,800,400,1,viewport) ||
+     viewport.world_w!=400 || viewport.world_h!=200) return 48;
+  if(!render_viewport(1920,1080,240,0,1440,1080,640,400,1,viewport) ||
+     !viewport.transform(0,0,scene)) return 49;
+  if(scene.pixels_per_unit_x!=4.5 || scene.pixels_per_unit_y!=5.4 ||
+     scene.origin_x!=0 || scene.origin_y!=0) return 50;
+  if(render_viewport(1920,1080,481,0,1440,1080,640,400,1,viewport) ||
+     render_viewport(1920,1080,INT32_MAX,0,1440,1080,640,400,1,viewport) ||
+     render_viewport(1920,1080,0,0,1440,1080,640,400,0,viewport) ||
+     viewport.x!=240 || viewport.w!=1440) return 51;
+  // Device-facing contract uses logical dimensions directly, independent
+  // of low/high artwork and CPU scale. Preserve last valid layout on failure.
+  if(!viewport_from_world(3840,2160,192,0,3456,2160,320,200,viewport) ||
+     !viewport.transform(0,0,scene) || viewport.world_w!=320 ||
+     std::abs(scene.project(320LL*65536,200LL*65536).x-3456)>1e-9) return 52;
+  if(!viewport_from_world(2560,1440,0,0,2560,1440,400,200,viewport) ||
+     viewport.world_w!=400 || viewport.world_h!=200) return 53;
+  if(viewport_from_world(0,0,0,0,0,0,320,200,viewport) ||
+     viewport_from_world(100,100,10,0,100,100,320,200,viewport) ||
+     viewport.world_w!=400) return 54;
+  // World-to-command geometry: anchor offsets in original hires texels.
+  if(!viewport_from_world(1920,1080,0,0,1920,1080,320,200,viewport)) return 55;
+  SceneSpriteGeometry sprite{};
+  if(!scene_sprite_geometry(viewport,65536+8192,65536,65536,65536,
+      -1,2,4,6,0,0,320,200,sprite)) return 56;
+  if(sprite.x16!=-147456 || sprite.y16!=353894 ||
+     sprite.w!=12 || std::abs(sprite.h-16.2)>1e-9 ||
+     sprite.clip.x||sprite.clip.y||sprite.clip.w!=1920||sprite.clip.h!=1080) return 57;
+  SceneSpriteGeometry same{};
+  if(!scene_sprite_geometry(viewport,INT64_MAX,INT64_MIN+1,INT64_MAX-8192,INT64_MIN+1,
+      -1,2,4,6,0,0,320,200,same) ||
+      same.x16!=sprite.x16||same.y16!=sprite.y16) return 58;
+  if(!scene_sprite_geometry(viewport,0,0,0,0,0,0,4,6,0.25,1,2,3,same) ||
+     same.clip.x!=1||same.clip.y!=5||same.clip.w!=11||same.clip.h!=11) return 59;
+  std::int64_t fixed=123;
+  if(drawable_fixed16(140737488355328.0,fixed)||fixed!=123 ||
+     !drawable_fixed16(-140737488355328.0,fixed)||fixed!=INT64_MIN ||
+     drawable_fixed16(NAN,fixed)) return 60;
+  if(scene_sprite_geometry(viewport,0,0,0,0,0,0,0,6,0,0,320,200,same) ||
+     same.clip.w!=11) return 61;
+  // Compare scene integer-scale traversal against the legacy ordered span
+  // walker, for literal and fill runs, mirror and clipped roots.
+  const unsigned char shadow[]={8,0,1,0,0,0,2,0,3,8,
+                                7,0,1,0,0,0,254,255,9,255,255};
+  for(int k=1;k<=4;++k) for(bool mirror : {false,true}) {
+    std::vector<CopySpan> legacy,projected;
+    if(!shcopy_spans(shadow,sizeof(shadow),2,2,3,4,k,mirror,
+       24,24,4,5,15,15,-1,legacy) ||
+       !scene_shcopy_spans(shadow,sizeof(shadow),2,2,3,4,2*k,2*k,mirror,
+       24,24,4,5,15,15,-1,0,projected)) return 62;
+    // At scale 1 the legacy walker groups literal runs; the scene
+    // walker emits each texel separately. Compare ordered pixels instead
+    // of the incidental span partition.
+    auto flatten=[](const std::vector<CopySpan>& v) {
+      std::vector<int> pixels;
+      for(const auto& span:v) for(int i=0;i<span.count;++i)
+        pixels.push_back(span.y*24+span.x+i);
+      return pixels;
+    };
+    if(flatten(legacy)!=flatten(projected)) return 64;
+  }
+  std::vector<CopySpan> spans;
+  if(!scene_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+     16,16,0,0,16,16,-1,0,spans)) return 65;
+  std::vector<int> coverage(256);
+  for(const auto& span:spans) for(int i=0;i<span.count;++i)
+    ++coverage[span.y*16+span.x+i];
+  for(int y=0;y<16;++y) for(int x=0;x<16;++x)
+    if(coverage[y*16+x]!=(x+0.5>=2.25&&x+0.5<7.25&&
+                           y+0.5>=3.25&&y+0.5<6.75?1:0)) return 66;
+  const auto count=spans.size();
+  if(scene_shcopy_spans(shadow,sizeof(shadow),2,2,2.25,3.25,5,3.5,false,
+     16,16,0,0,16,16,-10,0,spans)||spans.size()!=count) return 67;
+  {
+  const auto clipped=ff_render::clip_copy({-2,1,1,-3,10,10},12,12);
+  if(clipped.sx!=0||clipped.sy!=4||clipped.dx!=3||clipped.dy!=0||clipped.w!=8||clipped.h!=7) return 120;
+  if(ff_render::clip_copy({0,0,20,0,2,2},10,10).w) return 121;
+  using ff_render::picture_viewport;
+  const auto hd=picture_viewport(640,400,1920,1080,false,true);
+  if(hd.x!=96 || hd.y!=0 || hd.w!=1728 || hd.h!=1080 || hd.sharp!=3) return 128;
+  const auto integer=picture_viewport(640,400,1920,1080,false,false);
+  if(integer.x!=320 || integer.y!=140 || integer.w!=1280 || integer.h!=800 || integer.sharp) return 129;
+  const auto stretch=picture_viewport(640,400,1920,1080,true,true);
+  if(stretch.x!=240 || stretch.y!=0 || stretch.w!=1440 || stretch.h!=1080) return 130;
+  if(picture_viewport(640,400,0,1080,false,true).valid()) return 131;
+  const auto odd_view=picture_viewport(640,400,1001,701,false,true);
+  if(odd_view.x!=0 || odd_view.y!=38 || odd_view.w!=1001 ||
+     odd_view.h!=625 || odd_view.sharp!=2) return 132;
+  // Same drawable destination and world extent for either constructor,
+  // independent of the legacy art-grid multiplier.
+  for(bool stretch : {false,true}) for(bool fill : {false,true}) {
+    const auto dst=picture_viewport(640,400,1001,701,stretch,fill);
+    if(!ff_render::viewport_fits(dst,1001,701)) return 201;
+    RenderViewport world{};
+    if(!viewport_from_world(1001,701,dst.x,dst.y,dst.w,dst.h,320,200,world))
+      return 202;
+    for(int k : {1,2,3,4}) {
+      RenderViewport art{};
+      if(!render_viewport(1001,701,dst.x,dst.y,dst.w,dst.h,640*k,400*k,k,art))
+        return 203;
+      ViewTransform a{},b{};
+      if(!art.transform(0,0,a)||!world.transform(0,0,b)||
+         art.world_w!=world.world_w||art.world_h!=world.world_h||
+         a.pixels_per_unit_x!=b.pixels_per_unit_x||
+         a.pixels_per_unit_y!=b.pixels_per_unit_y||
+         a.origin_x!=0||a.origin_y!=0) return 204;
+    }
+  }
+  for(const auto bad : {ff_render::Viewport{0,0,0,1,0},
+                        ff_render::Viewport{-1,0,1,1,0},
+                        ff_render::Viewport{INT32_MAX,0,1,1,0},
+                        ff_render::Viewport{0,1,1001,701,0}}) {
+    if(ff_render::viewport_fits(bad,1001,701)) return 205;
+    if(viewport_from_world(1001,701,bad.x,bad.y,bad.w,bad.h,320,200,viewport)||
+       render_viewport(1001,701,bad.x,bad.y,bad.w,bad.h,640,400,1,viewport))
+      return 206;
+  }
+  if(ff_render::viewport_fits(odd_view,0,701)||
+     picture_viewport(640,400,1001,0,true,true).valid()) return 207;
+  // Two adjoining source quads share exactly one projected boundary.
+  const auto left=ff_render::project_quad(-32768,0,65536,65536,640,400,1728,1080);
+  const auto right=ff_render::project_quad(32768,0,65536,65536,640,400,1728,1080);
+  if(left.x+left.w!=right.x || left.x>=0 || left.w<=0) return 133;
+  if(ff_render::project_edge(640LL*65536,640,1728)!=1728LL*65536) return 134;
+  // Preserve the previous scene gather-origin truncation, including
+  // negative coordinates and fractional multipliers not representable in binary.
+  for(int k : {1,2,3,4}) for(float m : {0.f,0.1f,0.25f,0.7f,1.f,1.5f})
+    for(int i=-1025;i<=1025;++i) {
+      const std::int64_t camera=std::int64_t(i)*4097;
+      const int origin=int(std::floor(double(m)*camera/65536.0));
+      const auto legacy=std::int64_t(k)*origin*65536-
+          static_cast<std::int64_t>(k*double(m)*camera);
+      if(ff_render::terrain_origin_fixed(camera,k,m,origin)!=legacy) return 138;
+    }
+  // Shared projected edges must meet even at fractional scale, negative
+  // origins and odd drawable dimensions. Compare against rational arithmetic.
+  for(int pw : {3,7,640}) for(int nw : {1,5,603,1728})
+    for(int i=-32;i<=32;++i) {
+      const int64_t x=int64_t(i)*4097,w=65536;
+      const auto a=ff_render::project_quad(x,x,w,w,pw,pw,nw,nw);
+      const auto b=ff_render::project_quad(x+w,x+w,w,w,pw,pw,nw,nw);
+      if(a.x!=x*nw/pw || a.y!=x*nw/pw ||
+         a.x+a.w!=b.x || a.y+a.h!=b.y ||
+         b.x!=(x+w)*nw/pw || a.w<=0 || a.h<=0) return 140;
+    }
+  // Compare half-open fixed-point edges to an independent pixel-center count.
+  for(int limit : {1,7,603}) for(int i=-3;i<=limit+3;++i)
+    for(int delta : {-1,0,1}) {
+      const int64_t e=int64_t(i)*65536+32768+delta;
+      int expected=0;
+      for(int x=0;x<limit;++x)
+        if(int64_t(x)*65536+32768<e) ++expected;
+      if(ff_render::fixed_pixel_edge(e,limit)!=expected ||
+         ff_render::pixel_center_edge(double(e)/65536.0,limit)!=expected)
+        return 141;
+    }
+  if(ff_render::fixed_pixel_edge(INT64_MIN,603)!=0 ||
+     ff_render::fixed_pixel_edge(INT64_MAX,603)!=603 ||
+     ff_render::fixed_pixel_edge(65536,0)!=0) return 142;
+  // Adjacent fractional rectangles must partition the target at every
+  // signed boundary, including exact half-pixel ties and one fixed unit
+  // on either side. Both the fixed command and floating scissor agree.
+  for(int limit : {1,7,603}) for(int i=-2;i<=limit+2;++i)
+    for(int delta : {-1,0,1}) {
+      const int64_t edge=int64_t(i)*65536+32768+delta;
+      const double x=double(edge)/65536.0;
+      const int expected=std::max(0,std::min(limit,i+(delta>0)));
+      const double left=std::min(-3.0,x), right=std::max(double(limit)+3,x);
+      CopyBounds a{},b{};
+      if(!drawable_scissor(limit,1,left,0,x,1,a)||
+         !drawable_scissor(limit,1,x,0,right,1,b)||
+         a.x!=0||a.w!=expected||b.x!=expected||a.w+b.w!=limit||
+         ff_render::fixed_pixel_edge(edge,limit)!=expected) return 208;
+    }
+  // Independent rational pixel-center oracle for signed translations.
+  for(int pw=1;pw<=23;++pw) for(int nw=1;nw<=31;++nw)
+    for(int delta=-pw;delta<=pw;++delta) {
+      const int got=ff_render::project_translation(delta,pw,nw);
+      const int64_t twice=int64_t(2)*delta*nw+pw;
+      // The selected source index brackets the translated center.
+      if(int64_t(2)*pw*got>twice ||
+         int64_t(2)*pw*(got+1)<=twice) return 143;
+    }
+  if(ff_render::project_translation(-1,2,1)!=0 ||
+     ff_render::project_translation(1,2,1)!=1) return 144;
+  // Widescreen weather repeats only visual anchors, including multiple
+  // periods, exact seam ties and fractional anchors.
+  for(int ex : {0,80,320,640}) for(int x : {0,1,159,319}) {
+    std::vector<int> actual,expected;
+    ff_render::weather_repeats(x,320,-ex,320+ex,[&](double v){actual.push_back(int(v));});
+    for(int p=-ex;p<320+ex;++p)
+      if(((p%320)+320)%320==x) expected.push_back(p);
+    if(actual!=expected) return 145;
+  }
+  std::vector<double> weather;
+  ff_render::weather_repeats(319.5,320,-1,320,[&](double v){weather.push_back(v);});
+  if(weather!=std::vector<double>{-0.5,319.5}) return 146;
+  if(ff_render::weather_anchor(0,2,0.5,320)!=319 ||
+     ff_render::weather_anchor(17,0,0.5,320)!=17 ||
+     ff_render::weather_anchor(319,-2,0.5,320)!=0) return 147;
+  // Donor boundary cases: more than one period and fraction clamping.
+  if(ff_render::weather_anchor(1,642,0,320)!=319 ||
+     ff_render::weather_anchor(10,3,-1,320)!=7 ||
+     ff_render::weather_anchor(10,3,2,320)!=10) return 245;
+  // Particle interpolation is continuous at wrapped seams; reset displacement
+  // on respawn leaves the current anchor unchanged.
+  for(int i=0;i<=16;++i) {
+    const double alpha=i/16.0;
+    const double x=ff_render::weather_anchor(1,4,alpha,320);
+    const double unwrapped=1-(1-alpha)*4;
+    if(x!=(unwrapped<0?unwrapped+320:unwrapped)) return 148;
+    if(ff_render::weather_anchor(17,0,alpha,200)!=17) return 149;
+  }
+  }
+  // Dynamic sprite culling uses the expanded picture, not the stock
+  // simulation rectangle. Exercise all four margins and fractional edges.
+  {
+    constexpr int64_t u=65536;
+    {
+      const int w=640,h=400;
+      const int64_t mx=int64_t(w-640)*u/2,my=int64_t(h-400)*u/2;
+      const int64_t xs[]={-mx-4*u,-mx-4*u+1,-mx,0,640*u,640*u+mx-1,640*u+mx};
+      const int64_t ys[]={-my-6*u,-my-6*u+1,-my,0,400*u,400*u+my-1,400*u+my};
+      for(auto x:xs) for(auto y:ys) {
+        const bool expected=x+4*u>-mx && y+6*u>-my &&
+          x<640*u+mx && y<400*u+my;
+        if(sprite_intersects_picture(x+mx,y+my,4,6,w,h)!=expected) return 155;
+      }
+    }
+    if(sprite_intersects_picture(INT64_MIN,0,4,6,960,600)||
+       sprite_intersects_picture(INT64_MAX,0,4,6,960,600)||
+       sprite_intersects_picture(0,0,0,6,960,600)||
+       !sprite_intersects_picture(-4*u+1,-6*u+1,4,6,960,600)) return 156;
+  }
+  // Independent per-pixel oracle: periodic terrain copies cover each
+  // point exactly once, including negative offsets and many repeats.
+  for(int period : {1,3,17,64}) for(int extent : {1,33,200,481})
+    for(int offset=-2*period-1;offset<=2*period+1;++offset) {
+      std::vector<int> counts(extent);
+      ff_render::background_repeats(offset,period,extent,[&](int v) {
+        for(int p=0;p<extent;++p)
+          if(p+v>=0 && p+v<period) ++counts[p];
+      });
+      for(int count:counts) if(count!=1) return 157;
+    }
+  int emitted=0;
+  ff_render::background_repeats(0,0,100,[&](int){++emitted;});
+  ff_render::background_repeats(0,10,0,[&](int){++emitted;});
+  if(emitted) return 158;
+  // Fixed-point weather dots straddling a seam retain precisely one phase.
+  for(int scale : {2,4,6,8}) for(int period : {200,320})
+    for(int margin : {0,1,53,80,240}) for(double anchor :
+      {-0.25,0.0,0.25,double(period)-0.25,double(period)-0.00000001,double(period)}) {
+      const int64_t unit=int64_t(scale)*65536,span=period*unit;
+      const int64_t a=ff_render::residual_fixed(anchor*scale);
+      const int64_t lo=-margin*unit,hi=(period+margin)*unit;
+      std::vector<int64_t> actual,expected;
+      ff_render::weather_dot_repeats(anchor,period,margin,scale,
+        [&](int64_t v){actual.push_back(v);});
+      for(int k=-5;k<=5;++k) {
+        const auto v=a+k*span;
+        if(v<hi && v+unit>lo) expected.push_back(v);
+      }
+      if(actual!=expected) return 220;
+    }
+  // Snow uses the same periodic emitter as rain. Interpolate the actual
+  // signed displacement across seams, but never interpolate a respawn.
+  for(int period : {200,320}) for(int current : {0,1,period-2,period-1})
+    for(int delta : {-7,-1,0,1,7}) for(int eighth=0;eighth<=8;++eighth) {
+      const double alpha=eighth/8.0;
+      const double anchor=ff_render::weather_anchor(current,delta,alpha,period);
+      int expected8=(8*current-(8-eighth)*delta)%(8*period);
+      if(expected8<0) expected8+=8*period;
+      if(anchor!=expected8/8.0) return 221;
+      for(int margin : {0,1,80}) {
+        std::vector<int64_t> actual,expected;
+        const int64_t unit=4LL*65536;
+        ff_render::weather_dot_repeats(anchor,period,margin,4,
+          [&](int64_t v){actual.push_back(v);});
+        for(int k=-3;k<=3;++k) {
+          const int64_t v=expected8*(unit/8)+k*period*unit;
+          if(v<(period+margin)*unit && v+unit>-margin*unit) expected.push_back(v);
+        }
+        if(actual!=expected) return 222;
+      }
+    }
+  // Donor's explicit legacy dither pattern, independent of partition coverage.
+  const int night_columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};
+  for(int i=0;i<13;++i) if(ff_render::night_edge_column(i)!=night_columns[i]) return 244;
+  for(int value=-100;value<=1100;++value) {
+    const int p=ff_input::remap_pointer(value,0,1000,167,833);
+    if(p<167||p>=833) return 168;
+    const int before=ff_input::logical_pointer(value,0,1000,320);
+    const int after=ff_input::logical_pointer(p,167,833,320);
+    if(after<0||after>=320||std::abs(before-after)>1) return 169;
+    const int restored=ff_input::remap_pointer(p,167,833,0,1000);
+    if(std::abs(ff_input::logical_pointer(restored,0,1000,320)-before)>1) return 170;
+  }
+  if(ff_input::logical_pointer(999,0,1000,200)!=199||
+     ff_input::logical_pointer(-1,0,1000,200)!=0||
+     ff_input::logical_pointer(2,0,0,200)!=0) return 171;
+  // Match primary aliases and exact parallel bindings to the tick protocol.
+  for(unsigned low=1;low<128;++low)
+    for(unsigned extended=0;extended<2;++extended)
+      for(unsigned scan=0;scan<256;++scan)
+        for(unsigned aliases=0;aliases<2;++aliases) {
+          const unsigned raw=low|(extended?0xe000:0);
+          const bool expected=scan!=0 && (scan%128)==low && (aliases || (scan/128)==extended);
+          if(ff_input::live_scan_matches(raw,scan,aliases)!=expected) return 236;
+        }
+  for(unsigned scan=0;scan<256;++scan)
+    if(ff_input::live_scan_matches(0,scan,true)||ff_input::live_scan_matches(0,scan,false)) return 237;
+  return 0;
+}
