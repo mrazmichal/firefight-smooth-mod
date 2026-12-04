@@ -20,6 +20,7 @@ int Video::vpalette_num;
 int Video::initialized;
 int Video::fullscreen;
 int Video::stretch_43;
+int Video::wide_extra;
 int Video::shot_interval;
 int Video::shot_every;
 int Video::quit_frames;

@@ -72,17 +72,45 @@ static unsigned argb (int r, int g, int b)
   return 0xff000000u|((unsigned)r<<16)|((unsigned)g<<8)|(unsigned)b;
 }
 
+static SDL_DisplayMode desktop_mode;  // mods
+
+int vd_sdl_auto_wide_sx (void)
+{
+  if((desktop_mode.w<=0)||(desktop_mode.h<=0))
+    return 320;
+  // 200 half-res rows shown at the desktop's aspect (a 4:3 stretch makes rows 1.2 times taller).
+  double rows=Video::stretch_43 ?240.0 :200.0;
+  return (int)(rows*desktop_mode.w/desktop_mode.h+0.5);
+}
+
+void vd_sdl_fit_window (void)
+{
+#ifdef __EMSCRIPTEN__
+  return;  // the page sizes the canvas
+#endif
+  if(!sdl_window||Video::fullscreen)
+    return;
+  int w,h;
+  SDL_GetWindowSize(sdl_window,&w,&h);
+  int base_h=Video::stretch_43 ?480 :400;
+  int nw=(int)((long long)screen_sx*2*h/base_h);
+  if(nw!=w)
+  {
+    SDL_SetWindowSize(sdl_window,nw,h);
+    SDL_SetWindowPosition(sdl_window,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);
+  }
+}
+
 void    VD_sdl::create_window (const char *title)
 {
   if(SDL_InitSubSystem(SDL_INIT_VIDEO)!=0)
     FAILURE2(Spr_error::ddraw_failure,"cannot initialize SDL video: %s",(char*)SDL_GetError());
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY,"nearest");
   // Twice the game resolution, or the largest whole multiple that fits on the desktop.
-  int base_w=640, base_h=Video::stretch_43 ?480 :400;
+  int base_w=screen_sx*2, base_h=Video::stretch_43 ?480 :400;  // mods: was 640
   int scale=2;
-  SDL_DisplayMode desktop;
-  if(SDL_GetDesktopDisplayMode(0,&desktop)==0)
-    while((scale>1)&&((base_w*scale>desktop.w*9/10)||(base_h*scale>desktop.h*9/10)))
+  if(SDL_GetDesktopDisplayMode(0,&desktop_mode)==0)  // mods: was a local desktop
+    while((scale>1)&&((base_w*scale>desktop_mode.w*9/10)||(base_h*scale>desktop_mode.h*9/10)))
       scale--;
   Uint32 flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
   if(Video::fullscreen)
@@ -168,6 +196,19 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 Screen *VD_sdl::get_screen (int mode)
 {
   last_screen.init(screen_buf,screen_sx,screen_sy,screen_sx,mode);
+  if(Video::wide_extra)
+  {
+    // Mods: widescreen. Everything is drawn shifted by wide_extra (the stock layout centred); the
+    // world fills the side strips itself. Clear them for screens that don't (title, menus).
+    int e=Screen::convert(Video::wide_extra,mode), w=Screen::convert(screen_sx,mode);
+    for (int y=0; y<height; y++)
+    {
+      memset(screen_buf+y*w,0,e);
+      memset(screen_buf+y*w+w-e,0,e);
+    }
+    last_screen.base_ox=Video::wide_extra;
+    last_screen.origin(0,0);
+  }
   return(&last_screen);
 }
 
@@ -196,7 +237,7 @@ void    VD_sdl::present (void)
 
   int out_w,out_h;
   SDL_GetRendererOutputSize(sdl_renderer,&out_w,&out_h);
-  double aspect_h=Video::stretch_43 ?width*3.0/4.0 :height;
+  double aspect_h=Video::stretch_43 ?height*1.2 :height;  // mods: was width*3.0/4.0 (the same at 640x400)
   double scale=SDL_min(out_w/(double)width,out_h/aspect_h);
   if(scale>=1.0)
     scale=SDL_floor(scale);
@@ -217,14 +258,17 @@ void    VD_sdl::present (void)
   if((out_w>0)&&(out_h>0))
   {
     RECT rc;
-    rc.left  =(LONG)((long long)dst.x*win_w/out_w);
-    rc.right =(LONG)((long long)(dst.x+dst.w)*win_w/out_w);
+    // Mods: the mouse covers the stock 320 columns in the middle of a wide picture.
+    int mx0=dst.x+(int)((long long)dst.w*Video::wide_extra/screen_sx);
+    int mx1=dst.x+(int)((long long)dst.w*(Video::wide_extra+320)/screen_sx);
+    rc.left  =(LONG)((long long)mx0*win_w/out_w);   // was dst.x
+    rc.right =(LONG)((long long)mx1*win_w/out_w);   // was dst.x+dst.w
     rc.top   =(LONG)((long long)dst.y*win_h/out_h);
     rc.bottom=(LONG)((long long)(dst.y+dst.h)*win_h/out_h);
     if((rc.right>rc.left)&&(rc.bottom>rc.top)&&memcmp(&rc,&mouse_rect,sizeof(rc)))
     {
       mouse_rect=rc;
-      Comm::reinit_mouse(&rc,screen_sx,screen_sy);
+      Comm::reinit_mouse(&rc,320,screen_sy);  // mods: was screen_sx
     }
   }
   // In a browser the frame shows only when the game waits for the next one.

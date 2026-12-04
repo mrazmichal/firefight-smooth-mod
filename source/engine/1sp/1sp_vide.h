@@ -1,4 +1,10 @@
-enum { screen_sx=320, screen_sy=200 };
+// Mods: screen_sx is the framebuffer width in half-res units: 320, or wider with the widescreen
+// mod (Video::wide_extra on each side of the stock 320). Was enum { screen_sx=320, ... }.
+extern int screen_sx;
+enum { screen_sy=200 };
+int  vd_sdl_auto_wide_sx (void);  // mods: framebuffer width (half-res) matching the desktop aspect
+void vd_sdl_fit_window (void);    // mods: the window's width to the framebuffer's
+
 
 class Video_device
 {

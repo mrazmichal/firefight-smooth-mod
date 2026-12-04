@@ -72,18 +72,22 @@ void World::display(Screen& screen,int call_builders,int nine_plane)
   for (plane=beg_plane;plane<9;plane++)
   {
     sprintf(planes_str,"%d%d",gamemanager->get_sublevel(),plane);
-    if (call_builders)
+    int e=Video::wide_extra;  // mods: widescreen, 0 when off
+    if (call_builders&&!e)
     {
 
       level.look_at(get_x(),get_y(),sx,sy,planes_str);
     }
     else
     {
-      level.look_atnb(get_x(),get_y(),sx,sy,planes_str);
+      // Mods: widescreen. The builders see only the stock area; the drawing gather is wider.
+      if (call_builders)
+        level.look_atno(get_x(),get_y(),sx,sy,planes_str);
+      level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e);  // was look_atnb(...)
     }
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
-    screen.origin(a,b);
+    screen.origin(a-e,b);  // mods: was (a,b); the gather starts e further left
     for (unsigned short* i=level.buf[1].object; *i; i++)
     {
       Lobject *o=&level[*i];
