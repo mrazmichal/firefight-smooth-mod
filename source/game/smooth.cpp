@@ -196,17 +196,18 @@ void Smooth::init(void)
   if (done)
     return;
   done=1;
-  // Keep fine positions while drawing the current tick. Replay tests can still request interpolation.
-  int req=(int)Cmd_line::get_int("smooth",FINE);
+  // Interpolate live rendering at the display rate; keep deterministic fast/headless drawing.
+  int req=(int)Cmd_line::get_int("smooth",(Comm::headless||Eem::untimed)?FINE:FRAMES);
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
-  SDL_DisplayMode m;
-  if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
-    refresh_gap=1.0/m.refresh_rate;
-  SYSINFO("mods: smooth scrolling %s (display %.0f Hz)",
-          (req==FRAMES)?"with in-between frames":(req==FINE)?"fine positions only":"off",
-          1.0/refresh_gap);
+  const char *description=(req==FRAMES)?"with in-between frames":(req==FINE)?"fine positions only":"off";
+#ifdef FF_BROWSER
+  SYSINFO("mods: smooth scrolling %s (browser animation frames)",description);
+#else
+  refresh_gap=1.0/Video::display_refresh_rate();
+  SYSINFO("mods: smooth scrolling %s (display %.0f Hz)",description,1.0/refresh_gap);
+#endif
 }
 
 void Smooth::mission_end(void)
@@ -228,6 +229,7 @@ void Smooth::restart_visual(void)
   filling=nullptr;
   end_frame();
   tick_time=0;
+  last_frame=0;
 }
 
 void Smooth::mission_start(void)
@@ -297,31 +299,34 @@ int Smooth::frame_due(void)
   Comm::process_messages();  // input, and the timer's step if it is due
   if (Eem::queued())
     return 0;  // a step or input is waiting: read it first
-  unsigned to_tick=Timer::ms_to_next();
-  if (to_tick<2)
-    return 0;
-  // At most one frame a display refresh. With vsync the last present has already waited for it;
-  // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
-#ifdef FF_BROWSER
-  // The browser: the page's animation frame (browser_next_frame in present) sets the pace at the
-  // display's rate; SDL reports no refresh rate there, so a 1/60 s wait here capped it at ~60.
-  double wait=0;
-#else
-  double wait=refresh_gap*0.85-(now_seconds()-last_frame);
-#endif
-  if (wait>0)
+  // Browser requestAnimationFrame and desktop vsync already pace presentation. Do not
+  // wait for the next simulation tick just because it is close (especially on high-Hz displays).
+#ifndef FF_BROWSER
+  if (!Video::present_vsync())
   {
-    unsigned ms=(unsigned)(wait*1000)+1;
-    if (ms+2>=to_tick)
-      return 0;  // the step comes first
-    SDL_Delay(ms);
+    refresh_gap=1.0/Video::display_refresh_rate();
+    const double wait=refresh_gap-(now_seconds()-last_frame);
+    if (wait>0 && wait*1000>=Timer::ms_to_next())
+      return 0;  // the simulation step comes first
   }
+#endif
   return 1;
 }
 
 void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
+#ifndef FF_BROWSER
+  // If vsync is unavailable, pace every live frame, including frames after a tick.
+  // Query the window's current display so moving it to another monitor also works.
+  if (smooth_mode==FRAMES && !Eem::untimed && !Comm::headless && !Video::present_vsync())
+  {
+    refresh_gap=1.0/Video::display_refresh_rate();
+    for (double wait=last_frame+refresh_gap-now_seconds(); wait>0;
+         wait=last_frame+refresh_gap-now_seconds())
+      SDL_Delay((unsigned)(wait*1000));
+  }
+#endif
   last_frame=now_seconds();
   end_frame();
   if (smooth_mode==OFF)

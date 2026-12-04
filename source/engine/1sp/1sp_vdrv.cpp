@@ -138,6 +138,24 @@ static unsigned argb (int r, int g, int b)
 
 static SDL_DisplayMode desktop_mode;  // mods
 
+int Video::display_refresh_rate(void)
+{
+  const int display=sdl_window ? SDL_GetWindowDisplayIndex(sdl_window) : 0;
+  SDL_DisplayMode mode{};
+  if(display>=0 && SDL_GetCurrentDisplayMode(display,&mode)==0 && mode.refresh_rate>0)
+    return mode.refresh_rate;
+  return 60;
+}
+
+bool Video::present_vsync(void)
+{
+  if(gl_on)
+    return SDL_GL_GetSwapInterval()!=0;
+  SDL_RendererInfo info{};
+  return sdl_renderer && SDL_GetRendererInfo(sdl_renderer,&info)==0 &&
+    (info.flags&SDL_RENDERER_PRESENTVSYNC)!=0;
+}
+
 int vd_sdl_auto_wide_sx (void)
 {
   if((desktop_mode.w<=0)||(desktop_mode.h<=0))
