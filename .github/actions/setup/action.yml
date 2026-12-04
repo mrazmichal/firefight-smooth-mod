@@ -20,8 +20,62 @@ runs:
       env:
         EMSDK_VERSION: '6.0.11'
       run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ninja-build vorbis-tools
+        # Probe mirrors from this runner and prefer the fastest reachable archive.
+        source /etc/os-release
+        apt_opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+        install_tools() {
+          sudo apt-get "${apt_opts[@]}" "$@" -o APT::Update::Error-Mode=any update &&
+            sudo apt-get "${apt_opts[@]}" "$@" install -y --no-install-recommends ninja-build vorbis-tools
+        }
+        mirrors=(
+          https://archive.ubuntu.com/ubuntu
+          https://azure.archive.ubuntu.com/ubuntu
+          https://ftp.osuosl.org/pub/ubuntu
+          https://mirrors.kernel.org/ubuntu
+          https://mirrors.mit.edu/ubuntu
+        )
+        probe_dir=$(mktemp -d)
+        trap 'rm -rf "$probe_dir"' EXIT
+        chmod 755 "$probe_dir"
+        for i in "${!mirrors[@]}"; do
+          (
+            mirror=${mirrors[$i]}
+            if elapsed=$(curl --fail --silent --show-error --location --connect-timeout 5 --max-time 12 --output /dev/null --write-out '%{time_total}' "$mirror/dists/$VERSION_CODENAME/InRelease"); then
+              printf '%s %s\n' "$elapsed" "$mirror" > "$probe_dir/$i.ok"
+              echo "Mirror reachable: $mirror (${elapsed}s)"
+            else
+              echo "Mirror probe failed: $mirror"
+            fi
+          ) &
+        done
+        wait
+        shopt -s nullglob
+        results=("$probe_dir/"*.ok)
+        ranked=()
+        if (( ${#results[@]} > 0 )); then
+          mapfile -t ranked < <(sort -g "${results[@]}" | awk '{print $2}')
+        fi
+        echo "Ranked Ubuntu mirrors: ${ranked[*]:-none reachable}"
+        mirror_sources="$probe_dir/ubuntu.list"
+        installed=false
+        for mirror in "${ranked[@]}"; do
+          echo "Trying Ubuntu mirror: $mirror"
+          for suite in "$VERSION_CODENAME" "$VERSION_CODENAME-updates" "$VERSION_CODENAME-security" "$VERSION_CODENAME-backports"; do
+            printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] %s %s main restricted universe multiverse\n' "$mirror" "$suite"
+          done > "$mirror_sources"
+          chmod 644 "$mirror_sources"
+          if install_tools -o "Dir::Etc::sourcelist=$mirror_sources" -o Dir::Etc::sourceparts=-; then
+            installed=true
+            break
+          fi
+        done
+        if [[ "$installed" != true ]]; then
+          echo "Trying the runner's default Ubuntu sources"
+          install_tools
+        fi
+        rm -rf "$probe_dir"
+        trap - EXIT
+        shopt -u nullglob
         git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
         "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
         "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
@@ -79,7 +133,7 @@ runs:
         echo "VCPKG_BINARY_CACHE=$VCPKG_BINARY_CACHE" >> "$GITHUB_ENV"
         git clone --filter=tree:0 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
         git -C "$VCPKG_ROOT" checkout "$VCPKG_COMMIT"
-        if [[ "$RUNNER_OS" == "Windows" ]]; then "$VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics; else "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics; fi
+        bash "$GITHUB_ACTION_PATH/bootstrap-vcpkg-retry.sh" "$VCPKG_ROOT"
         mkdir -p "$VCPKG_BINARY_CACHE"
         echo "VCPKG_BINARY_SOURCES=clear;files,$VCPKG_BINARY_CACHE,readwrite" >> "$GITHUB_ENV"
 
