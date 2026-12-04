@@ -312,6 +312,15 @@ public:
     current_->root_.validate();
     current_->backend_.presentView(view,palette,out_w,out_h,dst);
   }
+  // Scene capture returns drawable pixels, which can differ from the logical root size.
+  static Rect captureBounds(const SurfaceView& view) {
+    view.validate();
+    if(sceneOwns(view)) {
+      current_->drawable_.validate();
+      return current_->drawable_.rect;
+    }
+    return {0,0,view.rect.w,view.rect.h};
+  }
   static std::vector<uint8_t> capture(const SurfaceView& view) {
     view.validate();
     if(gpuOwns(view)) {

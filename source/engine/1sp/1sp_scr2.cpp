@@ -288,7 +288,8 @@ void Screen::capture (void)
   FILE *fh;
   char name [_MAX_PATH+16];  // was [32], which the temp path alone could overflow
 
-  const int capture_w=render_view().rect.w,capture_h=render_view().rect.h;
+  const auto bounds=ff_render::ScopedRenderTarget::captureBounds(render_view());
+  const int capture_w=bounds.w,capture_h=bounds.h;
   if(capture_w<=0 || capture_h<=0) return;
   bmph [hlinelen]    = capture_w;
   bmph [hlinesnum]   = capture_h;

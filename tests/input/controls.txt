@@ -1,0 +1,19 @@
+# Start the first mission from the title, then open Options > Controls.
+250 key Return down
+252 key Return up
+400 key Return down
+402 key Return up
+550 key Escape down
+552 key Escape up
+620 key Down down
+622 key Down up
+680 key Down down
+682 key Down up
+740 key Return down
+742 key Return up
+
+# Frame 800 shows Keyboard selected. Frame 920 shows Mouse selected.
+840 key Down down
+842 key Down up
+900 key Return down
+902 key Return up
