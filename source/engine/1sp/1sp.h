@@ -417,6 +417,8 @@ public:
   static Color palette [256], vpalette [10][256];
   static int vpalette_num;
   static int fullscreen;    // port: desktop full screen instead of a window
+  static int display_refresh_rate(void); // current window's display, or 60 if unknown
+  static bool present_vsync(void);       // desktop GL/SDL presentation is synchronized
   static int wide_extra;    // mods: half-res columns added on each side of the stock 320 (widescreen); 0: off
   static int shot_interval; // port: ms between frame dumps (frame_NNNN.bmp in the preferences); 0: off
   static int shot_every;    // port: frames between frame dumps; 0: off

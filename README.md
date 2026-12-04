@@ -8,7 +8,7 @@ Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](ht
 
 - **Wider view.** Missions show more of the world on either side at a logical picture height of 400 pixels. The picture fills the window or screen using integer enlargement followed by a sharp bilinear fit.
 - **GPU scene rendering.** OpenGL 3.3 on desktop and WebGL 2 in the browser draw sprites, text, shadows and the original palette effects. If GL initialization fails, the game falls back to CPU drawing with SDL. During a mission, the browser build can rebuild its graphics resources after WebGL restores a lost context.
-- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. By default, missions draw one frame per simulation step, about 30.3 FPS.
+- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. Missions interpolate between simulation steps and draw at the display's refresh rate (for example 60, 120, 144 or 240 Hz), subject to rendering performance. The original simulation still runs at about 30.3 steps per second. Desktop uses vsync or a refresh-rate-based fallback; the browser follows its animation frames. Headless and fast replay runs remain deterministic.
 - **Full-screen startup and skippable intro.** The desktop game opens in full screen. Press any key to skip the intro.
 
 The mod keeps the original mission rules and simulation pace. Replay tests check that recorded demos stay in sync, including with the wider view. The browser port, keyboard, mouse and controller support, and LAN and relay multiplayer come from the upstream port.
