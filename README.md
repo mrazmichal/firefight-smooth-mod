@@ -2,16 +2,16 @@
 
 ![Fire Fight title screen](docs/screenshots/title.png)
 
-A modified version of the [Fire Fight port](https://github.com/tosiabunio/firefight-port) of the 1996 top-down shooter by Chaos Works. The game rules and the simulation (30.3 steps a second) are unchanged; recorded demos replay in sync. What the mod changes is how the game is drawn:
+Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](https://github.com/tosiabunio/firefight-port) of the 1996 top-down shooter by Chaos Works.
 
-- **GPU rendering** (OpenGL 3.3 on the desktop, WebGL 2 in a browser). If OpenGL can't start, the game falls back to the original CPU drawing and the SDL renderer.
-- **Scrolling.** Each simulation step draws one frame from its current state, with objects anchored to the ground (the camera is rounded once).
-- **Widescreen.** The picture takes the screen's aspect ratio at a height of 400 pixels.
-- **Whole-number scaling** to fit the window, and a picture that fills the screen (sharp bilinear).
-- **Simulation-paced gameplay rendering** at about 30.3 frames per second. The ` key (left of 1) shows an FPS counter.
-- **Full screen** on the desktop.
+## What the mod adds
 
-There are no settings for these; they are always on.
+- **Wider view.** Missions show more of the world on either side at a logical picture height of 400 pixels. The picture fills the window or screen using integer enlargement followed by a sharp bilinear fit.
+- **GPU scene rendering.** OpenGL 3.3 on desktop and WebGL 2 in the browser draw sprites, text, shadows and the original palette effects. If GL initialization fails, the game falls back to CPU drawing with SDL. During a mission, the browser build can rebuild its graphics resources after WebGL restores a lost context.
+- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. By default, missions draw one frame per simulation step, about 30.3 FPS.
+- **Full-screen startup and skippable intro.** The desktop game opens in full screen. Press any key to skip the intro.
+
+The mod keeps the original mission rules and simulation pace. Replay tests check that recorded demos stay in sync, including with the wider view. The browser port, keyboard, mouse and controller support, and LAN and relay multiplayer come from the upstream port.
 
 ## Running
 
@@ -44,7 +44,8 @@ The browser build uses the Emscripten SDK: `cmake --workflow --preset web-emscri
 | F1 | Help, with all the keys |
 | F2 | Current objective |
 | F11 | Control device: keyboard, mouse or game controller |
-| Esc | Menu: display, sound and music volume, controls |
+| Grave accent (left of `1` on a US keyboard) | Toggle the FPS counter during a mission |
+| Esc | Open the game menu |
 | Pause | Pause |
 | Alt+X (Cmd+Q on macOS) | Quit |
 
@@ -69,13 +70,7 @@ firefight --host 2 --relay relay.example.com     # prints "session code K7M3QX"
 firefight --join K7M3QX --relay relay.example.com
 ```
 
-In a browser the same goes in the address: `?host=2&relay=relay.example.com`, or `?join=K7M3QX&relay=relay.example.com`. Browsers and desktop players can share a game. This is new: there is no public relay server yet, so for now it needs one you run yourself, behind TLS for browsers (see [`docs/porting.md`](docs/porting.md)).
-
-What has been tried so far, all on one computer with a local relay:
-- a browser (Chrome) and a desktop game played a deathmatch in sync, with the browser hosting and with it joining;
-- two desktop games played one in real time, and the automated tests play one through a relay on Windows, Linux and macOS.
-
-Over the internet, with real distances between the players, it has not been tried yet. The game also still waits for every player's input each frame, as it did on a 1996 LAN, so long round trips will slow it down until a delay setting for internet play is added.
+In a browser, use `?host=2&relay=relay.example.com` or `?join=K7M3QX&relay=relay.example.com`. Browser and desktop players can share a game through a self-hosted relay. Browser connections require TLS. Setup and the upstream port's local relay test results are in [`docs/porting.md`](docs/porting.md). The game waits for every player's input each simulation step, so long network round trips can slow it down.
 
 ## Credits
 
