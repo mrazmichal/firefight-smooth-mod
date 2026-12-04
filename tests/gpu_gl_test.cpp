@@ -1030,8 +1030,10 @@ static int scene_scoped_commands()
     c.area={1,1,2,2}; c.color=42;
     ScopedRenderTarget::execute(c,cpu);
     try { l.cpuRead(); return 154; } catch(const std::logic_error&) {}
+    const auto bounds=ScopedRenderTarget::captureBounds(l);
+    if(bounds.w!=20 || bounds.h!=16) return 246;
     const auto raw=ScopedRenderTarget::capture(l);
-    if(raw.size()!=320) return 155;
+    if(raw.size()!=size_t(bounds.w)*bounds.h) return 155;
     for(int y=0;y<16;++y) for(int x=0;x<20;++x)
       if(raw[size_t(y)*20+x]!=(x>=6&&x<10&&y>=4&&y<8?42:11)) return 156;
     // Nested logical view clips a fractional sprite, without changing

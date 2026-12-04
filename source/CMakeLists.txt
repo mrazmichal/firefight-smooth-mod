@@ -265,6 +265,10 @@ if(FF_GPU_GL_TEST AND NOT EMSCRIPTEN)
   target_include_directories(gpu_gl_test PRIVATE engine/1sp)
   target_link_libraries(gpu_gl_test PRIVATE cwengine ff::sdl2)
   ff_modern_options(gpu_gl_test)
+  if(MSVC)
+    # The date stamp includes legacy engine headers with writable string literals.
+    set_property(SOURCE engine/1sp/1sp_gpu_test_stamp.cpp APPEND PROPERTY COMPILE_OPTIONS /Zc:strictStrings-)
+  endif()
   option(FF_GPU_GL_REQUIRE_HARDWARE "Reject known software GL renderers in strict tests" OFF)
   set(ff_gpu_hardware_arg)
   if(FF_GPU_GL_REQUIRE_HARDWARE)
@@ -288,10 +292,12 @@ set(FF_EMULATOR "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}")
 if(EMSCRIPTEN AND CMAKE_HOST_WIN32)
   file(RELATIVE_PATH FF_TEST_DATA "${CMAKE_CURRENT_BINARY_DIR}" "${FF_DATA_DIR}")
   file(RELATIVE_PATH FF_TEST_DEMOS "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/tests/demos")
+  file(RELATIVE_PATH FF_TEST_INPUT "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_SOURCE_DIR}/tests/input")
   set(FF_TEST_BIN ".")
 else()
   set(FF_TEST_DATA "${FF_DATA_DIR}")
   set(FF_TEST_DEMOS "${CMAKE_SOURCE_DIR}/tests/demos")
+  set(FF_TEST_INPUT "${CMAKE_SOURCE_DIR}/tests/input")
   set(FF_TEST_BIN "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
@@ -320,6 +326,17 @@ add_test(NAME golden_title
           "-DARGS=--shot-every 20 --quit-frames 200"
           -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
 set_tests_properties(golden_title PROPERTIES TIMEOUT 300)
+
+# Check the Controls labels and selection marker before and after selecting Mouse.
+add_test(NAME golden_controls
+  COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+          -DFIREFIGHT=$<TARGET_FILE:firefight> -DDATA=${FF_TEST_DATA}
+          -DPREF=${FF_TEST_BIN}/golden_controls
+          -DINPUT=${FF_TEST_INPUT}/controls.txt
+          -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/golden/controls_frames.sha256
+          "-DARGS=--shot-every 40 --quit-frames 920"
+          -P ${CMAKE_SOURCE_DIR}/tests/check_frames.cmake)
+set_tests_properties(golden_controls PROPERTIES TIMEOUT 300)
 
 # Sprite build check: check mode loads the level of every mission. The phase bounds, pixel data
 # and palette tables of everything it builds must match the golden files, which match the
