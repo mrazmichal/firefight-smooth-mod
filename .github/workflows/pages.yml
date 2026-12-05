@@ -3,7 +3,7 @@ name: Branch Web Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, highFPS]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
