@@ -70,6 +70,15 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h);
 const char* vd_gl_scene_error();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 
+// Experimental 32x32 indexed compositor; opt in with ?tiled=1 (web) or FF_TILED=1.
+// A false return from tile_sprite means the caller must use the immediate path.
+void vd_gl_set_tiled(bool enabled);
+bool vd_gl_tiled_enabled();
+void vd_gl_scene_flush_tiles();
+int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,
+                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
+                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
+
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
 int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,
@@ -133,6 +142,7 @@ struct VdGlPerformance {
   std::uint64_t gl_error_checks=0;
   std::uint64_t lut_requests=0, lut_cache_hits=0, lut_uploads=0, lut_uploaded_bytes=0;
   std::uint64_t lut_overflows=0, lut_resident=0;
+  std::uint64_t tile_batches=0, tile_sprites=0, tile_references=0, tile_data_bytes=0;
 };
 VdGlPerformance vd_gl_performance();
 // Frame-boundary glGetError polling (one per frame). Off removes it entirely.

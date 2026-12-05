@@ -5,6 +5,7 @@
 #include "1sp_gpu_cache.h"
 #include "1sp_gpu_lut_cache.h"
 #include <memory>
+#include <unordered_map>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include <vector>
@@ -124,8 +125,15 @@ char   info[256];
 char   error_text[512];
 bool scene_glcheck_enabled=true;
 bool scene_gl_error_pending=false;
+// The experimental compositor is implemented after the immediate GL helpers.
+void tile_flush();
+void tile_reset();
+void tile_invalidate(uint64_t first,uint64_t count);
 
 #ifdef __EMSCRIPTEN__
+EM_JS(int, vd_gl_url_tiled_enabled, (), {
+  return new URLSearchParams(location.search).get('tiled') === '1' ? 1 : 0;
+});
 EM_JS(int, vd_gl_url_glcheck_enabled, (), {
   const value = new URLSearchParams(location.search).get('glcheck');
   return value === '0' ? 0 : 1;
@@ -447,7 +455,16 @@ int vd_gl_init (SDL_Window *window, const char **error)
   if (!gl.name) { snprintf(error_text, sizeof(error_text), "no gl" #name); return fail(NULL); }
   FF_GL_FUNCTIONS(FF_GL_LOAD)
 #undef FF_GL_LOAD
-  return rebuild_presentation();
+  const int ok=rebuild_presentation();
+  if(ok) {
+#ifdef __EMSCRIPTEN__
+    vd_gl_set_tiled(vd_gl_url_tiled_enabled()!=0);
+#else
+    const char* tiled=SDL_getenv("FF_TILED");
+    vd_gl_set_tiled(tiled && strcmp(tiled,"1")==0);
+#endif
+  }
+  return ok;
 }
 
 static int rebuild_presentation()
@@ -456,10 +473,10 @@ static int rebuild_presentation()
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
   header = version && strstr(version, "OpenGL ES") ?
-    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\n" :
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" :
     "#version 330 core\n";
 #ifdef __EMSCRIPTEN__
-  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\n";
+  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp isampler2D;\n";
 #endif
   snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
 
@@ -552,6 +569,7 @@ const char* vd_gl_asset_error()
 void vd_gl_asset_invalidate(uint64_t first, uint64_t count)
 {
   if (!context) return;
+  tile_invalidate(first,count);
   for (uint64_t i=0; i<count; ++i) {
     asset_cache().invalidate(first+i);
   }
@@ -852,6 +870,7 @@ unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,
 
 void vd_gl_scene_free()
 {
+  tile_reset();
   ++scene_generation;
   if (context && scene_fbo && gl.DeleteFramebuffers)
   {
@@ -960,6 +979,7 @@ static bool quad16(double x,double y,double w,double h,int* o)
 static int scene_sprite_region(unsigned texture, double x, double y, double w, double h,
                                int ax,int ay,int aw,int ah)
 {
+  tile_flush();
   if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0 || h < 0)) return 0;
   gl.UseProgram(scene_draw_program);
   gl.BindVertexArray(vao);
@@ -995,6 +1015,7 @@ VdGlPerformance vd_gl_performance() {
 void vd_gl_scene_end()
 {
   if (!scene_active) return;
+  tile_flush();
   gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
   scene_active = false;
 }
@@ -1069,6 +1090,7 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
                        int ax=0,int ay=0,int aw=0,int ah=0,
                        const ff_render::LutHandle& resource={})
 {
+  tile_flush();
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9 || mode==10))
     return 0;
@@ -1211,6 +1233,7 @@ int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,doubl
   if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
      cx>scene_w || cy>scene_h || cw>scene_w-cx || ch>scene_h-cy) return 0;
   if(!cw || !ch) return 1;
+  tile_flush();
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,resource);
@@ -1218,8 +1241,12 @@ int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,doubl
   return ok && scene_gl_commands_queued();
 }
 
+// Keep the tiled renderer next to its immediate reference implementation.
+#include "1sp_gl_tiles.h"
+
 int vd_gl_scene_clear(unsigned color)
 {
+  tile_flush();
   if (!scene_active || color>255) return 0;
   const GLuint value[4]={color,0,0,0};
   gl.ClearBufferuiv(GL_COLOR,0,value);

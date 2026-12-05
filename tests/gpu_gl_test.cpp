@@ -1681,6 +1681,63 @@ static int run(SDL_Window* window)
   }
   return 0;
 }
+// Pixel parity and ordered batching with overlap, clipping and fractional geometry.
+static int tiled_sprite_parity()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  unsigned char small[256]; std::vector<unsigned char> large(65536);
+  for(unsigned i=0;i<256;++i) small[i]=static_cast<unsigned char>(i*7+31);
+  for(unsigned s=0;s<256;++s) for(unsigned d=0;d<256;++d)
+    large[s*256+d]=static_cast<unsigned char>(s*3+d*5+13);
+  LutState smallState,largeState;
+  auto l=smallState.view(small,256), table=largeState.view(large.data(),large.size());
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  struct Draw { int mode; double x,y,w,h; int cx,cy,cw,ch; };
+  const Draw draws[]={{0,1.5,2.5,65,60,0,0,w,h},
+                      {3,20,11,45,43,0,0,w,h},
+                      {1,25,48.5,29,-27,0,0,w,h},
+                      {2,29.5,16.5,39,45,31,2,35,63},
+                      {5,28,12,39,52,0,0,w,h},
+                      {6,10,9,47,45,3,7,60,58},
+                      {3,31,29,37,35,0,0,w,h}};
+  const auto texture=vd_gl_asset_texture(0x7fff1000,1,def,sizeof(def),2,2);
+  if(!texture) return 2;
+  std::vector<unsigned char> expected(w*h), actual(w*h);
+  const bool was=vd_gl_tiled_enabled();
+  auto run=[&](bool tiled,unsigned char* out) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    bool ok=true;
+    for(const auto& d:draws) {
+      auto lut=d.mode<=1?LutHandle{}:d.mode<=3?l:table;
+      if(tiled) ok=vd_gl_tile_sprite(0x7fff1000,1,def,sizeof(def),2,2,
+        d.x,d.y,d.w,d.h,d.mode,11,d.cx,d.cy,d.cw,d.ch,lut)!=0;
+      else ok=vd_gl_scene_effect_clipped(texture,d.x,d.y,d.w,d.h,d.mode,11,
+        lut?lut->bytes.data():nullptr,lut?unsigned(lut->bytes.size()):0,
+        d.cx,d.cy,d.cw,d.ch,lut)!=0;
+      if(!ok) break;
+    }
+    // A nonlocal copy is a barrier and must see the queued results.
+    if(ok) ok=vd_gl_scene_copy_snapshot(0,0,3,4,8,7)!=0;
+    vd_gl_scene_end();
+    return ok && vd_gl_scene_read_indices(out,w,h);
+  };
+  const bool immediate=run(false,expected.data());
+  const auto before=vd_gl_performance();
+  const bool tiled=run(true,actual.data());
+  const auto after=vd_gl_performance();
+  vd_gl_set_tiled(was);
+  if(!immediate || !tiled || expected!=actual ||
+     after.tile_batches-before.tile_batches!=1 ||
+     after.tile_sprites-before.tile_sprites!=sizeof(draws)/sizeof(draws[0])) {
+    std::cerr<<"tiled sprite parity or batching failed: "<<vd_gl_scene_error()<<"\n";
+    return 3;
+  }
+  return 0;
+}
 // Recreate the entire context, not just its framebuffer. A surviving
 // backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
@@ -1836,6 +1893,7 @@ int main(int argc, char** argv)
     if (!result) { result=sampled_effect_commands(); if(result) std::cerr<<"sampled_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
     if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();

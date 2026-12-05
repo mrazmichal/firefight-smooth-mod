@@ -325,6 +325,7 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite projected bounds overflow");
     const bool flip=(c.mirror&2)!=0;
     if(c.mode==4) {
+      vd_gl_scene_flush_tiles();
       if(scene) {
         if(!c.source.aliases(root_) || c.source.rect.x || c.source.rect.y ||
            c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
@@ -352,6 +353,10 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
+    if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
+       a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
+       cx,cy,c.clip.w,c.clip.h,c.lutResource)) return;
+    vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
     if(!texture)
@@ -435,6 +440,7 @@ public:
           (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
+      vd_gl_scene_flush_tiles(); // copies, glyphs and other nonlocal/immediate commands are barriers
       if(c.op==Operation::glyph) {
         const auto a=c.area;
         const bool scene=c.coordinates==Coordinates::exact16;
