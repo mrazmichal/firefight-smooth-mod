@@ -83,7 +83,7 @@ static bool scene_indexed() { return gpu_scene; }
 // Keep this independent of Screen::k, which expands legacy coordinates.
 static bool scene_low_resolution()
 {
-  static const bool enabled=Cmd_line::get_int("render_low",0)==1;
+  static const bool enabled=Cmd_line::get_int("render_low",1)==1;
   return enabled;
 }
 static int           gl_on;          // the window has a GL context and the shader
