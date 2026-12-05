@@ -2690,6 +2690,7 @@ void Myship::draw_hud(Screen& screen,bool upper)
 
 void Myship::draw_shadow(Screen& screen,int plane)
 {
+  const bool ground=Smooth::ship_shadow(screen,this,get_down_x(),get_down_y());
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
   int display_cloak=(cloak>=Mp::METRONQUALITY*5||(2*cloak/Mp::METRONQUALITY)%2);
   if (cloak>0)
@@ -2710,6 +2711,10 @@ void Myship::draw_shadow(Screen& screen,int plane)
   {
     screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
   }
+  // The lower-plane ship draws its shadow inline before its own body.
+  // Restore the airborne transform for that body and all attachments.
+  if(ground)
+    Smooth::view_object(screen,this,plane,-world->get_x(),-world->get_y());
 }
 
 void Myship::add_cmsg(Cmsg* message,int _id)

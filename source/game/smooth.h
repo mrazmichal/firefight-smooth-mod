@@ -60,6 +60,8 @@ class Smooth
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
+    // Temporarily use the ship's predicted ground anchor instead of its airborne anchor.
+    static bool ship_shadow(Screen& screen,Visible *v,int ax,int ay);
    // Read-only frame position and camera, in signed 16.16 before rounding.
    // Inactive or screen-space objects leave all output arguments unchanged.
    static bool visual_position(Visible *v,long long &x,long long &y,
