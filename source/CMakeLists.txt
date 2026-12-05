@@ -248,6 +248,11 @@ target_include_directories(gpu_cache_test PRIVATE engine/1sp)
 ff_modern_options(gpu_cache_test)
 add_test(NAME gpu_cache COMMAND gpu_cache_test)
 
+add_executable(smooth_prediction_test ${CMAKE_SOURCE_DIR}/tests/smooth_prediction_test.cpp)
+target_include_directories(smooth_prediction_test PRIVATE game)
+ff_modern_options(smooth_prediction_test)
+add_test(NAME smooth_prediction COMMAND smooth_prediction_test)
+
 # Read-only keyboard snapshot: no display server or game assets required.
 if(NOT EMSCRIPTEN)
   add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp
@@ -372,6 +377,19 @@ foreach(demo IN ITEMS level1 level2 level3 level4 level1C level2C level3C level4
   set_tests_properties(demo_${demo} PROPERTIES
     TIMEOUT 300)
 endforeach()
+
+option(FF_HIGHFPS_TIMED_TEST "Run a real-window timed prediction replay (requires a display)" OFF)
+if(FF_HIGHFPS_TIMED_TEST AND NOT EMSCRIPTEN)
+  foreach(correction IN ITEMS 0 12)
+    add_test(NAME highfps_timed_${correction}
+      COMMAND ${CMAKE_COMMAND} ${FF_EMULATOR}
+        "-DEXPECTED_LOG=in sync to the end" "-DUNEXPECTED_LOG=without object_deleted"
+        -P ${CMAKE_SOURCE_DIR}/tests/check_game_exit.cmake --
+        $<TARGET_FILE:firefight> --data "${FF_TEST_DATA}" --pref "${FF_TEST_BIN}/highfps_timed_${correction}"
+              --demo level1 smooth=2 prediction_correction=${correction})
+    set_tests_properties(highfps_timed_${correction} PROPERTIES TIMEOUT 300)
+  endforeach()
+endif()
 
 # Mods: the widescreen mod only widens what is drawn, so the demos must stay in sync with it on
 # (engine switch widescreen=<width>; headless runs are otherwise stock 320 wide).

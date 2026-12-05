@@ -702,7 +702,7 @@ public:
   static void          start(void);
   static void          stop(void);
   static void          terminate(void);
-  static int           read(unsigned user_sync_data = 0, unsigned char user_flags = 0);
+  static int           read(unsigned user_sync_data = 0, unsigned char user_flags = 0, bool nonblocking = false);
   static unsigned char get_user_flags(void);
 
   static inline int is_initialized(void);

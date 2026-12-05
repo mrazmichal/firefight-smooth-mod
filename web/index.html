@@ -116,6 +116,10 @@ function argumentsFromUrl() {
   for (const [key, value] of options) {
     if (pageOptions.includes(key))
       continue;
+    if (key === 'smooth' || key === 'prediction_correction') {
+      if (value !== '') args.push(key + '=' + value);
+      continue;
+    }
     args.push('--' + key);
     if (value !== '')
       args.push(value);

@@ -319,7 +319,7 @@ class Visible : public virtual Posit
   protected:
    Visible(View::Vprty _prty);
    Visible(Sprite& _sprite,View::Vprty _prty,int _phase=0);
-   virtual ~Visible(void) {}
+   virtual ~Visible(void);
    Phase& get_spr_phase(int _phase=-1) {if (_phase==-1) _phase=phase; DBG_CHECK(!no_sprite); DBG_CHECK(_phase>=0&&_phase<sprite.phases);
                                         return sprite[_phase];}
    Sprite& get_sprite(void)    {DBG_CHECK(!no_sprite); return sprite;}

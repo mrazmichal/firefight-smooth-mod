@@ -852,6 +852,11 @@ void Move::kick_me(int _angle,KickPower pow)
 //KLASA VISIBLE
 Sprite Visible::dummy;
 
+Visible::~Visible(void)
+{
+  Smooth::forget_object(this);
+}
+
 Visible::Visible(View::Vprty _prty):sprite(Visible::dummy)
 {
   no_sprite=1;

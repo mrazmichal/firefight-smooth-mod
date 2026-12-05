@@ -8,7 +8,7 @@ Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](ht
 
 - **Wider view.** Missions show more of the world on either side at a logical picture height of 400 pixels. The picture fills the window or screen using integer enlargement followed by a sharp bilinear fit.
 - **GPU scene rendering.** OpenGL 3.3 on desktop and WebGL 2 in the browser draw sprites, text, shadows and the original palette effects. If GL initialization fails, the game falls back to CPU drawing with SDL. During a mission, the browser build can rebuild its graphics resources after WebGL restores a lost context.
-- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. By default, missions draw one frame per simulation step, about 30.3 FPS.
+- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. Timed missions now draw at the display cadence (VSync or browser animation frames) and linearly predict positions for at most one 33 ms simulation step, without a fixed interpolation delay. Headless and fast tests retain their original cadence.
 - **Full-screen startup and skippable intro.** The desktop game opens in full screen. Press any key to skip the intro.
 
 The mod keeps the original mission rules and simulation pace. Replay tests check that recorded demos stay in sync, including with the wider view. The browser port, keyboard, mouse and controller support, and LAN and relay multiplayer come from the upstream port.
@@ -17,6 +17,8 @@ The mod keeps the original mission rules and simulation pace. Replay tests check
 
 - **Web:** [Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/) (click to start).
 - **Desktop:** build it (below) and run `firefight`. It finds `data/` and `music/` in the repository. Other options: `--data <dir>`, `--music <dir>`, `--pref <dir>`.
+
+For experiments, `smooth=1` keeps fine positions at the original tick cadence, `smooth=0` disables smooth positions, and `smooth=2` is the high-FPS default. `prediction_correction=12` enables optional 12 ms exponential visual correction (default off). On the web use `?smooth=2&prediction_correction=12`. These are development switches, not required for normal play.
 
 ## Building
 

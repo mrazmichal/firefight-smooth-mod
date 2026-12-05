@@ -408,10 +408,10 @@ void KbdStat::demo_check(void)
   }
 }
 
-int KbdStat::poll_step(unsigned sync)
+int KbdStat::poll_step(unsigned sync, bool nonblocking)
 {
   DBG_CHECK(initialized);
-  if (Eem::read(sync,make_user_flags()))
+  if (Eem::read(sync,make_user_flags(),nonblocking))
   {
     demo_check();
     NoNet::refresh(1);
@@ -435,8 +435,6 @@ int KbdStat::run(unsigned sync)
   DBG_CHECK(initialized);
   for (;;)
   {
-    if (!display&&Smooth::frame_due())
-      return 0;
     int result=poll_step(sync);
     if (result>=0)
       return result;

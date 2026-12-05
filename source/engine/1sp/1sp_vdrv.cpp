@@ -147,6 +147,30 @@ int vd_sdl_auto_wide_sx (void)
   return (int)(rows*desktop_mode.w/desktop_mode.h+0.5);
 }
 
+int Video::display_refresh_rate()
+{
+  SDL_DisplayMode mode{};
+  const int display=sdl_window?SDL_GetWindowDisplayIndex(sdl_window):0;
+  if(display>=0 && SDL_GetCurrentDisplayMode(display,&mode)==0 && mode.refresh_rate>0)
+    return mode.refresh_rate;
+  return 60;
+}
+
+bool Video::presentation_paced()
+{
+#ifdef FF_BROWSER
+  return true; // browser_next_frame already waits for rAF after presentation
+#else
+  if(!sdl_window || (SDL_GetWindowFlags(sdl_window)&SDL_WINDOW_MINIMIZED))
+    return false;
+  if(gl_on)
+    return SDL_GL_GetSwapInterval()!=0;
+  SDL_RendererInfo info{};
+  return sdl_renderer && SDL_GetRendererInfo(sdl_renderer,&info)==0 &&
+         (info.flags&SDL_RENDERER_PRESENTVSYNC)!=0;
+#endif
+}
+
 int vd_sdl_fill (void)
 {
   return 1;  // the picture always fills the window or screen

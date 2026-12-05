@@ -8,20 +8,19 @@
 //   objects are drawn at whole pixels of the 640x400 picture (half a unit), from the fractions
 //   the simulation already keeps (Posit's 16.16 position, ScrCatch's look-ahead). Each parallax
 //   plane is rounded once, from the camera, instead of from the already rounded camera.
-// - In-between frames: while the game waits for its next step, the display draws more frames,
-//   at the positions between the last two steps (so the picture is one step late). A 60 Hz
-//   display then shows 60 different frames a second.
-//
-// Settings [Mods] smooth: 2 = both (default), 1 = fine positions only, 0 = off (as before).
-// The engine switch smooth=<n> overrides it without saving. In-between frames need the clock:
-// headless and --fast runs only get the fine positions.
+// - High FPS: timed missions render at the display cadence and extrapolate one
+//   tick at most from the last two authoritative positions. No mandatory tick delay.
+//   The prediction is drawing-only. Optional prediction_correction=<ms> enables
+//   exponentially decaying offsets (default 0, experimental).
+// Engine switches: smooth=2 (default) = high FPS, 1 = fine positions only,
+// 0 = off. Headless/fast runs never predict and retain their legacy stepping.
 
 class Visible;
 
 class Smooth
 {
   public:
-  static bool interpolated_frames_enabled() { return smooth_mode==FRAMES; }
+  static bool high_fps_enabled();
 
    enum Mode
    {
@@ -38,14 +37,14 @@ class Smooth
    // The simulation side (writes only Smooth's own state)
    // Myship: the camera and the ship where it set it, 16.16 units
    static void set_camera(int id,long long fx,long long fy,long long sx,long long sy);
-   static void tick_done(void);            // after each simulation step of Game::main_loop
+   static void tick_done(bool motion);            // after each simulation step of Game::main_loop
 
    // Game::main_loop
-   static int  in_main_loop;               // the mission scheduler may draw an in-between frame
-   static int  frame_due(void);            // KbdStat::run: time for an in-between frame
+   static void wait_for_frame();          // software pacing only if presentation is not paced
+   static void forget_object(Visible *v);  // invalidate history on destruction/address reuse
    static void begin_frame(int after_step);
    static void fps_note_tick(void);   // mods: fps, a simulation step ran
-   static int  fps_poll_key(void);    // 1 when the counter should toggle (` key, or [Mods] fps=1 at the start)
+   static int  fps_poll_key(void);    // 1 when the counter should toggle (` key)
    static double now(void);
    static int  fps_steps(void);
    static void fps_step(double seconds);        // one simulation step took this long
@@ -55,7 +54,7 @@ class Smooth
 
    // The drawing
    static int  active(void) {return frame_active;}
-   static double weather_fraction(void); // 1 outside consecutive interpolated frames
+   static double weather_fraction(void); // current weather state (no position prediction)
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.

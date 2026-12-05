@@ -435,12 +435,12 @@ int Eem::pop_event(void)
   }
 }
 //---------------------------------------------------------------------------
-int Eem::read (unsigned user_sync_data, unsigned char user_flags)
+int Eem::read (unsigned user_sync_data, unsigned char user_flags, bool nonblocking)
 {
   // The caller may have queued input or a tick since the last empty read. Only sleep if
   // there is nothing to consume or network synchronization prevents popping the queue below.
   static int previous_read_empty=0;
-  if (previous_read_empty&&!last_return_code&&status.is(eem_Timed)&&
+  if (!nonblocking&&previous_read_empty&&!last_return_code&&status.is(eem_Timed)&&
       (!queued()||status.is(eem_NetWait)))
     Comm::wait_messages(Timer::ms_to_next());
   do
@@ -513,7 +513,7 @@ int Eem::read (unsigned user_sync_data, unsigned char user_flags)
     if (last_return_code&&(status.in(eem_Multi|eem_DemoPlay|eem_DemoRecord)&&status.is(eem_CheckSync)))
       chk_sync();
   }
-  while ((!last_return_code) && (status.is(eem_Multi)) && (!status.is(eem_InNetActive)));
+  while (!nonblocking && (!last_return_code) && (status.is(eem_Multi)) && (!status.is(eem_InNetActive)));
   previous_read_empty=!last_return_code;
   if (last_return_code&&dump)
     dump_state();

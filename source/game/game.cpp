@@ -433,23 +433,42 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
-  const bool draw_each_tick=!Smooth::interpolated_frames_enabled()&&
-    !Eem::untimed&&!Comm::headless;
+  if (Smooth::high_fps_enabled())
+  {
+    // Presentation owns frame pacing (swap interval or browser rAF). Only the
+    // software fallback waits here. Never wait for a tick to be able to draw.
+    for (;;)
+    {
+      Smooth::wait_for_frame();
+      int stepped=0;
+      // Preserve the Eem handshake and checksum on each consumed tick. Bound
+      // catch-up per draw, but never deliberately discard a queued tick here.
+      for (int n=0;n<4;++n)
+      {
+        if (KbdStat::poll_step((unsigned)last_sync(),true)!=1)
+          break;
+        double step_t0=Smooth::now();
+        simulation_step();
+        Smooth::fps_step(Smooth::now()-step_t0);
+        Smooth::fps_note_tick();
+        stepped=1;
+      }
+      if (Smooth::fps_poll_key())
+        display_fps=!display_fps;
+      render_frame(stepped);
+    }
+  }
+
+  // Keep the original batch/one-tick behavior for explicit legacy modes and
+  // headless/untimed deterministic tests.
+  const bool draw_each_tick=!Eem::untimed&&!Comm::headless;
   do
   {
     int stepped=0;
     for (;;)
     {
-      Smooth::in_main_loop=1;
       int step;
-      do
-      {
-        if (KbdStat::between_steps()&&Smooth::frame_due())
-          step=0;
-        else
-          step=KbdStat::poll_step((unsigned)last_sync());
-      } while (step<0);
-      Smooth::in_main_loop=0;
+      do { step=KbdStat::poll_step((unsigned)last_sync()); } while (step<0);
       if (!step)
         break;
       double step_t0=Smooth::now();
@@ -479,7 +498,7 @@ void Game::simulation_step(void)
     world->activate_display_layers();
     work_mode=OTHER;
   }
-  Smooth::tick_done();
+  Smooth::tick_done(!paused && !Menu::in_use());
 }
 
 static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
@@ -543,7 +562,6 @@ int Game::play_mission(void)
 void Game::play(void)
 {
   int ended=play_mission();
-  Smooth::in_main_loop=0;  // mods: smooth scrolling (an exception can leave KbdStat::run)
   if (ended==by_net_sync)
   {
     MESSAGE("NETWORK: Eem network synchronization failure caught.");

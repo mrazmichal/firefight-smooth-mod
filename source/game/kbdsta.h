@@ -163,7 +163,7 @@ class KbdStat
    static int   run(unsigned sync=0);
    // Poll the original event/tick machinery without making a render scheduling decision.
    // 1: tick consumed; 0: batch ended; -1: no tick yet.
-   static int   poll_step(unsigned sync);
+   static int   poll_step(unsigned sync, bool nonblocking=false);
    static int   between_steps(void) {return !display;}
    static int   time(void)                 {check_init();return time_ticks;}
    static int   frame(void)                {return frame_numb;}

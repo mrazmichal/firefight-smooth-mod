@@ -3,13 +3,13 @@
 #ifdef _MSC_VER
 #include <math.h>
 #endif
+#include "smooth_prediction.h"
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
 
 int Smooth::smooth_mode=Smooth::OFF;
 int Smooth::frame_active=0;
-int Smooth::in_main_loop=0;
 
 namespace {
 
@@ -26,11 +26,14 @@ struct Spot
 
 // What each drawn object's position was after a step, keyed by the object's address (and its
 // class: FastAlloc reuses addresses).
+struct Motion { ff_prediction::Axis x,y; };
+
 struct Entry
 {
   Visible *v;
   const std::type_info *type;
   Spot p;
+  Motion motion;
 };
 
 enum {TABLE_SIZE=2048};  // a power of two, over View::max_objects twice
@@ -38,6 +41,9 @@ enum {TABLE_SIZE=2048};  // a power of two, over View::max_objects twice
 struct Step
 {
   int frame;            // KbdStat::local_frame() of that step, -1 when empty
+  bool moving;
+  double time, correction_time;
+  Motion camera_motion[IDS],ship_motion[IDS];
   Spot camera[IDS];
   int camera_set[IDS];
   Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
@@ -50,9 +56,11 @@ Spot live_camera[IDS];
 Spot live_ship[IDS];
 int live_camera_frame[IDS];
 
-double tick_time=0;     // when the last step should have happened, seconds
-double last_frame=0;    // when the last frame started drawing
-double refresh_gap=1.0/60;
+double next_frame=0;   // software fallback's absolute deadline
+int fallback_hz=0;
+double correction_tau=0; // optional correction in seconds
+int last_view_id=-1,view_change_frame=-1;
+double correction_weight=0;
 int frames_after_step=0,frames_between=0;  // for the log
 
 // The frame being drawn
@@ -93,13 +101,44 @@ unsigned slot_of(Visible *v)
 void clear_step(Step &s)
 {
   s.frame=-1;
+  s.moving=false;
+  s.time=s.correction_time=0;
   for (int i=0;i<IDS;i++)
+  {
     s.camera_set[i]=s.ship_set[i]=0;
+    s.camera_motion[i]=s.ship_motion[i]=Motion{};
+  }
   for (int i=0;i<TABLE_SIZE;i++)
     s.table[i].v=NULL;
 }
 
 Step *filling=NULL;
+const Entry *find_object(const Step &s,Visible *v);
+
+bool continuous(Spot a,Spot b,long long limit)
+{
+  const long long dx=b.x-a.x,dy=b.y-a.y;
+  return dx>=-limit&&dx<=limit&&dy>=-limit&&dy<=limit;
+}
+
+Motion make_motion(Spot a,Spot b,const Motion& old,const Step& prev,const Step& cur,long long limit)
+{
+  if(!prev.moving||!cur.moving||prev.frame!=cur.frame-1||!continuous(a,b,limit))
+    return {};
+  const double period=tick_seconds();
+  const double t=cur.correction_time;
+  const double old_alpha=ff_prediction::fraction(t-prev.time,period);
+  const double new_alpha=ff_prediction::fraction(t-cur.time,period);
+  const double weight=ff_prediction::decay(t-prev.correction_time,correction_tau);
+  return {ff_prediction::update(a.x,b.x,old.x,old_alpha,new_alpha,weight,correction_tau>0,limit),
+          ff_prediction::update(a.y,b.y,old.y,old_alpha,new_alpha,weight,correction_tau>0,limit)};
+}
+
+Spot predict(Spot p,const Motion& m)
+{
+  return {ff_prediction::sample(p.x,m.x,alpha,correction_weight),
+          ff_prediction::sample(p.y,m.y,alpha,correction_weight)};
+}
 
 void note_object(Visible *v)
 {
@@ -115,6 +154,11 @@ void note_object(Visible *v)
       e.type=&typeid(*v);
       e.p.x=v->get_fine_x();
       e.p.y=v->get_fine_y();
+      e.motion=Motion{};
+      const Step& previous=steps[(filling->frame&1)^1];
+      const Entry* old=find_object(previous,v);
+      if(old&&old->type==e.type)
+        e.motion=make_motion(old->p,e.p,old->motion,previous,*filling,MAX_OBJECT_STEP);
       return;
     }
   }
@@ -172,14 +216,6 @@ int screen_pixels(long long p,long long c,int standing)
   return to_pixels(p-c);
 }
 
-long long blended(long long prev,long long cur,long long max_step)
-{
-  long long d=cur-prev;
-  if (d>max_step||d<-max_step)
-    return cur;
-  return prev+(long long)Smooth::ifloor((double)d*alpha+0.5);
-}
-
 int is_screen_space(Visible *v)
 {
   // Drawn at screen coordinates, not at the camera; the ones with a parallax shift themselves.
@@ -196,17 +232,17 @@ void Smooth::init(void)
   if (done)
     return;
   done=1;
-  // Keep fine positions while drawing the current tick. Replay tests can still request interpolation.
-  int req=(int)Cmd_line::get_int("smooth",FINE);
+  int req=(int)Cmd_line::get_int("smooth",FRAMES);
   if (req<OFF) req=OFF;
   if (req>FRAMES) req=FRAMES;
   smooth_mode=req;
-  SDL_DisplayMode m;
-  if ((SDL_GetCurrentDisplayMode(0,&m)==0)&&(m.refresh_rate>0))
-    refresh_gap=1.0/m.refresh_rate;
-  SYSINFO("mods: smooth scrolling %s (display %.0f Hz)",
-          (req==FRAMES)?"with in-between frames":(req==FINE)?"fine positions only":"off",
-          1.0/refresh_gap);
+  int correction_ms=(int)Cmd_line::get_int("prediction_correction",0);
+  if(correction_ms<0) correction_ms=0;
+  if(correction_ms>50) correction_ms=50;
+  correction_tau=correction_ms/1000.0;
+  SYSINFO("mods: smooth scrolling %s (prediction correction %d ms)",
+          (req==FRAMES)?"display-paced prediction":(req==FINE)?"fine positions only":"off",
+          correction_ms);
 }
 
 void Smooth::mission_end(void)
@@ -216,7 +252,6 @@ void Smooth::mission_end(void)
             frames_after_step,frames_between);
   frames_after_step=frames_between=0;
   restart_visual();
-  in_main_loop=0;
 }
 
 void Smooth::restart_visual(void)
@@ -227,14 +262,15 @@ void Smooth::restart_visual(void)
   for(auto& entry:visual) entry.v=nullptr;
   filling=nullptr;
   end_frame();
-  tick_time=0;
+  next_frame=0;
+  fallback_hz=0;
+  last_view_id=view_change_frame=-1;
 }
 
 void Smooth::mission_start(void)
 {
   init();
   restart_visual();
-  in_main_loop=0;
 }
 
 void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy)
@@ -248,7 +284,7 @@ void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long 
   live_camera_frame[id]=KbdStat::local_frame();
 }
 
-void Smooth::tick_done(void)
+void Smooth::tick_done(bool motion)
 {
   if (smooth_mode==OFF)
     return;
@@ -256,6 +292,16 @@ void Smooth::tick_done(void)
   Step &s=steps[frame&1];
   clear_step(s);
   s.frame=frame;
+  const Step& previous=steps[(frame&1)^1];
+  s.moving=motion;
+  s.correction_time=now_seconds();
+  const double period=tick_seconds();
+  const double nominal=previous.time+period;
+  // Anchor the local presentation clock to consumed steps; re-anchor after a
+  // stall or reset. Do not invent a timestamp for a delayed network packet.
+  s.time=(previous.frame==frame-1 && previous.time>0 &&
+          nominal<=s.correction_time && s.correction_time-nominal<=period)
+          ?nominal:s.correction_time;
   FOR_ALL_USERS(ID)
   {
     if (ID<0||ID>=IDS)
@@ -277,52 +323,64 @@ void Smooth::tick_done(void)
     }
     s.camera[ID]=c;
     s.camera_set[ID]=1;
+    if(previous.camera_set[ID] && previous.ship_set[ID]==s.ship_set[ID] &&
+       continuous(previous.camera[ID],c,MAX_CAMERA_STEP) &&
+       (!s.ship_set[ID]||continuous(previous.ship[ID],s.ship[ID],MAX_CAMERA_STEP)))
+    {
+      s.camera_motion[ID]=make_motion(previous.camera[ID],c,previous.camera_motion[ID],previous,s,MAX_CAMERA_STEP);
+      if(s.ship_set[ID])
+        s.ship_motion[ID]=make_motion(previous.ship[ID],s.ship[ID],previous.ship_motion[ID],previous,s,MAX_CAMERA_STEP);
+    }
   }
   filling=&s;
   View::for_each(note_object);
   filling=NULL;
 
-  double now=now_seconds();
-  double period=tick_seconds();
-  double t=tick_time+period;
-  if (t<now-period) t=now-period;
-  if (t>now) t=now;
-  tick_time=t;
 }
 
-int Smooth::frame_due(void)
+bool Smooth::high_fps_enabled()
 {
-  if (!in_main_loop||smooth_mode<FRAMES||Eem::untimed||Comm::headless)
-    return 0;
-  Comm::process_messages();  // input, and the timer's step if it is due
-  if (Eem::queued())
-    return 0;  // a step or input is waiting: read it first
-  unsigned to_tick=Timer::ms_to_next();
-  if (to_tick<2)
-    return 0;
-  // At most one frame a display refresh. With vsync the last present has already waited for it;
-  // without vsync (or if it fails) this keeps the loop from drawing as fast as it can.
-#ifdef FF_BROWSER
-  // The browser: the page's animation frame (browser_next_frame in present) sets the pace at the
-  // display's rate; SDL reports no refresh rate there, so a 1/60 s wait here capped it at ~60.
-  double wait=0;
-#else
-  double wait=refresh_gap*0.85-(now_seconds()-last_frame);
-#endif
-  if (wait>0)
+  return smooth_mode==FRAMES && !Eem::untimed && !Comm::headless;
+}
+
+void Smooth::wait_for_frame()
+{
+  if(Video::presentation_paced())
   {
-    unsigned ms=(unsigned)(wait*1000)+1;
-    if (ms+2>=to_tick)
-      return 0;  // the step comes first
-    SDL_Delay(ms);
+    next_frame=0;
+    fallback_hz=0;
+    return;
   }
-  return 1;
+  const int hz=Video::display_refresh_rate();
+  const double period=1.0/hz;
+  double now=now_seconds();
+  if(hz!=fallback_hz || next_frame==0 || now-next_frame>period)
+    next_frame=now;
+  fallback_hz=hz;
+  // Absolute deadlines avoid accumulating millisecond sleep rounding.
+  while(now<next_frame)
+  {
+    unsigned ms=(unsigned)((next_frame-now)*1000);
+    SDL_Delay(ms?ms:1);
+    now=now_seconds();
+  }
+  next_frame+=period;
+  if(next_frame<=now) next_frame=now+period;
+}
+
+void Smooth::forget_object(Visible *v)
+{
+  // Preserve the open-addressing probe chain. The next occupant of the same
+  // address must never inherit motion or a correction from the old object.
+  for(auto& step:steps)
+    if(const Entry* e=find_object(step,v))
+      const_cast<Entry*>(e)->type=nullptr;
 }
 
 void Smooth::begin_frame(int after_step)
 {
   if (after_step) frames_after_step++; else frames_between++;
-  last_frame=now_seconds();
+  const double frame_time=now_seconds();
   end_frame();
   if (smooth_mode==OFF)
     return;
@@ -332,45 +390,36 @@ void Smooth::begin_frame(int after_step)
   if (steps[cur_step].frame!=frame)
     return;  // the step wasn't noted (a step outside Game::main_loop): draw as before
   frame_active=1;
-  blend=(smooth_mode==FRAMES)&&!Eem::untimed&&!Comm::headless&&
-    (steps[prev_step].frame==frame-1);
+  int id=world->get_current_displayed();
+  if(id!=last_view_id)
+  {
+    last_view_id=id;
+    view_change_frame=frame;
+  }
+  blend=high_fps_enabled() && steps[prev_step].frame==frame-1 &&
+        steps[cur_step].moving && steps[prev_step].moving && view_change_frame!=frame;
   if (blend)
   {
-    alpha=(now_seconds()-tick_time)/tick_seconds();
-    if (alpha<0) alpha=0;
-    if (alpha>1) alpha=1;
+    alpha=ff_prediction::fraction(frame_time-steps[cur_step].time,tick_seconds());
+    correction_weight=ff_prediction::decay(frame_time-steps[cur_step].correction_time,correction_tau);
   }
-  int id=world->get_current_displayed();
   sim_cam_x=world->get_x();
   sim_cam_y=world->get_y();
   Spot c={(long long)sim_cam_x*ONE,(long long)sim_cam_y*ONE};
   ship_v=NULL;
   if ((id>=0)&&(id<IDS)&&steps[cur_step].camera_set[id])
   {
-    const Step &n=steps[cur_step],&o=steps[prev_step];
+    const Step &n=steps[cur_step];
     c=n.camera[id];
     int has_ship=n.ship_set[id];
     Spot sh=n.ship[id];
-    if (blend&&o.camera_set[id]&&(!has_ship||o.ship_set[id]))
+    if(blend)
     {
-      // The camera and the ship blend together or not at all (a jump of either: teleport,
-      // respawn, ScrCatch::reset), so the ship keeps its place on the screen.
-      long long d[4]={n.camera[id].x-o.camera[id].x,n.camera[id].y-o.camera[id].y,
-                      has_ship?n.ship[id].x-o.ship[id].x:0,has_ship?n.ship[id].y-o.ship[id].y:0};
-      int jump=0;
-      for (int i=0;i<4;i++)
-        if (d[i]>MAX_CAMERA_STEP||d[i]<-MAX_CAMERA_STEP)
-          jump=1;
-      if (!jump)
-      {
-        c.x=blended(o.camera[id].x,c.x,MAX_CAMERA_STEP);
-        c.y=blended(o.camera[id].y,c.y,MAX_CAMERA_STEP);
-        if (has_ship)
-        {
-          sh.x=blended(o.ship[id].x,sh.x,MAX_CAMERA_STEP);
-          sh.y=blended(o.ship[id].y,sh.y,MAX_CAMERA_STEP);
-        }
-      }
+      // Both transforms were invalidated together at tick_done on a jump.
+      // Applying the same time and decay keeps their relative look-ahead coherent.
+      c=predict(c,n.camera_motion[id]);
+      if(has_ship)
+        sh=predict(sh,n.ship_motion[id]);
     }
     if (has_ship)
     {
@@ -395,7 +444,9 @@ void Smooth::begin_frame(int after_step)
 
 double Smooth::weather_fraction(void)
 {
-  return frame_active&&blend?alpha:1.0;
+  // Weather's legacy fraction interpolates old/current weather state. Do not
+  // feed it a prediction fraction (would rewind on each tick).
+  return 1.0;
 }
 
 void Smooth::end_frame(void)
@@ -406,6 +457,7 @@ void Smooth::end_frame(void)
   cam={0,0};
   blend=0;
   alpha=1;
+  correction_weight=0;
 }
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
@@ -425,13 +477,16 @@ static void resolve_object_position(Visible *v,long long &x,long long &y,int &st
     const Entry *e=find_object(steps[prev_step],v);
     if (e&&((e->type!=&typeid(*v))||(steps[prev_step].frame!=steps[cur_step].frame-1)))
       e=NULL;
-    if (e&&(e->p.x==x)&&(e->p.y==y))
-      standing=1;
-    else if (e&&blend)
+    const Entry* current=find_object(steps[cur_step],v);
+    if(blend&&current&&current->type==&typeid(*v)&&current->p.x==x&&current->p.y==y)
     {
-      x=blended(e->p.x,x,MAX_OBJECT_STEP);
-      y=blended(e->p.y,y,MAX_OBJECT_STEP);
+      Spot p=predict(current->p,current->motion);
+      x=p.x;
+      y=p.y;
     }
+    if(e&&e->p.x==x&&e->p.y==y&&
+       (!current||(current->p.x==x&&current->p.y==y)))
+      standing=1;
   }
 }
 
@@ -594,8 +649,8 @@ int Smooth::pixels_per_unit(void)
   return scale();
 }
 
-// Mods: fps. The ` key (grave, left of 1) toggles the frame counter (as Ctrl+Alt+F does); `[Mods] fps` = 1 (or the engine
-// switch fps=1) starts with it on. It also counts simulation steps a second. Drawing only: it
+// Mods: fps. The ` key (grave, left of 1) toggles the frame counter (as Ctrl+Alt+F does).
+// It also counts simulation steps a second. Drawing only: it
 // reads nothing the simulation uses.
 static int fps_ticks=0, fps_shown=0, fps_f12_down=0, fps_init=0;
 static unsigned fps_tick_time=0;

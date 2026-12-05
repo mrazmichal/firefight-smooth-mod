@@ -414,6 +414,8 @@ public:
   static int min_color, max_color;
   static int work_mode, upside_down, use_320x200, use_640x400;
   static int headless;  // port: no DirectDraw; normal mode drawn into the memory device
+  static int display_refresh_rate(); // current window's display, or 60 if unknown
+  static bool presentation_paced(); // driver/browser owns the display cadence
   static Color palette [256], vpalette [10][256];
   static int vpalette_num;
   static int fullscreen;    // port: desktop full screen instead of a window
