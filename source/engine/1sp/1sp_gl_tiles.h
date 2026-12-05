@@ -47,19 +47,18 @@ const char* tile_fragment =
   "void main() {\n"
   "  ivec2 c=center16(view), p=c>>16;\n"
   "  uvec2 h=texelFetch(headers,p>>5,0).rg;\n"
-  "  int first=int(h.x), last=first+int(h.y), start=first;\n"
-  "  if(first==last) discard;\n"
-  "  uint d=0u; bool hit=false, opaque=false;\n"
-  "  for(int i=last-1;i>=first;--i) {\n"
+  "  int first=int(h.x), last=first+int(h.y);\n"
+  "  uint d=0u; bool hit=false;\n"
+  // Walk each tile exactly once, in original draw order. Only the first
+  // covered dependent operation needs the pre-batch destination; opaque
+  // operations initialize d themselves. Empty pixels keep the existing scene.
+  "  for(int i=first;i<last;++i) {\n"
   "    int id=instanceAt(i),s; if(!sampleSprite(id,p,c,s)) continue;\n"
-  "    hit=true; ivec4 f=field(id,3);\n"
-  "    if(f.x<=2) { d=applyEffect(f,s,0u); start=i+1; opaque=true; break; }\n"
+  "    ivec4 f=field(id,3);\n"
+  "    if(!hit && f.x>=3) d=texelFetch(previous,ivec2(gl_FragCoord.xy),0).r;\n"
+  "    d=applyEffect(f,s,d); hit=true;\n"
   "  }\n"
   "  if(!hit) discard;\n"
-  "  if(!opaque) d=texelFetch(previous,ivec2(gl_FragCoord.xy),0).r;\n"
-  "  for(int i=start;i<last;++i) {\n"
-  "    int id=instanceAt(i),s; if(sampleSprite(id,p,c,s)) d=applyEffect(field(id,3),s,d);\n"
-  "  }\n"
   "  index_out=d;\n"
   "}\n";
 

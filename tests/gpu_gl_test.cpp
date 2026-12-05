@@ -1707,11 +1707,12 @@ static int tiled_sprite_parity()
   if(!texture) return 2;
   std::vector<unsigned char> expected(w*h), actual(w*h);
   const bool was=vd_gl_tiled_enabled();
-  auto run=[&](bool tiled,unsigned char* out) {
+  auto run=[&](bool tiled,unsigned char* out,size_t first,size_t last) {
     vd_gl_set_tiled(tiled);
     if(!vd_gl_scene_begin(37)) return false;
     bool ok=true;
-    for(const auto& d:draws) {
+    for(size_t i=first;i<last;++i) {
+      const auto& d=draws[i];
       auto lut=d.mode<=1?LutHandle{}:d.mode<=3?l:table;
       if(tiled) ok=vd_gl_tile_sprite(0x7fff1000,1,def,sizeof(def),2,2,
         d.x,d.y,d.w,d.h,d.mode,11,d.cx,d.cy,d.cw,d.ch,lut)!=0;
@@ -1725,14 +1726,24 @@ static int tiled_sprite_parity()
     vd_gl_scene_end();
     return ok && vd_gl_scene_read_indices(out,w,h);
   };
-  const bool immediate=run(false,expected.data());
-  const auto before=vd_gl_performance();
-  const bool tiled=run(true,actual.data());
-  const auto after=vd_gl_performance();
+  constexpr size_t count=sizeof(draws)/sizeof(draws[0]);
+  auto compare=[&](size_t first,size_t last,bool dependent) {
+    const bool immediate=run(false,expected.data(),first,last);
+    const auto before=vd_gl_performance();
+    const bool tiled=run(true,actual.data(),first,last);
+    const auto after=vd_gl_performance();
+    // Both paths include the final nonlocal copy's single snapshot.
+    return immediate && tiled && expected==actual &&
+      after.tile_batches-before.tile_batches==1 &&
+      after.tile_sprites-before.tile_sprites==last-first &&
+      after.scratch_copies-before.scratch_copies==(dependent?2u:1u);
+  };
+  // Mixed, opaque-only (no initial destination), and dependent-only
+  // (initial destination required), all with uncovered pixels.
+  const bool ok=compare(0,count,true) && compare(0,1,false) &&
+                compare(4,count,true);
   vd_gl_set_tiled(was);
-  if(!immediate || !tiled || expected!=actual ||
-     after.tile_batches-before.tile_batches!=1 ||
-     after.tile_sprites-before.tile_sprites!=sizeof(draws)/sizeof(draws[0])) {
+  if(!ok) {
     std::cerr<<"tiled sprite parity or batching failed: "<<vd_gl_scene_error()<<"\n";
     return 3;
   }
