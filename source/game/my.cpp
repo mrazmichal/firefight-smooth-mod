@@ -1162,9 +1162,14 @@ void Myship::update_position(void)
   // Mods: smooth scrolling. The same camera with the fractions (the drawing only)
   long long half_sx=(long long)(world->get_sx()>>1)<<16;
   long long half_sy=(long long)(world->get_sy()>>1)<<16;
+  // Read only: the integer climb and its counters are still authoritative.
+  const int climb_direction=mode==STARTING?1:mode==LANDING?-1:0;
+  const int climb_remainder=climb_direction>0?counted_kstat_up:
+                            climb_direction<0?counted_kstat_down:0;
   Smooth::set_camera(id,((long long)wx<<16)+fractx-half_sx+scrcatch->dx,
                         ((long long)wy<<16)+fracty-half_sy+scrcatch->dy,
-                        get_fine_x(),get_fine_y());
+                        get_fine_x(),get_fine_y(),height,climb_remainder,
+                        kstat_per_pixel,KbdStat::time(),climb_direction);
 }
 
 void Myship::landing_service(void)

@@ -36,7 +36,8 @@ class Smooth
 
    // The simulation side (writes only Smooth's own state)
    // Myship: the camera and the ship where it set it, 16.16 units
-   static void set_camera(int id,long long fx,long long fy,long long sx,long long sy);
+   static void set_camera(int id,long long fx,long long fy,long long sx,long long sy,
+                          int height,int climb_remainder,int climb_period,int climb_ticks,int climb_direction);
    static void tick_done(bool motion);            // after each simulation step of Game::main_loop
 
    // Game::main_loop

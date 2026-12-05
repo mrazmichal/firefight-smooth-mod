@@ -48,12 +48,14 @@ struct Step
   int camera_set[IDS];
   Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
   int ship_set[IDS];
+  ff_prediction::Altitude altitude[IDS]; // separate from ground-plane motion
   Entry table[TABLE_SIZE];
 };
 
 Step steps[2];          // the last two steps, by frame parity
 Spot live_camera[IDS];
 Spot live_ship[IDS];
+ff_prediction::Altitude live_altitude[IDS];
 int live_camera_frame[IDS];
 
 double next_frame=0;   // software fallback's absolute deadline
@@ -107,6 +109,7 @@ void clear_step(Step &s)
   {
     s.camera_set[i]=s.ship_set[i]=0;
     s.camera_motion[i]=s.ship_motion[i]=Motion{};
+    s.altitude[i]=ff_prediction::Altitude{};
   }
   for (int i=0;i<TABLE_SIZE;i++)
     s.table[i].v=NULL;
@@ -273,7 +276,8 @@ void Smooth::mission_start(void)
   restart_visual();
 }
 
-void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy)
+void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy,
+                        int height,int climb_remainder,int climb_period,int climb_ticks,int climb_direction)
 {
   if (smooth_mode==OFF||id<0||id>=IDS)
     return;
@@ -281,6 +285,8 @@ void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long 
   live_camera[id].y=fy;
   live_ship[id].x=sx;
   live_ship[id].y=sy;
+  live_altitude[id]=ff_prediction::altitude(height,Mp::PIXELSBETWEENPLANES,
+      climb_remainder,climb_period,climb_ticks,climb_direction);
   live_camera_frame[id]=KbdStat::local_frame();
 }
 
@@ -318,6 +324,12 @@ void Smooth::tick_done(bool motion)
       {
         c=live_camera[ID];
         s.ship[ID]=live_ship[ID];
+        // Predict ground-plane movement independently of the quantised height.
+        // Add the authoritative altitude to recover ground Y; subtract the
+        // continuous, bounded visual altitude at presentation time.
+        s.altitude[ID]=live_altitude[ID];
+        c.y+=s.altitude[ID].ground_offset;
+        s.ship[ID].y+=s.altitude[ID].ground_offset;
         s.ship_set[ID]=1;
       }
     }
@@ -423,6 +435,12 @@ void Smooth::begin_frame(int after_step)
     }
     if (has_ship)
     {
+      // The climb speed is known from the original accumulator, not inferred
+      // from alternating integer steps. Apply exactly the same height to the
+      // ship and camera, and never overshoot the top or bottom.
+      const long long h=ff_prediction::sample_altitude(n.altitude[id],blend?alpha:0);
+      c.y-=h;
+      sh.y-=h;
       Myship *ship=NoNet::get_ship(id);
       ship_v=ship?(Visible*)ship:NULL;
       ship_fine=sh;
