@@ -70,7 +70,7 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h);
 const char* vd_gl_scene_error();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 
-// Experimental 32x32 indexed compositor; opt in with ?tiled=1 (web) or FF_TILED=1.
+// Default 32x32 indexed compositor; disable with ?tiled=0 (web) or FF_TILED=0.
 // A false return from tile_sprite means the caller must use the immediate path.
 void vd_gl_set_tiled(bool enabled);
 bool vd_gl_tiled_enabled();

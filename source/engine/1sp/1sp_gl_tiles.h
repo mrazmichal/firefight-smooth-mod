@@ -1,4 +1,4 @@
-// Experimental ordered indexed tile compositor. Included by 1sp_gl.cpp.
+// Ordered indexed tile compositor. Included by 1sp_gl.cpp.
 // GL 3.3 / ES 3.0 only; no compute, image stores or framebuffer feedback.
 namespace {
 constexpr int tile_size=32, tile_data_width=1024, tile_batch_limit=4096;
@@ -17,7 +17,7 @@ std::vector<TileSprite> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
 int tile_atlas_size=0,tile_lut_rows=0,tile_x=0,tile_y=0,tile_shelf=0,tile_next_lut=0;
 size_t tile_refs=0;
-bool tile_enabled=false,tile_unavailable=false;
+bool tile_enabled=true,tile_unavailable=false;
 const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
   "uniform usampler2D headers, ids, artwork, tables, previous;\n"

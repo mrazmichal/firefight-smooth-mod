@@ -132,7 +132,7 @@ void tile_invalidate(uint64_t first,uint64_t count);
 
 #ifdef __EMSCRIPTEN__
 EM_JS(int, vd_gl_url_tiled_enabled, (), {
-  return new URLSearchParams(location.search).get('tiled') === '1' ? 1 : 0;
+  return new URLSearchParams(location.search).get('tiled') === '0' ? 0 : 1;
 });
 EM_JS(int, vd_gl_url_glcheck_enabled, (), {
   const value = new URLSearchParams(location.search).get('glcheck');
@@ -461,7 +461,7 @@ int vd_gl_init (SDL_Window *window, const char **error)
     vd_gl_set_tiled(vd_gl_url_tiled_enabled()!=0);
 #else
     const char* tiled=SDL_getenv("FF_TILED");
-    vd_gl_set_tiled(tiled && strcmp(tiled,"1")==0);
+    vd_gl_set_tiled(!tiled || strcmp(tiled,"0")!=0);
 #endif
   }
   return ok;
