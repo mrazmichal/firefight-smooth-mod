@@ -770,6 +770,7 @@ void    VD_sdl::present (void)
     }
   }
   // In a browser the frame shows only when the game waits for the next one.
+  vd_gl_profile_finish();
   browser_next_frame();
   if(indexed_submitted) {
     // A loss during the browser wait invalidates this submission. Leave the

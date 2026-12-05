@@ -73,6 +73,12 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 // Default 32x32 indexed compositor; disable with ?tiled=0 (web) or FF_TILED=0.
 // A false return from tile_sprite means the caller must use the immediate path.
 void vd_gl_set_tiled(bool enabled);
+// Opt-in web gameplay diagnostics. CPU milliseconds are submission time, not GPU time.
+bool vd_gl_profile_enabled();
+void vd_gl_profile_begin();
+void vd_gl_profile_render(double sim_ms);
+void vd_gl_profile_display(double prepare_ms,double display_ms);
+void vd_gl_profile_finish();
 bool vd_gl_tiled_enabled();
 void vd_gl_scene_flush_tiles();
 int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,

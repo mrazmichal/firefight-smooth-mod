@@ -108,6 +108,8 @@ bool tile_init() {
 void tile_flush() {
   if(tile_queue.empty()) return;
   if(!context || !scene_active) { tile_queue.clear(); tile_refs=0; return; }
+  const bool prof=profile_frame.active;
+  double mark=prof?profile_clock():0;
   const int nx=(scene_w+31)/32, ny=(scene_h+31)/32;
   std::vector<uint32_t> headers(size_t(nx)*ny*2,0);
   int x0=scene_w,y0=scene_h,x1=0,y1=0;
@@ -123,7 +125,14 @@ void tile_flush() {
     dependent|=s.effect[0]>=3;
   }
   uint32_t total=0;
-  for(size_t t=0;t<headers.size();t+=2) { headers[t]=total; total+=headers[t+1]; }
+  for(size_t t=0;t<headers.size();t+=2) {
+    if(prof) profile_frame.maxTile=std::max(profile_frame.maxTile,unsigned(headers[t+1]));
+    headers[t]=total; total+=headers[t+1];
+  }
+  if(prof) {
+    profile_frame.candidatePixels+=uint64_t(total)*32*32;
+    profile_frame.coveredPixels+=uint64_t(x1-x0)*(y1-y0);
+  }
   const int id_rows=std::max(1,int((total+1023)/1024));
   std::vector<uint16_t> ids(size_t(id_rows)*1024,0);
   std::vector<uint32_t> cursors(headers.size()/2,0);
@@ -132,28 +141,36 @@ void tile_flush() {
   const int data_rows=int((tile_queue.size()*4+1023)/1024);
   std::vector<TileSprite> data=tile_queue;
   data.resize(size_t(data_rows)*256);
+  if(prof) { double now=profile_clock(); profile_frame.lists+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE3);
   tile_texture(tile_data,GL_RGBA32I,1024,data_rows,GL_RGBA_INTEGER,GL_INT,data.data());
   gl.ActiveTexture(GL_TEXTURE4);
   tile_texture(tile_headers,GL_RG32UI,nx,ny,GL_RG_INTEGER,GL_UNSIGNED_INT,headers.data());
   gl.ActiveTexture(GL_TEXTURE5);
   tile_texture(tile_ids,GL_R16UI,1024,id_rows,GL_RED_INTEGER,GL_UNSIGNED_SHORT,ids.data());
+  if(prof) { double now=profile_clock(); profile_frame.upload+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE2);
   if(dependent) {
     if(!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,nullptr);
     else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
+    if(prof) profile_tile_begin(0);
     gl.CopyTexSubImage2D(GL_TEXTURE_2D,0,x0,scene_h-y1,x0,scene_h-y1,x1-x0,y1-y0);
+    if(prof) profile_tile_end();
     ++performance.scratch_copies;
     performance.scratch_bytes+=uint64_t(x1-x0)*(y1-y0);
   } else gl.BindTexture(GL_TEXTURE_2D,tile_lut); // complete integer sampler; never read
+  if(prof) { double now=profile_clock(); profile_frame.snapshot+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,tile_lut);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
   gl.UseProgram(tile_program);
   gl.Uniform2f(gl.GetUniformLocation(tile_program,"view"),float(scene_w),float(scene_h));
   gl.BindVertexArray(vao);
   gl.Scissor(x0,scene_h-y1,x1-x0,y1-y0); gl.Enable(GL_SCISSOR_TEST);
+  if(prof) profile_tile_begin(1);
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+  if(prof) profile_tile_end();
   gl.Disable(GL_SCISSOR_TEST);
+  if(prof) profile_frame.submit+=profile_clock()-mark;
   ++performance.scene_draws; ++performance.tile_batches;
   performance.tile_sprites+=tile_queue.size(); performance.tile_references+=total;
   performance.tile_data_bytes+=data.size()*sizeof(TileSprite)+headers.size()*4+ids.size()*2;
@@ -205,6 +222,7 @@ int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,s
     if(!ff_gpu::decode_sprite(bytes,size,aw,ah,size_t(2048)*2048,decoded)) return 0;
     if(tile_x+aw>tile_atlas_size) { tile_x=0; tile_y+=tile_shelf; tile_shelf=0; }
     if(tile_y+ah>tile_atlas_size) {
+      if(profile_frame.active) ++profile_frame.atlasResets;
       tile_flush(); tile_assets.clear(); tile_x=tile_y=tile_shelf=0;
     }
     gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
@@ -223,6 +241,7 @@ int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,s
     if(l==tile_luts.end()) {
       const int rows=int(required/256);
       if(tile_next_lut+rows>tile_lut_rows) {
+        if(profile_frame.active) ++profile_frame.lutResets;
         tile_flush(); tile_luts.clear(); tile_next_lut=0;
       }
       row=tile_next_lut; tile_next_lut+=rows;
@@ -235,5 +254,6 @@ int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,s
   }
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=int(color);
   tile_queue.push_back(s); tile_refs+=refs;
+  if(profile_frame.active) ++profile_frame.modes[mode];
   return 1;
 }

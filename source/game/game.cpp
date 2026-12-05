@@ -1,5 +1,8 @@
 #include "headers.h"
 #include "1sp_viewport.h"
+#ifdef __EMSCRIPTEN__
+#include "1sp_gl.h"
+#endif
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -440,6 +443,11 @@ void Game::main_loop(void)
     for (;;)
     {
       Smooth::wait_for_frame();
+#ifdef __EMSCRIPTEN__
+      const bool profiling=vd_gl_profile_enabled();
+      double sim_ms=0;
+      if(profiling) vd_gl_profile_begin();
+#endif
       int stepped=0;
       // Preserve the Eem handshake and checksum on each consumed tick. Bound
       // catch-up per draw, but never deliberately discard a queued tick here.
@@ -449,12 +457,19 @@ void Game::main_loop(void)
           break;
         double step_t0=Smooth::now();
         simulation_step();
-        Smooth::fps_step(Smooth::now()-step_t0);
+        const double elapsed=Smooth::now()-step_t0;
+        Smooth::fps_step(elapsed);
+#ifdef __EMSCRIPTEN__
+        if(profiling) sim_ms+=elapsed*1000;
+#endif
         Smooth::fps_note_tick();
         stepped=1;
       }
       if (Smooth::fps_poll_key())
         display_fps=!display_fps;
+      #ifdef __EMSCRIPTEN__
+      if(profiling) vd_gl_profile_render(sim_ms);
+      #endif
       render_frame(stepped);
     }
   }
@@ -505,6 +520,9 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 
 void Game::render_frame(int stepped)
 {
+#ifdef __EMSCRIPTEN__
+  const double prep_start=vd_gl_profile_enabled()?Smooth::now():0;
+#endif
   Video::EndRedraw end_redraw;
   Smooth::begin_frame(stepped);
   struct EndVisualFrame { ~EndVisualFrame() { Smooth::end_frame(); } } end_visual_frame;
@@ -514,6 +532,10 @@ void Game::render_frame(int stepped)
   Screen& picture=Display::screen();
   display_service(picture);
   double draw_t1=Smooth::now();
+#ifdef __EMSCRIPTEN__
+  if(vd_gl_profile_enabled())
+    vd_gl_profile_display((draw_t0-prep_start)*1000,(draw_t1-draw_t0)*1000);
+#endif
   Display::copy2vga();
   Smooth::fps_frame(draw_t1-draw_t0);
   Smooth::end_frame();
