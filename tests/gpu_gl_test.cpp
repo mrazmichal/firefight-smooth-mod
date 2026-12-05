@@ -1749,6 +1749,74 @@ static int tiled_sprite_parity()
   }
   return 0;
 }
+
+static int tiled_sampled_parity()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  unsigned char small[256]; std::vector<unsigned char> large(65536);
+  for(unsigned i=0;i<256;++i) small[i]=static_cast<unsigned char>(i*7+31);
+  for(unsigned s=0;s<256;++s) for(unsigned d=0;d<256;++d)
+    large[s*256+d]=static_cast<unsigned char>(s*3+d*5+13);
+  LutState state,largeState;
+  auto l=state.view(small,256), table=largeState.view(large.data(),large.size());
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  auto texture=vd_gl_asset_texture(0x7fff1001,1,def,sizeof(def),2,2);
+  if(!texture) return 2;
+  const bool was=vd_gl_tiled_enabled();
+  std::vector<unsigned char> expected(w*h),actual(w*h);
+  auto run=[&](bool tiled,unsigned char* out,int repeats) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    bool ok=true;
+    // Seed a source outside the later destination region using an immediate
+    // rectangle; this tests the snapshot footprint and top-left conversion.
+    ok=ok && vd_gl_scene_rectangle(68,66,1,1,91,nullptr);
+    auto sample=[&](int x,int y,int ww,int hh,int sx,int sy) {
+      ok=ok && (tiled?vd_gl_tile_sampled_effect(x,y,ww,hh,sx,sy,l):
+                       vd_gl_scene_sampled_effect(x,y,ww,hh,sx,sy,l->bytes.data(),l));
+    };
+    auto sprite=[&](int mode,double x,double y,double ww,double hh) {
+      auto lut=mode<=1?LutHandle{}:mode<=3?l:table;
+      ok=ok && (tiled?vd_gl_tile_sprite(0x7fff1001,1,def,sizeof(def),2,2,
+                   x,y,ww,hh,mode,19,0,0,w,h,lut):
+                 vd_gl_scene_effect_clipped(texture,x,y,ww,hh,mode,19,
+                   lut?lut->bytes.data():nullptr,lut?unsigned(lut->bytes.size()):0,
+                   0,0,w,h,lut));
+    };
+    // Parentless sample outside destination; nested, cross-tile samples,
+    // a source overwritten by ordinary commands, and the same-pixel fast path.
+    sample(1,1,3,3,68,66);
+    sprite(0,29.5,29.5,16,16);
+    sample(30,30,4,4,32,32);
+    sprite(3,30,30,4,4);
+    sample(5,5,4,4,31,31);
+    sprite(5,5,5,5,5);
+    sample(63,1,2,2,6,6);
+    sprite(1,63,1,2,2);
+    sample(31,31,2,2,63,1);
+    sample(8,8,1,1,8,8);
+    // Repeated same-pixel updates deliberately exceed the bounded chain.
+    for(int i=0;i<repeats;++i) sample(31,31,2,2,31,31);
+    vd_gl_scene_end();
+    return ok && vd_gl_scene_read_indices(out,w,h);
+  };
+  auto compare=[&](int repeats,unsigned batches) {
+    const bool immediate=run(false,expected.data(),repeats);
+    const auto before=vd_gl_performance();
+    const bool tiled=run(true,actual.data(),repeats);
+    const auto after=vd_gl_performance();
+    return immediate && tiled && expected==actual &&
+      after.tile_batches-before.tile_batches==batches &&
+      after.scratch_copies-before.scratch_copies==batches;
+  };
+  const bool ok=compare(0,1) && compare(40,3);
+  vd_gl_set_tiled(was);
+  if(!ok) { std::cerr<<"tiled sampled parity or batching failed: "<<vd_gl_scene_error()<<"\n"; return 3; }
+  return 0;
+}
 // Recreate the entire context, not just its framebuffer. A surviving
 // backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
@@ -1905,6 +1973,7 @@ int main(int argc, char** argv)
     if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
     if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();

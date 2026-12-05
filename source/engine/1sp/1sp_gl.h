@@ -85,6 +85,11 @@ int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned cha
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
                        int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
 
+// Queue a sampled LUT rectangle with an exact source-pixel prefix replay.
+// Return 0 if the immediate reference path is required.
+int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
+                              const ff_render::LutHandle& lut);
+
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
 int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,

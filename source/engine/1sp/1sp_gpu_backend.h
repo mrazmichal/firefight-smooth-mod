@@ -440,7 +440,8 @@ public:
           (c.op!=Operation::sprite && c.op!=Operation::glyph && c.op!=Operation::copy))))
         throw std::logic_error("unsupported GPU destination or coordinates");
       if(c.op==Operation::sprite) { sprite(c); return; }
-      vd_gl_scene_flush_tiles(); // copies, glyphs and other nonlocal/immediate commands are barriers
+      if(c.op!=Operation::sampledEffect)
+        vd_gl_scene_flush_tiles(); // other immediate commands are still barriers
       if(c.op==Operation::glyph) {
         const auto a=c.area;
         const bool scene=c.coordinates==Coordinates::exact16;
@@ -532,6 +533,7 @@ public:
         if(c.lutSize()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
+        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutResource)) return;
         ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
         if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");
