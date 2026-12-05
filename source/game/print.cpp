@@ -19,6 +19,7 @@ int Print::initialized(0);
 
 void Print::init(char *small_name,char *small_italic_name,char *big_name,char *big_italic_name,char *descr_text)
 {
+  for(int i=0;i<=_FLAST;++i) tools[i].set_lut_id(89+i);
   Text text;
   text.load(descr_text);
   sml.load(small_name);

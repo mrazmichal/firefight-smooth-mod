@@ -40,6 +40,7 @@ int Color::distance (Color &c)
 
 void Tool::brightness (int power)
 {
+  lut_state.changed();
   int i;
   power=(power*256)/100;
   if (power>=0)
@@ -69,6 +70,7 @@ void Tool::brightness (int power)
 
 void Tool::glass (Color col, int power)
 {
+  lut_state.changed();
   int i;
   power=(power*256)/100;
   for (i=0; i<256; i++)
@@ -83,6 +85,7 @@ void Tool::glass (Color col, int power)
 
 void Tool::glass (Color from, Color to)
 {
+  lut_state.changed();
   int i;
   char filter[64];
   for (i=0; i<256; i+=4)
@@ -103,6 +106,7 @@ void Tool::glass (Color from, Color to)
 
 void Tool::negative (int power)
 {
+  lut_state.changed();
   int i;
   power=(power*256)/100;
   for (i=0; i<256; i++)
@@ -117,6 +121,7 @@ void Tool::negative (int power)
 
 void Tsp::update (void)
 {
+  lut_state.changed();
   int c,s;
   double sm=double(66)/100;
   double cm=1-sm;

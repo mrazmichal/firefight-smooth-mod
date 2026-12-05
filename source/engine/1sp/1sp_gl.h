@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "1sp_lut.h"
 
 // Mods: gl. The picture through OpenGL: the 8-bit framebuffer goes up as a one-channel texture
 // and the palette as a 256x1 one; a fragment shader looks the colours up and scales the picture
@@ -72,16 +73,19 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.
 int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,
-                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size);
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
+                       const ff_render::LutHandle& resource={});
 
 // Temporary single-scene R4 adapter: coordinates are resolved picture pixels.
 // Return 0 for unsupported operations; callers must keep the CPU path.
 int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,double h,
                        int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
-                       int cx,int cy,int cw,int ch);
+                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& resource={});
 int vd_gl_scene_clear(unsigned color);
-int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool);
-int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut);
+int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool,
+                          const ff_render::LutHandle& resource={});
+int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut,
+                               const ff_render::LutHandle& resource={});
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked);
 int vd_gl_scene_shcopy(unsigned mask,int x,int y,int w,int h,int sx,int sy);
 int vd_gl_scene_copy_snapshot(int sx,int sy,int x,int y,int w,int h,int transparent=-1);
@@ -127,6 +131,8 @@ struct VdGlPerformance {
   std::uint64_t scene_draws=0, present_draws=0;
   std::uint64_t sprite_uploads=0, sprite_bytes=0, scratch_copies=0, scratch_bytes=0;
   std::uint64_t gl_error_checks=0;
+  std::uint64_t lut_requests=0, lut_cache_hits=0, lut_uploads=0, lut_uploaded_bytes=0;
+  std::uint64_t lut_overflows=0, lut_resident=0;
 };
 VdGlPerformance vd_gl_performance();
 // Frame-boundary glGetError polling (one per frame). Off removes it entirely.

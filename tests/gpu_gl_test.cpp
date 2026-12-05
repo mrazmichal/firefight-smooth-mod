@@ -1723,6 +1723,55 @@ static int context_recreation(SDL_Window* window)
   return 0;
 }
 
+static int persistent_lut_commands()
+{
+  using namespace ff_render;
+  std::vector<unsigned char> a(256),b(256),large(65536);
+  for(unsigned i=0;i<256;++i) {
+    a[i]=static_cast<unsigned char>(i+1);
+    b[i]=static_cast<unsigned char>(i+3);
+    for(unsigned j=0;j<256;++j)
+      large[i*256+j]=static_cast<unsigned char>(3*i+5*j);
+  }
+  LutState sa,sb,sl;
+  auto av=sa.view(a.data(),a.size()), bv=sb.view(b.data(),b.size()),
+       lv=sl.view(large.data(),large.size());
+  if(!vd_gl_scene_resize(8,8) || !vd_gl_scene_begin(10)) return 1;
+  const auto before=vd_gl_performance();
+  const unsigned char pixel[]={7,1};
+  const unsigned sprite=vd_gl_sprite_create(1,1,pixel);
+  if(!sprite) { vd_gl_scene_end(); return 2; }
+  bool ok=vd_gl_scene_rectangle(0,0,1,1,0,av->bytes.data(),av) &&
+    vd_gl_scene_rectangle(0,0,1,1,0,bv->bytes.data(),bv) &&
+    vd_gl_scene_rectangle(0,0,1,1,0,av->bytes.data(),av) &&
+    vd_gl_scene_sampled_effect(1,0,1,1,0,0,av->bytes.data(),av) &&
+    vd_gl_scene_effect(sprite,2,0,1,1,2,0,av->bytes.data(),256,av) &&
+    vd_gl_scene_effect(sprite,3,0,1,1,5,0,lv->bytes.data(),65536,lv) &&
+    vd_gl_scene_effect(sprite,3,0,1,1,6,0,lv->bytes.data(),65536,lv);
+  sa.changed();
+  for(unsigned i=0;i<256;++i) a[i]=static_cast<unsigned char>(i+2);
+  auto av2=sa.view(a.data(),a.size());
+  ok=ok && vd_gl_scene_rectangle(0,0,1,1,0,av2->bytes.data(),av2);
+  vd_gl_scene_end();
+  vd_gl_sprite_free(sprite);
+  if(!ok) return 3;
+  std::vector<unsigned char> indices(64);
+  if(!vd_gl_scene_read_indices(indices.data(),8,8) ||
+     indices[0]!=17 || indices[1]!=16 || indices[2]!=8 || indices[3]!=248) return 4;
+  auto after=vd_gl_performance();
+  if(after.lut_uploads-before.lut_uploads!=4 ||
+     after.lut_uploaded_bytes-before.lut_uploaded_bytes!=65536+3*256 ||
+     after.lut_cache_hits-before.lut_cache_hits!=4) return 5;
+  if(!vd_gl_scene_resize(9,8) || !vd_gl_scene_begin(10)) return 6;
+  ok=vd_gl_scene_rectangle(0,0,1,1,0,av2->bytes.data(),av2) &&
+     vd_gl_scene_rectangle(1,0,1,1,0,bv->bytes.data(),bv);
+  vd_gl_scene_end();
+  if(!ok || vd_gl_performance().lut_uploads!=after.lut_uploads) return 7;
+  indices.resize(72);
+  if(!vd_gl_scene_read_indices(indices.data(),9,8) || indices[0]!=12 || indices[1]!=13) return 8;
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
@@ -1786,6 +1835,7 @@ int main(int argc, char** argv)
     if (!result) { result=glyph_commands(); if(result) std::cerr<<"glyph_commands failed: "<<result<<"\n"; }
     if (!result) { result=sampled_effect_commands(); if(result) std::cerr<<"sampled_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
+    if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();

@@ -63,7 +63,7 @@ inline bool project_sampled_effect(Command& c,const ff_gpu::RenderViewport& view
      !c.destination.storage || !c.source.aliases(c.destination) ||
      c.source.rect.x || c.source.rect.y ||
      c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
-     c.lut.size()!=256) return false;
+     c.lutSize()!=256) return false;
   c.source.validate();
   ff_gpu::ViewTransform view{};
   if(!viewport.transform(0,0,view)) return false;
@@ -206,7 +206,7 @@ inline bool project_legacy_command(const Command& logical,
     if(!contains({0,0,s.w,s.h},sa)) return false;
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
-         c.lut.size()!=256) return false;
+         c.lutSize()!=256) return false;
       const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
       const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
       if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
@@ -303,7 +303,7 @@ class GpuBackend final : public Backend {
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
        (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
-       c.lut.size()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
+       c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
       throw std::logic_error("unsupported GPU sprite");
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
@@ -361,8 +361,8 @@ class GpuBackend final : public Backend {
         " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
     if(!vd_gl_scene_effect_clipped(texture,x,
        y+(flip?h:0),w,flip?-h:h,
-       c.mode,c.color,c.lut.empty()?nullptr:c.lut.data(),unsigned(c.lut.size()),
-       cx,cy,c.clip.w,c.clip.h))
+       c.mode,c.color,c.lutData(),unsigned(c.lutSize()),
+       cx,cy,c.clip.w,c.clip.h,c.lutResource))
       throw std::logic_error("GPU sprite draw failed");
   }
   void fail() {
@@ -523,13 +523,13 @@ public:
       } else if(c.op==Operation::sampledEffect) {
         const auto& s=c.source;
         const auto b=c.sourceArea;
-        if(c.lut.size()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
+        if(c.lutSize()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
-        ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lut.data());
+        ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
-        if(c.lut.size()!=256) throw std::logic_error("GPU rectangle LUT size");
-        ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lut.data());
+        if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");
+        ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lutData(),c.lutResource);
       } else {
         const auto& s=c.source;
         const auto b=c.sourceArea;
@@ -623,7 +623,7 @@ public:
          <<" shadowDelta="<<c.legacyShadowDx<<","<<c.legacyShadowDy
          <<" aliases="<<c.source.aliases(c.destination)
          <<" transparent="<<c.transparent
-         <<" definitionBytes="<<c.definition.size()<<" lutBytes="<<c.lut.size();
+         <<" definitionBytes="<<c.definition.size()<<" lutBytes="<<c.lutSize();
       rect("destination",c.destination.rect); rect("source",c.source.rect);
       rect("area",c.area); rect("sourceArea",c.sourceArea); rect("clip",c.clip);
       rect("logicalRoot",logical_.rect); rect("drawableRoot",drawable_.rect);

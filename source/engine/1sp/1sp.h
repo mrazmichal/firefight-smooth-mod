@@ -104,10 +104,15 @@ private:
 struct Tool: public Heap_object
 {
   //----- zmienne
+private:
   unsigned char conv [256];
-
-  //----- operatory
-  unsigned char &operator[] (int c)  { return conv[c]; }
+  ff_render::LutState lut_state;
+public:
+  const unsigned char* data() const { return conv; }
+  unsigned char operator[] (int c) const { return conv[c]; }
+  void set_entry(int c,unsigned char value) { lut_state.changed(); conv[c]=value; }
+  void set_lut_id(std::uint64_t id) { lut_state.identify(id); }
+  ff_render::LutHandle render_lut() const { return lut_state.view(conv,sizeof(conv)); }
 
   //----- metody
   void brightness (int power);
@@ -119,11 +124,16 @@ struct Tool: public Heap_object
 struct Tsp: public Heap_object
 {
   //----- zmienne
+private:
   unsigned char conv [256*256];
-
-  //----- operatory
-  unsigned char &operator[] (int c)  { return conv[c]; }
-  unsigned char &operator() (int color, int scrn)  { return conv[color*256+scrn]; }
+  ff_render::LutState lut_state;
+public:
+  const unsigned char* data() const { return conv; }
+  unsigned char operator[] (int c) const { return conv[c]; }
+  unsigned char operator() (int color, int scrn) const { return conv[color*256+scrn]; }
+  void clear() { lut_state.changed(); std::memset(conv,0,sizeof(conv)); }
+  void set_lut_id(std::uint64_t id) { lut_state.identify(id); }
+  ff_render::LutHandle render_lut() const { return lut_state.view(conv,sizeof(conv)); }
 
   //----- metody
   void update (void);

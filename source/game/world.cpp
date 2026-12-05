@@ -542,11 +542,15 @@ void Statistics::Net(void)
   memset(selected,0,sizeof(selected));
   ptr=(void*)Heap::alloc(Screen::mem_required(Mp::SX,Mp::SY,Spr::hires),"statistics screen");
   backscreen=NEW(Screen((unsigned char*)ptr,Mp::SX,Mp::SY,Mp::SX,Spr::hires),"screen");
-  for(int t=0;t<7;t++) tools[t].brightness(Layout::NET_TOOLS[t]);
+  for(int t=0;t<7;t++) {
+    tools[t].set_lut_id(124+t);
+    tools[t].brightness(Layout::NET_TOOLS[t]);
+  }
   put_netback();
 
   recount();
   Tool tool;
+  tool.set_lut_id(131);
   tool.brightness(50);
   int stop=1;
   int capt=0;
@@ -953,6 +957,10 @@ int Statistics::Single(void)
   Tool light2;
   Tool dark;
 
+  light1.set_lut_id(132);
+  light2.set_lut_id(133);
+  dark.set_lut_id(134);
+  for(int t=0;t<4;++t) tools[t].set_lut_id(124+t);
   light1.brightness(Layout::SINGLELIGHT1);
   light2.brightness(Layout::SINGLELIGHT2);
   dark.brightness(Layout::SINGLEDARK);

@@ -25,16 +25,16 @@ void ff_render::executeLegacySprite(const Command& c)
   auto a=c.area;
   if(a.w<=0 || a.h<=0 || a.x>=d.rect.w || a.y>=d.rect.h ||
      int64_t(a.x)+a.w<=0 || int64_t(a.y)+a.h<=0) return;
-  if((c.mode==2 || c.mode==3) && c.lut.size()!=256)
+  if((c.mode==2 || c.mode==3) && c.lutSize()!=256)
     throw std::logic_error("sprite LUT size");
-  if((c.mode==5 || c.mode==6) && c.lut.size()!=65536)
+  if((c.mode==5 || c.mode==6) && c.lutSize()!=65536)
     throw std::logic_error("sprite transparency LUT size");
   rle={a.x,a.y,a.w,a.h,c.mirror,0,const_cast<unsigned char*>(c.definition.data()),
        d.rect.w,d.rect.h,d.storage->stride(),d.cpuWrite()};
   rle.eos=(a.x>=0)+(a.y>=0)+(int64_t(a.x)+a.w<=d.rect.w)+(int64_t(a.y)+a.h<=d.rect.h);
   intptr_t uses=0;
   if(c.mode==1) uses=reinterpret_cast<intptr_t>(&c.color);
-  else if(c.mode!=0) uses=reinterpret_cast<intptr_t>(c.lut.data());
+  else if(c.mode!=0) uses=reinterpret_cast<intptr_t>(c.lutData());
   if(c.scale>1) _uniput_scaled(c.mode,uses,c.scale,c.rows);
   else _uniput(c.mode,uses);
   // Do not leave a dangling pointer to captured bytes.

@@ -10,6 +10,7 @@
 #include <vector>
 #include <limits>
 #include "1sp_gpu_rle.h"
+#include "1sp_lut.h"
 
 namespace ff_render {
 enum class Role { cpu, gpu };
@@ -138,7 +139,12 @@ struct Command {
   bool cacheCopySource=false;
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
-  std::vector<uint8_t> definition, lut;
+  std::vector<uint8_t> definition, lut; // anonymous/diagnostic and legacy CPU payload
+  LutHandle lutResource;
+  std::size_t lutSize() const { return lutResource?lutResource->bytes.size():lut.size(); }
+  const uint8_t* lutData() const {
+    return lutResource?lutResource->bytes.data():(lut.empty()?nullptr:lut.data());
+  }
   // Glyph: tightly packed one-byte coverage per unscaled pixel, independent of ink.
   std::vector<uint8_t> coverage;
   Command(Operation o,SurfaceView d):op(o),destination(d),source(d),clip{0,0,d.rect.w,d.rect.h} {}
@@ -200,19 +206,19 @@ public:
     }
     if(c.op==Operation::sampledEffect) {
       const auto b=c.sourceArea;
-      if(c.lut.size()!=256 || !s.aliases(d) || b.w!=1 || b.h!=1 ||
+      if(c.lutSize()!=256 || !s.aliases(d) || b.w!=1 || b.h!=1 ||
          !contains({0,0,s.rect.w,s.rect.h},b))
         throw std::logic_error("invalid sampled LUT command");
-      const auto value=c.lut[s.cpuRead()[size_t(b.y)*s.storage->stride()+b.x]];
+      const auto value=c.lutData()[s.cpuRead()[size_t(b.y)*s.storage->stride()+b.x]];
       auto* dst=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
       fillRows(dst,d.storage->stride(),a.w,a.h,value);
       return;
     }
     if(c.op==Operation::effect) {
-      if(c.lut.size()!=256) throw std::logic_error("rectangle LUT size");
+      if(c.lutSize()!=256) throw std::logic_error("rectangle LUT size");
       auto p=d.cpuWrite()+size_t(a.y)*d.storage->stride()+a.x;
       for(int y=0;y<a.h;++y) for(int x=0;x<a.w;++x) {
-        auto& v=p[size_t(y)*d.storage->stride()+x]; v=c.lut[v];
+        auto& v=p[size_t(y)*d.storage->stride()+x]; v=c.lutData()[v];
       }
       return;
     }

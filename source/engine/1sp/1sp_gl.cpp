@@ -3,6 +3,7 @@
 
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
+#include "1sp_gpu_lut_cache.h"
 #include <memory>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
@@ -86,6 +87,24 @@ GLuint scene_scratch, scene_lut, scene_effect_program;
 VdGlPerformance performance;
 GLuint scene_lut_large, scene_lut_dummy;
 std::vector<unsigned char> scene_lut_small_bytes, scene_lut_large_bytes;
+constexpr int lut_atlas_rows=512;
+GLuint scene_lut_atlas;
+ff_gpu::LutAtlasCache<lut_atlas_rows> lut_atlas_cache;
+std::weak_ptr<const ff_render::LutVersion> large_lut_version;
+
+// GL names belong to the context, not the size or lifetime of a scene.
+void release_lut_textures()
+{
+  if(context && gl.DeleteTextures) {
+    const GLuint names[]={scene_lut,scene_lut_large,scene_lut_dummy,scene_lut_atlas};
+    gl.DeleteTextures(4,names);
+  }
+  scene_lut=scene_lut_large=scene_lut_dummy=scene_lut_atlas=0;
+  scene_lut_small_bytes.clear();
+  scene_lut_large_bytes.clear();
+  lut_atlas_cache.clear();
+  large_lut_version.reset();
+}
 GLuint scene_copy_source, scene_solid_mask;
 struct GlyphEntry { unsigned texture=0; int w=0,h=0; std::vector<unsigned char> bytes; };
 GlyphEntry scene_glyphs[256];
@@ -284,7 +303,7 @@ const char *scene_effect_fragment =
   "uniform vec2 atlas_origin, atlas_extent;\n"
   "uniform ivec2 origin16, extent16;\n"
   FF_TEXEL_FN
-  "uniform int mode, constant_color;\n"
+  "uniform int mode, constant_color, lut_row;\n"
   "uniform vec2 copy_delta;\n"
   "uniform vec2 external_origin;\n"
   "uniform int transparent_index;\n"
@@ -306,11 +325,11 @@ const char *scene_effect_fragment =
   "  if (t.g == 0u) discard;\n"
   "  int s = int(t.r);\n"
   "  if (mode == 1) { index_out = uint(constant_color); return; }\n"
-  "  if (mode == 2) { index_out = texelFetch(lut, ivec2(s,0),0).r; return; }\n"
+  "  if (mode == 2) { index_out = texelFetch(lut, ivec2(s,lut_row),0).r; return; }\n"
   "  if (mode == 4) { index_out = texelFetch(previous, ivec2(gl_FragCoord.xy)+ivec2(copy_delta),0).r; if (int(index_out)==transparent_index) discard; return; }\n"
-  "  if (mode == 9) { int d = int(texelFetch(previous, ivec2(copy_delta),0).r); index_out = texelFetch(lut,ivec2(d,0),0).r; return; }\n"
+  "  if (mode == 9) { int d = int(texelFetch(previous, ivec2(copy_delta),0).r); index_out = texelFetch(lut,ivec2(d,lut_row),0).r; return; }\n"
   "  int d = int(texelFetch(previous, ivec2(gl_FragCoord.xy),0).r);\n"
-  "  ivec2 q = mode == 3 ? ivec2(d,0) : (mode == 5 ? ivec2(d,s) : ivec2(s,d));\n"
+  "  ivec2 q = mode == 3 ? ivec2(d,lut_row) : (mode == 5 ? ivec2(d,s) : ivec2(s,d));\n"
   "  index_out = texelFetch(lut,q,0).r;\n"
   "}\n";
 
@@ -327,7 +346,7 @@ const char *scene_present_fragment =
 
 // Uniform locations cached once per linked scene program; samplers are set at link time.
 struct SceneLocs {
-  GLint sprite=-1,atlas_origin=-1,atlas_extent=-1,origin=-1,extent=-1,view=-1,previous=-1,lut=-1,
+  GLint sprite=-1,atlas_origin=-1,atlas_extent=-1,origin=-1,extent=-1,view=-1,previous=-1,lut=-1,lut_row=-1,
         mode=-1,transparent_index=-1,copy_delta=-1,external_origin=-1,constant_color=-1,
         quads=-1,regions=-1,scene=-1,palette=-1,origin16=-1,extent16=-1,quads16=-1;
 };
@@ -338,7 +357,7 @@ static void fill_locs(GLuint p, SceneLocs& l)
   auto u=[&](const char* n){ return gl.GetUniformLocation(p,n); };
   l.sprite=u("sprite"); l.atlas_origin=u("atlas_origin"); l.atlas_extent=u("atlas_extent");
   l.origin=u("origin"); l.extent=u("extent"); l.view=u("view"); l.previous=u("previous");
-  l.lut=u("lut"); l.mode=u("mode"); l.transparent_index=u("transparent_index");
+  l.lut=u("lut"); l.lut_row=u("lut_row"); l.mode=u("mode"); l.transparent_index=u("transparent_index");
   l.copy_delta=u("copy_delta"); l.external_origin=u("external_origin");
   l.constant_color=u("constant_color"); l.quads=u("quads[0]"); l.regions=u("regions[0]");
   l.origin16=u("origin16"); l.extent16=u("extent16"); l.quads16=u("quads16[0]");
@@ -545,6 +564,7 @@ void vd_gl_asset_abandon()
 
 void vd_gl_quit (void)
 {
+  release_lut_textures(); // also abandon names when the context has been lost
   if (context)
   {
     asset_cache().clear();
@@ -730,6 +750,7 @@ void vd_gl_swap (SDL_Window *window)
     const GLenum error=gl.GetError();
     if(error!=GL_NO_ERROR) {
       scene_gl_error_pending=true;
+      release_lut_textures(); // never trust a possibly failed LUT upload
       snprintf(error_text,sizeof(error_text),"GL error at frame boundary: 0x%x",unsigned(error));
       SDL_LogError(SDL_LOG_CATEGORY_RENDER,"%s",error_text);
     }
@@ -841,9 +862,6 @@ void vd_gl_scene_free()
     gl.DeleteTextures(1, &scene_image);
   if (context && gl.DeleteTextures) {
     if (scene_scratch) gl.DeleteTextures(1, &scene_scratch);
-    if (scene_lut) gl.DeleteTextures(1, &scene_lut);
-    if (scene_lut_large) gl.DeleteTextures(1, &scene_lut_large);
-    if (scene_lut_dummy) gl.DeleteTextures(1, &scene_lut_dummy);
   }
   for(auto& glyph:scene_glyphs) {
     vd_gl_sprite_free(glyph.texture);
@@ -856,9 +874,7 @@ void vd_gl_scene_free()
   scene_copy_source=0;
   scene_copy_w=scene_copy_h=0;
   std::vector<unsigned char>().swap(scene_copy_bytes);
-  scene_scratch = scene_lut = scene_lut_large = scene_lut_dummy = 0;
-  scene_lut_small_bytes.clear();
-  scene_lut_large_bytes.clear();
+  scene_scratch = 0;
   scene_fbo = scene_image = 0;
   scene_w = scene_h = 0;
   scene_active = false;
@@ -972,6 +988,7 @@ int vd_gl_scene_sprite(unsigned texture,double x,double y,double w,double h)
 
 VdGlPerformance vd_gl_performance() {
   auto snapshot=performance;
+  snapshot.lut_resident=lut_atlas_cache.resident()+(large_lut_version.expired()?0:1);
   return snapshot;
 }
 
@@ -1049,13 +1066,15 @@ void effect_texture(GLuint& name, int w, int h, const unsigned char* bytes)
 static int scene_effect(unsigned texture, double x, double y, double w, double h,
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
                        int dx, int dy, int transparent, int ex=0, int ey=0,
-                       int ax=0,int ay=0,int aw=0,int ah=0)
+                       int ax=0,int ay=0,int aw=0,int ah=0,
+                       const ff_render::LutHandle& resource={})
 {
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9 || mode==10))
     return 0;
   const unsigned required = (mode==1 || mode==4 || mode==8 || mode==10) ? 0 : (mode<=3 || mode==9 ? 256 : 65536);
-  if (lut_size!=required || (required && !lut)) return 0;
+  if (lut_size!=required || (required && !lut) ||
+      (resource && (!required || resource->bytes.size()!=required || resource->bytes.data()!=lut))) return 0;
   if (!scene_effect_program)
     scene_effect_program=link_scene_program(sprite_vertex_src,scene_effect_fragment,&effect_loc);
   if (!scene_effect_program) return 0;
@@ -1078,27 +1097,69 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
     }
   }
   gl.ActiveTexture(GL_TEXTURE3);
-  // Keep independent sampler-complete textures for each LUT size.
-  // Never evict a real LUT merely because an intervening draw needs none.
+  int lut_row=0;
+  GLuint selected=0;
+  bool uploaded=false;
+  // Keep the diagnostic raw-data path separate from registered small LUTs.
   if(!required) {
     const unsigned char zero=0;
     if(!scene_lut_dummy) effect_texture(scene_lut_dummy,1,1,&zero);
-    else gl.BindTexture(GL_TEXTURE_2D,scene_lut_dummy);
+    selected=scene_lut_dummy;
+  } else if(resource && required==256) {
+    ++performance.lut_requests;
+    if(!scene_lut_atlas) effect_texture(scene_lut_atlas,256,lut_atlas_rows,nullptr);
+    selected=scene_lut_atlas;
+    if(selected) {
+      gl.BindTexture(GL_TEXTURE_2D,selected);
+      const auto slot=lut_atlas_cache.resolve(resource);
+      lut_row=int(slot.row);
+      if(!slot.row) ++performance.lut_overflows;
+      if(slot.upload) {
+        gl.TexSubImage2D(GL_TEXTURE_2D,0,0,lut_row,256,1,GL_RED_INTEGER,GL_UNSIGNED_BYTE,lut);
+        uploaded=true;
+      }
+    }
+  } else if(resource) {
+    ++performance.lut_requests;
+    if(!scene_lut_large || large_lut_version.lock()!=resource) {
+      if(!scene_lut_large) effect_texture(scene_lut_large,256,256,lut);
+      else {
+        gl.BindTexture(GL_TEXTURE_2D,scene_lut_large);
+        gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,256,256,GL_RED_INTEGER,GL_UNSIGNED_BYTE,lut);
+      }
+      large_lut_version=resource;
+      scene_lut_large_bytes.clear();
+      uploaded=true;
+    }
+    selected=scene_lut_large;
   } else {
+    ++performance.lut_requests;
     auto& name=required==256?scene_lut:scene_lut_large;
     auto& bytes=required==256?scene_lut_small_bytes:scene_lut_large_bytes;
     if(!name || bytes.size()!=required || !std::equal(bytes.begin(),bytes.end(),lut)) {
       bytes.clear();
-      effect_texture(name,256,required==65536?256:1,lut);
-      // Cache after issuing the upload; frame-boundary error checking reports GL failures.
-      if(!name) {
-        gl.ActiveTexture(GL_TEXTURE3); gl.BindTexture(GL_TEXTURE_2D,0);
-        gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
-        gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
-        return 0;
+      if(required==65536) large_lut_version.reset();
+      if(!name) effect_texture(name,256,required==65536?256:1,lut);
+      else {
+        gl.BindTexture(GL_TEXTURE_2D,name);
+        gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,256,required==65536?256:1,
+                         GL_RED_INTEGER,GL_UNSIGNED_BYTE,lut);
       }
-      bytes.assign(lut,lut+required);
-    } else gl.BindTexture(GL_TEXTURE_2D,name);
+      if(name) bytes.assign(lut,lut+required);
+      uploaded=true;
+    }
+    selected=name;
+  }
+  if(!selected) {
+    gl.BindTexture(GL_TEXTURE_2D,0);
+    gl.ActiveTexture(GL_TEXTURE2); gl.BindTexture(GL_TEXTURE_2D,0);
+    gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+    return 0;
+  }
+  gl.BindTexture(GL_TEXTURE_2D,selected);
+  if(required) {
+    if(uploaded) { ++performance.lut_uploads; performance.lut_uploaded_bytes+=required; }
+    else ++performance.lut_cache_hits;
   }
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D,texture);
@@ -1109,6 +1170,7 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
     gl.Uniform2f(effect_loc.atlas_origin,float(ax),float(ay));
     gl.Uniform2f(effect_loc.atlas_extent,float(aw),float(ah));
     gl.Uniform1i(effect_loc.mode,mode);
+    gl.Uniform1i(effect_loc.lut_row,lut_row);
     gl.Uniform1i(effect_loc.transparent_index,transparent);
     gl.Uniform2f(effect_loc.copy_delta,float(dx),float(dy));
     gl.Uniform2f(effect_loc.external_origin,float(ex),float(ey));
@@ -1132,25 +1194,26 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
 }
 
 int vd_gl_scene_effect(unsigned texture, double x, double y, double w, double h,
-                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size)
+                       int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
+                       const ff_render::LutHandle& resource)
 {
-  if (mode==0) return lut_size==0 && vd_gl_scene_sprite(texture,x,y,w,h);
+  if (mode==0) return lut_size==0 && !resource && vd_gl_scene_sprite(texture,x,y,w,h);
   if (mode==4 || mode==8 || mode==9) return 0; // requires explicit backing coordinates
-  return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1);
+  return scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,0,0,-1,0,0,0,0,0,0,resource);
 }
 
 // Root-relative top-left clip; restore the pass's unscissored state even
 // when shader setup or drawing fails.
 int vd_gl_scene_effect_clipped(unsigned texture,double x,double y,double w,double h,
                        int mode,unsigned color,const unsigned char* lut,unsigned lut_size,
-                       int cx,int cy,int cw,int ch)
+                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& resource)
 {
   if(!scene_active || cx<0 || cy<0 || cw<0 || ch<0 ||
      cx>scene_w || cy>scene_h || cw>scene_w-cx || ch>scene_h-cy) return 0;
   if(!cw || !ch) return 1;
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
-  const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size);
+  const int ok=vd_gl_scene_effect(texture,x,y,w,h,mode,color,lut,lut_size,resource);
   gl.Disable(GL_SCISSOR_TEST);
   return ok && scene_gl_commands_queued();
 }
@@ -1174,25 +1237,27 @@ static unsigned solid_mask()
   return scene_solid_mask;
 }
 
-int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool)
+int vd_gl_scene_rectangle(int x,int y,int w,int h,unsigned color,const unsigned char* tool,
+                          const ff_render::LutHandle& resource)
 {
   if (!scene_active || color>255) return 0;
   if (w<=0 || h<=0) return 1;
   const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=vd_gl_scene_effect(mask,float(x),float(y),float(w),float(h),
-                            tool?3:1,color,tool,tool?256:0);
+                            tool?3:1,color,tool,tool?256:0,resource);
   return ok;
 }
 
-int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut)
+int vd_gl_scene_sampled_effect(int x,int y,int w,int h,int sx,int sy,const unsigned char* lut,
+                               const ff_render::LutHandle& resource)
 {
   if(!scene_active || !lut || x<0 || y<0 || w<=0 || h<=0 ||
      w>scene_w || h>scene_h || x>scene_w-w || y>scene_h-h ||
      sx<0 || sy<0 || sx>=scene_w || sy>=scene_h) return 0;
   const unsigned mask=solid_mask();
   return mask && scene_effect(mask,float(x),float(y),float(w),float(h),
-                             9,0,lut,256,sx,scene_h-1-sy,-1);
+                             9,0,lut,256,sx,scene_h-1-sy,-1,0,0,0,0,0,0,resource);
 }
 
 int vd_gl_scene_plot(int x,int y,int block,unsigned color,bool checked)
