@@ -469,6 +469,17 @@ void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=enabled; }
 bool vd_gl_tiled_enabled() { return tile_enabled; }
 void vd_gl_scene_flush_tiles() { tile_flush(); }
 
+// Gameplay redraws the world from scratch. Retire the previous frame's
+// contents logically, without clearing the framebuffer or copying it.
+// Screen acquisition may already have queued black widescreen side strips;
+// they are also covered by the new zero seed. Immediate/reference rendering
+// and partial presentations deliberately retain their previous behavior.
+void vd_gl_scene_begin_full_frame() {
+  if(!tile_enabled || !scene_active || !context) return;
+  tile_queue.clear(); tile_refs=0; tile_reset_dependencies();
+  tile_initial_index=0;
+}
+
 ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,size_t size) {
   if(!tile_enabled || !scene_active || !bytes || (size!=256 && size!=65536)) return {};
   std::string key(reinterpret_cast<const char*>(bytes),size);

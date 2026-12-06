@@ -1903,11 +1903,18 @@ static int universal_tile_frame()
   auto run=[&](bool tiled,unsigned char* out) {
     vd_gl_set_tiled(tiled);
     if(!vd_gl_scene_begin(37)) return false;
-    // Exercise a resumed frame: full clear must establish a known seed.
+    // The previous frame really contains nonzero pixels. The gameplay hook
+    // must discard that seed (and queued acquisition strips) without a draw.
     vd_gl_scene_end();
     if(!vd_gl_scene_begin_seeded()) return false;
     const auto before=vd_gl_performance();
-    if(tiled ? !vd_gl_tile_rectangle(0,0,w,h,37,{}) : !vd_gl_scene_clear(37)) return false;
+    if(tiled) {
+      if(!vd_gl_tile_rectangle(0,0,1,h,0,{})) return false;
+      vd_gl_scene_begin_full_frame();
+    } else {
+      vd_gl_scene_begin_full_frame(); // no-op in the reference renderer
+      if(!vd_gl_scene_clear(0)) return false;
+    }
     auto rect=[&](int x,int y,int ww,int hh,unsigned col,LutHandle l={}) {
       return tiled?vd_gl_tile_rectangle(x,y,ww,hh,col,l):
         vd_gl_scene_rectangle(x,y,ww,hh,col,l?l->bytes.data():nullptr,l);

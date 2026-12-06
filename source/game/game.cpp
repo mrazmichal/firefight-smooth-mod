@@ -1,8 +1,6 @@
 #include "headers.h"
 #include "1sp_viewport.h"
-#ifdef __EMSCRIPTEN__
 #include "1sp_gl.h"
-#endif
 
 DATE_STAMP;
 char *builders_mbn="builders";
@@ -531,6 +529,7 @@ void Game::render_frame(int stepped)
   Radar::prepare_visual();
   double draw_t0=Smooth::now();
   Screen& picture=Display::screen();
+  vd_gl_scene_begin_full_frame();
   display_service(picture);
   double draw_t1=Smooth::now();
 #ifdef __EMSCRIPTEN__

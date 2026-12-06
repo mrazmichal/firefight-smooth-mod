@@ -81,6 +81,9 @@ void vd_gl_profile_display(double prepare_ms,double display_ms);
 void vd_gl_profile_finish();
 bool vd_gl_tiled_enabled();
 void vd_gl_scene_flush_tiles();
+// Only at the start of a complete gameplay redraw, after screen acquisition.
+// A no-op on the immediate/CPU path; no GL clear or draw on the tiled path.
+void vd_gl_scene_begin_full_frame();
 struct VdGlAtlasSource {
   std::uint64_t id,revision;
   const unsigned char* bytes;
