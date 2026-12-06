@@ -242,10 +242,16 @@ bool tile_init() {
   gl.TexImage3D(GL_TEXTURE_2D_ARRAY,0,GL_RG8UI,tile_atlas_size,tile_atlas_size,
                 tile_atlas_pages,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D_ARRAY,0);
-  if(gl.GetError()!=GL_NO_ERROR || !tile_atlas) { tile_reset(); tile_unavailable=true; return false; }
+  if(gl.GetError()!=GL_NO_ERROR || !tile_atlas) {
+    const int seed=tile_initial_index;
+    tile_reset(); tile_initial_index=seed; tile_unavailable=true; return false;
+  }
   tile_texture(tile_lut,GL_R8UI,256,tile_lut_rows,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D,image);
-  if(gl.GetError()!=GL_NO_ERROR) { tile_reset(); tile_unavailable=true; return false; }
+  if(gl.GetError()!=GL_NO_ERROR) {
+    const int seed=tile_initial_index;
+    tile_reset(); tile_initial_index=seed; tile_unavailable=true; return false;
+  }
   return true;
 }
 // Reuse staging vectors and texture storage. Only grow a texture when needed.
@@ -582,6 +588,14 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
      w<=0 || h<=0 || w>scene_w || h>scene_h || x>scene_w-w || y>scene_h-h ||
      (lut && lut->bytes.size()!=256)) return 0;
   if(!tile_init()) return 0;
+  // A full opaque clear makes all preceding commands irrelevant. This also
+  // reseeds passes resumed after present without copying the previous frame.
+  if(!lut && x==0 && y==0 && w==scene_w && h==scene_h) {
+    tile_queue.clear(); tile_refs=0; tile_reset_dependencies();
+    tile_initial_index=int(color);
+    if(profile_frame.active) ++profile_frame.modes[1];
+    return 1;
+  }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
                          ((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;

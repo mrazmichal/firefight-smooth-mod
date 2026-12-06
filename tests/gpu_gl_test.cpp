@@ -1774,6 +1774,10 @@ static int tiled_atlas_lru()
   vd_gl_prepare_atlas(sources.data(),10);
   const auto before=vd_gl_performance();
   if(!vd_gl_scene_begin(0)) return 3;
+  // Copy prefix IDs can exceed the layer count; non-atlas commands must not pin pages.
+  for(int i=0;i<12;++i)
+    if(!vd_gl_tile_rectangle(i,1,1,1,unsigned(20+i),{})) return 7;
+  if(!vd_gl_tile_copy(0,1,11,1,1,1,-1,true)) return 8;
   for(int i=0;i<11;++i) {
     const auto& s=sources[i];
     if(!vd_gl_tile_sprite(s.id,s.revision,s.bytes,s.size,s.w,s.h,
@@ -1786,7 +1790,7 @@ static int tiled_atlas_lru()
   unsigned char actual[w*h]={};
   bool ok=vd_gl_scene_read_indices(actual,w,h)!=0;
   for(int i=0;i<11;++i) ok=ok && actual[i]==i+1;
-  ok=ok && actual[11]==0 &&
+  ok=ok && actual[11]==0 && actual[w+11]==20 &&
     after.atlas_page_evictions-before.atlas_page_evictions==1 &&
     after.atlas_eviction_flushes-before.atlas_eviction_flushes==1 &&
     after.atlas_late_uploads-before.atlas_late_uploads==1;
@@ -1899,7 +1903,11 @@ static int universal_tile_frame()
   auto run=[&](bool tiled,unsigned char* out) {
     vd_gl_set_tiled(tiled);
     if(!vd_gl_scene_begin(37)) return false;
+    // Exercise a resumed frame: full clear must establish a known seed.
+    vd_gl_scene_end();
+    if(!vd_gl_scene_begin_seeded()) return false;
     const auto before=vd_gl_performance();
+    if(tiled ? !vd_gl_tile_rectangle(0,0,w,h,37,{}) : !vd_gl_scene_clear(37)) return false;
     auto rect=[&](int x,int y,int ww,int hh,unsigned col,LutHandle l={}) {
       return tiled?vd_gl_tile_rectangle(x,y,ww,hh,col,l):
         vd_gl_scene_rectangle(x,y,ww,hh,col,l?l->bytes.data():nullptr,l);
