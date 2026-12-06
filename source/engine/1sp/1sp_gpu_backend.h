@@ -352,9 +352,10 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
+    const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
     if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
-       cx,cy,c.clip.w,c.clip.h,c.lutResource)) return;
+       cx,cy,c.clip.w,c.clip.h,tileLut)) return;
     vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
@@ -507,7 +508,7 @@ public:
           pixels[i]=bytes[size_t(b.y+y)*stride+b.x+x]; pixels[i+1]=1;
         }
         if(vd_gl_tile_pixels(pixels.data(),pixels.size(),b.w,b.h,
-           double(c.x16)/65536.0,double(c.y16)/65536.0,c.drawW,c.drawH,10,c.transparent,
+           float(double(c.x16)/65536.0),float(double(c.y16)/65536.0),float(c.drawW),float(c.drawH),10,c.transparent,
            c.clip.x,c.clip.y,c.clip.w,c.clip.h)) return;
         vd_gl_scene_flush_tiles();
         const bool cached=c.cacheCopySource&&pixels.size()<=8u*1024u*1024u;
@@ -540,11 +541,13 @@ public:
         if(c.lutSize()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
-        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutResource)) return;
+        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut)) return;
         ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
         if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");
-        if(c.lutResource && vd_gl_tile_rectangle(x,y,a.w,a.h,0,c.lutResource)) return;
+        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+        if(tileLut && vd_gl_tile_rectangle(x,y,a.w,a.h,0,tileLut)) return;
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lutData(),c.lutResource);
       } else {
         const auto& s=c.source;

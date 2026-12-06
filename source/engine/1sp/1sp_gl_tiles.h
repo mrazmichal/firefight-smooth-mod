@@ -16,6 +16,7 @@ std::unordered_map<uint64_t,TileAsset> tile_assets;
 // Exact raw index/coverage key (dimensions included), sharing the existing atlas.
 std::unordered_map<std::string,TileAsset> tile_raw_assets;
 std::unordered_map<uint64_t,int> tile_luts; // immutable version token
+std::unordered_map<std::string,ff_render::LutHandle> tile_anonymous_luts;
 std::vector<TileCommand> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
 int tile_atlas_size=0,tile_lut_rows=0,tile_x=0,tile_y=0,tile_shelf=0,tile_next_lut=0;
@@ -53,7 +54,7 @@ const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
   "uniform usampler2D headers, ids, artwork, tables, previous;\n"
   "uniform vec2 view;\n"
-  "uniform int initialIndex, hasCopies, commandCount;\n"
+  "uniform int initialIndex, hasCopies;\n"
   FF_TEXEL_FN
   "layout(location=0) out uint index_out;\n"
   "ivec2 addr(int i) { return ivec2(i%1024,i/1024); }\n"
@@ -68,7 +69,7 @@ const char* tile_fragment =
   "  if(any(lessThan(d,ivec2(0)))||any(greaterThanEqual(d,e))) return false;\n"
   "  ivec2 t=ivec2(texel_index(d.x,a.z,e.x),texel_index(d.y,a.w,e.y));\n"
   "  if(q.w<0) t.y=a.w-1-t.y;\n"
-  "uvec2 v=texelFetch(artwork,a.xy+t,0).rg; s=int(v.r);\n"
+  "  uvec2 v=texelFetch(artwork,a.xy+t,0).rg; s=int(v.r);\n"
   "  ivec4 f=field(id,3);\n"
   "  return f.x==10 ? s!=f.z : v.g!=0u;\n"
   "}\n"
@@ -153,7 +154,6 @@ const char* tile_fragment =
   "}\n"
   "void main() {\n"
   "  ivec2 c=center16(view), p=c>>16;\n"
-  "  if(hasCopies!=0) { index_out=colorBefore(p,commandCount); return; }\n"
   "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
   "  int first=int(h.x), last=first+int(h.y);\n"
   "  uint d=0u; bool hit=false;\n"
@@ -163,10 +163,18 @@ const char* tile_fragment =
   "  for(int i=first;i<last;++i) {\n"
   "    int id=instanceAt(i),s; if(!sampleSprite(id,p,c,s)) continue;\n"
   "    ivec4 f=field(id,3);\n"
-  "    if(f.x==9) {\n"
+  "    if(f.x==4) {\n"
+  "      ivec4 a=field(id,2), b=field(id,1);\n"
+  "      uint source=colorBefore(a.xy+ivec2((p.x-b.x)*a.z,p.y-b.y),f.w);\n"
+  "      if(int(source)==f.z) continue;\n"
+  "      d=source;\n"
+  "    } else if(f.x==9) {\n"
   "      if(all(equal(field(id,2).xy,p))) {\n"
   "        if(!hit) d=previousColor(p);\n"
   "        d=texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
+  "      } else if(hasCopies!=0) {\n"
+  "        uint source=colorBefore(field(id,2).xy,id);\n"
+  "        d=texelFetch(tables,ivec2(int(source),f.y),0).r;\n"
   "      } else d=sampledColor(id);\n"
   "    } else {\n"
   "      if(!hit && (f.x==3 || f.x==5 || f.x==6)) d=previousColor(p);\n"
@@ -195,7 +203,7 @@ void tile_reset() {
   }
   tile_atlas=tile_lut=tile_data=tile_headers=tile_ids=tile_program=0;
   tile_atlas_size=tile_lut_rows=tile_x=tile_y=tile_shelf=tile_next_lut=0;
-  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_raw_assets.clear(); tile_luts.clear(); tile_reset_dependencies();
+  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_raw_assets.clear(); tile_luts.clear(); tile_anonymous_luts.clear(); tile_reset_dependencies();
   tile_unavailable=false;
 }
 bool tile_init() {
@@ -317,7 +325,6 @@ void tile_flush() {
   gl.UseProgram(tile_program);
   gl.Uniform1i(gl.GetUniformLocation(tile_program,"initialIndex"),tile_initial_index);
   gl.Uniform1i(gl.GetUniformLocation(tile_program,"hasCopies"),tile_has_copies?1:0);
-  gl.Uniform1i(gl.GetUniformLocation(tile_program,"commandCount"),int(tile_queue.size()));
   gl.Uniform2f(gl.GetUniformLocation(tile_program,"view"),float(scene_w),float(scene_h));
   gl.BindVertexArray(vao);
   gl.Scissor(x0,scene_h-y1,x1-x0,y1-y0); gl.Enable(GL_SCISSOR_TEST);
@@ -343,7 +350,7 @@ int tile_lut_row(const ff_render::LutHandle& lut,size_t required) {
       const int rows=int(required/256);
       if(tile_next_lut+rows>tile_lut_rows) {
         if(profile_frame.active) ++profile_frame.lutResets;
-        tile_flush(); tile_luts.clear(); tile_next_lut=0;
+        tile_flush(); tile_luts.clear(); tile_anonymous_luts.clear(); tile_next_lut=0;
       }
       row=tile_next_lut; tile_next_lut+=rows;
       gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_lut);
@@ -365,6 +372,17 @@ void tile_invalidate(uint64_t first,uint64_t count) {
 void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=enabled; }
 bool vd_gl_tiled_enabled() { return tile_enabled; }
 void vd_gl_scene_flush_tiles() { tile_flush(); }
+
+ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,size_t size) {
+  if(!tile_enabled || !scene_active || !bytes || (size!=256 && size!=65536)) return {};
+  std::string key(reinterpret_cast<const char*>(bytes),size);
+  const auto it=tile_anonymous_luts.find(key);
+  if(it!=tile_anonymous_luts.end()) return it->second;
+  ff_render::LutState state;
+  auto resource=state.view(bytes,size);
+  tile_anonymous_luts.emplace(std::move(key),resource);
+  return resource;
+}
 
 static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
@@ -389,7 +407,10 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   const size_t refs=size_t((s.bounds[2]-1)/tile_size-s.bounds[0]/tile_size+1)*
                         ((s.bounds[3]-1)/tile_size-s.bounds[1]/tile_size+1);
   if(refs>tile_ref_limit) return 0;
-  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
+  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
+    if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
+    tile_flush();
+  }
   std::string raw_key;
   TileAsset a{};
   bool cached=false;
@@ -426,7 +447,10 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   const int row=required?tile_lut_row(lut,required):0;
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color);
   tile_queue.push_back(s); tile_refs+=refs;
-  if(profile_frame.active && mode<=6) ++profile_frame.modes[mode];
+  if(profile_frame.active) {
+    if(mode<=6) ++profile_frame.modes[mode];
+    else if(mode==10) ++profile_frame.tileExternalCopies;
+  }
   return 1;
 }
 
@@ -451,7 +475,10 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
                          ((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;
-  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
+  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
+    if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
+    tile_flush();
+  }
   const int row=lut?tile_lut_row(lut,256):0;
   TileCommand s{};
   s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
@@ -470,7 +497,10 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
   if(!tile_init()) return 0;
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;
-  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
+  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
+    if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
+    tile_flush();
+  }
   const int row=tile_lut_row(lut,256); // can flush, so find parent afterwards
   if(tile_has_copies && tile_source_depth(sx,sy,sx+1,sy+1)>=tile_sampled_depth) {
     if(profile_frame.active) ++profile_frame.sampledDepthFlushes;
@@ -528,7 +558,10 @@ bool tile_copy_group(std::vector<TileCommand>& commands) {
   }
   if(tile_queue.size()+commands.size()>size_t(tile_batch_limit) ||
      tile_refs+refs>tile_ref_limit || depth>tile_sampled_depth) {
-    if(profile_frame.active && depth>tile_sampled_depth) ++profile_frame.copyDepthFlushes;
+    if(profile_frame.active) {
+      if(depth>tile_sampled_depth) ++profile_frame.copyDepthFlushes;
+      else ++profile_frame.tileCapacityFlushes;
+    }
     tile_flush();
   }
   // Compute every group's bound against the *same* prefix.
@@ -550,7 +583,14 @@ bool tile_copy_group(std::vector<TileCommand>& commands) {
 // combine adjacent outputs with the same or consecutive source coordinate.
 bool tile_ordered_spans(const std::vector<ff_gpu::CopySpan>& spans,int64_t offset) {
   if(!tile_enabled || !scene_active || scene_w>8192 || scene_h>8192) return false;
+  // Keep the CPU coordinate work bounded for unusual large copies.
+  size_t pixels=0;
+  for(const auto& span:spans) {
+    pixels+=size_t(span.count);
+    if(pixels>1024u*1024u) return false;
+  }
   std::unordered_map<int,int> origin;
+  origin.reserve(pixels);
   std::vector<TileCommand> commands;
   for(const auto& span:spans) {
     int start=span.x, previous=-1, first=-1, step=1;
@@ -595,7 +635,10 @@ int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool s
   }
   // Keyed legacy overlap depends on colors within the operation; keep the
   // existing sequential reference path until a compact exact solution exists.
-  if(transparent>=0) return 0;
+  if(transparent>=0) {
+    if(profile_frame.active) ++profile_frame.copyFallbacks;
+    return 0;
+  }
   std::vector<ff_gpu::CopySpan> spans;
   spans.reserve(size_t(h));
   for(int j=0;j<h;++j) spans.push_back({x,y+j,w});

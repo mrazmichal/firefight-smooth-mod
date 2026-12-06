@@ -85,6 +85,9 @@ int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned cha
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
                        int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
 
+// Anonymous LUTs are interned only for tiled submission; reference calls keep their original bytes.
+ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,std::size_t size);
+
 // Raw packed index/coverage (glyph or independent copy) and solid rectangles.
 int vd_gl_tile_pixels(const unsigned char* bytes,std::size_t size,int aw,int ah,
                       double x,double y,double w,double h,int mode,int value,
