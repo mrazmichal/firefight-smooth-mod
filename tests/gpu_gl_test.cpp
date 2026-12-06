@@ -1728,16 +1728,16 @@ static int tiled_sprite_parity()
     return ok && vd_gl_scene_read_indices(out,w,h);
   };
   constexpr size_t count=sizeof(draws)/sizeof(draws[0]);
-  auto compare=[&](size_t first,size_t last,bool dependent) {
+  auto compare=[&](size_t first,size_t last,bool /*dependent*/) {
     const bool immediate=run(false,expected.data(),first,last);
     const auto before=vd_gl_performance();
     const bool tiled=run(true,actual.data(),first,last);
     const auto after=vd_gl_performance();
-    // Both paths include the final nonlocal copy's single snapshot.
+    // The known initial index removes the tile snapshot; only the immediate copy snapshots.
     return immediate && tiled && expected==actual &&
       after.tile_batches-before.tile_batches==1 &&
       after.tile_sprites-before.tile_sprites==last-first &&
-      after.scratch_copies-before.scratch_copies==(dependent?2u:1u);
+      after.scratch_copies-before.scratch_copies==1u;
   };
   // Mixed, opaque-only (no initial destination), and dependent-only
   // (initial destination required), all with uncovered pixels.

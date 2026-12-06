@@ -6,6 +6,7 @@
 #include "1sp_gpu_lut_cache.h"
 #include <memory>
 #include <unordered_map>
+#include <string>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include <vector>
@@ -114,6 +115,8 @@ int scene_copy_w,scene_copy_h;
 std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
 bool scene_active;
+// A cleared pass can be initialized by the first full-screen tile draw.
+int tile_initial_index=-1;
 std::uint64_t scene_generation=1;
 VdGlFrameTransfers frame_transfers;
 GLint sprite_origin, sprite_extent, sprite_view;
@@ -962,6 +965,7 @@ unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,
 void vd_gl_scene_free()
 {
   tile_reset();
+  tile_initial_index=-1;
   ++scene_generation;
   if (context && scene_fbo && gl.DeleteFramebuffers)
   {
@@ -1038,6 +1042,7 @@ int vd_gl_scene_begin_seeded()
   if (!context || !scene_fbo || scene_active) return 0;
   if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
+  tile_initial_index=-1;
   scene_active=true;
   return 1;
 }
@@ -1047,8 +1052,11 @@ int vd_gl_scene_begin(unsigned color)
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
   if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
-  const GLuint value[4] = {color, 0, 0, 0};
-  gl.ClearBufferuiv(GL_COLOR, 0, value);
+  tile_initial_index=vd_gl_tiled_enabled()?int(color):-1;
+  if(tile_initial_index<0) {
+    const GLuint value[4] = {color, 0, 0, 0};
+    gl.ClearBufferuiv(GL_COLOR, 0, value);
+  }
   scene_active = true;
   return 1;
 }
@@ -1508,6 +1516,7 @@ int vd_gl_scene_copy_scaled(unsigned source,double x,double y,double w,double h,
      cx<0||cy<0||cw<0||ch<0||cx>scene_w||cy>scene_h||
      cw>scene_w-cx||ch>scene_h-cy) return 0;
   if(!cw||!ch) return 1;
+  tile_flush();
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=scene_effect(source,x,y,w,h,10,0,nullptr,0,0,0,transparent);

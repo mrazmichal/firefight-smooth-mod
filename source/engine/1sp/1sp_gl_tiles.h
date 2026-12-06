@@ -1,20 +1,22 @@
 // Ordered indexed tile compositor. Included by 1sp_gl.cpp.
 // GL 3.3 / ES 3.0 only; no compute, image stores or framebuffer feedback.
 namespace {
-constexpr int tile_size=32, tile_data_width=1024, tile_batch_limit=4096;
+constexpr int tile_size=16, tile_data_width=1024, tile_batch_limit=65536;
 constexpr size_t tile_ref_limit=1024*1024;
 constexpr int tile_sampled_depth=16, tile_sampled_mode=9;
-struct TileSprite {
+struct TileCommand {
   int q[4];      // exact 16.16 origin, signed extent
   int bounds[4]; // clipped half-open pixel bounds
   int atlas[4];  // artwork rect, or sampled source x,y,0,dependency depth
   int effect[4]; // mode, LUT base row, constant color, sampled parent ID
 };
-static_assert(sizeof(TileSprite)==16*sizeof(int),"packed RGBA32I data");
+static_assert(sizeof(TileCommand)==16*sizeof(int),"packed RGBA32I data");
 struct TileAsset { uint64_t revision; int x,y,w,h; };
 std::unordered_map<uint64_t,TileAsset> tile_assets;
+// Exact raw index/coverage key (dimensions included), sharing the existing atlas.
+std::unordered_map<std::string,TileAsset> tile_raw_assets;
 std::unordered_map<uint64_t,int> tile_luts; // immutable version token
-std::vector<TileSprite> tile_queue;
+std::vector<TileCommand> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
 int tile_atlas_size=0,tile_lut_rows=0,tile_x=0,tile_y=0,tile_shelf=0,tile_next_lut=0;
 size_t tile_refs=0;
@@ -23,6 +25,7 @@ const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
   "uniform usampler2D headers, ids, artwork, tables, previous;\n"
   "uniform vec2 view;\n"
+  "uniform int initialIndex;\n"
   FF_TEXEL_FN
   "layout(location=0) out uint index_out;\n"
   "ivec2 addr(int i) { return ivec2(i%1024,i/1024); }\n"
@@ -37,16 +40,19 @@ const char* tile_fragment =
   "  if(any(lessThan(d,ivec2(0)))||any(greaterThanEqual(d,e))) return false;\n"
   "  ivec2 t=ivec2(texel_index(d.x,a.z,e.x),texel_index(d.y,a.w,e.y));\n"
   "  if(q.w<0) t.y=a.w-1-t.y;\n"
-  "  uvec2 v=texelFetch(artwork,a.xy+t,0).rg; s=int(v.r); return v.g!=0u;\n"
+  "uvec2 v=texelFetch(artwork,a.xy+t,0).rg; s=int(v.r);\n"
+  "  ivec4 f=field(id,3);\n"
+  "  return f.x==10 ? s!=f.z : v.g!=0u;\n"
   "}\n"
   "uint applyEffect(ivec4 f,int s,uint d) {\n"
-  "  if(f.x==0) return uint(s); if(f.x==1) return uint(f.z);\n"
+  "  if(f.x==0 || f.x==10) return uint(s); if(f.x==1) return uint(f.z);\n"
   "  if(f.x==2) return texelFetch(tables,ivec2(s,f.y),0).r;\n"
   "  if(f.x==3) return texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
   "  if(f.x==5) return texelFetch(tables,ivec2(int(d),f.y+s),0).r;\n"
   "  return texelFetch(tables,ivec2(s,f.y+int(d)),0).r;\n"
   "}\n"
   "uint previousColor(ivec2 p) {\n"
+  "  if(initialIndex>=0) return uint(initialIndex);\n"
   "  return texelFetch(previous,ivec2(p.x,int(view.y)-1-p.y),0).r;\n"
   "}\n"
   // Sampled operations overwrite their destination with LUT[source]. The
@@ -61,7 +67,7 @@ const char* tile_fragment =
   "  for(int k=count-1;k>=0;--k) {\n"
   "    int current=chain[k]; ivec4 f=field(current,3);\n"
   "    ivec2 p=field(current,2).xy, c=p*65536+ivec2(32768);\n"
-  "    uvec2 h=texelFetch(headers,p>>5,0).rg;\n"
+  "    uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
   "    int first=int(h.x), last=first+int(h.y), lower=f.w;\n"
   // Skip the prefix that the parent already replaced. Lists are sorted by ID.
   "    while(first<last) { int mid=first+(last-first)/2; if(instanceAt(mid)<=lower) first=mid+1; else last=mid; }\n"
@@ -70,7 +76,7 @@ const char* tile_fragment =
   "      int j=instanceAt(i),s; if(j>=current) break;\n"
   "      if(!sampleSprite(j,p,c,s)) continue;\n"
   "      ivec4 op=field(j,3);\n"
-  "      if(!hit && op.x>=3) d=previousColor(p);\n"
+  "      if(!hit && (op.x==3 || op.x==5 || op.x==6)) d=previousColor(p);\n"
   "      d=applyEffect(op,s,d); hit=true;\n"
   "    }\n"
   "    if(!hit) d=previousColor(p);\n"
@@ -80,7 +86,7 @@ const char* tile_fragment =
   "}\n"
   "void main() {\n"
   "  ivec2 c=center16(view), p=c>>16;\n"
-  "  uvec2 h=texelFetch(headers,p>>5,0).rg;\n"
+  "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
   "  int first=int(h.x), last=first+int(h.y);\n"
   "  uint d=0u; bool hit=false;\n"
   // Walk each tile exactly once, in original draw order. Only the first
@@ -95,12 +101,12 @@ const char* tile_fragment =
   "        d=texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
   "      } else d=sampledColor(id);\n"
   "    } else {\n"
-  "      if(!hit && f.x>=3) d=previousColor(p);\n"
+  "      if(!hit && (f.x==3 || f.x==5 || f.x==6)) d=previousColor(p);\n"
   "      d=applyEffect(f,s,d);\n"
   "    }\n"
   "    hit=true;\n"
   "  }\n"
-  "  if(!hit) discard;\n"
+  "  if(!hit) { if(initialIndex<0) discard; d=uint(initialIndex); }\n"
   "  index_out=d;\n"
   "}\n";
 
@@ -121,7 +127,7 @@ void tile_reset() {
   }
   tile_atlas=tile_lut=tile_data=tile_headers=tile_ids=tile_program=0;
   tile_atlas_size=tile_lut_rows=tile_x=tile_y=tile_shelf=tile_next_lut=0;
-  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_luts.clear();
+  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_raw_assets.clear(); tile_luts.clear();
   tile_unavailable=false;
 }
 bool tile_init() {
@@ -146,52 +152,77 @@ bool tile_init() {
   if(gl.GetError()!=GL_NO_ERROR) { tile_reset(); tile_unavailable=true; return false; }
   return true;
 }
+// Reuse staging vectors and texture storage. Only grow a texture when needed.
+struct TileUploadSize { int w=0,h=0; };
+TileUploadSize tile_data_capacity,tile_headers_capacity,tile_ids_capacity;
+void tile_upload(GLuint& texture,TileUploadSize& capacity,GLenum internal,
+                 int w,int h,GLenum format,GLenum type,const void* bytes) {
+  if(!texture || capacity.w<w || capacity.h<h) {
+    const int cw=texture?std::max(w,capacity.w):w;
+    int ch=1; while(ch<h) ch*=2;
+    if(texture) ch=std::max(ch,capacity.h);
+    tile_texture(texture,internal,cw,ch,format,type,nullptr);
+    capacity={cw,ch};
+  } else gl.BindTexture(GL_TEXTURE_2D,texture);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,format,type,bytes);
+}
 void tile_flush() {
-  if(tile_queue.empty()) return;
-  if(!context || !scene_active) { tile_queue.clear(); tile_refs=0; return; }
+  if(tile_queue.empty()) {
+    if(context && scene_active && tile_initial_index>=0) {
+      const GLuint value[4]={GLuint(tile_initial_index),0,0,0};
+      gl.ClearBufferuiv(GL_COLOR,0,value);
+    }
+    tile_initial_index=-1;
+    return;
+  }
+  if(!context || !scene_active) { tile_queue.clear(); tile_refs=0; tile_initial_index=-1; return; }
   const bool prof=profile_frame.active;
   double mark=prof?profile_clock():0;
-  const int nx=(scene_w+31)/32, ny=(scene_h+31)/32;
-  std::vector<uint32_t> headers(size_t(nx)*ny*2,0);
+  const int nx=(scene_w+tile_size-1)/tile_size, ny=(scene_h+tile_size-1)/tile_size;
+  static std::vector<uint32_t> headers,cursors;
+  static std::vector<uint16_t> ids;
+  static std::vector<TileCommand> data;
+  headers.assign(size_t(nx)*ny*2,0);
   int x0=scene_w,y0=scene_h,x1=0,y1=0;
   bool dependent=false;
-  auto visit=[&](const TileSprite& s,auto fn) {
-    for(int y=s.bounds[1]/32;y<=(s.bounds[3]-1)/32;++y)
-      for(int x=s.bounds[0]/32;x<=(s.bounds[2]-1)/32;++x) fn(size_t(y)*nx+x);
+  auto visit=[&](const TileCommand& s,auto fn) {
+    for(int y=s.bounds[1]/tile_size;y<=(s.bounds[3]-1)/tile_size;++y)
+      for(int x=s.bounds[0]/tile_size;x<=(s.bounds[2]-1)/tile_size;++x) fn(size_t(y)*nx+x);
   };
   for(const auto& s:tile_queue) {
     visit(s,[&](size_t t){++headers[2*t+1];});
     x0=std::min(x0,s.bounds[0]); y0=std::min(y0,s.bounds[1]);
     x1=std::max(x1,s.bounds[2]); y1=std::max(y1,s.bounds[3]);
-    dependent|=s.effect[0]>=3;
+    dependent|=s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_sampled_mode;
   }
+  if(tile_initial_index>=0) { x0=y0=0; x1=scene_w; y1=scene_h; }
   uint32_t total=0;
   for(size_t t=0;t<headers.size();t+=2) {
     if(prof) profile_frame.maxTile=std::max(profile_frame.maxTile,unsigned(headers[t+1]));
     headers[t]=total; total+=headers[t+1];
   }
   if(prof) {
-    profile_frame.candidatePixels+=uint64_t(total)*32*32;
+    profile_frame.candidatePixels+=uint64_t(total)*tile_size*tile_size;
     profile_frame.coveredPixels+=uint64_t(x1-x0)*(y1-y0);
   }
   const int id_rows=std::max(1,int((total+1023)/1024));
-  std::vector<uint16_t> ids(size_t(id_rows)*1024,0);
-  std::vector<uint32_t> cursors(headers.size()/2,0);
+  ids.assign(size_t(id_rows)*1024,0);
+  cursors.assign(headers.size()/2,0);
   for(size_t i=0;i<tile_queue.size();++i)
     visit(tile_queue[i],[&](size_t t){ids[headers[2*t]+cursors[t]++]=uint16_t(i);});
   const int data_rows=int((tile_queue.size()*4+1023)/1024);
-  std::vector<TileSprite> data=tile_queue;
+  data.assign(tile_queue.begin(),tile_queue.end());
   data.resize(size_t(data_rows)*256);
   if(prof) { double now=profile_clock(); profile_frame.lists+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE3);
-  tile_texture(tile_data,GL_RGBA32I,1024,data_rows,GL_RGBA_INTEGER,GL_INT,data.data());
+  tile_upload(tile_data,tile_data_capacity,GL_RGBA32I,1024,data_rows,GL_RGBA_INTEGER,GL_INT,data.data());
   gl.ActiveTexture(GL_TEXTURE4);
-  tile_texture(tile_headers,GL_RG32UI,nx,ny,GL_RG_INTEGER,GL_UNSIGNED_INT,headers.data());
+  tile_upload(tile_headers,tile_headers_capacity,GL_RG32UI,nx,ny,GL_RG_INTEGER,GL_UNSIGNED_INT,headers.data());
   gl.ActiveTexture(GL_TEXTURE5);
-  tile_texture(tile_ids,GL_R16UI,1024,id_rows,GL_RED_INTEGER,GL_UNSIGNED_SHORT,ids.data());
+  tile_upload(tile_ids,tile_ids_capacity,GL_R16UI,1024,id_rows,GL_RED_INTEGER,GL_UNSIGNED_SHORT,ids.data());
   if(prof) { double now=profile_clock(); profile_frame.upload+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE2);
-  if(dependent) {
+  if(dependent && tile_initial_index<0) {
     // The source may be outside the batch's destination/scissor rectangle.
     int sx0=x0,sy0=y0,sx1=x1,sy1=y1;
     for(const auto& s:tile_queue) if(s.effect[0]==tile_sampled_mode) {
@@ -210,6 +241,7 @@ void tile_flush() {
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,tile_lut);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
   gl.UseProgram(tile_program);
+  gl.Uniform1i(gl.GetUniformLocation(tile_program,"initialIndex"),tile_initial_index);
   gl.Uniform2f(gl.GetUniformLocation(tile_program,"view"),float(scene_w),float(scene_h));
   gl.BindVertexArray(vao);
   gl.Scissor(x0,scene_h-y1,x1-x0,y1-y0); gl.Enable(GL_SCISSOR_TEST);
@@ -220,12 +252,12 @@ void tile_flush() {
   if(prof) profile_frame.submit+=profile_clock()-mark;
   ++performance.scene_draws; ++performance.tile_batches;
   performance.tile_sprites+=tile_queue.size(); performance.tile_references+=total;
-  performance.tile_data_bytes+=data.size()*sizeof(TileSprite)+headers.size()*4+ids.size()*2;
+  performance.tile_data_bytes+=data.size()*sizeof(TileCommand)+headers.size()*4+ids.size()*2;
   for(int i=5;i>=2;--i) { gl.ActiveTexture(GL_TEXTURE0+i); gl.BindTexture(GL_TEXTURE_2D,0); }
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,palette);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
-  tile_queue.clear(); tile_refs=0;
+  tile_queue.clear(); tile_refs=0; tile_initial_index=-1;
 }
 int tile_lut_row(const ff_render::LutHandle& lut,size_t required) {
   int row=0;
@@ -258,17 +290,18 @@ void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=enabled; }
 bool vd_gl_tiled_enabled() { return tile_enabled; }
 void vd_gl_scene_flush_tiles() { tile_flush(); }
 
-int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
+static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
-                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut) {
-  if(!tile_enabled || !scene_active || !id || aw<=0 || ah<=0 ||
+                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,bool raw=false,int transparent=-1) {
+  if(!tile_enabled || !scene_active || (!raw && !id) || aw<=0 || ah<=0 ||
      aw>2048 || ah>2048 || !(w>0) || !(h>0 || h<0) ||
-     mode<0 || mode>6 || mode==4 || color>255 ||
+     mode<0 || (mode>6 && !(raw && mode==10)) || mode==4 || color>255 ||
+     (raw && (!bytes || size!=size_t(aw)*ah*2 || transparent < -1 || transparent>255)) ||
      cx<0 || cy<0 || cw<0 || ch<0 || cx>scene_w || cy>scene_h ||
      cw>scene_w-cx || ch>scene_h-cy) return 0;
-  const size_t required=mode<=1?0:mode<=3?256:65536;
+  const size_t required=(mode<=1 || mode==10)?0:mode<=3?256:65536;
   if(required && (!lut || lut->bytes.size()!=required)) return 0;
-  TileSprite s{};
+  TileCommand s{};
   if(!quad16(x,y,w,h,s.q) || !s.q[2] || !s.q[3]) return 0;
   auto edge=[](int f){return int(std::ceil((double(f)-32768.0)/65536.0));};
   s.bounds[0]=std::max(cx,edge(std::min(s.q[0],s.q[0]+s.q[2])));
@@ -277,33 +310,78 @@ int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,s
   s.bounds[3]=std::min(cy+ch,edge(std::max(s.q[1],s.q[1]+s.q[3])));
   if(s.bounds[0]>=s.bounds[2] || s.bounds[1]>=s.bounds[3]) return 1;
   if(!tile_init()) return 0;
-  const size_t refs=size_t((s.bounds[2]-1)/32-s.bounds[0]/32+1)*
-                        ((s.bounds[3]-1)/32-s.bounds[1]/32+1);
+  const size_t refs=size_t((s.bounds[2]-1)/tile_size-s.bounds[0]/tile_size+1)*
+                        ((s.bounds[3]-1)/tile_size-s.bounds[1]/tile_size+1);
   if(refs>tile_ref_limit) return 0;
   if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
-  auto it=tile_assets.find(id);
-  if(it==tile_assets.end() || it->second.revision!=revision ||
-     it->second.w!=aw || it->second.h!=ah) {
+  std::string raw_key;
+  TileAsset a{};
+  bool cached=false;
+  if(raw) {
+    raw_key.append(reinterpret_cast<const char*>(&aw),sizeof(aw));
+    raw_key.append(reinterpret_cast<const char*>(&ah),sizeof(ah));
+    raw_key.append(reinterpret_cast<const char*>(bytes),size);
+    const auto it=tile_raw_assets.find(raw_key);
+    if(it!=tile_raw_assets.end()) { a=it->second; cached=true; }
+  } else {
+    const auto it=tile_assets.find(id);
+    if(it!=tile_assets.end() && it->second.revision==revision &&
+       it->second.w==aw && it->second.h==ah) { a=it->second; cached=true; }
+  }
+  if(!cached) {
     ff_gpu::IndexedSprite decoded;
-    if(!ff_gpu::decode_sprite(bytes,size,aw,ah,size_t(2048)*2048,decoded)) return 0;
+    if(!raw && !ff_gpu::decode_sprite(bytes,size,aw,ah,size_t(2048)*2048,decoded)) return 0;
+    const unsigned char* pixels=raw?bytes:decoded.pixels.data();
     if(tile_x+aw>tile_atlas_size) { tile_x=0; tile_y+=tile_shelf; tile_shelf=0; }
     if(tile_y+ah>tile_atlas_size) {
       if(profile_frame.active) ++profile_frame.atlasResets;
-      tile_flush(); tile_assets.clear(); tile_x=tile_y=tile_shelf=0;
+      tile_flush(); tile_assets.clear(); tile_raw_assets.clear(); tile_x=tile_y=tile_shelf=0;
     }
     gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
-    gl.TexSubImage2D(GL_TEXTURE_2D,0,tile_x,tile_y,aw,ah,GL_RG_INTEGER,GL_UNSIGNED_BYTE,decoded.pixels.data());
+    gl.TexSubImage2D(GL_TEXTURE_2D,0,tile_x,tile_y,aw,ah,GL_RG_INTEGER,GL_UNSIGNED_BYTE,pixels);
     gl.BindTexture(GL_TEXTURE_2D,image);
-    ++performance.sprite_uploads; performance.sprite_bytes+=decoded.pixels.size();
-    it=tile_assets.insert_or_assign(id,TileAsset{revision,tile_x,tile_y,aw,ah}).first;
+    ++performance.sprite_uploads; performance.sprite_bytes+=size_t(aw)*ah*2;
+    a=TileAsset{revision,tile_x,tile_y,aw,ah};
+    if(raw) tile_raw_assets.emplace(std::move(raw_key),a);
+    else tile_assets.insert_or_assign(id,a);
     tile_x+=aw; tile_shelf=std::max(tile_shelf,ah);
   }
-  const auto a=it->second;
   s.atlas[0]=a.x; s.atlas[1]=a.y; s.atlas[2]=a.w; s.atlas[3]=a.h;
   const int row=required?tile_lut_row(lut,required):0;
-  s.effect[0]=mode; s.effect[1]=row; s.effect[2]=int(color);
+  s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color);
   tile_queue.push_back(s); tile_refs+=refs;
-  if(profile_frame.active) ++profile_frame.modes[mode];
+  if(profile_frame.active && mode<=6) ++profile_frame.modes[mode];
+  return 1;
+}
+
+int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
+                      int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
+                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut) {
+  return tile_sprite_impl(id,revision,bytes,size,aw,ah,x,y,w,h,mode,color,cx,cy,cw,ch,lut);
+}
+int vd_gl_tile_pixels(const unsigned char* bytes,size_t size,int aw,int ah,
+                      double x,double y,double w,double h,int mode,int value,
+                      int cx,int cy,int cw,int ch) {
+  if(mode!=1 && mode!=10) return 0;
+  if(mode==1 && (value<0 || value>255)) return 0;
+  return tile_sprite_impl(0,0,bytes,size,aw,ah,x,y,w,h,mode,mode==1?unsigned(value):0,
+                          cx,cy,cw,ch,{},true,mode==10?value:-1);
+}
+int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut) {
+  if(!tile_enabled || !scene_active || color>255 || x<0 || y<0 ||
+     w<=0 || h<=0 || w>scene_w || h>scene_h || x>scene_w-w || y>scene_h-h ||
+     (lut && lut->bytes.size()!=256)) return 0;
+  if(!tile_init()) return 0;
+  const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
+                         ((y+h-1)/tile_size-y/tile_size+1);
+  if(refs>tile_ref_limit) return 0;
+  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
+  const int row=lut?tile_lut_row(lut,256):0;
+  TileCommand s{};
+  s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
+  s.effect[0]=lut?3:1; s.effect[1]=row; s.effect[2]=int(color);
+  tile_queue.push_back(s); tile_refs+=refs;
+  if(profile_frame.active) ++profile_frame.modes[s.effect[0]];
   return 1;
 }
 
@@ -314,7 +392,7 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
      x>scene_w-w || y>scene_h-h || sx<0 || sy<0 || sx>=scene_w || sy>=scene_h)
     return 0;
   if(!tile_init()) return 0;
-  const size_t refs=size_t((x+w-1)/32-x/32+1)*((y+h-1)/32-y/32+1);
+  const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;
   if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
   const int row=tile_lut_row(lut,256); // can flush, so find parent afterwards
@@ -331,7 +409,7 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
     if(profile_frame.active) ++profile_frame.sampledDepthFlushes;
     tile_flush(); parent=-1; depth=1;
   }
-  TileSprite s{};
+  TileCommand s{};
   s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
   s.atlas[0]=sx; s.atlas[1]=sy; s.atlas[2]=0; s.atlas[3]=depth;
   s.effect[0]=tile_sampled_mode; s.effect[1]=row; s.effect[3]=parent;
