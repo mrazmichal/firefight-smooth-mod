@@ -2627,6 +2627,26 @@ void Myship::draw_cloak(Screen &screen)
 void Myship::draw_trailers(Screen &screen)
 {
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
+  if(visual_fade::enabled(screen))
+  {
+    // These are stored historical ship poses, not interpolated rotations.
+    // The following tick shifts sample 1 into slot 0 and sample 2 into slot 1.
+    const double t=visual_fade::fraction();
+    // Temporarily use the stationary world camera, not the current ship's
+    // motion residual, for the historical positions.
+    const int fx=screen.fine_x,fy=screen.fine_y,rx=screen.fine_refx,ry=screen.fine_refy;
+    const bool fine=screen.fine_on,exact=screen.fine_exact,lock=screen.ground_lock;
+    const auto x16=screen.fine_x16,y16=screen.fine_y16,gx=screen.ground_x16,gy=screen.ground_y16;
+    Smooth::world_particle_origin(screen,0);
+    screen.put_fade(trailers[0].x,trailers[0].y,spr,trailers[0].phase,visual_fade::opacity(1-t,87));
+    screen.put_fade(trailers[1].x,trailers[1].y,spr,trailers[1].phase,visual_fade::opacity((168-81*t)/255.0));
+    screen.put_fade(trailers[2].x,trailers[2].y,spr,trailers[2].phase,visual_fade::opacity(t,168));
+    if(fine) {
+      if(exact) { screen.set_fine16(rx,ry,fx,fy,x16,y16); if(lock) screen.set_ground_lock(gx,gy); }
+      else screen.set_fine(rx,ry,fx,fy);
+    } else screen.clear_fine();
+    return;
+  }
   screen.put(trailers[0].x,trailers[0].y,spr,trailers[0].phase,Spr::with_tsphard,(void*)&tsp);
   screen.put(trailers[1].x,trailers[1].y,spr,trailers[1].phase,Spr::with_tspsoft,(void*)&tsp);
 }
@@ -2634,6 +2654,14 @@ void Myship::draw_trailers(Screen &screen)
 void Myship::draw_engine(Screen &screen)
 {
   DBG_CHECK(accelerating==1);
+  if(visual_fade::enabled(screen))
+  {
+    Sprite& current=engine_flipper?Mysprites::ship_exhaust1:Mysprites::ship_exhaust2;
+    Sprite& next=engine_flipper?Mysprites::ship_exhaust2:Mysprites::ship_exhaust1;
+    // Both exhaust shapes use exactly the same ship orientation.
+    visual_fade::pair(screen,x,y,current,get_phase(),next,get_phase(),visual_fade::fraction(),87);
+    return;
+  }
   if (engine_flipper)
   {
     screen.put(x,y,Mysprites::ship_exhaust1,get_phase(),Spr::with_tsphard,(void*)&tsp);

@@ -1975,14 +1975,29 @@ static int tiled_palette_fade()
     return vd_gl_tile_sprite(0x7fff4000,1,def,sizeof(def),1,1,x,1,4,4,11,a,0,0,w,h,{});
   };
   ok=ok && draw(1,0) && draw(6,128) && draw(11,255);
+  // A shape mask blends the existing destination toward its original LUT.
+  unsigned char lutBytes[256];
+  for(int i=0;i<256;++i) lutBytes[i]=static_cast<unsigned char>(i);
+  lutBytes[37]=17;
+  ff_render::LutState state;
+  const auto lut=state.view(lutBytes,256);
+  ok=ok && vd_gl_tile_sprite(0x7fff4000,1,def,sizeof(def),1,1,21,1,4,4,12,128,0,0,w,h,lut);
+  ok=ok && vd_gl_tile_sampled_effect(26,1,4,4,30,1,lut,128);
+  // Same-pixel sample, chained nonlocal sample, and the unmodified legacy endpoint.
+  ok=ok && vd_gl_tile_sampled_effect(1,8,2,2,1,8,lut,128);
+  ok=ok && vd_gl_tile_sampled_effect(5,8,2,2,1,8,lut,255);
+  ok=ok && vd_gl_tile_sampled_effect(9,8,2,2,9,8,lut,255);
   // A nonlocal copy must replay the earlier fade, not the pre-batch image.
   ok=ok && vd_gl_tile_copy(6,1,16,1,4,4,-1,true);
+  ok=ok && vd_gl_tile_copy(26,1,13,8,4,4,-1,true);
   vd_gl_scene_end();
   const auto after=vd_gl_performance();
   std::vector<unsigned char> actual(w*h);
   ok=ok && vd_gl_scene_read_indices(actual.data(),w,h);
   ok=ok && actual[w+1]==37 && actual[w+6]==212 && actual[w+11]==17 &&
-     actual[w+16]==212 && actual[0]==37 &&
+     actual[w+16]==212 && actual[w+21]==212 && actual[w+26]==212 &&
+     actual[8*w+1]==212 && actual[8*w+5]==212 && actual[8*w+9]==17 &&
+     actual[8*w+13]==212 && actual[0]==37 &&
      after.scene_draws-before.scene_draws==1 &&
      after.scratch_copies-before.scratch_copies==0;
   vd_gl_set_tiled(was);

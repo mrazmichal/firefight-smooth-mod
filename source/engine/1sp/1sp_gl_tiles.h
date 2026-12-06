@@ -90,15 +90,19 @@ const char* tile_fragment =
   "  ivec4 f=field(id,3);\n"
   "  return f.x==10 ? s!=f.z : v.g!=0u;\n"
   "}\n"
+  "uint blendIndex(uint source,uint d,int alpha) {\n"
+  "  if(alpha<=0) return d; if(alpha>=255 || source==d) return source;\n"
+  "  ivec3 a=ivec3(texelFetch(fadeRGB,ivec2(int(source),0),0).rgb);\n"
+  "  ivec3 b=ivec3(texelFetch(fadeRGB,ivec2(int(d),0),0).rgb);\n"
+  "  return texelFetch(fadeMap,(a*alpha+b*(255-alpha)+ivec3(127))/255,0).r;\n"
+  "}\n"
+  "uint sampledLut(uint d,int row,int alpha) {\n"
+  "  return blendIndex(texelFetch(tables,ivec2(int(d),row),0).r,d,alpha);\n"
+  "}\n"
   "uint applyEffect(ivec4 f,int s,uint d) {\n"
   "  if(f.x==0 || f.x==10) return uint(s); if(f.x==1) return uint(f.z);\n"
-  "  if(f.x==11) {\n"
-  "    if(f.z<=0) return d; if(f.z>=255) return uint(s);\n"
-  "    ivec3 a=ivec3(texelFetch(fadeRGB,ivec2(s,0),0).rgb);\n"
-  "    ivec3 b=ivec3(texelFetch(fadeRGB,ivec2(int(d),0),0).rgb);\n"
-  "    ivec3 rgb=(a*f.z+b*(255-f.z)+ivec3(127))/255;\n"
-  "    return texelFetch(fadeMap,rgb,0).r;\n"
-  "  }\n"
+  "  if(f.x==11) return blendIndex(uint(s),d,f.z);\n"
+  "  if(f.x==12) return sampledLut(d,f.y,f.z);\n"
   "  if(f.x==2) return texelFetch(tables,ivec2(s,f.y),0).r;\n"
   "  if(f.x==3) return texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
   "  if(f.x==5) return texelFetch(tables,ivec2(int(d),f.y+s),0).r;\n"
@@ -129,11 +133,11 @@ const char* tile_fragment =
   "      int j=instanceAt(i),s; if(j>=current) break;\n"
   "      if(!sampleSprite(j,p,c,s)) continue;\n"
   "      ivec4 op=field(j,3);\n"
-  "      if(!hit && (op.x==3 || op.x==5 || op.x==6 || op.x==11)) d=previousColor(p);\n"
+  "      if(!hit && (op.x==3 || op.x==5 || op.x==6 || op.x==11 || op.x==12)) d=previousColor(p);\n"
   "      d=applyEffect(op,s,d); hit=true;\n"
   "    }\n"
   "    if(!hit) d=previousColor(p);\n"
-  "    d=texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
+  "    d=sampledLut(d,f.y,f.z);\n"
   "  }\n"
   "  return d;\n"
   "}\n"
@@ -156,10 +160,10 @@ const char* tile_fragment =
   "        ivec4 a=field(id,2), b=field(id,1);\n"
   "        ivec2 source=f.x==9?a.xy:a.xy+ivec2((p.x-b.x)*a.z,p.y-b.y);\n"
   "        if(f.x==9 && all(equal(p,source))) {\n"
-  "          d=texelFetch(tables,ivec2(int(d),f.y),0).r; continue;\n"
+  "          d=sampledLut(d,f.y,f.z); continue;\n"
   "        }\n"
   "        saved[depth]=ivec4(p,cursor,last);\n"
-  "        state[depth]=ivec4(limit,int(d),f.x,f.x==9?f.y:f.z);\n"
+  "        state[depth]=ivec4(limit,int(d),f.x,f.x==9?(f.y | (f.z<<12)):f.z);\n"
   "        ++depth;\n"
   "        p=source; limit=f.x==9?id:f.w;\n"
   "        h=texelFetch(headers,p>>4,0).rg;\n"
@@ -172,7 +176,7 @@ const char* tile_fragment =
   "    uint source=d;\n"
   "    ivec4 r=saved[depth], f=state[depth];\n"
   "    p=r.xy; cursor=r.z; last=r.w; limit=f.x; d=uint(f.y);\n"
-  "    if(f.z==9) d=texelFetch(tables,ivec2(int(source),f.w),0).r;\n"
+  "    if(f.z==9) d=sampledLut(source,f.w&4095,f.w>>12);\n"
   "    else if(int(source)!=f.w) d=source;\n"
   "  }\n"
   "}\n"
@@ -195,13 +199,13 @@ const char* tile_fragment =
   "    } else if(f.x==9) {\n"
   "      if(all(equal(field(id,2).xy,p))) {\n"
   "        if(!hit) d=previousColor(p);\n"
-  "        d=texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
+  "        d=sampledLut(d,f.y,f.z);\n"
   "      } else if(hasCopies!=0) {\n"
   "        uint source=colorBefore(field(id,2).xy,id);\n"
-  "        d=texelFetch(tables,ivec2(int(source),f.y),0).r;\n"
+  "        d=sampledLut(source,f.y,f.z);\n"
   "      } else d=sampledColor(id);\n"
   "    } else {\n"
-  "      if(!hit && (f.x==3 || f.x==5 || f.x==6 || f.x==11)) d=previousColor(p);\n"
+  "      if(!hit && (f.x==3 || f.x==5 || f.x==6 || f.x==11 || f.x==12)) d=previousColor(p);\n"
   "      d=applyEffect(f,s,d);\n"
   "    }\n"
   "    hit=true;\n"
@@ -322,7 +326,7 @@ void tile_flush() {
     visit(s,[&](size_t t){++headers[2*t+1];});
     x0=std::min(x0,s.bounds[0]); y0=std::min(y0,s.bounds[1]);
     x1=std::max(x1,s.bounds[2]); y1=std::max(y1,s.bounds[3]);
-    dependent|=s.effect[0]==4 || s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_fade_mode || s.effect[0]==tile_sampled_mode;
+    dependent|=s.effect[0]==4 || s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_fade_mode || s.effect[0]==12 || s.effect[0]==tile_sampled_mode;
   }
   if(tile_initial_index>=0) { x0=y0=0; x1=scene_w; y1=scene_h; }
   uint32_t total=0;
@@ -500,7 +504,7 @@ bool vd_gl_prepare_fade_palette(const unsigned char* rgb6,const unsigned char* n
   if(tile_fade_ready && revision==tile_fade_revision &&
      !memcmp(tile_fade_colors.data(),rgb6,tile_fade_colors.size())) return true;
   // Only a palette change can be a barrier, and only if a pending fade uses it.
-  for(const auto& c:tile_queue) if(c.effect[0]==tile_fade_mode) { tile_flush(); break; }
+  for(const auto& c:tile_queue) if(c.effect[0]==tile_fade_mode || c.effect[0]==12 || (c.effect[0]==tile_sampled_mode && c.effect[2]!=255)) { tile_flush(); break; }
   tile_fade_ready=false;
   gl.ActiveTexture(GL_TEXTURE7);
   gl.BindTexture(GL_TEXTURE_3D,tile_fade_map);
@@ -573,11 +577,11 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,bool raw=false,int transparent=-1) {
   if(!tile_enabled || !scene_active || (!raw && !id) || aw<=0 || ah<=0 ||
      aw>2048 || ah>2048 || !(w>0) || !(h>0 || h<0) ||
-     mode<0 || (mode>6 && !(raw && mode==10) && !(mode==tile_fade_mode && !raw && tile_fade_ready)) || mode==4 || color>255 ||
+     mode<0 || (mode>6 && !(raw && mode==10) && !((mode==tile_fade_mode || mode==12) && !raw && tile_fade_ready)) || mode==4 || color>255 ||
      (raw && (!bytes || size!=size_t(aw)*ah*2 || transparent < -1 || transparent>255)) ||
      cx<0 || cy<0 || cw<0 || ch<0 || cx>scene_w || cy>scene_h ||
      cw>scene_w-cx || ch>scene_h-cy) return 0;
-  const size_t required=(mode<=1 || mode==10 || mode==tile_fade_mode)?0:mode<=3?256:65536;
+  const size_t required=(mode<=1 || mode==10 || mode==tile_fade_mode)?0:(mode<=3 || mode==12)?256:65536;
   if(required && (!lut || lut->bytes.size()!=required)) return 0;
   TileCommand s{};
   if(!quad16(x,y,w,h,s.q) || !s.q[2] || !s.q[3]) return 0;
@@ -675,8 +679,9 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
 }
 
 int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
-                              const ff_render::LutHandle& lut) {
-  if(!tile_enabled || !scene_active || !lut || lut->bytes.size()!=256 ||
+                              const ff_render::LutHandle& lut,unsigned opacity) {
+  if(opacity==0) return 1;
+  if(opacity>255 || (opacity!=255 && !tile_fade_ready) || !tile_enabled || !scene_active || !lut || lut->bytes.size()!=256 ||
      x<0 || y<0 || w<=0 || h<=0 || w>scene_w || h>scene_h ||
      x>scene_w-w || y>scene_h-h || sx<0 || sy<0 || sx>=scene_w || sy>=scene_h)
     return 0;
@@ -708,7 +713,7 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
   TileCommand s{};
   s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
   s.atlas[0]=sx; s.atlas[1]=sy; s.atlas[2]=0; s.atlas[3]=depth;
-  s.effect[0]=tile_sampled_mode; s.effect[1]=row; s.effect[3]=parent;
+  s.effect[0]=tile_sampled_mode; s.effect[1]=row; s.effect[2]=int(opacity); s.effect[3]=parent;
   tile_queue.push_back(s); tile_refs+=refs;
   tile_record_depth(s,tile_source_depth(sx,sy,sx+1,sy+1)+1);
   if(profile_frame.active) ++profile_frame.sampled;

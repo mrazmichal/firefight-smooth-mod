@@ -306,6 +306,7 @@ public:
     int p=0, int function=Spr::nomirror, void *with=NULL);
   bool fade_available();
   void put_fade(int x,int y,Sprite& s,int p,unsigned opacity);
+  void shape_fade(int x,int y,Sprite& s,int p,Tool& tool,unsigned opacity);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
   // Explicit same-root shadow source, independent of CPU framebuffer addresses.
@@ -354,7 +355,7 @@ public:
       });
     } else emit(x,y);
   }
-  void plot_sampled(Tool &tool,int x,int y);
+  void plot_sampled(Tool &tool,int x,int y,unsigned opacity=255);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
   int  checknc (int x, int y, int mask=0xff);

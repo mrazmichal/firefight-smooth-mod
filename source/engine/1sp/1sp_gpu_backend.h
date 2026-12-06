@@ -298,12 +298,12 @@ class GpuBackend final : public Backend {
   void sprite(const Command& c) {
     const auto& d=c.destination;
     const auto a=c.area;
-    if(c.artworkType!=0x100 || c.mode<0 || (c.mode>6 && c.mode!=11) ||
+    if(c.artworkType!=0x100 || c.mode<0 || (c.mode>6 && c.mode!=11 && c.mode!=12) ||
        c.scale<1 || c.rows<1 || a.w<=0 || a.h<=0 ||
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
        (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
-       c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6 || c.mode==11?65536:0))
+       c.lutSize()!=size_t(c.mode==2 || c.mode==3 || c.mode==12?256:c.mode==5 || c.mode==6 || c.mode==11?65536:0))
       throw std::logic_error("unsupported GPU sprite");
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
@@ -357,8 +357,8 @@ class GpuBackend final : public Backend {
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
        cx,cy,c.clip.w,c.clip.h,tileLut)) return;
     // Rare tiled allocation failure: approximate the fade using original transparency.
-    if(c.mode==11 && c.color<43) return;
-    const int fallbackMode=c.mode!=11?c.mode:c.color<128?5:c.color<213?6:0;
+    if((c.mode==11 && c.color<43) || (c.mode==12 && c.color<128)) return;
+    const int fallbackMode=c.mode==12?3:c.mode!=11?c.mode:c.color<128?5:c.color<213?6:0;
     vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
@@ -546,7 +546,9 @@ public:
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
         const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
-        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut)) return;
+        const unsigned opacity=c.mode==12?c.color:255;
+        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut,opacity)) return;
+        if(opacity<128) return;
         ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
         if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");

@@ -73,6 +73,7 @@ public Visible
    Boom(int _x,int _y,int _chl);
    virtual ~Boom(void) {}
    virtual void run(void);
+   virtual void draw_object(Screen& screen,int plane);
 };
 //SPLINTERS
 const int MAX_SPL=35;
@@ -792,6 +793,7 @@ public Impexp
    Cinders(int _x,int _y,Sprite& _sprite,int _level_num,int type,int _plane);
    ~Cinders(void){}
    virtual void run(void);
+   virtual void draw_object(Screen& screen,int plane);
 };
 
 

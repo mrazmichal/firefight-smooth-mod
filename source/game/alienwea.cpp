@@ -265,11 +265,13 @@ void Plask::run(void)
 void Plask::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<8;i++)
   {
     if (body[i].time>0)
     {
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8,
+                          fade?visual_fade::final_tick(body[i].time):255);
     }
   }
 }
@@ -334,10 +336,12 @@ void AlienChgun::run(void)
 void AlienChgun::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<MAX_ALIENCHGUNBODY;i++)
   {
     if (body[i].time>0)
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8,
+                          fade?visual_fade::final_tick(body[i].time):255);
   }
 }
 //MORPH
