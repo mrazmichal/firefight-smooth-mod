@@ -235,8 +235,8 @@ static int scene_weather_commands()
   backend.begin(p,11);
   for(bool flipped : {false,true}) for(double alpha : {0.0,0.25,0.5,0.75,1.0}) {
     Command clear(Operation::clear,p); clear.color=11; backend.execute(clear);
-    const double x=weather_anchor(1,3,alpha,8);
-    const double y=weather_anchor(0,2,alpha,8);
+    const double x=weather_predict_anchor(7,3,alpha,0.25,8);
+    const double y=weather_predict_anchor(0,-2,alpha,-0.25,8);
     // Stock width 8, two-unit strips either side; one-unit particles.
     weather_repeats(x,8,-3,10,[&](double px) {
       weather_repeats(y,8,-1,8,[&](double py) {
@@ -260,8 +260,9 @@ static int scene_weather_commands()
       const int cy=(2*iy+1)*ph*2;
       bool covered=false;
       for(int dx=-2;dx<=2;++dx) for(int dy=-2;dy<=2;++dy) {
-        const int left=int(4*(1-(1-alpha)*3+2))+32*dx;
-        const int top=int(4*(flipped?7+(1-alpha)*2:-(1-alpha)*2))+32*dy;
+        const int left=int(4*(7+3*alpha-0.25+2))+32*dx;
+        const double anchor_y=-2*alpha+0.25;
+        const int top=int(4*(flipped?7-anchor_y:anchor_y))+32*dy;
         if(cx>=left*w&&cx<(left+4)*w&&cy>=top*h&&cy<(top+4)*h)
           covered=true;
       }

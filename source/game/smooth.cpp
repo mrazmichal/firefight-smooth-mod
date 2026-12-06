@@ -464,9 +464,9 @@ void Smooth::begin_frame(int after_step)
 
 double Smooth::weather_fraction(void)
 {
-  // Weather's legacy fraction interpolates old/current weather state. Do not
-  // feed it a prediction fraction (would rewind on each tick).
-  return 1.0;
+  // The weather emitter predicts from the current state using the next known
+  // velocity; it no longer interpolates backwards to the previous tick.
+  return frame_active?(blend?alpha:0.0):-1.0;
 }
 
 void Smooth::end_frame(void)

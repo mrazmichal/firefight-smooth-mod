@@ -56,6 +56,13 @@ inline double weather_anchor(int current,int displacement,double alpha,int perio
   const double v=double(current)-(1.0-std::max(0.0,std::min(1.0,alpha)))*displacement;
   return period>0?v-std::floor(v/period)*period:v;
 }
+// Predict the next known weather step, with the exact render camera relative
+// to the integer camera stored by the weather simulation. No tick of latency.
+inline double weather_predict_anchor(int current,int next_velocity,double alpha,
+                                     double camera_delta,int period) {
+  const double v=double(current)+std::max(0.0,std::min(1.0,alpha))*next_velocity-camera_delta;
+  return period>0?v-std::floor(v/period)*period:v;
+}
 // Enumerate periodic visual copies intersecting a half-open interval.
 // The original simulation particle and its period are never modified.
 template<class F> inline void weather_repeats(double anchor,int period,double low,double high,F emit) {

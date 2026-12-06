@@ -287,11 +287,12 @@ void Screen::plot_weather(int color,int x,int y,int width,int height,int ex,int 
   });
 }
 
-void Screen::plot_weather_exact(int color,int current_x,int current_y,int visual_dx,int visual_dy,
-                                double alpha,int width,int height,int ex,int ey,int block)
+void Screen::plot_weather_exact(int color,int current_x,int current_y,int vx,int vy,
+                                double alpha,double camera_dx,double camera_dy,
+                                int width,int height,int ex,int ey,int block)
 {
-  const double x=ff_render::weather_anchor(current_x,visual_dx,alpha,width);
-  const double y=ff_render::weather_anchor(current_y,visual_dy,alpha,height);
+  const double x=ff_render::weather_predict_anchor(current_x,vx,alpha,camera_dx,width);
+  const double y=ff_render::weather_predict_anchor(current_y,vy,alpha,camera_dy,height);
   ff_render::weather_dot_repeats(x,width,ex,block,[&](int64_t px) {
     ff_render::weather_dot_repeats(y,height,ey,block,[&](int64_t py) {
       ff_render::Command c(ff_render::Operation::rectangle,render_view());

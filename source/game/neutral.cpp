@@ -1152,7 +1152,9 @@ void Rain::draw_object(Screen& screen,int plane)
   }
   else
   {
-    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
+    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,
+                             move,movesize,Smooth::weather_fraction(),
+                             Smooth::parallax_delta(1.0,wx,0),Smooth::parallax_delta(1.0,wy,1));
   }
   screen.origin(ox,oy);
 }
@@ -1406,7 +1408,9 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
+  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,
+                             move,movesize,Smooth::weather_fraction(),
+                             Smooth::parallax_delta(1.0,wx,0),Smooth::parallax_delta(1.0,wy,1));
   screen.origin(ox,oy);
 }
 

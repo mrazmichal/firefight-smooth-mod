@@ -312,17 +312,23 @@ public:
   void plot (int color, int x, int y);
   // Render-only repetition of the stock weather torus across widescreen strips.
   // Keep the simulation particles and their period intact.
-  template<class Particle>
+  template<class Particle,class Velocity>
   void draw_weather_wide(int color,const Particle* particles,int count,int width,int height,
-                         int ex,double (*weather_fraction)())
+                         int ex,const Velocity* moves,int move_count,double alpha,
+                         double camera_dx,double camera_dy)
   {
     const int ey=0;
-    const double alpha=weather_fraction();
-    if(ff_render::ScopedRenderTarget::sceneOwns(render_view()) && alpha<1.0) {
+    if(type==Spr::hires && ff_render::ScopedRenderTarget::sceneOwns(render_view()) && alpha>=0.0) {
       const int block=convert(1);
       for(int i=0;i<count;++i) {
         const auto& p=particles[i];
-        plot_weather_exact(color,p.x,p.y,p.visual_dx,p.visual_dy,alpha,width,height,ex,ey,block);
+        // The next update uses this table entry. A reset is a discontinuity;
+        // do not predict motion toward the random respawn position.
+        const bool moving=p.count>=0 && p.count<move_count-1;
+        const int vx=moving?moves[p.count].x:0;
+        const int vy=moving?moves[p.count].y:0;
+        plot_weather_exact(color,p.x,p.y,vx,vy,alpha,camera_dx,camera_dy,
+                           width,height,ex,ey,block);
       }
       return;
     }
@@ -362,8 +368,9 @@ public:
 
 private:
   void plot_weather(int color,int x,int y,int width,int height,int ex,int ey);
-  void plot_weather_exact(int color,int current_x,int current_y,int visual_dx,int visual_dy,
-                          double alpha,int width,int height,int ex,int ey,int block);
+  void plot_weather_exact(int color,int current_x,int current_y,int vx,int vy,
+                          double alpha,double camera_dx,double camera_dy,
+                          int width,int height,int ex,int ey,int block);
   ff_render::SurfaceView surface_;
   friend class Spr;
   static int convert_accelerator[];
