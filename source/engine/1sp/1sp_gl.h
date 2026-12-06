@@ -92,8 +92,6 @@ struct VdGlAtlasSource {
 };
 // Called synchronously after mission loading or context restoration.
 bool vd_gl_atlas_available();
-// Original 6-bit palette (RGBA bytes) and its 64^3 closest-index map, R fastest.
-bool vd_gl_prepare_fade_palette(const unsigned char* rgb6,const unsigned char* nearest64,std::uint64_t revision);
 void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,std::size_t count);
 int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
@@ -114,7 +112,7 @@ int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool s
 // Queue a sampled LUT rectangle with an exact source-pixel prefix replay.
 // Return 0 if the immediate reference path is required.
 int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
-                              const ff_render::LutHandle& lut,unsigned opacity=255);
+                              const ff_render::LutHandle& lut);
 
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.

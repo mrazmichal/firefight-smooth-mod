@@ -1,6 +1,5 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
-#include "1sp_gl.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -77,7 +76,6 @@ static char *gamma_tab;
 
 static unsigned char *closest_colors=NULL;
 static const int cc_size=64*64*64;
-static uint64_t fade_palette_revision=0;
 
 static int FrameRate;
 static int FrameCount;
@@ -113,7 +111,6 @@ void Video::select_vpalette (int num)
 void Video::load_palette (char *fname, int update_tsp)
 {
   DBG_CHECK(initialized);
-  ++fade_palette_revision;
   if (closest_colors&&keep_palette)
   {
     Heap::free(closest_colors);
@@ -215,19 +212,6 @@ void Video::load_palette (char *fname, int update_tsp)
   Color::warning=Video::closest(Color::cwarning);
   Color::special=Video::closest(Color::cspecial);
 //  palette_changed++;
-}
-
-bool Video::prepare_fade_palette()
-{
-  if(!closest_colors) return false;
-  unsigned char rgb6[256*4];
-  for(int i=0;i<256;++i) {
-    rgb6[4*i]=static_cast<unsigned char>(palette[i].rval());
-    rgb6[4*i+1]=static_cast<unsigned char>(palette[i].gval());
-    rgb6[4*i+2]=static_cast<unsigned char>(palette[i].bval());
-    rgb6[4*i+3]=255;
-  }
-  return vd_gl_prepare_fade_palette(rgb6,closest_colors,fade_palette_revision);
 }
 
 void Video::free_paltabs (void)

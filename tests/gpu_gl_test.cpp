@@ -1954,56 +1954,6 @@ static int universal_tile_frame()
   return ok?0:3;
 }
 
-
-static int tiled_palette_fade()
-{
-  constexpr int w=33,h=19;
-  if(!vd_gl_scene_resize(w,h)) return 1;
-  const bool was=vd_gl_tiled_enabled();
-  vd_gl_set_tiled(true);
-  unsigned char rgb[256*4]={};
-  rgb[37*4]=4; rgb[37*4+1]=8; rgb[37*4+2]=12;
-  rgb[17*4]=60; rgb[17*4+1]=42; rgb[17*4+2]=30;
-  std::vector<unsigned char> map(64*64*64);
-  for(int z=0;z<64;++z) for(int y=0;y<64;++y) for(int x=0;x<64;++x)
-    map[x+64*y+4096*z]=static_cast<unsigned char>(x+3*y+5*z);
-  const unsigned char def[]={7,0,1,0,0,0,1,0,17,255,255};
-  if(!vd_gl_scene_begin(37)) return 2;
-  const auto before=vd_gl_performance();
-  bool ok=vd_gl_prepare_fade_palette(rgb,map.data(),1);
-  auto draw=[&](int x,unsigned a) {
-    return vd_gl_tile_sprite(0x7fff4000,1,def,sizeof(def),1,1,x,1,4,4,11,a,0,0,w,h,{});
-  };
-  ok=ok && draw(1,0) && draw(6,128) && draw(11,255);
-  // A shape mask blends the existing destination toward its original LUT.
-  unsigned char lutBytes[256];
-  for(int i=0;i<256;++i) lutBytes[i]=static_cast<unsigned char>(i);
-  lutBytes[37]=17;
-  ff_render::LutState state;
-  const auto lut=state.view(lutBytes,256);
-  ok=ok && vd_gl_tile_sprite(0x7fff4000,1,def,sizeof(def),1,1,21,1,4,4,12,128,0,0,w,h,lut);
-  ok=ok && vd_gl_tile_sampled_effect(26,1,4,4,30,1,lut,128);
-  // Same-pixel sample, chained nonlocal sample, and the unmodified legacy endpoint.
-  ok=ok && vd_gl_tile_sampled_effect(1,8,2,2,1,8,lut,128);
-  ok=ok && vd_gl_tile_sampled_effect(5,8,2,2,1,8,lut,255);
-  ok=ok && vd_gl_tile_sampled_effect(9,8,2,2,9,8,lut,255);
-  // A nonlocal copy must replay the earlier fade, not the pre-batch image.
-  ok=ok && vd_gl_tile_copy(6,1,16,1,4,4,-1,true);
-  ok=ok && vd_gl_tile_copy(26,1,13,8,4,4,-1,true);
-  vd_gl_scene_end();
-  const auto after=vd_gl_performance();
-  std::vector<unsigned char> actual(w*h);
-  ok=ok && vd_gl_scene_read_indices(actual.data(),w,h);
-  ok=ok && actual[w+1]==37 && actual[w+6]==212 && actual[w+11]==17 &&
-     actual[w+16]==212 && actual[w+21]==212 && actual[w+26]==212 &&
-     actual[8*w+1]==212 && actual[8*w+5]==212 && actual[8*w+9]==17 &&
-     actual[8*w+13]==212 && actual[0]==37 &&
-     after.scene_draws-before.scene_draws==1 &&
-     after.scratch_copies-before.scratch_copies==0;
-  vd_gl_set_tiled(was);
-  return ok?0:3;
-}
-
 // Recreate the entire context, not just its framebuffer. A surviving
 // backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
@@ -2162,7 +2112,6 @@ int main(int argc, char** argv)
     if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
     if (!result) { result=tiled_atlas_lru(); if(result) std::cerr<<"tiled_atlas_lru failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
-    if (!result) { result=tiled_palette_fade(); if(result) std::cerr<<"tiled_palette_fade failed: "<<result<<"\n"; }
     if (!result) { result=universal_tile_frame(); if(result) std::cerr<<"universal_tile_frame failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";

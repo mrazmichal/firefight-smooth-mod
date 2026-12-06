@@ -2,7 +2,6 @@
 #include <cstring>
 #include <vector>
 #include "headers.h"
-#include "visual_fade.h"
 
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
@@ -59,56 +58,10 @@ void Explode::draw_object(Screen& screen,int plane)
   int _back=back>>8;
   if ((type!=NOLIGHT||type==AIR)&&SysSet::get(SysSet::DETAIL_LEVEL))
   {
-    Sprite& light=Mysprites::lihgtexpl;
-    auto power=[&](int p) { return std::max(0,p<light.phases?p:2*(light.phases-1)-p); };
-    if(visual_fade::enabled(screen))
-    {
-      const int a=power(_back), b=power((back+384)>>8);
-      const double t=visual_fade::progress(time,Op::EXPLTIME);
-      // The old light is a stack of LUT masks. Interpolate corresponding
-      // layers in place, retaining exact original output at each endpoint.
-      for(int i=0;i<std::max(a,b);++i)
-      {
-        if(i<a && i<b && a==b)
-          screen.shape_fade(x,y,light,i,Tools::tool[Tools::LIGHT1+a-i],255);
-        else
-        {
-          if(i<a) screen.shape_fade(x,y,light,i,Tools::tool[Tools::LIGHT1+a-i],visual_fade::opacity(1-t));
-          if(i<b) screen.shape_fade(x,y,light,i,Tools::tool[Tools::LIGHT1+b-i],visual_fade::opacity(t));
-        }
-      }
-    }
-    else Light::Ray(screen,&light,x,y,power(_back));
-  }
-  // Keep the original phase timing and per-type peak opacity. The outgoing
-  // phase fades through the next phase's actual number of simulation ticks.
-  // This is a render-only trail; the original simulation and reference path remain unchanged.
-  if(Smooth::active() && Smooth::high_fps_enabled() && screen.fade_available())
-  {
-    const int tick=KbdStat::time();
-    const int period=tick>0?(Op::EXPLTIME/tick+1)*tick:0;
-    const double progress=period>0?(time+tick*Smooth::weather_fraction())/period:0;
-    const int phase=get_phase();
-    auto mode=[&](int p) {
-      if(type==AIR) return Spr::nomirror;
-      if(type==TSP) return Spr::with_tspsoft;
-      return p>ratio2?Spr::with_tsphard:p>ratio1?Spr::with_tspsoft:Spr::nomirror;
-    };
-    const int outgoing=phase-1+phsair;
-    if(outgoing>=0 && outgoing<get_phases_num() && phsair<=1 &&
-       (type!=AIR || SysSet::get(SysSet::DETAIL_LEVEL)))
-    {
-      const int m=mode(outgoing);
-      const int peak=m==Spr::with_tsphard?87:m==Spr::with_tspsoft?168:255;
-      const double remain=progress<0?1:progress>1?0:1-progress;
-      screen.put_fade(x,y,get_sprite(),outgoing,unsigned(peak*remain+0.5));
-    }
-    if(!flag && phsair==0)
-    {
-      const int m=mode(phase);
-      screen.put(x,y,get_sprite(),phase,m,m==Spr::nomirror?NULL:(void*)&tsp);
-    }
-    return;
+    if ((int)_back<Mysprites::lihgtexpl.phases)
+      Light::Ray(screen,&Mysprites::lihgtexpl,x,y,_back);
+    else
+      Light::Ray(screen,&Mysprites::lihgtexpl,x,y,(2*(Mysprites::lihgtexpl.phases-1))-_back);
   }
   if (type==AIR)
   {
@@ -231,21 +184,11 @@ void Fire::draw_object(Screen& screen,int plane)
     const auto dy=ff_render::residual_fixed(-s*Smooth::parallax_delta(1.0,wy,1));
     screen.set_fine16(0,0,0,0,dx,dy);
   }
-  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<50;i++)
   {
-    const int p=explode[i].count;
-    if (p>0)
+    if (explode[i].count>0)
     {
-      if(fade && p>1)
-        screen.put_fade(explode[i].x,explode[i].y,Mysprites::expl_air,p-1,
-                        visual_fade::opacity(1-visual_fade::fraction()));
-      // The next tick respawns at a random location. Fade the final
-      // phase here rather than drawing a ghost at the new location.
-      if(fade && p==Mysprites::expl_air.phases-1)
-        screen.put_fade(explode[i].x,explode[i].y,Mysprites::expl_air,p,
-                        visual_fade::opacity(1-visual_fade::fraction()));
-      else screen.put(explode[i].x,explode[i].y,Mysprites::expl_air,p);
+      screen.put(explode[i].x,explode[i].y,Mysprites::expl_air,explode[i].count);
     }
   }
   if(exact) screen.clear_fine();
@@ -273,20 +216,6 @@ void Boom::run(void)
   }
   log_to_view();
   if (is_last_phase()) KILLME
-}
-
-void Boom::draw_object(Screen& screen,int plane)
-{
-  if(visual_fade::enabled(screen))
-  {
-    const double t=visual_fade::progress(dtime,20);
-    const int p=get_phase();
-    if(!is_first_phase()) screen.put_fade(x,y,get_sprite(),p-1,visual_fade::opacity(1-t));
-    // run() deletes the object as soon as the last phase is reached.
-    screen.put_fade(x,y,get_sprite(),p,visual_fade::opacity(p+1>=get_uprange()?1-t:1));
-    return;
-  }
-  Visible::draw_object(screen,plane);
 }
 
 //SPLINTERS
@@ -591,10 +520,7 @@ void Smoke::run(void)
 void Smoke::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  if(visual_fade::enabled(screen))
-    visual_fade::mask_next(screen,x,y,get_sprite(),get_phase(),is_last_phase()?-1:get_phase()+1,
-                           Tools::tool[Tools::LIGHT4],visual_fade::progress(time,500));
-  else screen.shape(x,y,get_sprite(),get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT4]);
+  screen.shape(x,y,get_sprite(),get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT4]);
 }
 //SWITCH
 Switch::Switch(int _x,int _y,int _chl,Sprite& _sprite,int _level_num) :
@@ -1814,12 +1740,6 @@ void MorphDest::run(void)
 
 void MorphDest::draw_object(Screen& screen,int plane)
 {
-  if(mlevel && !is_last_phase() && visual_fade::enabled(screen))
-  {
-    const double t=visual_fade::stages(mlevel-1,3,time,150);
-    visual_fade::pair(screen,x,y,get_sprite(),get_phase(),get_sprite(),get_phase()+1,t);
-    return;
-  }
   switch (mlevel)
   {
     case 0:  screen.put(x,y,get_sprite(),get_phase());
@@ -2116,13 +2036,6 @@ void Destroy::draw_object(Screen& screen,int plane)
     }
     else if (Destroy_morph)
     {
-      if(visual_fade::enabled(screen))
-      {
-        Sprite& to=world->get_level().sprite[Destroy_ch_spr];
-        const double t=visual_fade::stages(morph_level,3,morph_time,100);
-        visual_fade::pair(screen,x,y,get_sprite(),get_phase(),to,morph_phase,t);
-        return;
-      }
       switch (morph_level)
       {
         case 0:  screen.put(x,y,get_sprite(),get_phase());
@@ -2218,17 +2131,11 @@ void AlienSmoke::draw_object(Screen& screen,int plane)
     const double rise=(alpha>0 && time+tick>20)?alpha:0;
     Smooth::world_particle_origin(screen,-rise);
   }
-  const bool fade=visual_fade::enabled(screen);
   for(int i=0;i<MAX_ALIENWAVE;i++)
   {
     const int p=table[i].phase;
     if (p>=0 && p<get_phases_num())
-    {
-      if(fade)
-        visual_fade::mask_next(screen,table[i].x,table[i].y,get_sprite(),p,p+1,
-                              Tools::tool[Tools::ALIENSMOKE],visual_fade::progress(table[i].time,150));
-      else screen.shape(table[i].x,table[i].y,get_sprite(),p,Spr::with_tool,(void*)(&Tools::tool[Tools::ALIENSMOKE]));
-    }
+      screen.shape(table[i].x,table[i].y,get_sprite(),p,Spr::with_tool,(void*)(&Tools::tool[Tools::ALIENSMOKE]));
   }
 }
 
@@ -2295,27 +2202,17 @@ void Destsmoke::draw_object(Screen& screen,int plane)
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) return;
   int phs=get_phases_num();
   Sprite* spr=&get_sprite();
-  const bool fade=visual_fade::enabled(screen);
   for (int index=0;index<MAX_SMOKE;index++)
   {
     if (table[index].level>0)
     {
-      const int level=table[index].level;
-      int t=phs-level;
-      const double f=fade?visual_fade::progress(table[index].time,Op::DESTSMOKECH):0;
-      const bool last=level-1<Op::DESTSMOKEPRC || level==1;
-      for (int i=0;i<level;i++,t++)
+      int t=get_phases_num()-table[index].level;
+      for (int i=0;i<table[index].level;i++,t++)
       {
-        if(type!=BLACK && type!=WHITE) continue;
-        Tool* tools=type==BLACK?Tools::smokeblack_tool:Tools::smokewhite_tool;
-        const int px=table[index].x, py=table[index].y, p=phs-i-1;
-        if(!fade) screen.shape(px,py,*spr,p,Spr::with_tool,&tools[t]);
-        else if(last || i==level-1)
-          screen.shape_fade(px,py,*spr,p,tools[t],visual_fade::opacity(1-f));
-        else
+        switch (type)
         {
-          screen.shape_fade(px,py,*spr,p,tools[t],visual_fade::opacity(1-f));
-          screen.shape_fade(px,py,*spr,p,tools[t+1],visual_fade::opacity(f));
+          case BLACK: screen.shape(table[index].x,table[index].y,*spr,phs-i-1,Spr::with_tool,(void*)&Tools::smokeblack_tool[t]); break;
+          case WHITE: screen.shape(table[index].x,table[index].y,*spr,phs-i-1,Spr::with_tool,(void*)&Tools::smokewhite_tool[t]); break;
         }
       }
     }
@@ -2642,22 +2539,7 @@ void Collect::draw_object(Screen& screen,int plane)
   if (plane!=8)
   {
     if (!kill) screen.put(x,y,get_sprite(),get_phase());
-    if(visual_fade::enabled(screen))
-    {
-      Sprite& pipe=Mysprites::collect_up;
-      const int next=kill?pipe_phs+1:ship_landing?std::min(36,pipe_phs+1):std::max(-1,pipe_phs-1);
-      const int tick=KbdStat::time();
-      const double period=tick>0?double((30+tick-1)/tick)*tick:0;
-      const double t=period>0?visual_fade::clamp(visual_fade::elapsed(pipe_time)/period):0;
-      if(pipe_phs==next && pipe_phs>=0 && pipe_phs<pipe.phases)
-        screen.put(x,y,pipe,pipe_phs);
-      else
-      {
-        if(pipe_phs>=0 && pipe_phs<pipe.phases) screen.put_fade(x,y,pipe,pipe_phs,visual_fade::opacity(1-t));
-        if(next>=0 && next<pipe.phases) screen.put_fade(x,y,pipe,next,visual_fade::opacity(t));
-      }
-    }
-    else if (pipe_phs>=0) screen.put(x,y,Mysprites::collect_up,pipe_phs);
+    if (pipe_phs>=0) screen.put(x,y,Mysprites::collect_up,pipe_phs);
   }
   else
   {
@@ -2998,17 +2880,6 @@ void SplinterGen::run(void)
   if (is_last_phase()) KILLME
 }
 
-void SplinterGen::draw_object(Screen& screen,int plane)
-{
-  if(!is_last_phase() && visual_fade::enabled(screen))
-  {
-    const double t=visual_fade::progress(time,100);
-    visual_fade::pair(screen,x,y,get_sprite(),get_phase(),get_sprite(),get_phase()+1,t);
-    return;
-  }
-  Visible::draw_object(screen,plane);
-}
-
 //CINDERS
 Cinders::Cinders(int _x,int _y,Sprite& _sprite,int _level_num,int _type,int _plane):
 Posit(_x,_y,Posit::DOWN),
@@ -3057,14 +2928,3 @@ void Cinders::run(void)
 
 
 
-
-void Cinders::draw_object(Screen& screen,int plane)
-{
-  if(visual_fade::enabled(screen))
-  {
-    const int p=get_phase(), next=is_last_phase()?get_downrange():p+1;
-    visual_fade::pair(screen,x,y,get_sprite(),p,get_sprite(),next,visual_fade::progress(time,200));
-    return;
-  }
-  Visible::draw_object(screen,plane);
-}

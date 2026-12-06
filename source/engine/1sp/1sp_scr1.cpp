@@ -17,7 +17,7 @@ unsigned char ccc_result[257];
 extern "C" unsigned char *cc_result;
 unsigned char *cc_result;
 
-enum {UPsprite, UPshape, UPtool, UPshtool, UPshcopy, UPtr70, UPtr30, UPcoll, UPfade=11, UPshapeFade=12};
+enum {UPsprite, UPshape, UPtool, UPshtool, UPshcopy, UPtr70, UPtr30, UPcoll};
 
 extern "C" void _uniput (int doit, intptr_t uses);
 extern "C" void _uniput_scaled (int doit, intptr_t uses, int k, int rows);  // mods: scale
@@ -43,7 +43,7 @@ static inline int minv (int a, int b) { return ((a)<(b))?(a):(b); }
 
 //----- uniwersalny put sprite -----------------------------------------------
 
-inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &s, int p, int m, const Screen* shadow_source=nullptr,unsigned opacity=255)
+inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &s, int p, int m, const Screen* shadow_source=nullptr)
 {
   Phase &phase=s[p];
   Phase::Type *t=NULL;
@@ -156,8 +156,6 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     }
     if(c.definition.empty()) FAILURE("invalid render definition extent");
     if(doit==UPshape) c.color=*reinterpret_cast<const unsigned char*>(uses);
-    if(doit==UPfade) { c.color=static_cast<uint8_t>(uses); c.lutResource=tsp.render_lut(); }
-    if(doit==UPshapeFade) { c.color=static_cast<uint8_t>(opacity); c.lutResource=reinterpret_cast<const Tool*>(uses)->render_lut(); }
     if(doit==UPtool || doit==UPshtool || doit==UPtr70 || doit==UPtr30) {
       const bool large=doit==UPtr70 || doit==UPtr30;
       const bool gpu=ff_render::ScopedRenderTarget::gpuOwns(scr.render_view());
@@ -206,30 +204,6 @@ void Screen::put (int x, int y, Sprite &s, int p, int function, void *with)
     plot(Color::black,x,y+1);
     plot(Color::black,x,y-1);
   }
-}
-
-bool Screen::fade_available()
-{
-  return type==Spr::hires && ff_render::ScopedRenderTarget::sceneOwns(render_view()) &&
-         Video::prepare_fade_palette();
-}
-
-void Screen::put_fade(int x,int y,Sprite& s,int p,unsigned opacity)
-{
-  if(!opacity) return;
-  if(opacity>=255) { put(x,y,s,p); return; }
-  if(fade_available()) uniput(*this,UPfade,intptr_t(opacity),x,y,s,p,0);
-  else if(opacity>=213) put(x,y,s,p);
-  else if(opacity>=128) put(x,y,s,p,Spr::with_tspsoft,&tsp);
-  else if(opacity>=43) put(x,y,s,p,Spr::with_tsphard,&tsp);
-}
-
-void Screen::shape_fade(int x,int y,Sprite& s,int p,Tool& tool,unsigned opacity)
-{
-  if(!opacity) return;
-  if(opacity>=255) { shape(x,y,s,p,Spr::with_tool,&tool); return; }
-  if(fade_available()) uniput(*this,UPshapeFade,intptr_t(&tool),x,y,s,p,0,nullptr,opacity);
-  else if(opacity>=128) shape(x,y,s,p,Spr::with_tool,&tool);
 }
 
 void Screen::shape (int x, int y, Sprite &s, int p, int function, void *with)
@@ -334,10 +308,8 @@ void Screen::plot_weather_exact(int color,int current_x,int current_y,int vx,int
   });
 }
 
-void Screen::plot_sampled(Tool &tool,int x,int y,unsigned opacity)
+void Screen::plot_sampled(Tool &tool,int x,int y)
 {
-  if(!opacity) return;
-  if(opacity<255 && !fade_available()) { if(opacity<128) return; opacity=255; }
   // Preserve the original check/plot pair for CPU surfaces.
   if(!ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
     plot(tool[check(x,y)],x,y);
@@ -351,7 +323,6 @@ void Screen::plot_sampled(Tool &tool,int x,int y,unsigned opacity)
   const int sy=Video::upside_down?py+block-1:py;
   ff_render::Command c(ff_render::Operation::sampledEffect,render_view());
   c.area={px,py,block,block}; c.sourceArea={px,sy,1,1};
-  if(opacity<255) { c.mode=12; c.color=static_cast<uint8_t>(opacity); }
   c.lutResource=tool.render_lut();
   ff_render::executeScreenCommand(c);
 }

@@ -1,5 +1,4 @@
 #include "headers.h"
-#include "visual_fade.h"
 
 //KLASA DISPINFO
 DispInfo::DispInfo(User *_myuser,int _id):
@@ -2544,14 +2543,7 @@ void Myship::draw_normal(Screen &screen)
     DBG_CHECK(morph_strong_phase<=12);
     Sprite &from=(shield<=0)?Mysprites::ship_shield:get_sprite();
     Sprite &to=(shield>0)?Mysprites::ship_shield:get_sprite();
-    if (visual_fade::enabled(screen))
-    {
-      const double t=visual_fade::clamp((morph_strong_phase+visual_fade::fraction())/13.0);
-      visual_fade::pair(screen,x,y,from,get_phase(),to,get_phase(),t);
-      if(flash>0)
-        screen.shape(x,y,t<0.5?from:to,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
-    }
-    else if (morph_strong_phase<=4)
+    if (morph_strong_phase<=4)
     {
       screen.put(x,y,from,get_phase());
       if (flash>0)
@@ -2606,17 +2598,11 @@ void Myship::draw_cloak(Screen &screen)
   {
     screen.shape(x,y,(shield>0)?Mysprites::ship_border_strong:Mysprites::ship_border,get_phase(),Spr::nomirror,(void*)&Tools::colors[Tools::NET_FIRST-1+id]);
   }
-  if(morph_strong && visual_fade::enabled(screen))
+  if (morph_strong&&morph_strong_phase<=6)
   {
-    const double t=visual_fade::clamp((morph_strong_phase+visual_fade::fraction())/13.0);
-    visual_fade::pair(screen,x,y,spr1,get_phase(),spr,get_phase(),t,87);
+    screen.put(x,y,spr1,get_phase(),Spr::with_tsphard,(void*)&tsp);
   }
-  else
-  {
-    if (morph_strong&&morph_strong_phase<=6)
-      screen.put(x,y,spr1,get_phase(),Spr::with_tsphard,(void*)&tsp);
-    screen.put(x,y,spr,get_phase(),Spr::with_tsphard,(void*)&tsp);
-  }
+  screen.put(x,y,spr,get_phase(),Spr::with_tsphard,(void*)&tsp);
   if (flash>0)
   {
     screen.shape(x,y,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::LIGHT]);
@@ -2627,20 +2613,17 @@ void Myship::draw_cloak(Screen &screen)
 void Myship::draw_trailers(Screen &screen)
 {
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
-  if(visual_fade::enabled(screen))
+  if(Smooth::active() && Smooth::high_fps_enabled())
   {
     // These are stored historical ship poses, not interpolated rotations.
-    // The following tick shifts sample 1 into slot 0 and sample 2 into slot 1.
-    const double t=visual_fade::fraction();
     // Temporarily use the stationary world camera, not the current ship's
     // motion residual, for the historical positions.
     const int fx=screen.fine_x,fy=screen.fine_y,rx=screen.fine_refx,ry=screen.fine_refy;
     const bool fine=screen.fine_on,exact=screen.fine_exact,lock=screen.ground_lock;
     const auto x16=screen.fine_x16,y16=screen.fine_y16,gx=screen.ground_x16,gy=screen.ground_y16;
     Smooth::world_particle_origin(screen,0);
-    screen.put_fade(trailers[0].x,trailers[0].y,spr,trailers[0].phase,visual_fade::opacity(1-t,87));
-    screen.put_fade(trailers[1].x,trailers[1].y,spr,trailers[1].phase,visual_fade::opacity((168-81*t)/255.0));
-    screen.put_fade(trailers[2].x,trailers[2].y,spr,trailers[2].phase,visual_fade::opacity(t,168));
+    screen.put(trailers[0].x,trailers[0].y,spr,trailers[0].phase,Spr::with_tsphard,(void*)&tsp);
+    screen.put(trailers[1].x,trailers[1].y,spr,trailers[1].phase,Spr::with_tspsoft,(void*)&tsp);
     if(fine) {
       if(exact) { screen.set_fine16(rx,ry,fx,fy,x16,y16); if(lock) screen.set_ground_lock(gx,gy); }
       else screen.set_fine(rx,ry,fx,fy);
@@ -2654,14 +2637,6 @@ void Myship::draw_trailers(Screen &screen)
 void Myship::draw_engine(Screen &screen)
 {
   DBG_CHECK(accelerating==1);
-  if(visual_fade::enabled(screen))
-  {
-    Sprite& current=engine_flipper?Mysprites::ship_exhaust1:Mysprites::ship_exhaust2;
-    Sprite& next=engine_flipper?Mysprites::ship_exhaust2:Mysprites::ship_exhaust1;
-    // Both exhaust shapes use exactly the same ship orientation.
-    visual_fade::pair(screen,x,y,current,get_phase(),next,get_phase(),visual_fade::fraction(),87);
-    return;
-  }
   if (engine_flipper)
   {
     screen.put(x,y,Mysprites::ship_exhaust1,get_phase(),Spr::with_tsphard,(void*)&tsp);
@@ -3381,18 +3356,6 @@ int Teleport::locked_dist(Myship* ship)
 
 void Teleport::draw_object(Screen& screen,int plane)
 {
-  if(visual_fade::enabled(screen))
-  {
-    Sprite& sprite=plane==Visible::get_plane()?get_sprite():Mysprites::telep_u;
-    const int current=get_phase();
-    const int next=is_last_phase()?get_downrange():current+1;
-    if(current>=0 && current<sprite.phases && next>=0 && next<sprite.phases)
-    {
-      const double t=visual_fade::clamp((phs_changed+visual_fade::fraction())/2.0);
-      visual_fade::pair(screen,x,y,sprite,current,sprite,next,t);
-      return;
-    }
-  }
   if (plane==Visible::get_plane())
   {
     Visible::draw_object(screen,plane);
@@ -3693,15 +3656,6 @@ void MyCannon::run(void)
 
 void MyCannon::draw_object(Screen& screen,int plane)
 {
-  if(morph_level && visual_fade::enabled(screen))
-  {
-    // mtime is deliberately NOT reset at each old step: after the first
-    // >300 crossing, the remaining two stages take one tick each.
-    const double duration=visual_fade::period(300)+2.0*KbdStat::time();
-    const double t=duration>0?visual_fade::clamp(visual_fade::elapsed(mtime)/duration):0;
-    screen.put_fade(x,y,get_sprite(),get_phase(),visual_fade::opacity(sign<0?1-t:t));
-    return;
-  }
   switch(morph_level)
   {
     case 1: if (sign<=0) screen.put(x,y,get_sprite(),get_phase());
@@ -3797,16 +3751,6 @@ void Base::run(void)
 
 void Base::draw_object(Screen& screen,int plane)
 {
-  if(morph_level && visual_fade::enabled(screen))
-  {
-    const int next=get_phase()+sgn;
-    if(next>=0 && next<get_phases_num())
-    {
-      const double t=visual_fade::stages(morph_level-1,3,time,300);
-      visual_fade::pair(screen,x,y,get_sprite(),get_phase(),get_sprite(),next,t);
-      return;
-    }
-  }
   switch(morph_level)
   {
     case 1: screen.put(x,y,get_sprite(),get_phase());

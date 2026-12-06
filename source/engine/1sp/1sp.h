@@ -304,9 +304,6 @@ public:
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
-  bool fade_available();
-  void put_fade(int x,int y,Sprite& s,int p,unsigned opacity);
-  void shape_fade(int x,int y,Sprite& s,int p,Tool& tool,unsigned opacity);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
   // Explicit same-root shadow source, independent of CPU framebuffer addresses.
@@ -355,7 +352,7 @@ public:
       });
     } else emit(x,y);
   }
-  void plot_sampled(Tool &tool,int x,int y,unsigned opacity=255);
+  void plot_sampled(Tool &tool,int x,int y);
   void plotnc (int color, int x, int y);
   int  check (int x, int y, int mask=0xff);
   int  checknc (int x, int y, int mask=0xff);
@@ -451,7 +448,6 @@ public:
 
   //----- metody operacji na palecie
   static void load_palette (char *name=NULL, int update_tsp=1);
-  static bool prepare_fade_palette();
   static void update_palette (int new_gamma);
   static void update_palette (void) { update_palette(gamma); }
   static void select_vpalette (int num);
