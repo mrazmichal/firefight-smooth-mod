@@ -8,6 +8,7 @@
 #include "1sp_gpu_lut_cache.h"
 #include <memory>
 #include <unordered_map>
+#include <string>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
 #include <vector>
@@ -118,6 +119,8 @@ int scene_copy_w,scene_copy_h;
 std::vector<unsigned char> scene_copy_bytes;
 int scene_w, scene_h;
 bool scene_active;
+// A cleared pass can be initialized by the first full-screen tile draw.
+int tile_initial_index=-1;
 std::uint64_t scene_generation=1;
 VdGlFrameTransfers frame_transfers;
 GLint sprite_origin, sprite_extent, sprite_view;
@@ -155,7 +158,8 @@ struct ProfileFrame {
   bool active=false;
   double sim=0,prepare=0,display=0,lists=0,upload=0,snapshot=0,submit=0;
   unsigned maxTile=0,atlasResets=0,lutResets=0,modes[7]={};
-  unsigned sampled=0,sampledDepthFlushes=0;
+  unsigned sampled=0,sampledDepthFlushes=0,copyDepthFlushes=0;
+  unsigned tileCapacityFlushes=0,copyFallbacks=0,tileExternalCopies=0;
   uint64_t coveredPixels=0,candidatePixels=0;
   VdGlPerformance before{};
 };
@@ -479,17 +483,19 @@ void vd_gl_profile_finish() {
   snprintf(json,sizeof(json),
     "{\"simMs\":%.4f,\"prepareMs\":%.4f,\"displayMs\":%.4f,\"listMs\":%.4f,\"uploadMs\":%.4f,"
     "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,\"atlasPageEvictions\":%llu,\"atlasEvictionFlushes\":%llu,\"atlasLateUploads\":%llu,"
-    "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
-    "\"draws\":%llu,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
+    "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"copyDepthFlushes\":%u,\"tileCapacityFlushes\":%u,\"copyFallbacks\":%u,\"tileExternalCopies\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
+    "\"draws\":%llu,\"presentDraws\":%llu,\"twoDrawCalls\":%s,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
     "\"spriteUploads\":%llu,\"spriteBytes\":%llu,\"lutUploads\":%llu,\"lutBytes\":%llu,"
     "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
     (unsigned long long)(performance.atlas_page_evictions-b.atlas_page_evictions),
     (unsigned long long)(performance.atlas_eviction_flushes-b.atlas_eviction_flushes),
     (unsigned long long)(performance.atlas_late_uploads-b.atlas_late_uploads),
-    p.modes[0],p.modes[1],p.modes[2],p.modes[3],p.modes[4],p.modes[5],p.modes[6],p.sampled,p.sampledDepthFlushes,
+    p.modes[0],p.modes[1],p.modes[2],p.modes[3],p.modes[4],p.modes[5],p.modes[6],p.sampled,p.sampledDepthFlushes,p.copyDepthFlushes,p.tileCapacityFlushes,p.copyFallbacks,p.tileExternalCopies,
     (unsigned long long)p.candidatePixels,(unsigned long long)p.coveredPixels,
-    (unsigned long long)(performance.scene_draws-b.scene_draws),(unsigned long long)(performance.tile_batches-b.tile_batches),
+    (unsigned long long)(performance.scene_draws-b.scene_draws),(unsigned long long)(performance.present_draws-b.present_draws),
+    (performance.scene_draws-b.scene_draws==1 && performance.present_draws-b.present_draws==1)?"true":"false",
+    (unsigned long long)(performance.tile_batches-b.tile_batches),
     (unsigned long long)(performance.tile_sprites-b.tile_sprites),(unsigned long long)(performance.tile_references-b.tile_references),
     (unsigned long long)(performance.tile_data_bytes-b.tile_data_bytes),(unsigned long long)(performance.sprite_uploads-b.sprite_uploads),
     (unsigned long long)(performance.sprite_bytes-b.sprite_bytes),(unsigned long long)(performance.lut_uploads-b.lut_uploads),
@@ -1048,6 +1054,7 @@ int vd_gl_scene_begin_seeded()
   if (!context || !scene_fbo || scene_active) return 0;
   if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
+  tile_initial_index=-1;
   scene_active=true;
   return 1;
 }
@@ -1057,8 +1064,11 @@ int vd_gl_scene_begin(unsigned color)
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
   if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
-  const GLuint value[4] = {color, 0, 0, 0};
-  gl.ClearBufferuiv(GL_COLOR, 0, value);
+  tile_initial_index=vd_gl_tiled_enabled()?int(color):-1;
+  if(tile_initial_index<0) {
+    const GLuint value[4] = {color, 0, 0, 0};
+    gl.ClearBufferuiv(GL_COLOR, 0, value);
+  }
   scene_active = true;
   return 1;
 }
@@ -1476,6 +1486,8 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   if (!ff_gpu::shcopy_spans(data,size,width,height,x,y,k,mirror,
                            scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,offset,spans)) return 0;
   if (!offset || spans.empty()) return 1;
+  if(tile_ordered_spans(spans,offset)) return 1;
+  if(profile_frame.active && vd_gl_tiled_enabled()) ++profile_frame.copyFallbacks;
   const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=1;
@@ -1500,6 +1512,8 @@ int vd_gl_scene_shcopy_spans(const unsigned char* data,std::size_t size,
   if(!ff_gpu::scene_shcopy_spans(data,size,width,height,x,y,w,h,mirror,
        scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,source_dx,source_dy,spans)) return 0;
   if((!source_dx&&!source_dy)||spans.empty()) return 1;
+  if(tile_ordered_spans(spans,int64_t(source_dy)*scene_w+source_dx)) return 1;
+  if(profile_frame.active && vd_gl_tiled_enabled()) ++profile_frame.copyFallbacks;
   const unsigned mask=solid_mask();
   if(!mask) return 0;
   for(const auto& span:spans)
@@ -1518,6 +1532,7 @@ int vd_gl_scene_copy_scaled(unsigned source,double x,double y,double w,double h,
      cx<0||cy<0||cw<0||ch<0||cx>scene_w||cy>scene_h||
      cw>scene_w-cx||ch>scene_h-cy) return 0;
   if(!cw||!ch) return 1;
+  tile_flush();
   gl.Scissor(cx,scene_h-cy-ch,cw,ch);
   gl.Enable(GL_SCISSOR_TEST);
   const int ok=scene_effect(source,x,y,w,h,10,0,nullptr,0,0,0,transparent);

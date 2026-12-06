@@ -70,7 +70,7 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h);
 const char* vd_gl_scene_error();
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h);
 
-// Default 32x32 indexed compositor; disable with ?tiled=0 (web) or FF_TILED=0.
+// Default 16x16 indexed compositor; disable with ?tiled=0 (web) or FF_TILED=0.
 // A false return from tile_sprite means the caller must use the immediate path.
 void vd_gl_set_tiled(bool enabled);
 // Opt-in web gameplay diagnostics. CPU milliseconds are submission time, not GPU time.
@@ -93,6 +93,18 @@ void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,std::size_t count);
 int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
                        int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
+
+// Anonymous LUTs are interned only for tiled submission; reference calls keep their original bytes.
+ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,std::size_t size);
+
+// Raw packed index/coverage (glyph or independent copy) and solid rectangles.
+int vd_gl_tile_pixels(const unsigned char* bytes,std::size_t size,int aw,int ah,
+                      double x,double y,double w,double h,int mode,int value,
+                      int cx,int cy,int cw,int ch);
+int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut);
+
+// Scene copy with exact prefix or legacy row order. Unsupported overlap falls back.
+int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool snapshot);
 
 // Queue a sampled LUT rectangle with an exact source-pixel prefix replay.
 // Return 0 if the immediate reference path is required.
