@@ -401,6 +401,7 @@ static void vd_sdl_begin_gameplay_redraw()
     if(!refresh_scene_target(picture_w,picture_h) ||
        vd_gl_scene_generation()==old_generation)
       throw std::logic_error("cannot rebuild scene GPU scene after WebGL loss");
+    Spr::prepare_gpu_atlas();
     const auto after=vd_gl_frame_transfers();
     if(!same_frame_transfers(after,transfers))
       throw std::logic_error("unexpected framebuffer transfer during WebGL recovery");

@@ -1,6 +1,8 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
 #include "1sp_gl.h"
+#include <algorithm>
+#include <vector>
 #include <1ba.h>
 #include <1rg.h>
 
@@ -83,6 +85,39 @@ size_t Sprite::definition_extent(int type,const unsigned char* def) const {
     }
   }
   return end-(p-base);
+}
+
+void Spr::prepare_gpu_atlas()
+{
+  if(!vd_gl_atlas_available()) return;
+  std::vector<VdGlAtlasSource> sources;
+  for(auto* data=Sprite::first.next;data!=&Sprite::first;data=data->next) {
+    if(!data->hires_base || !data->rle_size[0]) continue;
+    const auto base=reinterpret_cast<uintptr_t>(data->hires_base);
+    std::vector<size_t> offsets;
+    for(int p=0;p<data->phases;++p)
+      for(int m=0;m<2;++m) {
+        const auto addr=reinterpret_cast<uintptr_t>(data->phase[p].hires.def[m]);
+        if(addr>=base && addr-base<data->rle_size[0]) offsets.push_back(addr-base);
+      }
+    std::sort(offsets.begin(),offsets.end());
+    offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
+    for(int p=0;p<data->phases;++p) {
+      const auto& t=data->phase[p].hires;
+      const int w=t.real_r-t.real_l,h=t.real_d-t.real_u;
+      if(w<=0 || h<=0) continue;
+      for(int m=0;m<2;++m) {
+        const auto addr=reinterpret_cast<uintptr_t>(t.def[m]);
+        if(addr<base || addr-base>=data->rle_size[0]) continue;
+        const auto offset=size_t(addr-base);
+        const auto next=std::upper_bound(offsets.begin(),offsets.end(),offset);
+        const auto end=next==offsets.end()?data->rle_size[0]:*next;
+        sources.push_back({data->render_id+uint64_t(p)*6+uint64_t(m),
+                           data->revision,t.def[m],end-offset,w,h});
+      }
+    }
+  }
+  vd_gl_prepare_atlas(sources.data(),sources.size());
 }
 
 void Sprite::convert (Tool &t)

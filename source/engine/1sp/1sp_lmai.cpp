@@ -266,6 +266,7 @@ void Sprite::load (char *_filename)
       next_render_id+=uint64_t(phases)*6;
       data->revision=1;
       data->rle_size[0]=h.phases ? h.rledata_size : 0;
+      data->hires_base=h.phases ? h.rledata : nullptr;
       data->rle_size[1]=0; // lores is measured, not loaded
       data->rle_size[2]=c.phases ? c.rledata_size : 0;
       tmpptr+=sizeof(Data);

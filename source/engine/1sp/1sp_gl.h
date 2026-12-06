@@ -81,6 +81,15 @@ void vd_gl_profile_display(double prepare_ms,double display_ms);
 void vd_gl_profile_finish();
 bool vd_gl_tiled_enabled();
 void vd_gl_scene_flush_tiles();
+struct VdGlAtlasSource {
+  std::uint64_t id,revision;
+  const unsigned char* bytes;
+  std::size_t size;
+  int w,h;
+};
+// Called synchronously after mission loading or context restoration.
+bool vd_gl_atlas_available();
+void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,std::size_t count);
 int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
                        int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
@@ -166,6 +175,7 @@ struct VdGlPerformance {
   std::uint64_t lut_requests=0, lut_cache_hits=0, lut_uploads=0, lut_uploaded_bytes=0;
   std::uint64_t lut_overflows=0, lut_resident=0;
   std::uint64_t tile_batches=0, tile_sprites=0, tile_references=0, tile_data_bytes=0;
+  std::uint64_t atlas_page_evictions=0, atlas_eviction_flushes=0, atlas_late_uploads=0;
 };
 VdGlPerformance vd_gl_performance();
 // Frame-boundary glGetError polling (one per frame). Off removes it entirely.

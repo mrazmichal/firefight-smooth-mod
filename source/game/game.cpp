@@ -352,6 +352,7 @@ void Game::loop_init(void)
   Game::add_other_progress(10);
   Comm::end_load_section();
   GameManager::init_stuff();
+  Spr::prepare_gpu_atlas();
   reset_sync();
   Fade::start(Fade::ONLYOUT);
   Game::add_end_progress();
