@@ -3,6 +3,8 @@
 
 #include "1sp_gl.h"
 #include "1sp_gpu_cache.h"
+#include "1sp_gpu_atlas.h"
+#include <array>
 #include "1sp_gpu_lut_cache.h"
 #include <memory>
 #include <unordered_map>
@@ -55,6 +57,8 @@
   X(void, TexParameteri, (GLenum, GLenum, GLint)) \
   X(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
   X(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)) \
+  X(void, TexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
+  X(void, TexSubImage3D, (GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLenum, GLenum, const void*)) \
   X(void, PixelStorei, (GLenum, GLint)) \
   X(void, GenVertexArrays, (GLsizei, GLuint*)) \
   X(void, BindVertexArray, (GLuint)) \
@@ -474,12 +478,15 @@ void vd_gl_profile_finish() {
   char json[2048];
   snprintf(json,sizeof(json),
     "{\"simMs\":%.4f,\"prepareMs\":%.4f,\"displayMs\":%.4f,\"listMs\":%.4f,\"uploadMs\":%.4f,"
-    "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,"
+    "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,\"atlasPageEvictions\":%llu,\"atlasEvictionFlushes\":%llu,\"atlasLateUploads\":%llu,"
     "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
     "\"draws\":%llu,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
     "\"spriteUploads\":%llu,\"spriteBytes\":%llu,\"lutUploads\":%llu,\"lutBytes\":%llu,"
     "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
+    (unsigned long long)(performance.atlas_page_evictions-b.atlas_page_evictions),
+    (unsigned long long)(performance.atlas_eviction_flushes-b.atlas_eviction_flushes),
+    (unsigned long long)(performance.atlas_late_uploads-b.atlas_late_uploads),
     p.modes[0],p.modes[1],p.modes[2],p.modes[3],p.modes[4],p.modes[5],p.modes[6],p.sampled,p.sampledDepthFlushes,
     (unsigned long long)p.candidatePixels,(unsigned long long)p.coveredPixels,
     (unsigned long long)(performance.scene_draws-b.scene_draws),(unsigned long long)(performance.tile_batches-b.tile_batches),
@@ -556,10 +563,10 @@ static int rebuild_presentation()
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
   header = version && strstr(version, "OpenGL ES") ?
-    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp isampler2D;\n" :
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp isampler2D;\n" :
     "#version 330 core\n";
 #ifdef __EMSCRIPTEN__
-  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp isampler2D;\n";
+  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp isampler2D;\n";
 #endif
   snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
 
@@ -669,6 +676,7 @@ void vd_gl_quit (void)
   if (context)
   {
     asset_cache().clear();
+    tile_reset();
     vd_gl_scene_free();
     if (gl.DeleteProgram && scene_draw_program) gl.DeleteProgram(scene_draw_program);
     if (gl.DeleteProgram && scene_present_program) gl.DeleteProgram(scene_present_program);
@@ -705,6 +713,7 @@ void vd_gl_quit_lost()
   const auto lost=context;
   context=NULL;
   asset_cache().abandon();
+  tile_reset();
   vd_gl_scene_free(); // context==NULL: reset bookkeeping without GL deletes
   vd_gl_quit();       // reset remaining names and function pointers
   SDL_GL_DeleteContext(lost);
@@ -743,6 +752,7 @@ bool vd_gl_restore_presentation()
 #endif
   context=nullptr;
   asset_cache().abandon();
+  tile_reset();
   vd_gl_scene_free();
   context=saved;
   scene_draw_program=scene_present_program=scene_effect_program=0;
@@ -961,7 +971,7 @@ unsigned vd_gl_scene_cached_copy_source(int w,int h,const unsigned char* pixels,
 
 void vd_gl_scene_free()
 {
-  tile_reset();
+  tile_flush(); // atlas, LUT and batch textures are independent of drawable size
   ++scene_generation;
   if (context && scene_fbo && gl.DeleteFramebuffers)
   {

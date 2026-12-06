@@ -1751,6 +1751,64 @@ static int tiled_sprite_parity()
   return 0;
 }
 
+// Full-size layers make placement and eviction deterministic. Verify that
+// ten queued commands survive replacement of the oldest pinned page.
+static int tiled_atlas_lru()
+{
+  constexpr int w=12,h=2,side=2048;
+  const bool was=vd_gl_tiled_enabled();
+  vd_gl_set_tiled(true);
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  std::vector<std::vector<unsigned char>> defs(11);
+  std::vector<VdGlAtlasSource> sources;
+  for(int i=0;i<11;++i) {
+    auto& d=defs[i];
+    for(int y=0;y<side;++y) {
+      // One fill run of 2048 pixels (negative signed count).
+      const unsigned char row[]={7,0,1,0,0,0,0,248,
+                                static_cast<unsigned char>(i+1)};
+      d.insert(d.end(),row,row+sizeof(row));
+    }
+    d.push_back(255); d.push_back(255);
+    sources.push_back({uint64_t(0x7fff2000+i),1,d.data(),d.size(),side,side});
+  }
+  if(!vd_gl_atlas_available()) return 2;
+  vd_gl_prepare_atlas(sources.data(),10);
+  const auto before=vd_gl_performance();
+  if(!vd_gl_scene_begin(0)) return 3;
+  for(int i=0;i<11;++i) {
+    const auto& s=sources[i];
+    if(!vd_gl_tile_sprite(s.id,s.revision,s.bytes,s.size,s.w,s.h,
+                         i,0,1,1,0,0,0,0,w,h,{})) {
+      vd_gl_scene_end(); return 4;
+    }
+  }
+  vd_gl_scene_end();
+  const auto after=vd_gl_performance();
+  unsigned char actual[w*h]={};
+  bool ok=vd_gl_scene_read_indices(actual,w,h)!=0;
+  for(int i=0;i<11;++i) ok=ok && actual[i]==i+1;
+  ok=ok && actual[11]==0 &&
+    after.atlas_page_evictions-before.atlas_page_evictions==1 &&
+    after.atlas_eviction_flushes-before.atlas_eviction_flushes==1 &&
+    after.atlas_late_uploads-before.atlas_late_uploads==1;
+  // Reload the evicted page with no pending references, then verify its
+  // new pixels without requiring a second eviction-induced flush.
+  if(!vd_gl_scene_begin(0)) return 5;
+  const auto& s=sources[0];
+  const bool drawn=vd_gl_tile_sprite(s.id,s.revision,s.bytes,s.size,s.w,s.h,
+                                  0,0,1,1,0,0,0,0,w,h,{})!=0;
+  vd_gl_scene_end();
+  const auto reloaded=vd_gl_performance();
+  ok=ok && drawn && vd_gl_scene_read_indices(actual,w,h) && actual[0]==1 &&
+    reloaded.atlas_page_evictions-after.atlas_page_evictions==1 &&
+    reloaded.atlas_eviction_flushes==after.atlas_eviction_flushes;
+  // Leave the atlas empty for the remaining regression tests.
+  vd_gl_prepare_atlas(nullptr,0);
+  vd_gl_set_tiled(was);
+  return ok?0:6;
+}
+
 static int tiled_sampled_parity()
 {
   using namespace ff_render;
@@ -1974,6 +2032,7 @@ int main(int argc, char** argv)
     if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
     if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_atlas_lru(); if(result) std::cerr<<"tiled_atlas_lru failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";

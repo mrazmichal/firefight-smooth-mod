@@ -8,20 +8,30 @@ struct TileSprite {
   int q[4];      // exact 16.16 origin, signed extent
   int bounds[4]; // clipped half-open pixel bounds
   int atlas[4];  // artwork rect, or sampled source x,y,0,dependency depth
-  int effect[4]; // mode, LUT base row, constant color, sampled parent ID
+  int effect[4]; // mode, LUT base row, constant color, atlas page or sampled parent ID
 };
 static_assert(sizeof(TileSprite)==16*sizeof(int),"packed RGBA32I data");
-struct TileAsset { uint64_t revision; int x,y,w,h; };
+struct TileAsset { uint64_t revision; int x,y,w,h,page; };
 std::unordered_map<uint64_t,TileAsset> tile_assets;
 std::unordered_map<uint64_t,int> tile_luts; // immutable version token
 std::vector<TileSprite> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
-int tile_atlas_size=0,tile_lut_rows=0,tile_x=0,tile_y=0,tile_shelf=0,tile_next_lut=0;
+constexpr int tile_atlas_size=2048,tile_atlas_pages=10;
+int tile_lut_rows=0,tile_next_lut=0;
+std::array<ff_gpu::Skyline,tile_atlas_pages> tile_packers;
+std::array<uint64_t,tile_atlas_pages> tile_last_use{};
+uint64_t tile_use_clock=0;
+void tile_clear_atlas() {
+  tile_assets.clear();
+  for(auto& p:tile_packers) p.reset();
+  tile_last_use.fill(0); tile_use_clock=0;
+}
 size_t tile_refs=0;
 bool tile_enabled=true,tile_unavailable=false;
 const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
-  "uniform usampler2D headers, ids, artwork, tables, previous;\n"
+  "uniform usampler2D headers, ids, tables, previous;\n"
+  "uniform usampler2DArray artwork;\n"
   "uniform vec2 view;\n"
   FF_TEXEL_FN
   "layout(location=0) out uint index_out;\n"
@@ -37,7 +47,7 @@ const char* tile_fragment =
   "  if(any(lessThan(d,ivec2(0)))||any(greaterThanEqual(d,e))) return false;\n"
   "  ivec2 t=ivec2(texel_index(d.x,a.z,e.x),texel_index(d.y,a.w,e.y));\n"
   "  if(q.w<0) t.y=a.w-1-t.y;\n"
-  "  uvec2 v=texelFetch(artwork,a.xy+t,0).rg; s=int(v.r); return v.g!=0u;\n"
+  "  uvec2 v=texelFetch(artwork,ivec3(a.xy+t,field(id,3).w),0).rg; s=int(v.r); return v.g!=0u;\n"
   "}\n"
   "uint applyEffect(ivec4 f,int s,uint d) {\n"
   "  if(f.x==0) return uint(s); if(f.x==1) return uint(f.z);\n"
@@ -120,17 +130,18 @@ void tile_reset() {
     if(tile_program) gl.DeleteProgram(tile_program);
   }
   tile_atlas=tile_lut=tile_data=tile_headers=tile_ids=tile_program=0;
-  tile_atlas_size=tile_lut_rows=tile_x=tile_y=tile_shelf=tile_next_lut=0;
-  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_luts.clear();
+  tile_lut_rows=tile_next_lut=0;
+  tile_refs=0; tile_queue.clear(); tile_clear_atlas(); tile_luts.clear();
   tile_unavailable=false;
 }
 bool tile_init() {
-  if(tile_unavailable) return false;
+  if(tile_unavailable || !context || scene_w>8192 || scene_h>8192) return false;
   if(tile_program) return true;
-  GLint max_size=0; gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&max_size);
-  if(max_size<2048 || scene_w>8192 || scene_h>8192) { tile_unavailable=true; return false; }
-  // 8 MiB artwork at 2048; 1 MiB LUT at 4096 rows.
-  tile_atlas_size=2048; tile_lut_rows=std::min(4096,int(max_size));
+  GLint max_size=0,layers=0;
+  gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&max_size);
+  gl.GetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&layers);
+  if(max_size<tile_atlas_size || layers<tile_atlas_pages) { tile_unavailable=true; return false; }
+  tile_lut_rows=std::min(4096,int(max_size));
   // Desktop GLSL accepts precision qualifiers, but not every 3.3 compiler
   // accepts highp on a sampler. ES needs explicit integer sampler precision.
   tile_program=link_scene_program(vertex_src,tile_fragment,nullptr);
@@ -140,7 +151,16 @@ bool tile_init() {
   for(int i=0;i<6;++i) gl.Uniform1i(gl.GetUniformLocation(tile_program,names[i]),i);
   gl.UseProgram(program);
   gl.ActiveTexture(GL_TEXTURE0);
-  tile_texture(tile_atlas,GL_RG8UI,tile_atlas_size,tile_atlas_size,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
+  gl.GenTextures(1,&tile_atlas);
+  gl.BindTexture(GL_TEXTURE_2D_ARRAY,tile_atlas);
+  gl.TexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_2D_ARRAY,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  gl.TexImage3D(GL_TEXTURE_2D_ARRAY,0,GL_RG8UI,tile_atlas_size,tile_atlas_size,
+                tile_atlas_pages,0,GL_RG_INTEGER,GL_UNSIGNED_BYTE,nullptr);
+  gl.BindTexture(GL_TEXTURE_2D_ARRAY,0);
+  if(gl.GetError()!=GL_NO_ERROR || !tile_atlas) { tile_reset(); tile_unavailable=true; return false; }
   tile_texture(tile_lut,GL_R8UI,256,tile_lut_rows,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D,image);
   if(gl.GetError()!=GL_NO_ERROR) { tile_reset(); tile_unavailable=true; return false; }
@@ -208,7 +228,7 @@ void tile_flush() {
   } else gl.BindTexture(GL_TEXTURE_2D,tile_lut); // complete integer sampler; never read
   if(prof) { double now=profile_clock(); profile_frame.snapshot+=now-mark; mark=now; }
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,tile_lut);
-  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
+  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D_ARRAY,tile_atlas);
   gl.UseProgram(tile_program);
   gl.Uniform2f(gl.GetUniformLocation(tile_program,"view"),float(scene_w),float(scene_h));
   gl.BindVertexArray(vao);
@@ -223,9 +243,47 @@ void tile_flush() {
   performance.tile_data_bytes+=data.size()*sizeof(TileSprite)+headers.size()*4+ids.size()*2;
   for(int i=5;i>=2;--i) { gl.ActiveTexture(GL_TEXTURE0+i); gl.BindTexture(GL_TEXTURE_2D,0); }
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,palette);
-  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
+  gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D_ARRAY,0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
   tile_queue.clear(); tile_refs=0;
+}
+// Try unused space first. Only runtime misses may evict whole pages.
+// Prefer pages not referenced by the pending batch; flush only if all are pinned.
+bool tile_place(int w,int h,bool evict,TileAsset& a) {
+  ff_gpu::Skyline::Position pos;
+  if(w<=0 || h<=0 || w>tile_atlas_size || h>tile_atlas_size) return false;
+  for(int p=0;p<tile_atlas_pages;++p)
+    if(tile_packers[p].insert(w,h,pos)) {
+      a.x=pos.x; a.y=pos.y; a.w=w; a.h=h; a.page=p; return true;
+    }
+  if(!evict) return false;
+  std::array<bool,tile_atlas_pages> pinned{};
+  for(const auto& s:tile_queue)
+    if(s.effect[0]!=tile_sampled_mode) pinned[s.effect[3]]=true;
+  int victim=-1;
+  for(int p=0;p<tile_atlas_pages;++p)
+    if(!pinned[p] && (victim<0 || tile_last_use[p]<tile_last_use[victim])) victim=p;
+  if(victim<0) {
+    tile_flush();
+    ++performance.atlas_eviction_flushes;
+    victim=int(std::min_element(tile_last_use.begin(),tile_last_use.end())-tile_last_use.begin());
+  }
+  for(auto it=tile_assets.begin();it!=tile_assets.end();)
+    if(it->second.page==victim) it=tile_assets.erase(it); else ++it;
+  tile_packers[victim].reset();
+  ++performance.atlas_page_evictions;
+  if(!tile_packers[victim].insert(w,h,pos)) return false;
+  a.x=pos.x; a.y=pos.y; a.w=w; a.h=h; a.page=victim;
+  return true;
+}
+void tile_upload(const TileAsset& a,const unsigned char* pixels) {
+  gl.ActiveTexture(GL_TEXTURE0);
+  gl.BindTexture(GL_TEXTURE_2D_ARRAY,tile_atlas);
+  gl.TexSubImage3D(GL_TEXTURE_2D_ARRAY,0,a.x,a.y,a.page,a.w,a.h,1,
+                   GL_RG_INTEGER,GL_UNSIGNED_BYTE,pixels);
+  gl.BindTexture(GL_TEXTURE_2D_ARRAY,0);
+  ++performance.sprite_uploads;
+  performance.sprite_bytes+=uint64_t(a.w)*a.h*2;
 }
 int tile_lut_row(const ff_render::LutHandle& lut,size_t required) {
   int row=0;
@@ -258,6 +316,61 @@ void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=enabled; }
 bool vd_gl_tiled_enabled() { return tile_enabled; }
 void vd_gl_scene_flush_tiles() { tile_flush(); }
 
+bool vd_gl_atlas_available() {
+  return context && scene_fbo && tile_enabled && !vd_gl_context_lost() && tile_init();
+}
+
+void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
+  if(!vd_gl_atlas_available()) return;
+  tile_flush();
+  tile_clear_atlas();
+  std::vector<size_t> order;
+  order.reserve(count);
+  for(size_t i=0;i<count;++i) order.push_back(i);
+  std::sort(order.begin(),order.end(),[&](size_t a,size_t b) {
+    const auto& x=sources[a]; const auto& y=sources[b];
+    if(x.h!=y.h) return x.h>y.h;
+    if(x.w!=y.w) return x.w>y.w;
+    return x.id<y.id;
+  });
+  // Pack first, then decode and upload one layer at a time; no full CPU atlas.
+  struct Pending { size_t source; TileAsset asset; };
+  std::array<std::vector<Pending>,tile_atlas_pages> pending;
+  size_t overflow=0,loaded=0;
+  for(auto i:order) {
+    const auto& s=sources[i];
+    TileAsset a{}; a.revision=s.revision;
+    if(!tile_place(s.w,s.h,false,a)) { ++overflow; continue; }
+    pending[a.page].push_back({i,a});
+  }
+  int pages=0;
+  std::vector<unsigned char> buffer;
+  for(int p=0;p<tile_atlas_pages;++p) {
+    if(pending[p].empty()) continue;
+    buffer.assign(size_t(tile_atlas_size)*tile_atlas_size*2,0);
+    for(const auto& item:pending[p]) {
+      const auto& s=sources[item.source]; const auto& a=item.asset;
+      ff_gpu::IndexedSprite decoded;
+      if(!ff_gpu::decode_sprite(s.bytes,s.size,s.w,s.h,size_t(tile_atlas_size)*tile_atlas_size,decoded)) {
+        ++overflow; continue;
+      }
+      for(int y=0;y<a.h;++y)
+        std::copy_n(decoded.pixels.data()+size_t(y)*a.w*2,size_t(a.w)*2,
+                    buffer.data()+(size_t(a.y+y)*tile_atlas_size+a.x)*2);
+      tile_assets.insert_or_assign(s.id,a);
+      ++loaded;
+    }
+    tile_upload(TileAsset{0,0,0,tile_atlas_size,tile_atlas_size,p},buffer.data());
+    ++pages;
+  }
+  if(gl.GetError()!=GL_NO_ERROR) {
+    tile_reset(); tile_unavailable=true;
+    fprintf(stderr,"sprite atlas preload failed; using immediate renderer\n");
+    return;
+  }
+  fprintf(stderr,"sprite atlas: %d/10 pages, %zu sprites, %zu overflow\n",pages,loaded,overflow);
+}
+
 int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut) {
@@ -286,22 +399,17 @@ int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,s
      it->second.w!=aw || it->second.h!=ah) {
     ff_gpu::IndexedSprite decoded;
     if(!ff_gpu::decode_sprite(bytes,size,aw,ah,size_t(2048)*2048,decoded)) return 0;
-    if(tile_x+aw>tile_atlas_size) { tile_x=0; tile_y+=tile_shelf; tile_shelf=0; }
-    if(tile_y+ah>tile_atlas_size) {
-      if(profile_frame.active) ++profile_frame.atlasResets;
-      tile_flush(); tile_assets.clear(); tile_x=tile_y=tile_shelf=0;
-    }
-    gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
-    gl.TexSubImage2D(GL_TEXTURE_2D,0,tile_x,tile_y,aw,ah,GL_RG_INTEGER,GL_UNSIGNED_BYTE,decoded.pixels.data());
-    gl.BindTexture(GL_TEXTURE_2D,image);
-    ++performance.sprite_uploads; performance.sprite_bytes+=decoded.pixels.size();
-    it=tile_assets.insert_or_assign(id,TileAsset{revision,tile_x,tile_y,aw,ah}).first;
-    tile_x+=aw; tile_shelf=std::max(tile_shelf,ah);
+    TileAsset a{}; a.revision=revision;
+    if(!tile_place(aw,ah,true,a)) return 0;
+    tile_upload(a,decoded.pixels.data());
+    ++performance.atlas_late_uploads;
+    it=tile_assets.insert_or_assign(id,a).first;
   }
   const auto a=it->second;
   s.atlas[0]=a.x; s.atlas[1]=a.y; s.atlas[2]=a.w; s.atlas[3]=a.h;
   const int row=required?tile_lut_row(lut,required):0;
-  s.effect[0]=mode; s.effect[1]=row; s.effect[2]=int(color);
+  s.effect[0]=mode; s.effect[1]=row; s.effect[2]=int(color); s.effect[3]=a.page;
+  tile_last_use[a.page]=++tile_use_clock;
   tile_queue.push_back(s); tile_refs+=refs;
   if(profile_frame.active) ++profile_frame.modes[mode];
   return 1;

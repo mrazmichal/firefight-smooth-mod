@@ -53,6 +53,7 @@ public:
   //----- metody
   static void       load_prologue (int toload=-1);
   static void       load_epilogue (int update_palette=1);
+  static void       prepare_gpu_atlas();
   static void       touch         (int totouch);
   static void       make_csum     (void);
   static void       check_csum    (void);
@@ -196,6 +197,7 @@ private:
     Phase         *phase;
     int           phases;
     size_t        rle_size[3];
+    const unsigned char* hires_base;
     uint64_t      render_id, revision;
   };
   Data *data;
