@@ -224,7 +224,7 @@ int is_screen_space(Visible *v)
 {
   // Drawn at screen coordinates, not at the camera; the ones with a parallax shift themselves.
   return dynamic_cast<Background*>(v)||dynamic_cast<Fog*>(v)||dynamic_cast<Cloud*>(v)||
-         dynamic_cast<Rain*>(v)||dynamic_cast<Snow*>(v)||dynamic_cast<Night*>(v)||
+         dynamic_cast<Fire*>(v)||dynamic_cast<Rain*>(v)||dynamic_cast<Snow*>(v)||dynamic_cast<Night*>(v)||
          dynamic_cast<DispInfo*>(v)||dynamic_cast<Countdown*>(v);
 }
 

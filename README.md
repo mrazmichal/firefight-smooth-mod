@@ -11,7 +11,7 @@ Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](ht
 - **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. Timed missions now draw at the display cadence (VSync or browser animation frames) and linearly predict positions for at most one 33 ms simulation step, without a fixed interpolation delay. Headless and fast tests retain their original cadence.
 - **Full-screen startup and skippable intro.** The desktop game opens in full screen. Press any key to skip the intro.
 
-Rain and snow dots also use the exact scene projection: their next known motion is predicted up to one tick, with the render camera's fractional shift, without changing particle sizes, counts, palette colors or the simulation. The legacy CPU path is unchanged.
+Rain and snow dots also use the exact scene projection: their next known motion is predicted up to one tick, with the render camera's fractional shift, without changing particle sizes, counts, palette colors or the simulation. The legacy CPU path is unchanged. The countdown's Fire explosions also use the exact camera residual, while keeping their original animation and respawn rules.
 
 The mod keeps the original mission rules and simulation pace. Replay tests check that recorded demos stay in sync, including with the wider view. The browser port, keyboard, mouse and controller support, and LAN and relay multiplayer come from the upstream port.
 

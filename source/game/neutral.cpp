@@ -173,6 +173,17 @@ void Fire::draw_object(Screen& screen,int plane)
   int oy=screen.oy;
   screen.origin(0,0);
 
+  // Fire's screen-relative anchors already include the simulation camera's
+  // movement. Subtract only the extra render-camera displacement. These
+  // explosions have no independent velocity; do not extrapolate their phases.
+  const bool exact=Smooth::active() && screen.type==Spr::hires &&
+    ff_render::ScopedRenderTarget::sceneOwns(screen.render_view());
+  if(exact) {
+    const int s=Smooth::pixels_per_unit();
+    const auto dx=ff_render::residual_fixed(-s*Smooth::parallax_delta(1.0,wx,0));
+    const auto dy=ff_render::residual_fixed(-s*Smooth::parallax_delta(1.0,wy,1));
+    screen.set_fine16(0,0,0,0,dx,dy);
+  }
   for (int i=0;i<50;i++)
   {
     if (explode[i].count>0)
@@ -180,6 +191,7 @@ void Fire::draw_object(Screen& screen,int plane)
       screen.put(explode[i].x,explode[i].y,Mysprites::expl_air,explode[i].count);
     }
   }
+  if(exact) screen.clear_fine();
   screen.origin(ox,oy);
 }
 
