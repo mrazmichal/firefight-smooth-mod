@@ -154,7 +154,7 @@ struct ProfileFrame {
   bool active=false;
   double sim=0,prepare=0,display=0,lists=0,upload=0,snapshot=0,submit=0;
   unsigned maxTile=0,atlasResets=0,lutResets=0,modes[7]={};
-  unsigned sampled=0,sampledDepthFlushes=0;
+  unsigned sampled=0,sampledDepthFlushes=0,copyDepthFlushes=0;
   uint64_t coveredPixels=0,candidatePixels=0;
   VdGlPerformance before{};
 };
@@ -478,12 +478,12 @@ void vd_gl_profile_finish() {
   snprintf(json,sizeof(json),
     "{\"simMs\":%.4f,\"prepareMs\":%.4f,\"displayMs\":%.4f,\"listMs\":%.4f,\"uploadMs\":%.4f,"
     "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,"
-    "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
+    "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"copyDepthFlushes\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
     "\"draws\":%llu,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
     "\"spriteUploads\":%llu,\"spriteBytes\":%llu,\"lutUploads\":%llu,\"lutBytes\":%llu,"
     "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
-    p.modes[0],p.modes[1],p.modes[2],p.modes[3],p.modes[4],p.modes[5],p.modes[6],p.sampled,p.sampledDepthFlushes,
+    p.modes[0],p.modes[1],p.modes[2],p.modes[3],p.modes[4],p.modes[5],p.modes[6],p.sampled,p.sampledDepthFlushes,p.copyDepthFlushes,
     (unsigned long long)p.candidatePixels,(unsigned long long)p.coveredPixels,
     (unsigned long long)(performance.scene_draws-b.scene_draws),(unsigned long long)(performance.tile_batches-b.tile_batches),
     (unsigned long long)(performance.tile_sprites-b.tile_sprites),(unsigned long long)(performance.tile_references-b.tile_references),
@@ -1474,6 +1474,7 @@ int vd_gl_scene_shcopy_rle(const unsigned char* data,std::size_t size,
   if (!ff_gpu::shcopy_spans(data,size,width,height,x,y,k,mirror,
                            scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,offset,spans)) return 0;
   if (!offset || spans.empty()) return 1;
+  if(tile_ordered_spans(spans,offset)) return 1;
   const unsigned mask=solid_mask();
   if (!mask) return 0;
   int ok=1;
@@ -1498,6 +1499,7 @@ int vd_gl_scene_shcopy_spans(const unsigned char* data,std::size_t size,
   if(!ff_gpu::scene_shcopy_spans(data,size,width,height,x,y,w,h,mirror,
        scene_w,scene_h,clip_x,clip_y,clip_w,clip_h,source_dx,source_dy,spans)) return 0;
   if((!source_dx&&!source_dy)||spans.empty()) return 1;
+  if(tile_ordered_spans(spans,int64_t(source_dy)*scene_w+source_dx)) return 1;
   const unsigned mask=solid_mask();
   if(!mask) return 0;
   for(const auto& span:spans)

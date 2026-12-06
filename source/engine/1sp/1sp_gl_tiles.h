@@ -21,11 +21,39 @@ GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_id
 int tile_atlas_size=0,tile_lut_rows=0,tile_x=0,tile_y=0,tile_shelf=0,tile_next_lut=0;
 size_t tile_refs=0;
 bool tile_enabled=true,tile_unavailable=false;
+bool tile_has_copies=false;
+// Conservative stack bound per tile, updated in original command order.
+// An overestimate may force a batch split, never a wrong pixel.
+std::vector<unsigned char> tile_depths;
+int tile_max_depth=0;
+void tile_reset_dependencies() {
+  tile_has_copies=false; tile_max_depth=0; tile_depths.clear();
+}
+int tile_source_depth(int x0,int y0,int x1,int y1) {
+  if(tile_depths.empty()) return 0;
+  const int nx=(scene_w+tile_size-1)/tile_size;
+  int depth=0;
+  for(int y=y0/tile_size;y<=(y1-1)/tile_size;++y)
+    for(int x=x0/tile_size;x<=(x1-1)/tile_size;++x)
+      depth=std::max(depth,int(tile_depths[size_t(y)*nx+x]));
+  return depth;
+}
+void tile_record_depth(const TileCommand& c,int depth) {
+  const int nx=(scene_w+tile_size-1)/tile_size, ny=(scene_h+tile_size-1)/tile_size;
+  if(tile_depths.empty()) tile_depths.resize(size_t(nx)*ny,0);
+  depth=std::min(depth,tile_sampled_depth+1);
+  tile_max_depth=std::max(tile_max_depth,depth);
+  for(int y=c.bounds[1]/tile_size;y<=(c.bounds[3]-1)/tile_size;++y)
+    for(int x=c.bounds[0]/tile_size;x<=(c.bounds[2]-1)/tile_size;++x) {
+      auto& v=tile_depths[size_t(y)*nx+x];
+      v=std::max(v,static_cast<unsigned char>(depth));
+    }
+}
 const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
   "uniform usampler2D headers, ids, artwork, tables, previous;\n"
   "uniform vec2 view;\n"
-  "uniform int initialIndex;\n"
+  "uniform int initialIndex, hasCopies, commandCount;\n"
   FF_TEXEL_FN
   "layout(location=0) out uint index_out;\n"
   "ivec2 addr(int i) { return ivec2(i%1024,i/1024); }\n"
@@ -35,7 +63,7 @@ const char* tile_fragment =
   "  ivec4 b=field(id,1);\n"
   "  if(any(lessThan(p,b.xy))||any(greaterThanEqual(p,b.zw))) return false;\n"
   "  ivec4 q=field(id,0), a=field(id,2);\n"
-  "  if(a.z==0) { s=0; return true; }\n"
+  "  if(a.z==0 || field(id,3).x==4) { s=0; return true; }\n"
   "  ivec2 d=c-min(q.xy,q.xy+q.zw), e=abs(q.zw);\n"
   "  if(any(lessThan(d,ivec2(0)))||any(greaterThanEqual(d,e))) return false;\n"
   "  ivec2 t=ivec2(texel_index(d.x,a.z,e.x),texel_index(d.y,a.w,e.y));\n"
@@ -84,8 +112,48 @@ const char* tile_fragment =
   "  }\n"
   "  return d;\n"
   "}\n"
+  // Ordered prefix evaluation for batches with spatial copies. CPU bounds
+  // the depth to 16. The normal sprite/sampled-only loop stays unchanged.
+  "uint colorBefore(ivec2 p,int limit) {\n"
+  "  ivec4 saved[16]; ivec4 state[16];\n"
+  "  int depth=0;\n"
+  "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
+  "  int cursor=int(h.x), last=cursor+int(h.y);\n"
+  "  uint d=previousColor(p);\n"
+  "  for(;;) {\n"
+  "    if(cursor<last) {\n"
+  "      int id=instanceAt(cursor++);\n"
+  "      if(id<limit) {\n"
+  "        int s;\n"
+  "        if(!sampleSprite(id,p,p*65536+ivec2(32768),s)) continue;\n"
+  "        ivec4 f=field(id,3);\n"
+  "        if(f.x!=4 && f.x!=9) { d=applyEffect(f,s,d); continue; }\n"
+  "        ivec4 a=field(id,2), b=field(id,1);\n"
+  "        ivec2 source=f.x==9?a.xy:a.xy+ivec2((p.x-b.x)*a.z,p.y-b.y);\n"
+  "        if(f.x==9 && all(equal(p,source))) {\n"
+  "          d=texelFetch(tables,ivec2(int(d),f.y),0).r; continue;\n"
+  "        }\n"
+  "        saved[depth]=ivec4(p,cursor,last);\n"
+  "        state[depth]=ivec4(limit,int(d),f.x,f.x==9?f.y:f.z);\n"
+  "        ++depth;\n"
+  "        p=source; limit=f.x==9?id:f.w;\n"
+  "        h=texelFetch(headers,p>>4,0).rg;\n"
+  "        cursor=int(h.x); last=cursor+int(h.y); d=previousColor(p);\n"
+  "        continue;\n"
+  "      }\n"
+  "    }\n"
+  "    if(depth==0) return d;\n"
+  "    --depth;\n"
+  "    uint source=d;\n"
+  "    ivec4 r=saved[depth], f=state[depth];\n"
+  "    p=r.xy; cursor=r.z; last=r.w; limit=f.x; d=uint(f.y);\n"
+  "    if(f.z==9) d=texelFetch(tables,ivec2(int(source),f.w),0).r;\n"
+  "    else if(int(source)!=f.w) d=source;\n"
+  "  }\n"
+  "}\n"
   "void main() {\n"
   "  ivec2 c=center16(view), p=c>>16;\n"
+  "  if(hasCopies!=0) { index_out=colorBefore(p,commandCount); return; }\n"
   "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
   "  int first=int(h.x), last=first+int(h.y);\n"
   "  uint d=0u; bool hit=false;\n"
@@ -127,7 +195,7 @@ void tile_reset() {
   }
   tile_atlas=tile_lut=tile_data=tile_headers=tile_ids=tile_program=0;
   tile_atlas_size=tile_lut_rows=tile_x=tile_y=tile_shelf=tile_next_lut=0;
-  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_raw_assets.clear(); tile_luts.clear();
+  tile_refs=0; tile_queue.clear(); tile_assets.clear(); tile_raw_assets.clear(); tile_luts.clear(); tile_reset_dependencies();
   tile_unavailable=false;
 }
 bool tile_init() {
@@ -173,9 +241,10 @@ void tile_flush() {
       gl.ClearBufferuiv(GL_COLOR,0,value);
     }
     tile_initial_index=-1;
+    tile_reset_dependencies();
     return;
   }
-  if(!context || !scene_active) { tile_queue.clear(); tile_refs=0; tile_initial_index=-1; return; }
+  if(!context || !scene_active) { tile_queue.clear(); tile_refs=0; tile_initial_index=-1; tile_reset_dependencies(); return; }
   const bool prof=profile_frame.active;
   double mark=prof?profile_clock():0;
   const int nx=(scene_w+tile_size-1)/tile_size, ny=(scene_h+tile_size-1)/tile_size;
@@ -193,7 +262,7 @@ void tile_flush() {
     visit(s,[&](size_t t){++headers[2*t+1];});
     x0=std::min(x0,s.bounds[0]); y0=std::min(y0,s.bounds[1]);
     x1=std::max(x1,s.bounds[2]); y1=std::max(y1,s.bounds[3]);
-    dependent|=s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_sampled_mode;
+    dependent|=s.effect[0]==4 || s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_sampled_mode;
   }
   if(tile_initial_index>=0) { x0=y0=0; x1=scene_w; y1=scene_h; }
   uint32_t total=0;
@@ -229,6 +298,11 @@ void tile_flush() {
       sx0=std::min(sx0,s.atlas[0]); sy0=std::min(sy0,s.atlas[1]);
       sx1=std::max(sx1,s.atlas[0]+1); sy1=std::max(sy1,s.atlas[1]+1);
     }
+    for(const auto& s:tile_queue) if(s.effect[0]==4) {
+      sx0=std::min(sx0,s.atlas[0]); sy0=std::min(sy0,s.atlas[1]);
+      sx1=std::max(sx1,s.atlas[0]+(s.bounds[2]-s.bounds[0]-1)*s.atlas[2]+1);
+      sy1=std::max(sy1,s.atlas[1]+s.bounds[3]-s.bounds[1]);
+    }
     if(!scene_scratch) effect_texture(scene_scratch,scene_w,scene_h,nullptr);
     else gl.BindTexture(GL_TEXTURE_2D,scene_scratch);
     if(prof) profile_tile_begin(0);
@@ -242,6 +316,8 @@ void tile_flush() {
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,tile_atlas);
   gl.UseProgram(tile_program);
   gl.Uniform1i(gl.GetUniformLocation(tile_program,"initialIndex"),tile_initial_index);
+  gl.Uniform1i(gl.GetUniformLocation(tile_program,"hasCopies"),tile_has_copies?1:0);
+  gl.Uniform1i(gl.GetUniformLocation(tile_program,"commandCount"),int(tile_queue.size()));
   gl.Uniform2f(gl.GetUniformLocation(tile_program,"view"),float(scene_w),float(scene_h));
   gl.BindVertexArray(vao);
   gl.Scissor(x0,scene_h-y1,x1-x0,y1-y0); gl.Enable(GL_SCISSOR_TEST);
@@ -257,7 +333,7 @@ void tile_flush() {
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,palette);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
-  tile_queue.clear(); tile_refs=0; tile_initial_index=-1;
+  tile_queue.clear(); tile_refs=0; tile_initial_index=-1; tile_reset_dependencies();
 }
 int tile_lut_row(const ff_render::LutHandle& lut,size_t required) {
   int row=0;
@@ -396,6 +472,10 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
   if(refs>tile_ref_limit) return 0;
   if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) tile_flush();
   const int row=tile_lut_row(lut,256); // can flush, so find parent afterwards
+  if(tile_has_copies && tile_source_depth(sx,sy,sx+1,sy+1)>=tile_sampled_depth) {
+    if(profile_frame.active) ++profile_frame.sampledDepthFlushes;
+    tile_flush();
+  }
   int parent=-1,depth=1;
   for(int i=int(tile_queue.size())-1;i>=0;--i) {
     const auto& p=tile_queue[size_t(i)];
@@ -414,6 +494,110 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
   s.atlas[0]=sx; s.atlas[1]=sy; s.atlas[2]=0; s.atlas[3]=depth;
   s.effect[0]=tile_sampled_mode; s.effect[1]=row; s.effect[3]=parent;
   tile_queue.push_back(s); tile_refs+=refs;
+  tile_record_depth(s,tile_source_depth(sx,sy,sx+1,sy+1)+1);
   if(profile_frame.active) ++profile_frame.sampled;
   return 1;
+}
+
+namespace {
+// Copy commands carry the source origin, horizontal step (0 or 1), color
+// key and the shared prefix ID. No command in a collapsed group reads
+// another command of that group: the CPU resolves only source coordinates.
+TileCommand tile_copy_command(int x,int y,int w,int h,int sx,int sy,int step,int key) {
+  TileCommand c{};
+  c.bounds[0]=x; c.bounds[1]=y; c.bounds[2]=x+w; c.bounds[3]=y+h;
+  c.atlas[0]=sx; c.atlas[1]=sy; c.atlas[2]=step;
+  c.effect[0]=4; c.effect[2]=key;
+  return c;
+}
+int tile_copy_depth(const TileCommand& c) {
+  return 1+tile_source_depth(c.atlas[0],c.atlas[1],
+      c.atlas[0]+(c.bounds[2]-c.bounds[0]-1)*c.atlas[2]+1,
+      c.atlas[1]+c.bounds[3]-c.bounds[1]);
+}
+bool tile_copy_group(std::vector<TileCommand>& commands) {
+  if(commands.empty()) return true;
+  if(!tile_enabled || !scene_active || commands.size()>size_t(tile_batch_limit) || !tile_init()) return false;
+  size_t refs=0;
+  int depth=tile_max_depth;
+  for(const auto& c:commands) {
+    refs+=size_t((c.bounds[2]-1)/tile_size-c.bounds[0]/tile_size+1)*
+                 ((c.bounds[3]-1)/tile_size-c.bounds[1]/tile_size+1);
+    if(refs>tile_ref_limit) return false;
+    depth=std::max(depth,tile_copy_depth(c));
+  }
+  if(tile_queue.size()+commands.size()>size_t(tile_batch_limit) ||
+     tile_refs+refs>tile_ref_limit || depth>tile_sampled_depth) {
+    if(profile_frame.active && depth>tile_sampled_depth) ++profile_frame.copyDepthFlushes;
+    tile_flush();
+  }
+  // Compute every group's bound against the *same* prefix.
+  std::vector<int> depths; depths.reserve(commands.size());
+  for(const auto& c:commands) depths.push_back(tile_copy_depth(c));
+  const int prefix=int(tile_queue.size());
+  for(size_t i=0;i<commands.size();++i) {
+    auto& c=commands[i]; c.effect[3]=prefix;
+    tile_record_depth(c,depths[i]);
+    tile_queue.push_back(c);
+  }
+  tile_has_copies=true; tile_refs+=refs;
+  if(profile_frame.active) profile_frame.modes[4]+=unsigned(commands.size());
+  return true;
+}
+
+// The input spans are already validated and in exact legacy write order.
+// Map each written pixel to the original source before the entire operation;
+// combine adjacent outputs with the same or consecutive source coordinate.
+bool tile_ordered_spans(const std::vector<ff_gpu::CopySpan>& spans,int64_t offset) {
+  if(!tile_enabled || !scene_active || scene_w>8192 || scene_h>8192) return false;
+  std::unordered_map<int,int> origin;
+  std::vector<TileCommand> commands;
+  for(const auto& span:spans) {
+    int start=span.x, previous=-1, first=-1, step=1;
+    auto emit=[&](int end) {
+      if(end>start) commands.push_back(tile_copy_command(start,span.y,end-start,1,
+                                     first%scene_w,first/scene_w,step,-1));
+    };
+    for(int x=span.x;x<span.x+span.count;++x) {
+      const int dest=span.y*scene_w+x;
+      const int source=int(int64_t(dest)+offset);
+      const auto it=origin.find(source);
+      const int src=it==origin.end()?source:it->second;
+      origin.insert_or_assign(dest,src);
+      if(previous<0) { first=src; step=1; }
+      else {
+        const int delta=src-previous;
+        const bool compatible=(delta==0 || delta==1) &&
+             src/scene_w==first/scene_w && (x==start+1 || delta==step);
+        if(!compatible) {
+          emit(x); start=x; first=src; step=1;
+          if(commands.size()>size_t(tile_batch_limit)) return false;
+        } else if(x==start+1) step=delta;
+      }
+      previous=src;
+    }
+    emit(span.x+span.count);
+    if(commands.size()>size_t(tile_batch_limit)) return false;
+  }
+  return tile_copy_group(commands);
+}
+} // namespace
+
+int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool snapshot) {
+  if(!tile_enabled || !scene_active || transparent < -1 || transparent>255 ||
+     w<=0 || h<=0 || x<0 || y<0 || sx<0 || sy<0 || w>scene_w || h>scene_h ||
+     x>scene_w-w || sx>scene_w-w || y>scene_h-h || sy>scene_h-h) return 0;
+  if(x==sx && y==sy) return 1;
+  const bool overlap=x<sx+w && sx<x+w && y<sy+h && sy<y+h;
+  if(snapshot || !overlap || (transparent<0 && sy==y)) {
+    std::vector<TileCommand> commands{tile_copy_command(x,y,w,h,sx,sy,1,transparent)};
+    return tile_copy_group(commands)?1:0;
+  }
+  // Keyed legacy overlap depends on colors within the operation; keep the
+  // existing sequential reference path until a compact exact solution exists.
+  if(transparent>=0) return 0;
+  std::vector<ff_gpu::CopySpan> spans;
+  spans.reserve(size_t(h));
+  for(int j=0;j<h;++j) spans.push_back({x,y+j,w});
+  return tile_ordered_spans(spans,int64_t(sy-y)*scene_w+sx-x)?1:0;
 }

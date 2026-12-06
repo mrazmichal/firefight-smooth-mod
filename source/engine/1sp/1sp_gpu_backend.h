@@ -325,7 +325,6 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU sprite projected bounds overflow");
     const bool flip=(c.mirror&2)!=0;
     if(c.mode==4) {
-      vd_gl_scene_flush_tiles();
       if(scene) {
         if(!c.source.aliases(root_) || c.source.rect.x || c.source.rect.y ||
            c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
@@ -561,6 +560,7 @@ public:
           // combination rather than silently changing overlapping semantics.
           if(c.copyOrder==CopyOrder::legacyRows && c.keyedCopy && c.transparent<0)
             throw std::logic_error("GPU keyed copy requires an index");
+          if(vd_gl_tile_copy(sx,sy,x,y,a.w,a.h,c.transparent,c.copyOrder==CopyOrder::snapshot)) return;
           ok=c.copyOrder==CopyOrder::snapshot
             ?vd_gl_scene_copy_snapshot(sx,sy,x,y,a.w,a.h,c.transparent)
             :vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);

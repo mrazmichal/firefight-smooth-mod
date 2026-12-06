@@ -1818,6 +1818,71 @@ static int tiled_sampled_parity()
   if(!ok) { std::cerr<<"tiled sampled parity or batching failed: "<<vd_gl_scene_error()<<"\n"; return 3; }
   return 0;
 }
+
+static int universal_tile_frame()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  const bool was=vd_gl_tiled_enabled();
+  unsigned char lutBytes[256]; unsigned palette[256];
+  for(unsigned i=0;i<256;++i) {
+    lutBytes[i]=static_cast<unsigned char>(i*7+31);
+    palette[i]=0xff000000u|i*0x010101u;
+  }
+  LutState state; auto lut=state.view(lutBytes,256);
+  const unsigned char glyph[]={0,1,0,0,0,1,0,1};
+  const unsigned char external[]={5,1,0,1,7,1,9,1};
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  auto glyphTexture=vd_gl_sprite_create(2,2,glyph);
+  auto copyTexture=vd_gl_sprite_create(2,2,external);
+  auto sprite=vd_gl_asset_texture(0x7fff1002,1,def,sizeof(def),2,2);
+  if(!glyphTexture||!copyTexture||!sprite) return 2;
+  std::vector<unsigned char> expected(w*h),actual(w*h);
+  auto run=[&](bool tiled,unsigned char* out) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    const auto before=vd_gl_performance();
+    auto rect=[&](int x,int y,int ww,int hh,unsigned col,LutHandle l={}) {
+      return tiled?vd_gl_tile_rectangle(x,y,ww,hh,col,l):
+        vd_gl_scene_rectangle(x,y,ww,hh,col,l?l->bytes.data():nullptr,l);
+    };
+    bool ok=rect(1,1,40,40,91) &&
+      (tiled?vd_gl_tile_sprite(0x7fff1002,1,def,sizeof(def),2,2,9.5,10.5,29,25,0,0,0,0,w,h,{}):
+             vd_gl_scene_effect_clipped(sprite,9.5,10.5,29,25,0,0,nullptr,0,0,0,w,h)) &&
+      rect(14,15,20,20,0,lut) &&
+      (tiled?vd_gl_tile_pixels(glyph,sizeof(glyph),2,2,13,14,10,10,1,129,0,0,w,h):
+             vd_gl_scene_effect_clipped(glyphTexture,13,14,10,10,1,129,nullptr,0,0,0,w,h)) &&
+      (tiled?vd_gl_tile_pixels(external,sizeof(external),2,2,18,18,8,8,10,0,0,0,w,h):
+             vd_gl_scene_copy_scaled(copyTexture,18,18,8,8,0,0,w,h,0)) &&
+      (tiled?vd_gl_tile_sampled_effect(45,45,5,5,19,19,lut):
+             vd_gl_scene_sampled_effect(45,45,5,5,19,19,lut->bytes.data(),lut)) &&
+      (tiled?vd_gl_tile_copy(12,12,16,16,18,18,-1,true):
+             vd_gl_scene_copy_snapshot(12,12,16,16,18,18,-1)) &&
+      (tiled?vd_gl_tile_copy(16,16,16,17,18,18,-1,false):
+             vd_gl_scene_copy(16,16,16,17,18,18,-1)) &&
+      // Ordered SHCOPY propagates the original left source through the span.
+      vd_gl_scene_shcopy_spans(def,sizeof(def),2,2,20,18,10,10,false,0,0,w,h,-1,0) &&
+      (tiled?vd_gl_tile_sampled_effect(50,50,5,5,22,18,lut):
+             vd_gl_scene_sampled_effect(50,50,5,5,22,18,lut->bytes.data(),lut));
+    vd_gl_scene_end();
+    const auto after=vd_gl_performance();
+    if(tiled && (after.scene_draws-before.scene_draws!=1 ||
+                 after.tile_batches-before.tile_batches!=1 ||
+                 after.scratch_copies-before.scratch_copies!=0)) return false;
+    if(!ok || !vd_gl_scene_read_indices(out,w,h)) return false;
+    vd_gl_palette(palette);
+    if(!vd_gl_scene_present(256,256,0,0,256,256)) return false;
+    return !tiled || vd_gl_performance().present_draws-before.present_draws==1;
+  };
+  const bool ok=run(false,expected.data()) && run(true,actual.data()) && expected==actual;
+  vd_gl_set_tiled(was);
+  vd_gl_sprite_free(glyphTexture); vd_gl_sprite_free(copyTexture);
+  vd_gl_asset_invalidate(0x7fff1002,1);
+  return ok?0:3;
+}
+
 // Recreate the entire context, not just its framebuffer. A surviving
 // backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
@@ -1975,6 +2040,7 @@ int main(int argc, char** argv)
     if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
     if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
+    if (!result) { result=universal_tile_frame(); if(result) std::cerr<<"universal_tile_frame failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();

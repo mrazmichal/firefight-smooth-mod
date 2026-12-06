@@ -91,6 +91,9 @@ int vd_gl_tile_pixels(const unsigned char* bytes,std::size_t size,int aw,int ah,
                       int cx,int cy,int cw,int ch);
 int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut);
 
+// Scene copy with exact prefix or legacy row order. Unsupported overlap falls back.
+int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool snapshot);
+
 // Queue a sampled LUT rectangle with an exact source-pixel prefix replay.
 // Return 0 if the immediate reference path is required.
 int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
