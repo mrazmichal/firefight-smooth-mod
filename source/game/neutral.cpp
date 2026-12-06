@@ -2,6 +2,7 @@
 #include <cstring>
 #include <vector>
 #include "headers.h"
+#include "visual_fade.h"
 
 //KLASA EXPLODE
 Explode::Explode(int _x,int _y,int chl,int splinter,int _type,Sprite &sprexp,int force,int sound):
@@ -1770,6 +1771,12 @@ void MorphDest::run(void)
 
 void MorphDest::draw_object(Screen& screen,int plane)
 {
+  if(mlevel && !is_last_phase() && visual_fade::enabled(screen))
+  {
+    const double t=visual_fade::stages(mlevel-1,3,time,150);
+    visual_fade::pair(screen,x,y,get_sprite(),get_phase(),get_sprite(),get_phase()+1,t);
+    return;
+  }
   switch (mlevel)
   {
     case 0:  screen.put(x,y,get_sprite(),get_phase());
@@ -2066,6 +2073,13 @@ void Destroy::draw_object(Screen& screen,int plane)
     }
     else if (Destroy_morph)
     {
+      if(visual_fade::enabled(screen))
+      {
+        Sprite& to=world->get_level().sprite[Destroy_ch_spr];
+        const double t=visual_fade::stages(morph_level,3,morph_time,100);
+        visual_fade::pair(screen,x,y,get_sprite(),get_phase(),to,morph_phase,t);
+        return;
+      }
       switch (morph_level)
       {
         case 0:  screen.put(x,y,get_sprite(),get_phase());
@@ -2907,6 +2921,17 @@ void SplinterGen::run(void)
   }
   log_to_view();
   if (is_last_phase()) KILLME
+}
+
+void SplinterGen::draw_object(Screen& screen,int plane)
+{
+  if(!is_last_phase() && visual_fade::enabled(screen))
+  {
+    const double t=visual_fade::progress(time,100);
+    visual_fade::pair(screen,x,y,get_sprite(),get_phase(),get_sprite(),get_phase()+1,t);
+    return;
+  }
+  Visible::draw_object(screen,plane);
 }
 
 //CINDERS

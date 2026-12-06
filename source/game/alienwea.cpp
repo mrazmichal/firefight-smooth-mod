@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "visual_fade.h"
 
 //ROCKET
 Rocket::Rocket(int sx,int sy,int _x,int _y,int _angle,Op::ObjPack params,int force,int _plane):
@@ -416,6 +417,15 @@ void Morph::run(void)
 void Morph::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  if(phs>=1 && phs<=3 && visual_fade::enabled(screen))
+  {
+    const double t=visual_fade::stages(phs-1,3,mtime,80);
+    if(type)
+      visual_fade::pair(screen,x,y,get_sprite(),get_phase(),Mysprites::taran,shangle,t);
+    else
+      screen.put_fade(x,y,get_sprite(),get_phase(),visual_fade::opacity(1-t));
+    return;
+  }
   if (phs)
   {
     switch (phs)

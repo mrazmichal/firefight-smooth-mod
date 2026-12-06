@@ -768,6 +768,7 @@ public Listmanager
     SplinterGen(int _x,int _y,Sprite& _sprite,int _level_num);
     ~SplinterGen(void){}
     virtual void run(void);
+    virtual void draw_object(Screen& screen,int plane);
 };
 
 #define CINDERSCANNON  -6723
