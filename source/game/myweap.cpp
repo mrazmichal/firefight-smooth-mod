@@ -1,5 +1,4 @@
 #include "headers.h"
-#include "visual_fade.h"
 
 //SWARMER
 Swarmer::Swarmer(int _x,int _y,int _angle,int _id,int _number,int _straight_angle):
@@ -441,18 +440,11 @@ void MyBomb::draw_object(Screen& screen,int plane)
   {
     if (plane==get_plane()+3)
     {
-      const bool fade=visual_fade::enabled(screen);
-      const double t=visual_fade::fraction();
       for (int i=0;i<size;i++)
       {
-        const int p=buffer[i].phase;
-        if (p>=0 && p<get_phases_num())
+        if (buffer[i].phase>=0 && buffer[i].phase<get_phases_num())
         {
-          if(fade && p>0)
-            visual_fade::pair(screen,buffer[i].x,buffer[i].y,get_sprite(),p,get_sprite(),p-1,t);
-          else if(fade)
-            screen.put_fade(buffer[i].x,buffer[i].y,get_sprite(),p,visual_fade::opacity(1-t));
-          else screen.put(buffer[i].x,buffer[i].y,get_sprite(),p);
+          screen.put(buffer[i].x,buffer[i].y,get_sprite(),buffer[i].phase);
         }
       }
     }
@@ -632,21 +624,13 @@ void Wave::run(void)
 void Wave::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  const bool fade=visual_fade::enabled(screen);
-  const double t=visual_fade::progress(time,sttime);
   // Positions are world-space trail anchors, not the current rocket anchor.
-  if(fade) Smooth::world_particle_origin(screen,0);
+  if(Smooth::active() && Smooth::high_fps_enabled()) Smooth::world_particle_origin(screen,0);
   for(int i=0;i<MAX_WAVE;i++)
   {
     const int p=table[i].phase;
     if (p>=0 && p<get_phases_num())
-    {
-      if(fade && p+1<get_phases_num())
-        visual_fade::pair(screen,table[i].x,table[i].y,get_sprite(),p,get_sprite(),p+1,t,87);
-      else if(fade)
-        screen.put_fade(table[i].x,table[i].y,get_sprite(),p,visual_fade::opacity(1-t,87));
-      else screen.put(table[i].x,table[i].y,get_sprite(),p,Spr::with_tsphard,(void*)&tsp);
-    }
+      screen.put(table[i].x,table[i].y,get_sprite(),p,Spr::with_tsphard,(void*)&tsp);
   }
 }
 
@@ -763,13 +747,11 @@ void ChGun::run(void)
 void ChGun::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<MAX_CHGUNDOTT;i++)
   {
     if (body[i].time>0)
     {
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8,
-                          fade?visual_fade::final_tick(body[i].time):255);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
     }
   }
 }

@@ -1,5 +1,4 @@
 #include "headers.h"
-#include "visual_fade.h"
 
 //ROCKET
 Rocket::Rocket(int sx,int sy,int _x,int _y,int _angle,Op::ObjPack params,int force,int _plane):
@@ -265,13 +264,11 @@ void Plask::run(void)
 void Plask::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<8;i++)
   {
     if (body[i].time>0)
     {
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8,
-                          fade?visual_fade::final_tick(body[i].time):255);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
     }
   }
 }
@@ -336,12 +333,10 @@ void AlienChgun::run(void)
 void AlienChgun::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  const bool fade=visual_fade::enabled(screen);
   for (int i=0;i<MAX_ALIENCHGUNBODY;i++)
   {
     if (body[i].time>0)
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8,
-                          fade?visual_fade::final_tick(body[i].time):255);
+      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
   }
 }
 //MORPH
@@ -421,15 +416,6 @@ void Morph::run(void)
 void Morph::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  if(phs>=1 && phs<=3 && visual_fade::enabled(screen))
-  {
-    const double t=visual_fade::stages(phs-1,3,mtime,80);
-    if(type)
-      visual_fade::pair(screen,x,y,get_sprite(),get_phase(),Mysprites::taran,shangle,t);
-    else
-      screen.put_fade(x,y,get_sprite(),get_phase(),visual_fade::opacity(1-t));
-    return;
-  }
   if (phs)
   {
     switch (phs)
