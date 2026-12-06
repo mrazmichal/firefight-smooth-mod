@@ -19,6 +19,11 @@ std::unordered_map<uint64_t,int> tile_luts; // immutable version token
 std::unordered_map<std::string,ff_render::LutHandle> tile_anonymous_luts;
 std::vector<TileCommand> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
+constexpr int tile_fade_mode=11;
+GLuint tile_fade_map=0,tile_fade_rgb=0;
+bool tile_fade_ready=false;
+uint64_t tile_fade_revision=0;
+std::array<unsigned char,256*4> tile_fade_colors{};
 constexpr int tile_atlas_size=2048,tile_atlas_pages=10;
 int tile_lut_rows=0,tile_next_lut=0;
 std::array<ff_gpu::Skyline,tile_atlas_pages> tile_packers;
@@ -63,6 +68,8 @@ const char* tile_fragment =
   "uniform isampler2D spriteData;\n"
   "uniform usampler2D headers, ids, tables, previous;\n"
   "uniform usampler2DArray artwork;\n"
+  "uniform usampler3D fadeMap;\n"
+  "uniform usampler2D fadeRGB;\n"
   "uniform vec2 view;\n"
   "uniform int initialIndex, hasCopies;\n"
   FF_TEXEL_FN
@@ -85,6 +92,13 @@ const char* tile_fragment =
   "}\n"
   "uint applyEffect(ivec4 f,int s,uint d) {\n"
   "  if(f.x==0 || f.x==10) return uint(s); if(f.x==1) return uint(f.z);\n"
+  "  if(f.x==11) {\n"
+  "    if(f.z<=0) return d; if(f.z>=255) return uint(s);\n"
+  "    ivec3 a=ivec3(texelFetch(fadeRGB,ivec2(s,0),0).rgb);\n"
+  "    ivec3 b=ivec3(texelFetch(fadeRGB,ivec2(int(d),0),0).rgb);\n"
+  "    ivec3 rgb=(a*f.z+b*(255-f.z)+ivec3(127))/255;\n"
+  "    return texelFetch(fadeMap,rgb,0).r;\n"
+  "  }\n"
   "  if(f.x==2) return texelFetch(tables,ivec2(s,f.y),0).r;\n"
   "  if(f.x==3) return texelFetch(tables,ivec2(int(d),f.y),0).r;\n"
   "  if(f.x==5) return texelFetch(tables,ivec2(int(d),f.y+s),0).r;\n"
@@ -115,7 +129,7 @@ const char* tile_fragment =
   "      int j=instanceAt(i),s; if(j>=current) break;\n"
   "      if(!sampleSprite(j,p,c,s)) continue;\n"
   "      ivec4 op=field(j,3);\n"
-  "      if(!hit && (op.x==3 || op.x==5 || op.x==6)) d=previousColor(p);\n"
+  "      if(!hit && (op.x==3 || op.x==5 || op.x==6 || op.x==11)) d=previousColor(p);\n"
   "      d=applyEffect(op,s,d); hit=true;\n"
   "    }\n"
   "    if(!hit) d=previousColor(p);\n"
@@ -187,7 +201,7 @@ const char* tile_fragment =
   "        d=texelFetch(tables,ivec2(int(source),f.y),0).r;\n"
   "      } else d=sampledColor(id);\n"
   "    } else {\n"
-  "      if(!hit && (f.x==3 || f.x==5 || f.x==6)) d=previousColor(p);\n"
+  "      if(!hit && (f.x==3 || f.x==5 || f.x==6 || f.x==11)) d=previousColor(p);\n"
   "      d=applyEffect(f,s,d);\n"
   "    }\n"
   "    hit=true;\n"
@@ -207,11 +221,12 @@ void tile_texture(GLuint& t,GLenum internal,int w,int h,GLenum format,GLenum typ
 }
 void tile_reset() {
   if(context && gl.DeleteTextures) {
-    GLuint names[]={tile_atlas,tile_lut,tile_data,tile_headers,tile_ids};
-    gl.DeleteTextures(5,names);
+    GLuint names[]={tile_atlas,tile_lut,tile_data,tile_headers,tile_ids,tile_fade_map,tile_fade_rgb};
+    gl.DeleteTextures(7,names);
     if(tile_program) gl.DeleteProgram(tile_program);
   }
   tile_atlas=tile_lut=tile_data=tile_headers=tile_ids=tile_program=0;
+  tile_fade_map=tile_fade_rgb=0; tile_fade_ready=false;
   tile_lut_rows=tile_next_lut=0;
   tile_refs=0; tile_queue.clear(); tile_clear_atlas(); tile_luts.clear(); tile_anonymous_luts.clear(); tile_reset_dependencies(); tile_initial_index=-1;
   tile_unavailable=false;
@@ -229,8 +244,8 @@ bool tile_init() {
   tile_program=link_scene_program(vertex_src,tile_fragment,nullptr);
   if(!tile_program) { tile_unavailable=true; return false; }
   gl.UseProgram(tile_program);
-  const char* names[]={"artwork","tables","previous","spriteData","headers","ids"};
-  for(int i=0;i<6;++i) gl.Uniform1i(gl.GetUniformLocation(tile_program,names[i]),i);
+  const char* names[]={"artwork","tables","previous","spriteData","headers","ids","fadeRGB","fadeMap"};
+  for(int i=0;i<8;++i) gl.Uniform1i(gl.GetUniformLocation(tile_program,names[i]),i);
   gl.UseProgram(program);
   gl.ActiveTexture(GL_TEXTURE0);
   gl.GenTextures(1,&tile_atlas);
@@ -246,6 +261,17 @@ bool tile_init() {
     const int seed=tile_initial_index;
     tile_reset(); tile_initial_index=seed; tile_unavailable=true; return false;
   }
+  // Complete integer samplers are required even before the first fading sprite.
+  gl.GenTextures(1,&tile_fade_map);
+  gl.BindTexture(GL_TEXTURE_3D,tile_fade_map);
+  gl.TexParameteri(GL_TEXTURE_3D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_3D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  gl.TexParameteri(GL_TEXTURE_3D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_3D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  gl.TexParameteri(GL_TEXTURE_3D,GL_TEXTURE_WRAP_R,GL_CLAMP_TO_EDGE);
+  gl.TexImage3D(GL_TEXTURE_3D,0,GL_R8UI,64,64,64,0,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nullptr);
+  gl.BindTexture(GL_TEXTURE_3D,0);
+  tile_texture(tile_fade_rgb,GL_RGBA8UI,256,1,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   tile_texture(tile_lut,GL_R8UI,256,tile_lut_rows,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D,image);
   if(gl.GetError()!=GL_NO_ERROR) {
@@ -296,7 +322,7 @@ void tile_flush() {
     visit(s,[&](size_t t){++headers[2*t+1];});
     x0=std::min(x0,s.bounds[0]); y0=std::min(y0,s.bounds[1]);
     x1=std::max(x1,s.bounds[2]); y1=std::max(y1,s.bounds[3]);
-    dependent|=s.effect[0]==4 || s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_sampled_mode;
+    dependent|=s.effect[0]==4 || s.effect[0]==3 || s.effect[0]==5 || s.effect[0]==6 || s.effect[0]==tile_fade_mode || s.effect[0]==tile_sampled_mode;
   }
   if(tile_initial_index>=0) { x0=y0=0; x1=scene_w; y1=scene_h; }
   uint32_t total=0;
@@ -346,6 +372,8 @@ void tile_flush() {
     performance.scratch_bytes+=uint64_t(sx1-sx0)*(sy1-sy0);
   } else gl.BindTexture(GL_TEXTURE_2D,tile_lut); // complete integer sampler; never read
   if(prof) { double now=profile_clock(); profile_frame.snapshot+=now-mark; mark=now; }
+  gl.ActiveTexture(GL_TEXTURE6); gl.BindTexture(GL_TEXTURE_2D,tile_fade_rgb);
+  gl.ActiveTexture(GL_TEXTURE7); gl.BindTexture(GL_TEXTURE_3D,tile_fade_map);
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,tile_lut);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D_ARRAY,tile_atlas);
   gl.UseProgram(tile_program);
@@ -362,7 +390,8 @@ void tile_flush() {
   ++performance.scene_draws; ++performance.tile_batches;
   performance.tile_sprites+=tile_queue.size(); performance.tile_references+=total;
   performance.tile_data_bytes+=data.size()*sizeof(TileCommand)+headers.size()*4+ids.size()*2;
-  for(int i=5;i>=2;--i) { gl.ActiveTexture(GL_TEXTURE0+i); gl.BindTexture(GL_TEXTURE_2D,0); }
+  gl.ActiveTexture(GL_TEXTURE7); gl.BindTexture(GL_TEXTURE_3D,0);
+  for(int i=6;i>=2;--i) { gl.ActiveTexture(GL_TEXTURE0+i); gl.BindTexture(GL_TEXTURE_2D,0); }
   gl.ActiveTexture(GL_TEXTURE1); gl.BindTexture(GL_TEXTURE_2D,palette);
   gl.ActiveTexture(GL_TEXTURE0); gl.BindTexture(GL_TEXTURE_2D_ARRAY,0); gl.BindTexture(GL_TEXTURE_2D,image);
   gl.UseProgram(program);
@@ -455,6 +484,28 @@ bool vd_gl_atlas_available() {
   return context && scene_fbo && tile_enabled && !vd_gl_context_lost() && tile_init();
 }
 
+bool vd_gl_prepare_fade_palette(const unsigned char* rgb6,const unsigned char* nearest64,uint64_t revision) {
+  if(!rgb6 || !nearest64 || !scene_active || !vd_gl_atlas_available()) return false;
+  if(tile_fade_ready && revision==tile_fade_revision &&
+     !memcmp(tile_fade_colors.data(),rgb6,tile_fade_colors.size())) return true;
+  // Only a palette change can be a barrier, and only if a pending fade uses it.
+  for(const auto& c:tile_queue) if(c.effect[0]==tile_fade_mode) { tile_flush(); break; }
+  tile_fade_ready=false;
+  gl.ActiveTexture(GL_TEXTURE7);
+  gl.BindTexture(GL_TEXTURE_3D,tile_fade_map);
+  gl.TexSubImage3D(GL_TEXTURE_3D,0,0,0,0,64,64,64,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nearest64);
+  gl.BindTexture(GL_TEXTURE_3D,0);
+  gl.ActiveTexture(GL_TEXTURE6);
+  gl.BindTexture(GL_TEXTURE_2D,tile_fade_rgb);
+  gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,256,1,GL_RGBA_INTEGER,GL_UNSIGNED_BYTE,rgb6);
+  gl.BindTexture(GL_TEXTURE_2D,0);
+  gl.ActiveTexture(GL_TEXTURE0);
+  if(gl.GetError()!=GL_NO_ERROR) return false;
+  memcpy(tile_fade_colors.data(),rgb6,tile_fade_colors.size());
+  tile_fade_revision=revision; tile_fade_ready=true;
+  return true;
+}
+
 void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
   if(!vd_gl_atlas_available()) return;
   tile_flush();
@@ -511,11 +562,11 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,bool raw=false,int transparent=-1) {
   if(!tile_enabled || !scene_active || (!raw && !id) || aw<=0 || ah<=0 ||
      aw>2048 || ah>2048 || !(w>0) || !(h>0 || h<0) ||
-     mode<0 || (mode>6 && !(raw && mode==10)) || mode==4 || color>255 ||
+     mode<0 || (mode>6 && !(raw && mode==10) && !(mode==tile_fade_mode && !raw && tile_fade_ready)) || mode==4 || color>255 ||
      (raw && (!bytes || size!=size_t(aw)*ah*2 || transparent < -1 || transparent>255)) ||
      cx<0 || cy<0 || cw<0 || ch<0 || cx>scene_w || cy>scene_h ||
      cw>scene_w-cx || ch>scene_h-cy) return 0;
-  const size_t required=(mode<=1 || mode==10)?0:mode<=3?256:65536;
+  const size_t required=(mode<=1 || mode==10 || mode==tile_fade_mode)?0:mode<=3?256:65536;
   if(required && (!lut || lut->bytes.size()!=required)) return 0;
   TileCommand s{};
   if(!quad16(x,y,w,h,s.q) || !s.q[2] || !s.q[3]) return 0;

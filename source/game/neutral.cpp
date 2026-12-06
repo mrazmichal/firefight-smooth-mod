@@ -63,6 +63,36 @@ void Explode::draw_object(Screen& screen,int plane)
     else
       Light::Ray(screen,&Mysprites::lihgtexpl,x,y,(2*(Mysprites::lihgtexpl.phases-1))-_back);
   }
+  // Keep the original phase timing and per-type peak opacity. The outgoing
+  // phase fades through the next phase's actual number of simulation ticks.
+  // This is a render-only trail; the original simulation and reference path remain unchanged.
+  if(Smooth::active() && Smooth::high_fps_enabled() && screen.fade_available())
+  {
+    const int tick=KbdStat::time();
+    const int period=tick>0?(Op::EXPLTIME/tick+1)*tick:0;
+    const double progress=period>0?(time+tick*Smooth::weather_fraction())/period:0;
+    const int phase=get_phase();
+    auto mode=[&](int p) {
+      if(type==AIR) return Spr::nomirror;
+      if(type==TSP) return Spr::with_tspsoft;
+      return p>ratio2?Spr::with_tsphard:p>ratio1?Spr::with_tspsoft:Spr::nomirror;
+    };
+    const int outgoing=phase-1+phsair;
+    if(outgoing>=0 && outgoing<get_phases_num() && phsair<=1 &&
+       (type!=AIR || SysSet::get(SysSet::DETAIL_LEVEL)))
+    {
+      const int m=mode(outgoing);
+      const int peak=m==Spr::with_tsphard?87:m==Spr::with_tspsoft?168:255;
+      const double remain=progress<0?1:progress>1?0:1-progress;
+      screen.put_fade(x,y,get_sprite(),outgoing,unsigned(peak*remain+0.5));
+    }
+    if(!flag && phsair==0)
+    {
+      const int m=mode(phase);
+      screen.put(x,y,get_sprite(),phase,m,m==Spr::nomirror?NULL:(void*)&tsp);
+    }
+    return;
+  }
   if (type==AIR)
   {
     if (SysSet::get(SysSet::DETAIL_LEVEL))
@@ -2122,6 +2152,15 @@ void AlienSmoke::run(void)
 void AlienSmoke::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  // The particles are already in world coordinates, not relative to the
+  // emitting ship. Predict their known one-unit rise per ordinary tick.
+  if(Smooth::active())
+  {
+    const int tick=KbdStat::time();
+    const double alpha=Smooth::weather_fraction();
+    const double rise=(alpha>0 && time+tick>20)?alpha:0;
+    Smooth::world_particle_origin(screen,-rise);
+  }
   for(int i=0;i<MAX_ALIENWAVE;i++)
   {
     if (table[i].phase<get_phases_num())

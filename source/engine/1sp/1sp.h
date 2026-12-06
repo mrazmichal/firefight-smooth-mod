@@ -304,6 +304,8 @@ public:
   //----- metody uzywania sprajtow
   void put (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
+  bool fade_available();
+  void put_fade(int x,int y,Sprite& s,int p,unsigned opacity);
   void shape (int x, int y, Sprite &s,
     int p=0, int function=Spr::nomirror, void *with=NULL);
   // Explicit same-root shadow source, independent of CPU framebuffer addresses.
@@ -448,6 +450,7 @@ public:
 
   //----- metody operacji na palecie
   static void load_palette (char *name=NULL, int update_tsp=1);
+  static bool prepare_fade_palette();
   static void update_palette (int new_gamma);
   static void update_palette (void) { update_palette(gamma); }
   static void select_vpalette (int num);

@@ -636,6 +636,20 @@ bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
   return true;
 }
 
+void Smooth::world_particle_origin(Screen& screen,double dy)
+{
+  if(!frame_active) return;
+  const int s=scale();
+  const long long fy16=static_cast<long long>(dy*65536.0);
+  const int fx=screen_pixels(0,cam.x,0)+s*sim_cam_x;
+  const int fy=screen_pixels(fy16,cam.y,0)+s*sim_cam_y;
+  screen.set_fine_object(screen.ox,screen.oy,fx,fy,0,0,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      x=0; y=fy16; cx=cam.x; cy=cam.y;
+      return true;
+    });
+}
+
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
 {
   if (!frame_active||!v)

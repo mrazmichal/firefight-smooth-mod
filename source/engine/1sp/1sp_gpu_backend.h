@@ -298,12 +298,12 @@ class GpuBackend final : public Backend {
   void sprite(const Command& c) {
     const auto& d=c.destination;
     const auto a=c.area;
-    if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 ||
+    if(c.artworkType!=0x100 || c.mode<0 || (c.mode>6 && c.mode!=11) ||
        c.scale<1 || c.rows<1 || a.w<=0 || a.h<=0 ||
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
        (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
-       c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
+       c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6 || c.mode==11?65536:0))
       throw std::logic_error("unsupported GPU sprite");
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
@@ -356,6 +356,9 @@ class GpuBackend final : public Backend {
     if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
        cx,cy,c.clip.w,c.clip.h,tileLut)) return;
+    // Rare tiled allocation failure: approximate the fade using original transparency.
+    if(c.mode==11 && c.color<43) return;
+    const int fallbackMode=c.mode!=11?c.mode:c.color<128?5:c.color<213?6:0;
     vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
@@ -366,8 +369,9 @@ class GpuBackend final : public Backend {
         " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
     if(!vd_gl_scene_effect_clipped(texture,x,
        y+(flip?h:0),w,flip?-h:h,
-       c.mode,c.color,c.lutData(),unsigned(c.lutSize()),
-       cx,cy,c.clip.w,c.clip.h,c.lutResource))
+       fallbackMode,c.color,fallbackMode?c.lutData():nullptr,
+       fallbackMode?unsigned(c.lutSize()):0,
+       cx,cy,c.clip.w,c.clip.h,fallbackMode?c.lutResource:LutHandle{}))
       throw std::logic_error("GPU sprite draw failed");
   }
   void fail() {

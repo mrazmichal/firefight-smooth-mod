@@ -569,10 +569,10 @@ static int rebuild_presentation()
   const char *version = (const char*)gl.GetString(GL_VERSION);
   const char *renderer = (const char*)gl.GetString(GL_RENDERER);
   header = version && strstr(version, "OpenGL ES") ?
-    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp isampler2D;\n" :
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp usampler3D;\nprecision highp isampler2D;\n" :
     "#version 330 core\n";
 #ifdef __EMSCRIPTEN__
-  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp isampler2D;\n";
+  header = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\nprecision highp usampler3D;\nprecision highp isampler2D;\n";
 #endif
   snprintf(info, sizeof(info), "%s, %s", version ? version : "?", renderer ? renderer : "?");
 
