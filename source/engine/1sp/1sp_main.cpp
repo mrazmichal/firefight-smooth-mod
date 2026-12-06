@@ -3,6 +3,7 @@
 #include "1sp_gl.h"
 #include <algorithm>
 #include <vector>
+#include <compat/browser.h>
 #include <1ba.h>
 #include <1rg.h>
 
@@ -92,6 +93,7 @@ void Spr::prepare_gpu_atlas()
   if(!vd_gl_atlas_available()) return;
   std::vector<VdGlAtlasSource> sources;
   for(auto* data=Sprite::first.next;data!=&Sprite::first;data=data->next) {
+    browser_poll(); // gather CPU-side sources before the uninterrupted GL upload
     if(!data->hires_base || !data->rle_size[0]) continue;
     const auto base=reinterpret_cast<uintptr_t>(data->hires_base);
     std::vector<size_t> offsets;

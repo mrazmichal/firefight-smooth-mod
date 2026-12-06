@@ -108,7 +108,7 @@ function show(text, withButtons) {
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
 // ?demo=level1&fast gives --demo level1 --fast. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
-const pageOptions = ['asyncify'];
+const pageOptions = ['asyncify', 'legacy_audio'];
 
 function argumentsFromUrl() {
   const options = new URLSearchParams(location.search);

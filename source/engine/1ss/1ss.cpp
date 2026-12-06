@@ -2,6 +2,15 @@
 #include <math.h>
 #include <SDL.h>
 #include <SDL_mixer.h>
+#ifdef FF_BROWSER
+#include <emscripten.h>
+EM_JS(void, ff_install_audio_output, (int channels), {
+  ffInstallAudioWorklet(channels);
+});
+EM_JS(void, ff_close_audio_output, (), {
+  ffCloseAudioWorklet();
+});
+#endif
 
 // Port: SDL_mixer replaces DirectSound and WaveOut. The voice model is the original's: each
 // Sample is one voice (playing it again restarts it), on one of total_channels channels, and a
@@ -66,6 +75,9 @@ static int open_audio(void)
   int frequency,channels;
   Uint16 format;
   Mix_QuerySpec(&frequency,&format,&channels);
+#ifdef FF_BROWSER
+  ff_install_audio_output(channels);
+#endif
   ENGINFO("SDL_mixer: %s driver, %dHz, %d output channels",SDL_GetCurrentAudioDriver(),frequency,channels);
   return 1;
 }
@@ -113,6 +125,9 @@ void Sounds::quit(void)
     // port: was the release of the DirectSound objects or the WaveOut device
     Mix_HaltChannel(-1);
     Mixer::quit();
+#ifdef FF_BROWSER
+    ff_close_audio_output();
+#endif
     Mix_CloseAudio();
     Mix_Quit();
     SDL_QuitSubSystem(SDL_INIT_AUDIO);

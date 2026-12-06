@@ -350,7 +350,9 @@ void Game::loop_init(void)
   Game::add_other_progress(10);
   Comm::end_load_section();
   GameManager::init_stuff();
+  browser_poll();
   Spr::prepare_gpu_atlas();
+  browser_poll();
   reset_sync();
   Fade::start(Fade::ONLYOUT);
   Game::add_end_progress();
@@ -1371,6 +1373,7 @@ void Game::draw_progress(void)
     Print::print(scr,Print::TSPRITE,Print::FWARNING,posx+totsx+4,posy,buf);
     Display::copy2vga();
   }
+  browser_poll(); // also service audio when no progress redraw is needed
 }
 
 //GAME PROGRESS (API)
