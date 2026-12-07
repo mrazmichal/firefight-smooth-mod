@@ -352,6 +352,11 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
+    const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+    if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
+       a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
+       cx,cy,c.clip.w,c.clip.h,tileLut)) return;
+    vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
     if(!texture)
@@ -460,12 +465,17 @@ public:
         std::vector<uint8_t> pixels(c.coverage.size()*2);
         for(size_t i=0;i<c.coverage.size();++i)
           pixels[2*i+1]=c.coverage[i]?1:0;
+        const bool flip=(c.mirror&2)!=0;
+        if(vd_gl_tile_pixels(pixels.data(),pixels.size(),a.w/c.scale,a.h/c.scale,
+           x,y+(flip?h:0),w,flip?-h:h,1,int(c.color),
+           scene?c.clip.x:d.rect.x+c.clip.x,scene?c.clip.y:d.rect.y+c.clip.y,
+           c.clip.w,c.clip.h)) return;
+        vd_gl_scene_flush_tiles();
         const bool cached=a.w/c.scale<=8 && a.h/c.scale<=8;
         const auto texture=cached
           ?vd_gl_scene_cached_glyph(a.w/c.scale,a.h/c.scale,pixels.data(),pixels.size())
           :vd_gl_sprite_create(a.w/c.scale,a.h/c.scale,pixels.data());
         if(!texture) throw std::logic_error("GPU glyph upload failed");
-        const bool flip=(c.mirror&2)!=0;
         const int ok=scene
           ?vd_gl_scene_effect_clipped(texture,x,y+(flip?h:0),
                  w,flip?-h:h,1,c.color,nullptr,0,
@@ -497,6 +507,10 @@ public:
           const auto i=2*(size_t(y)*b.w+x);
           pixels[i]=bytes[size_t(b.y+y)*stride+b.x+x]; pixels[i+1]=1;
         }
+        if(vd_gl_tile_pixels(pixels.data(),pixels.size(),b.w,b.h,
+           float(double(c.x16)/65536.0),float(double(c.y16)/65536.0),float(c.drawW),float(c.drawH),10,c.transparent,
+           c.clip.x,c.clip.y,c.clip.w,c.clip.h)) return;
+        vd_gl_scene_flush_tiles();
         const bool cached=c.cacheCopySource&&pixels.size()<=8u*1024u*1024u;
         const unsigned texture=cached
           ?vd_gl_scene_cached_copy_source(b.w,b.h,pixels.data(),pixels.size())
@@ -519,6 +533,7 @@ public:
       const int x=d.rect.x+a.x,y=d.rect.y+a.y;
       int ok=0;
       if(c.op==Operation::clear || c.op==Operation::rectangle) {
+        if(vd_gl_tile_rectangle(x,y,a.w,a.h,c.color,{})) return;
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,c.color,nullptr);
       } else if(c.op==Operation::sampledEffect) {
         const auto& s=c.source;
@@ -526,9 +541,13 @@ public:
         if(c.lutSize()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
+        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut)) return;
         ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
         if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");
+        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+        if(tileLut && vd_gl_tile_rectangle(x,y,a.w,a.h,0,tileLut)) return;
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lutData(),c.lutResource);
       } else {
         const auto& s=c.source;
@@ -544,6 +563,7 @@ public:
           // combination rather than silently changing overlapping semantics.
           if(c.copyOrder==CopyOrder::legacyRows && c.keyedCopy && c.transparent<0)
             throw std::logic_error("GPU keyed copy requires an index");
+          if(vd_gl_tile_copy(sx,sy,x,y,a.w,a.h,c.transparent,c.copyOrder==CopyOrder::snapshot)) return;
           ok=c.copyOrder==CopyOrder::snapshot
             ?vd_gl_scene_copy_snapshot(sx,sy,x,y,a.w,a.h,c.transparent)
             :vd_gl_scene_copy(sx,sy,x,y,a.w,a.h,c.transparent);
@@ -560,6 +580,9 @@ public:
             pixels[i]=bytes[size_t(b.y+row)*stride+b.x+col];
             pixels[i+1]=1;
           }
+          if(vd_gl_tile_pixels(pixels.data(),pixels.size(),a.w,a.h,x,y,a.w,a.h,10,c.transparent,
+             x,y,a.w,a.h)) return;
+          vd_gl_scene_flush_tiles();
           const bool cached=c.cacheCopySource && pixels.size()<=8u*1024u*1024u;
           unsigned texture=cached
             ?vd_gl_scene_cached_copy_source(a.w,a.h,pixels.data(),pixels.size())

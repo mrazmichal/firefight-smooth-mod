@@ -231,6 +231,10 @@ endif()
 
 # GPU sprite decoder: independent of GL context, including Node/WASM.
 
+add_executable(gpu_atlas_test ${CMAKE_SOURCE_DIR}/tests/gpu_atlas_test.cpp)
+target_include_directories(gpu_atlas_test PRIVATE engine/1sp)
+ff_modern_options(gpu_atlas_test)
+add_test(NAME gpu_atlas COMMAND gpu_atlas_test)
 add_executable(gpu_rle_test ${CMAKE_SOURCE_DIR}/tests/gpu_rle_test.cpp)
 target_include_directories(gpu_rle_test PRIVATE engine/1sp)
 ff_modern_options(gpu_rle_test)

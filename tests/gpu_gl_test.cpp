@@ -1682,6 +1682,278 @@ static int run(SDL_Window* window)
   }
   return 0;
 }
+// Pixel parity and ordered batching with overlap, clipping and fractional geometry.
+static int tiled_sprite_parity()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  unsigned char small[256]; std::vector<unsigned char> large(65536);
+  for(unsigned i=0;i<256;++i) small[i]=static_cast<unsigned char>(i*7+31);
+  for(unsigned s=0;s<256;++s) for(unsigned d=0;d<256;++d)
+    large[s*256+d]=static_cast<unsigned char>(s*3+d*5+13);
+  LutState smallState,largeState;
+  auto l=smallState.view(small,256), table=largeState.view(large.data(),large.size());
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  struct Draw { int mode; double x,y,w,h; int cx,cy,cw,ch; };
+  const Draw draws[]={{0,1.5,2.5,65,60,0,0,w,h},
+                      {3,20,11,45,43,0,0,w,h},
+                      {1,25,48.5,29,-27,0,0,w,h},
+                      {2,29.5,16.5,39,45,31,2,35,63},
+                      {5,28,12,39,52,0,0,w,h},
+                      {6,10,9,47,45,3,7,60,58},
+                      {3,31,29,37,35,0,0,w,h}};
+  const auto texture=vd_gl_asset_texture(0x7fff1000,1,def,sizeof(def),2,2);
+  if(!texture) return 2;
+  std::vector<unsigned char> expected(w*h), actual(w*h);
+  const bool was=vd_gl_tiled_enabled();
+  auto run=[&](bool tiled,unsigned char* out,size_t first,size_t last) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    bool ok=true;
+    for(size_t i=first;i<last;++i) {
+      const auto& d=draws[i];
+      auto lut=d.mode<=1?LutHandle{}:d.mode<=3?l:table;
+      if(tiled) ok=vd_gl_tile_sprite(0x7fff1000,1,def,sizeof(def),2,2,
+        d.x,d.y,d.w,d.h,d.mode,11,d.cx,d.cy,d.cw,d.ch,lut)!=0;
+      else ok=vd_gl_scene_effect_clipped(texture,d.x,d.y,d.w,d.h,d.mode,11,
+        lut?lut->bytes.data():nullptr,lut?unsigned(lut->bytes.size()):0,
+        d.cx,d.cy,d.cw,d.ch,lut)!=0;
+      if(!ok) break;
+    }
+    // A nonlocal copy is a barrier and must see the queued results.
+    if(ok) ok=vd_gl_scene_copy_snapshot(0,0,3,4,8,7)!=0;
+    vd_gl_scene_end();
+    return ok && vd_gl_scene_read_indices(out,w,h);
+  };
+  constexpr size_t count=sizeof(draws)/sizeof(draws[0]);
+  auto compare=[&](size_t first,size_t last,bool /*dependent*/) {
+    const bool immediate=run(false,expected.data(),first,last);
+    const auto before=vd_gl_performance();
+    const bool tiled=run(true,actual.data(),first,last);
+    const auto after=vd_gl_performance();
+    // The known initial index removes the tile snapshot; only the immediate copy snapshots.
+    return immediate && tiled && expected==actual &&
+      after.tile_batches-before.tile_batches==1 &&
+      after.tile_sprites-before.tile_sprites==last-first &&
+      after.scratch_copies-before.scratch_copies==1u;
+  };
+  // Mixed, opaque-only (no initial destination), and dependent-only
+  // (initial destination required), all with uncovered pixels.
+  const bool ok=compare(0,count,true) && compare(0,1,false) &&
+                compare(4,count,true);
+  vd_gl_set_tiled(was);
+  if(!ok) {
+    std::cerr<<"tiled sprite parity or batching failed: "<<vd_gl_scene_error()<<"\n";
+    return 3;
+  }
+  return 0;
+}
+
+static int tiled_atlas_lru()
+{
+  constexpr int w=12,h=2,side=2048;
+  const bool was=vd_gl_tiled_enabled();
+  vd_gl_set_tiled(true);
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  std::vector<std::vector<unsigned char>> defs(11);
+  std::vector<VdGlAtlasSource> sources;
+  for(int i=0;i<11;++i) {
+    auto& d=defs[i];
+    for(int y=0;y<side;++y) {
+      // One fill run of 2048 pixels (negative signed count).
+      const unsigned char row[]={7,0,1,0,0,0,0,248,
+                                static_cast<unsigned char>(i+1)};
+      d.insert(d.end(),row,row+sizeof(row));
+    }
+    d.push_back(255); d.push_back(255);
+    sources.push_back({uint64_t(0x7fff2000+i),1,d.data(),d.size(),side,side});
+  }
+  if(!vd_gl_atlas_available()) return 2;
+  vd_gl_prepare_atlas(sources.data(),10);
+  const auto before=vd_gl_performance();
+  if(!vd_gl_scene_begin(0)) return 3;
+  // Copy prefix IDs can exceed the layer count; non-atlas commands must not pin pages.
+  for(int i=0;i<12;++i)
+    if(!vd_gl_tile_rectangle(i,1,1,1,unsigned(20+i),{})) return 7;
+  if(!vd_gl_tile_copy(0,1,11,1,1,1,-1,true)) return 8;
+  for(int i=0;i<11;++i) {
+    const auto& s=sources[i];
+    if(!vd_gl_tile_sprite(s.id,s.revision,s.bytes,s.size,s.w,s.h,
+                         i,0,1,1,0,0,0,0,w,h,{})) {
+      vd_gl_scene_end(); return 4;
+    }
+  }
+  vd_gl_scene_end();
+  const auto after=vd_gl_performance();
+  unsigned char actual[w*h]={};
+  bool ok=vd_gl_scene_read_indices(actual,w,h)!=0;
+  for(int i=0;i<11;++i) ok=ok && actual[i]==i+1;
+  ok=ok && actual[11]==0 && actual[w+11]==20 &&
+    after.atlas_page_evictions-before.atlas_page_evictions==1 &&
+    after.atlas_eviction_flushes-before.atlas_eviction_flushes==1 &&
+    after.atlas_late_uploads-before.atlas_late_uploads==1;
+  // Reload the evicted page with no pending references, then verify its
+  // new pixels without requiring a second eviction-induced flush.
+  if(!vd_gl_scene_begin(0)) return 5;
+  const auto& s=sources[0];
+  const bool drawn=vd_gl_tile_sprite(s.id,s.revision,s.bytes,s.size,s.w,s.h,
+                                  0,0,1,1,0,0,0,0,w,h,{})!=0;
+  vd_gl_scene_end();
+  const auto reloaded=vd_gl_performance();
+  ok=ok && drawn && vd_gl_scene_read_indices(actual,w,h) && actual[0]==1 &&
+    reloaded.atlas_page_evictions-after.atlas_page_evictions==1 &&
+    reloaded.atlas_eviction_flushes==after.atlas_eviction_flushes;
+  // Leave the atlas empty for the remaining regression tests.
+  vd_gl_prepare_atlas(nullptr,0);
+  vd_gl_set_tiled(was);
+  return ok?0:6;
+}
+
+static int tiled_sampled_parity()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  unsigned char small[256]; std::vector<unsigned char> large(65536);
+  for(unsigned i=0;i<256;++i) small[i]=static_cast<unsigned char>(i*7+31);
+  for(unsigned s=0;s<256;++s) for(unsigned d=0;d<256;++d)
+    large[s*256+d]=static_cast<unsigned char>(s*3+d*5+13);
+  LutState state,largeState;
+  auto l=state.view(small,256), table=largeState.view(large.data(),large.size());
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  auto texture=vd_gl_asset_texture(0x7fff1001,1,def,sizeof(def),2,2);
+  if(!texture) return 2;
+  const bool was=vd_gl_tiled_enabled();
+  std::vector<unsigned char> expected(w*h),actual(w*h);
+  auto run=[&](bool tiled,unsigned char* out,int repeats) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    bool ok=true;
+    // Seed a source outside the later destination region using an immediate
+    // rectangle; this tests the snapshot footprint and top-left conversion.
+    ok=ok && vd_gl_scene_rectangle(68,66,1,1,91,nullptr);
+    auto sample=[&](int x,int y,int ww,int hh,int sx,int sy) {
+      ok=ok && (tiled?vd_gl_tile_sampled_effect(x,y,ww,hh,sx,sy,l):
+                       vd_gl_scene_sampled_effect(x,y,ww,hh,sx,sy,l->bytes.data(),l));
+    };
+    auto sprite=[&](int mode,double x,double y,double ww,double hh) {
+      auto lut=mode<=1?LutHandle{}:mode<=3?l:table;
+      ok=ok && (tiled?vd_gl_tile_sprite(0x7fff1001,1,def,sizeof(def),2,2,
+                   x,y,ww,hh,mode,19,0,0,w,h,lut):
+                 vd_gl_scene_effect_clipped(texture,x,y,ww,hh,mode,19,
+                   lut?lut->bytes.data():nullptr,lut?unsigned(lut->bytes.size()):0,
+                   0,0,w,h,lut));
+    };
+    // Parentless sample outside destination; nested, cross-tile samples,
+    // a source overwritten by ordinary commands, and the same-pixel fast path.
+    sample(1,1,3,3,68,66);
+    sprite(0,29.5,29.5,16,16);
+    sample(30,30,4,4,32,32);
+    sprite(3,30,30,4,4);
+    sample(5,5,4,4,31,31);
+    sprite(5,5,5,5,5);
+    sample(63,1,2,2,6,6);
+    sprite(1,63,1,2,2);
+    sample(31,31,2,2,63,1);
+    sample(8,8,1,1,8,8);
+    // Repeated same-pixel updates deliberately exceed the bounded chain.
+    for(int i=0;i<repeats;++i) sample(31,31,2,2,31,31);
+    vd_gl_scene_end();
+    return ok && vd_gl_scene_read_indices(out,w,h);
+  };
+  auto compare=[&](int repeats,unsigned batches) {
+    const bool immediate=run(false,expected.data(),repeats);
+    const auto before=vd_gl_performance();
+    const bool tiled=run(true,actual.data(),repeats);
+    const auto after=vd_gl_performance();
+    return immediate && tiled && expected==actual &&
+      after.tile_batches-before.tile_batches==batches &&
+      after.scratch_copies-before.scratch_copies==batches;
+  };
+  const bool ok=compare(0,1) && compare(40,3);
+  vd_gl_set_tiled(was);
+  if(!ok) { std::cerr<<"tiled sampled parity or batching failed: "<<vd_gl_scene_error()<<"\n"; return 3; }
+  return 0;
+}
+
+static int universal_tile_frame()
+{
+  using namespace ff_render;
+  constexpr int w=69,h=67;
+  if(!vd_gl_scene_resize(w,h)) return 1;
+  const bool was=vd_gl_tiled_enabled();
+  unsigned char lutBytes[256]; unsigned palette[256];
+  for(unsigned i=0;i<256;++i) {
+    lutBytes[i]=static_cast<unsigned char>(i*7+31);
+    palette[i]=0xff000000u|i*0x010101u;
+  }
+  LutState state; auto lut=state.view(lutBytes,256);
+  const unsigned char glyph[]={0,1,0,0,0,1,0,1};
+  const unsigned char external[]={5,1,0,1,7,1,9,1};
+  const unsigned char def[]={8,0,1,0,0,0,2,0,17,93,
+                             7,0,1,0,1,0,1,0,121,255,255};
+  auto glyphTexture=vd_gl_sprite_create(2,2,glyph);
+  auto copyTexture=vd_gl_sprite_create(2,2,external);
+  auto sprite=vd_gl_asset_texture(0x7fff1002,1,def,sizeof(def),2,2);
+  if(!glyphTexture||!copyTexture||!sprite) return 2;
+  std::vector<unsigned char> expected(w*h),actual(w*h);
+  auto run=[&](bool tiled,unsigned char* out) {
+    vd_gl_set_tiled(tiled);
+    if(!vd_gl_scene_begin(37)) return false;
+    // The previous frame really contains nonzero pixels. The gameplay hook
+    // must discard that seed (and queued acquisition strips) without a draw.
+    vd_gl_scene_end();
+    if(!vd_gl_scene_begin_seeded()) return false;
+    const auto before=vd_gl_performance();
+    if(tiled) {
+      if(!vd_gl_tile_rectangle(0,0,1,h,0,{})) return false;
+      vd_gl_scene_begin_full_frame();
+    } else {
+      vd_gl_scene_begin_full_frame(); // no-op in the reference renderer
+      if(!vd_gl_scene_clear(0)) return false;
+    }
+    auto rect=[&](int x,int y,int ww,int hh,unsigned col,LutHandle l={}) {
+      return tiled?vd_gl_tile_rectangle(x,y,ww,hh,col,l):
+        vd_gl_scene_rectangle(x,y,ww,hh,col,l?l->bytes.data():nullptr,l);
+    };
+    bool ok=rect(1,1,40,40,91) &&
+      (tiled?vd_gl_tile_sprite(0x7fff1002,1,def,sizeof(def),2,2,9.5,10.5,29,25,0,0,0,0,w,h,{}):
+             vd_gl_scene_effect_clipped(sprite,9.5,10.5,29,25,0,0,nullptr,0,0,0,w,h)) &&
+      rect(14,15,20,20,0,lut) &&
+      (tiled?vd_gl_tile_pixels(glyph,sizeof(glyph),2,2,13,14,10,10,1,129,0,0,w,h):
+             vd_gl_scene_effect_clipped(glyphTexture,13,14,10,10,1,129,nullptr,0,0,0,w,h)) &&
+      (tiled?vd_gl_tile_pixels(external,sizeof(external),2,2,18,18,8,8,10,0,0,0,w,h):
+             vd_gl_scene_copy_scaled(copyTexture,18,18,8,8,0,0,w,h,0)) &&
+      (tiled?vd_gl_tile_sampled_effect(45,45,5,5,19,19,lut):
+             vd_gl_scene_sampled_effect(45,45,5,5,19,19,lut->bytes.data(),lut)) &&
+      (tiled?vd_gl_tile_copy(12,12,16,16,18,18,-1,true):
+             vd_gl_scene_copy_snapshot(12,12,16,16,18,18,-1)) &&
+      (tiled?vd_gl_tile_copy(16,16,16,17,18,18,-1,false):
+             vd_gl_scene_copy(16,16,16,17,18,18,-1)) &&
+      // Ordered SHCOPY propagates the original left source through the span.
+      vd_gl_scene_shcopy_spans(def,sizeof(def),2,2,20,18,10,10,false,0,0,w,h,-1,0) &&
+      (tiled?vd_gl_tile_sampled_effect(50,50,5,5,22,18,lut):
+             vd_gl_scene_sampled_effect(50,50,5,5,22,18,lut->bytes.data(),lut));
+    vd_gl_scene_end();
+    const auto after=vd_gl_performance();
+    if(tiled && (after.scene_draws-before.scene_draws!=1 ||
+                 after.tile_batches-before.tile_batches!=1 ||
+                 after.scratch_copies-before.scratch_copies!=0)) return false;
+    if(!ok || !vd_gl_scene_read_indices(out,w,h)) return false;
+    vd_gl_palette(palette);
+    if(!vd_gl_scene_present(256,256,0,0,256,256)) return false;
+    return !tiled || vd_gl_performance().present_draws-before.present_draws==1;
+  };
+  const bool ok=run(false,expected.data()) && run(true,actual.data()) && expected==actual;
+  vd_gl_set_tiled(was);
+  vd_gl_sprite_free(glyphTexture); vd_gl_sprite_free(copyTexture);
+  vd_gl_asset_invalidate(0x7fff1002,1);
+  return ok?0:3;
+}
+
 // Recreate the entire context, not just its framebuffer. A surviving
 // backend and its old views must not take over the surface in the new context.
 static int context_recreation(SDL_Window* window)
@@ -1837,6 +2109,10 @@ int main(int argc, char** argv)
     if (!result) { result=sampled_effect_commands(); if(result) std::cerr<<"sampled_effect_commands failed: "<<result<<"\n"; }
     if (!result) { result=capture_commands(); if(result) std::cerr<<"capture_commands failed: "<<result<<"\n"; }
     if (!result) { result=persistent_lut_commands(); if(result) std::cerr<<"persistent_lut_commands failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_sprite_parity(); if(result) std::cerr<<"tiled_sprite_parity failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_atlas_lru(); if(result) std::cerr<<"tiled_atlas_lru failed: "<<result<<"\n"; }
+    if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
+    if (!result) { result=universal_tile_frame(); if(result) std::cerr<<"universal_tile_frame failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
