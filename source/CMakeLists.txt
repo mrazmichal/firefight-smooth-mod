@@ -155,8 +155,10 @@ if(FF_BROWSER)
     -sASYNCIFY_STACK_SIZE=1MB)  # the call stack saved at each wait; the default is 4 KB
   foreach(game IN ITEMS firefight firefight-asyncify)
     set_target_properties(${game} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${FF_WEB_DIR}")
-    target_link_options(${game} PRIVATE "SHELL:--pre-js '${CMAKE_SOURCE_DIR}/web/pre.js'")
-    set_property(TARGET ${game} APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/web/pre.js")
+    target_link_options(${game} PRIVATE "SHELL:--pre-js '${CMAKE_SOURCE_DIR}/web/pre.js'"
+      "SHELL:--pre-js '${CMAKE_SOURCE_DIR}/web/audio.js'")
+    set_property(TARGET ${game} APPEND PROPERTY LINK_DEPENDS
+      "${CMAKE_SOURCE_DIR}/web/pre.js" "${CMAKE_SOURCE_DIR}/web/audio.js")
   endforeach()
 
   # The data package, shared by both games: firefight.data and its loader, firefight-data.js.
@@ -226,6 +228,7 @@ if(FF_BROWSER)
   list(JOIN FF_WEB_TRACKS ", " FF_WEB_TRACKS)
   configure_file("${CMAKE_SOURCE_DIR}/web/index.html" "${CMAKE_CURRENT_BINARY_DIR}/index.html" @ONLY)
   file(GENERATE OUTPUT "${FF_WEB_DIR}/index.html" INPUT "${CMAKE_CURRENT_BINARY_DIR}/index.html")
+  file(GENERATE OUTPUT "${FF_WEB_DIR}/audio-worklet.js" INPUT "${CMAKE_SOURCE_DIR}/web/audio-worklet.js")
   return()
 endif()
 

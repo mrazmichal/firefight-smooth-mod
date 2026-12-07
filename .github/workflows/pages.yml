@@ -30,6 +30,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Test browser audio output
+        run: node --test tests/web_audio_test.cjs
+
       - name: Prepare SDK directory
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
 
