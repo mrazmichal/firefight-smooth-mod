@@ -1,3 +1,4 @@
+#include <compat/browser.h>
 #include "1sp_hdrs.h"
 
 const unsigned short reserved_first=0xffff;
@@ -442,6 +443,7 @@ void Level::load (char *_filename, char *l2load)
     for (i=0; i<sprites_num; i++)
     {
       Level::progress(i*100/sprites_num);
+      browser_poll(); // long sprite loads must allow browser audio and input callbacks
       if ((sprite.is_loaded[i]==Levsprite::if_used)&&(!level_inled))
       {
         if(!Comm::production) MESSAGE("sprite %d (%s) not loaded (unused)",i,names[i]);
