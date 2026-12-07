@@ -2613,6 +2613,23 @@ void Myship::draw_cloak(Screen &screen)
 void Myship::draw_trailers(Screen &screen)
 {
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
+  if(Smooth::active() && Smooth::high_fps_enabled())
+  {
+    // These are stored historical ship poses, not interpolated rotations.
+    // Temporarily use the stationary world camera, not the current ship's
+    // motion residual, for the historical positions.
+    const int fx=screen.fine_x,fy=screen.fine_y,rx=screen.fine_refx,ry=screen.fine_refy;
+    const bool fine=screen.fine_on,exact=screen.fine_exact,lock=screen.ground_lock;
+    const auto x16=screen.fine_x16,y16=screen.fine_y16,gx=screen.ground_x16,gy=screen.ground_y16;
+    Smooth::world_particle_origin(screen,0);
+    screen.put(trailers[0].x,trailers[0].y,spr,trailers[0].phase,Spr::with_tsphard,(void*)&tsp);
+    screen.put(trailers[1].x,trailers[1].y,spr,trailers[1].phase,Spr::with_tspsoft,(void*)&tsp);
+    if(fine) {
+      if(exact) { screen.set_fine16(rx,ry,fx,fy,x16,y16); if(lock) screen.set_ground_lock(gx,gy); }
+      else screen.set_fine(rx,ry,fx,fy);
+    } else screen.clear_fine();
+    return;
+  }
   screen.put(trailers[0].x,trailers[0].y,spr,trailers[0].phase,Spr::with_tsphard,(void*)&tsp);
   screen.put(trailers[1].x,trailers[1].y,spr,trailers[1].phase,Spr::with_tspsoft,(void*)&tsp);
 }

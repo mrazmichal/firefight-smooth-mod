@@ -442,7 +442,7 @@ void MyBomb::draw_object(Screen& screen,int plane)
     {
       for (int i=0;i<size;i++)
       {
-        if (buffer[i].phase<get_phases_num())
+        if (buffer[i].phase>=0 && buffer[i].phase<get_phases_num())
         {
           screen.put(buffer[i].x,buffer[i].y,get_sprite(),buffer[i].phase);
         }
@@ -624,10 +624,13 @@ void Wave::run(void)
 void Wave::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  // Positions are world-space trail anchors, not the current rocket anchor.
+  if(Smooth::active() && Smooth::high_fps_enabled()) Smooth::world_particle_origin(screen,0);
   for(int i=0;i<MAX_WAVE;i++)
   {
-    if (table[i].phase<get_phases_num())
-    screen.put(table[i].x,table[i].y,get_sprite(),table[i].phase,Spr::with_tsphard,(void*)&tsp);
+    const int p=table[i].phase;
+    if (p>=0 && p<get_phases_num())
+      screen.put(table[i].x,table[i].y,get_sprite(),p,Spr::with_tsphard,(void*)&tsp);
   }
 }
 

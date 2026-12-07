@@ -173,6 +173,17 @@ void Fire::draw_object(Screen& screen,int plane)
   int oy=screen.oy;
   screen.origin(0,0);
 
+  // Fire's screen-relative anchors already include the simulation camera's
+  // movement. Subtract only the extra render-camera displacement. These
+  // explosions have no independent velocity; do not extrapolate their phases.
+  const bool exact=Smooth::active() && screen.type==Spr::hires &&
+    ff_render::ScopedRenderTarget::sceneOwns(screen.render_view());
+  if(exact) {
+    const int s=Smooth::pixels_per_unit();
+    const auto dx=ff_render::residual_fixed(-s*Smooth::parallax_delta(1.0,wx,0));
+    const auto dy=ff_render::residual_fixed(-s*Smooth::parallax_delta(1.0,wy,1));
+    screen.set_fine16(0,0,0,0,dx,dy);
+  }
   for (int i=0;i<50;i++)
   {
     if (explode[i].count>0)
@@ -180,6 +191,7 @@ void Fire::draw_object(Screen& screen,int plane)
       screen.put(explode[i].x,explode[i].y,Mysprites::expl_air,explode[i].count);
     }
   }
+  if(exact) screen.clear_fine();
   screen.origin(ox,oy);
 }
 
@@ -1152,7 +1164,9 @@ void Rain::draw_object(Screen& screen,int plane)
   }
   else
   {
-    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
+    screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,
+                             move,movesize,Smooth::weather_fraction(),
+                             Smooth::parallax_delta(1.0,wx,0),Smooth::parallax_delta(1.0,wy,1));
   }
   screen.origin(ox,oy);
 }
@@ -1406,7 +1420,9 @@ void Snow::draw_object(Screen& screen,int plane)
 
   screen.origin(0,0);
   //screen.print(5,185,"weather=%d,sty_time=%d,level=%d,tool=%d,all=%d",weather_level,stay_time,tool_level,weather_change*dottsize,tool_change*MAX_SNOWTOOL);
-  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,Smooth::weather_fraction);
+  screen.draw_weather_wide(color,dott,tsize,Mp::SX,Mp::SY,Video::wide_extra,
+                             move,movesize,Smooth::weather_fraction(),
+                             Smooth::parallax_delta(1.0,wx,0),Smooth::parallax_delta(1.0,wy,1));
   screen.origin(ox,oy);
 }
 
@@ -2106,10 +2122,20 @@ void AlienSmoke::run(void)
 void AlienSmoke::draw_object(Screen& screen,int plane)
 {
   (void)plane;
+  // The particles are already in world coordinates, not relative to the
+  // emitting ship. Predict their known one-unit rise per ordinary tick.
+  if(Smooth::active())
+  {
+    const int tick=KbdStat::time();
+    const double alpha=Smooth::weather_fraction();
+    const double rise=(alpha>0 && time+tick>20)?alpha:0;
+    Smooth::world_particle_origin(screen,-rise);
+  }
   for(int i=0;i<MAX_ALIENWAVE;i++)
   {
-    if (table[i].phase<get_phases_num())
-      screen.shape(table[i].x,table[i].y,get_sprite(),table[i].phase,Spr::with_tool,(void*)(&Tools::tool[Tools::ALIENSMOKE]));
+    const int p=table[i].phase;
+    if (p>=0 && p<get_phases_num())
+      screen.shape(table[i].x,table[i].y,get_sprite(),p,Spr::with_tool,(void*)(&Tools::tool[Tools::ALIENSMOKE]));
   }
 }
 

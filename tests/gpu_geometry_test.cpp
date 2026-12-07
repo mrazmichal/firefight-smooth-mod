@@ -428,6 +428,21 @@ int main()
   if(ff_render::weather_anchor(0,2,0.5,320)!=319 ||
      ff_render::weather_anchor(17,0,0.5,320)!=17 ||
      ff_render::weather_anchor(319,-2,0.5,320)!=0) return 147;
+  // Forward weather prediction starts at the authoritative tick and uses the
+  // next known velocity and a separate fractional camera residual.
+  if(ff_render::weather_predict_anchor(319,2,0,0,320)!=319 ||
+     ff_render::weather_predict_anchor(319,2,0.5,0,320)!=0 ||
+     ff_render::weather_predict_anchor(319,2,1,1,320)!=0 ||
+     ff_render::weather_predict_anchor(0,0,0.75,0.25,320)!=319.75 ||
+     ff_render::weather_predict_anchor(10,3,-1,0,320)!=10 ||
+     ff_render::weather_predict_anchor(10,3,2,0,320)!=13) return 147;
+  // At the next tick the camera and particle have advanced authoritatively.
+  // A changed snow velocity must not rewind the previous prediction.
+  for(int current : {0,319}) for(int velocity : {-2,0,2}) for(int camera : {-1,0,1}) {
+    const int next=((current+velocity-camera)%320+320)%320;
+    if(ff_render::weather_predict_anchor(current,velocity,1,camera,320)!=
+       ff_render::weather_predict_anchor(next,-velocity,0,0,320)) return 147;
+  }
   // Donor boundary cases: more than one period and fraction clamping.
   if(ff_render::weather_anchor(1,642,0,320)!=319 ||
      ff_render::weather_anchor(10,3,-1,320)!=7 ||

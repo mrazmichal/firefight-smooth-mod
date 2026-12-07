@@ -224,7 +224,7 @@ int is_screen_space(Visible *v)
 {
   // Drawn at screen coordinates, not at the camera; the ones with a parallax shift themselves.
   return dynamic_cast<Background*>(v)||dynamic_cast<Fog*>(v)||dynamic_cast<Cloud*>(v)||
-         dynamic_cast<Rain*>(v)||dynamic_cast<Snow*>(v)||dynamic_cast<Night*>(v)||
+         dynamic_cast<Fire*>(v)||dynamic_cast<Rain*>(v)||dynamic_cast<Snow*>(v)||dynamic_cast<Night*>(v)||
          dynamic_cast<DispInfo*>(v)||dynamic_cast<Countdown*>(v);
 }
 
@@ -464,9 +464,9 @@ void Smooth::begin_frame(int after_step)
 
 double Smooth::weather_fraction(void)
 {
-  // Weather's legacy fraction interpolates old/current weather state. Do not
-  // feed it a prediction fraction (would rewind on each tick).
-  return 1.0;
+  // The weather emitter predicts from the current state using the next known
+  // velocity; it no longer interpolates backwards to the previous tick.
+  return frame_active?(blend?alpha:0.0):-1.0;
 }
 
 void Smooth::end_frame(void)
@@ -634,6 +634,20 @@ bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
       return true;
     });
   return true;
+}
+
+void Smooth::world_particle_origin(Screen& screen,double dy)
+{
+  if(!frame_active) return;
+  const int s=scale();
+  const long long fy16=static_cast<long long>(dy*65536.0);
+  const int fx=screen_pixels(0,cam.x,0)+s*sim_cam_x;
+  const int fy=screen_pixels(fy16,cam.y,0)+s*sim_cam_y;
+  screen.set_fine_object(screen.ox,screen.oy,fx,fy,0,0,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      x=0; y=fy16; cx=cam.x; cy=cam.y;
+      return true;
+    });
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)
