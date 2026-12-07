@@ -582,6 +582,7 @@ class SceneCommandBackend final : public Backend {
   SurfaceView logical_,drawable_;
   GpuBackend& gpu_;
   ff_gpu::RenderViewport viewport_;
+  bool allowPresentationScaling_;
   void validate(const SurfaceView& view) const {
     logical_.validate(); drawable_.validate(); view.validate();
     if(!view.aliases(logical_)||!logical_.storage->gpuOwned()||
@@ -590,8 +591,9 @@ class SceneCommandBackend final : public Backend {
   }
 public:
   SceneCommandBackend(SurfaceView logical,SurfaceView drawable,GpuBackend& gpu,
-                       ff_gpu::RenderViewport viewport)
-      :logical_(std::move(logical)),drawable_(std::move(drawable)),gpu_(gpu),viewport_(viewport) {
+                       ff_gpu::RenderViewport viewport,bool allowPresentationScaling=false)
+      :logical_(std::move(logical)),drawable_(std::move(drawable)),gpu_(gpu),viewport_(viewport),
+       allowPresentationScaling_(allowPresentationScaling) {
     validate(logical_);
     if(logical_.aliases(drawable_)||logical_.rect.x||logical_.rect.y||
        logical_.rect.w!=logical_.storage->bounds().w||
@@ -639,7 +641,8 @@ public:
   void presentView(const SurfaceView& view,const unsigned* palette,int w,int h,Rect dst) override {
     validate(view);
     if(view.rect.x||view.rect.y||view.rect.w!=logical_.rect.w||
-       view.rect.h!=logical_.rect.h||dst.w!=drawable_.rect.w||dst.h!=drawable_.rect.h)
+       view.rect.h!=logical_.rect.h||
+       (!allowPresentationScaling_&&(dst.w!=drawable_.rect.w||dst.h!=drawable_.rect.h)))
       throw std::logic_error("scene presentation requires full root without scaling");
     gpu_.presentView(drawable_,palette,w,h,dst);
   }

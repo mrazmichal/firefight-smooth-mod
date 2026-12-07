@@ -79,6 +79,13 @@ static ff_render::SurfaceView scene_root;
 static std::unique_ptr<ff_render::SceneCommandBackend> scene_backend;
 static bool gpu_scene=false;
 static bool scene_indexed() { return gpu_scene; }
+// Experimental: render at the original hires art grid, then upscale once.
+// Keep this independent of Screen::k, which expands legacy coordinates.
+static bool scene_low_resolution()
+{
+  static const bool enabled=Cmd_line::get_int("render_low",1)==1;
+  return enabled;
+}
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
 static char          window_title[256];
@@ -330,10 +337,13 @@ static bool refresh_scene_target(int picture_w,int picture_h)
   output_size(&dw,&dh);
   if(dw<=0||dh<=0) return false;
   layout(picture_w,picture_h,dw,dh,&dst,&sharp);
+  const bool low=scene_low_resolution();
+  const int rw=low?screen_sx*2:dst.w, rh=low?screen_sy*2:dst.h;
   ff_gpu::RenderViewport viewport{};
-  if(!ff_gpu::viewport_from_world(dw,dh,dst.x,dst.y,dst.w,dst.h,
-                                  screen_sx,screen_sy,viewport)) return false;
-  if(scene_root.storage && scene_root.rect.w==dst.w && scene_root.rect.h==dst.h)
+  // The internal viewport is independent of the window in low-res mode.
+  if(!ff_gpu::viewport_from_world(low?rw:dw,low?rh:dh,low?0:dst.x,low?0:dst.y,
+                                  rw,rh,screen_sx,screen_sy,viewport)) return false;
+  if(scene_root.storage && scene_root.rect.w==rw && scene_root.rect.h==rh)
     return true;
   // Preserve the logical token and its views; retire the drawable generation
   // before allocating the replacement. No seed/readback on resize.
@@ -345,7 +355,7 @@ static bool refresh_scene_target(int picture_w,int picture_h)
   indexed_backend->end();
   scene_root=ff_render::SurfaceView();
   scene_root=ff_render::SurfaceView(std::make_shared<ff_render::SurfaceStorage>(
-    dst.w,dst.h,dst.w,ff_render::Role::gpu));
+    rw,rh,rw,ff_render::Role::gpu));
   indexed_backend->begin(scene_root,0);
   if(retired.storage && (retired.storage->valid() ||
        retired.generation==retired.storage->generation() || vd_gl_scene_generation()==generation ||
@@ -353,7 +363,8 @@ static bool refresh_scene_target(int picture_w,int picture_h)
     throw std::logic_error("scene resize failed generation or transfer contract");
   indexed_root.storage->gpuWritten();
   scene_backend=std::make_unique<ff_render::SceneCommandBackend>(
-    indexed_root,scene_root,*indexed_backend,viewport);
+    indexed_root,scene_root,*indexed_backend,viewport,low);
+  SYSINFO("scene GPU render target %dx%d (low resolution %d)",rw,rh,int(low));
   indexed_binding=std::make_unique<ff_render::ScopedRenderTarget>(
     indexed_root,scene_root,*scene_backend);
   return true;
@@ -650,7 +661,7 @@ void    VD_sdl::present (void)
     layout(width,height,out_w,out_h,&dst,&sharp);
     // A resize between screen acquisition and presentation is deferred to
     // the next acquisition; never scale or destroy the completed scene frame.
-    if(scene_root.storage &&
+    if(scene_root.storage && !scene_low_resolution() &&
        (dst.w!=scene_root.rect.w||dst.h!=scene_root.rect.h)) {
       Video::t_present+=(double)(SDL_GetPerformanceCounter()-pc1)/SDL_GetPerformanceFrequency();
       browser_next_frame();

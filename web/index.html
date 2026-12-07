@@ -116,7 +116,7 @@ function argumentsFromUrl() {
   for (const [key, value] of options) {
     if (pageOptions.includes(key))
       continue;
-    if (key === 'smooth' || key === 'prediction_correction') {
+    if (key === 'smooth' || key === 'prediction_correction' || key === 'render_low' || key === 'widescreen') {
       if (value !== '') args.push(key + '=' + value);
       continue;
     }
