@@ -450,12 +450,11 @@ void Game::main_loop(void)
       if(profiling) vd_gl_profile_begin();
 #endif
       int stepped=0;
-      // Preserve the Eem handshake and checksum on each consumed tick. Bound
-      // catch-up per draw, but never deliberately discard a queued tick here.
-      for (int n=0;n<4;++n)
+      // Every consumed simulation tick must have its own render before the
+      // next tick. Leave any further queued ticks for subsequent frames;
+      // when no tick is ready, render a presentation-only predicted frame.
+      if (KbdStat::poll_step((unsigned)last_sync(),true)==1)
       {
-        if (KbdStat::poll_step((unsigned)last_sync(),true)!=1)
-          break;
         double step_t0=Smooth::now();
         simulation_step();
         const double elapsed=Smooth::now()-step_t0;
@@ -505,9 +504,10 @@ void Game::main_loop(void)
 void Game::simulation_step(void)
 {
   run_service();
-  // Keep the legacy checksum before activation and the post-service pause/menu gate.
-  // Preserve DISPLAYING context for legacy builders. Their order relative to View::run is
-  // changed in this experiment and must be checked with timed replays and activation traces.
+  // Display-layer builders advance once per simulation tick, never on a
+  // presentation-only frame. Keep the legacy checksum before activation,
+  // the post-service pause/menu gate, and DISPLAYING context for builders.
+  // The original per-plane draw interleaving is not reproduced here.
   if (!paused&&(NoNet::is_network_mode()||!Menu::in_use()))
   {
     work_mode=DISPLAYING;
