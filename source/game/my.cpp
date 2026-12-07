@@ -1162,9 +1162,14 @@ void Myship::update_position(void)
   // Mods: smooth scrolling. The same camera with the fractions (the drawing only)
   long long half_sx=(long long)(world->get_sx()>>1)<<16;
   long long half_sy=(long long)(world->get_sy()>>1)<<16;
+  // Read only: the integer climb and its counters are still authoritative.
+  const int climb_direction=mode==STARTING?1:mode==LANDING?-1:0;
+  const int climb_remainder=climb_direction>0?counted_kstat_up:
+                            climb_direction<0?counted_kstat_down:0;
   Smooth::set_camera(id,((long long)wx<<16)+fractx-half_sx+scrcatch->dx,
                         ((long long)wy<<16)+fracty-half_sy+scrcatch->dy,
-                        get_fine_x(),get_fine_y());
+                        get_fine_x(),get_fine_y(),height,climb_remainder,
+                        kstat_per_pixel,KbdStat::time(),climb_direction);
 }
 
 void Myship::landing_service(void)
@@ -2685,6 +2690,7 @@ void Myship::draw_hud(Screen& screen,bool upper)
 
 void Myship::draw_shadow(Screen& screen,int plane)
 {
+  const bool ground=Smooth::ship_shadow(screen,this,get_down_x(),get_down_y());
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
   int display_cloak=(cloak>=Mp::METRONQUALITY*5||(2*cloak/Mp::METRONQUALITY)%2);
   if (cloak>0)
@@ -2705,6 +2711,10 @@ void Myship::draw_shadow(Screen& screen,int plane)
   {
     screen.shape(get_down_x(),get_down_y()+Mp::SHADOWDIST,spr,get_phase(),Spr::with_tool,(void*)&Tools::tool[Tools::SHADOW]);
   }
+  // The lower-plane ship draws its shadow inline before its own body.
+  // Restore the airborne transform for that body and all attachments.
+  if(ground)
+    Smooth::view_object(screen,this,plane,-world->get_x(),-world->get_y());
 }
 
 void Myship::add_cmsg(Cmsg* message,int _id)

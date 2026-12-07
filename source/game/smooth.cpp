@@ -48,12 +48,14 @@ struct Step
   int camera_set[IDS];
   Spot ship[IDS];       // the ship where it set the camera (Myship::update_position)
   int ship_set[IDS];
+  ff_prediction::Altitude altitude[IDS]; // separate from ground-plane motion
   Entry table[TABLE_SIZE];
 };
 
 Step steps[2];          // the last two steps, by frame parity
 Spot live_camera[IDS];
 Spot live_ship[IDS];
+ff_prediction::Altitude live_altitude[IDS];
 int live_camera_frame[IDS];
 
 double next_frame=0;   // software fallback's absolute deadline
@@ -71,6 +73,7 @@ Spot cam={0,0};         // the same, 16.16
 int sim_cam_x=0,sim_cam_y=0;  // the simulation's camera (World::get_x), which View::run draws at
 Visible *ship_v=NULL;   // the followed ship, drawn at ship_fine (with the camera's blend)
 Spot ship_fine={0,0};
+Spot ship_ground={0,0};
 
 // Frame-owned transforms, prepared once before any draw call.
 struct VisualEntry { Visible *v; int px,py; };
@@ -107,6 +110,7 @@ void clear_step(Step &s)
   {
     s.camera_set[i]=s.ship_set[i]=0;
     s.camera_motion[i]=s.ship_motion[i]=Motion{};
+    s.altitude[i]=ff_prediction::Altitude{};
   }
   for (int i=0;i<TABLE_SIZE;i++)
     s.table[i].v=NULL;
@@ -273,7 +277,8 @@ void Smooth::mission_start(void)
   restart_visual();
 }
 
-void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy)
+void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long sy,
+                        int height,int climb_remainder,int climb_period,int climb_ticks,int climb_direction)
 {
   if (smooth_mode==OFF||id<0||id>=IDS)
     return;
@@ -281,6 +286,8 @@ void Smooth::set_camera(int id,long long fx,long long fy,long long sx,long long 
   live_camera[id].y=fy;
   live_ship[id].x=sx;
   live_ship[id].y=sy;
+  live_altitude[id]=ff_prediction::altitude(height,Mp::PIXELSBETWEENPLANES,
+      climb_remainder,climb_period,climb_ticks,climb_direction);
   live_camera_frame[id]=KbdStat::local_frame();
 }
 
@@ -318,6 +325,12 @@ void Smooth::tick_done(bool motion)
       {
         c=live_camera[ID];
         s.ship[ID]=live_ship[ID];
+        // Predict ground-plane movement independently of the quantised height.
+        // Add the authoritative altitude to recover ground Y; subtract the
+        // continuous, bounded visual altitude at presentation time.
+        s.altitude[ID]=live_altitude[ID];
+        c.y+=s.altitude[ID].ground_offset;
+        s.ship[ID].y+=s.altitude[ID].ground_offset;
         s.ship_set[ID]=1;
       }
     }
@@ -423,6 +436,13 @@ void Smooth::begin_frame(int after_step)
     }
     if (has_ship)
     {
+      // The climb speed is known from the original accumulator, not inferred
+      // from alternating integer steps. Apply exactly the same height to the
+      // ship and camera, and never overshoot the top or bottom.
+      const long long h=ff_prediction::sample_altitude(n.altitude[id],blend?alpha:0);
+      c.y-=h;
+      ship_ground=sh;
+      sh.y-=h;
       Myship *ship=NoNet::get_ship(id);
       ship_v=ship?(Visible*)ship:NULL;
       ship_fine=sh;
@@ -454,6 +474,7 @@ void Smooth::end_frame(void)
   frame_active=0;
   ship_v=nullptr;
   ship_fine={0,0};
+  ship_ground={0,0};
   cam={0,0};
   blend=0;
   alpha=1;
@@ -462,15 +483,45 @@ void Smooth::end_frame(void)
 
 // The shift (in pixels) that puts what v draws at its whole-unit position (ax, ay) where the
 // position model wants it (screen_pixels); View::run's origin is the simulation's camera.
+// All player ships use the same height/ground decomposition when a matching
+// tick snapshot exists. The followed ship shares the camera's prepared result.
+static bool ship_positions(Visible *v,Spot& airborne,Spot& ground)
+{
+  if(v==ship_v && v)
+  {
+    airborne=ship_fine;
+    ground=ship_ground;
+    return true;
+  }
+  Myship* ship=dynamic_cast<Myship*>(v);
+  if(!ship) return false;
+  const int id=ship->get_id();
+  const Step& n=steps[cur_step];
+  if(id<0||id>=IDS||!n.ship_set[id]||NoNet::get_ship(id)!=ship) return false;
+  const auto& altitude=n.altitude[id];
+  const Spot raw=n.ship[id];
+  // A teleport or other authoritative move after update_position invalidates
+  // this snapshot. Leave the existing generic visual path in charge.
+  if(raw.x!=ship->get_fine_x() ||
+     raw.y-altitude.ground_offset!=ship->get_fine_y() ||
+     altitude.ground_offset!=static_cast<long long>(ship->get_down_y()-ship->get_y())*ONE)
+    return false;
+  ground=blend?predict(raw,n.ship_motion[id]):raw;
+  airborne=ground;
+  airborne.y-=ff_prediction::sample_altitude(altitude,blend?alpha:0);
+  return true;
+}
+
 static void resolve_object_position(Visible *v,long long &x,long long &y,int &standing)
 {
   x=v->get_fine_x();
   y=v->get_fine_y();
   standing=0;
-  if (v==ship_v)
+  Spot airborne,ground;
+  if (ship_positions(v,airborne,ground))
   {
-    x=ship_fine.x;
-    y=ship_fine.y;
+    x=airborne.x;
+    y=airborne.y;
   }
   else
   {
@@ -566,6 +617,23 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
     [&](long long& x,long long& y,long long& cx,long long& cy) {
       return visual_position(v,x,y,cx,cy);
     });
+}
+
+bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
+{
+  if(!frame_active) return false;
+  Spot airborne,ground;
+  if(!ship_positions(v,airborne,ground)) return false;
+  const int s=scale();
+  const int fx=screen_pixels(ground.x,cam.x,0)-s*(ax-sim_cam_x);
+  const int fy=screen_pixels(ground.y,cam.y,0)-s*(ay-sim_cam_y);
+  const int refx=-sim_cam_x,refy=-sim_cam_y;
+  screen.set_fine_object(refx,refy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& x,long long& y,long long& cx,long long& cy) {
+      x=ground.x; y=ground.y; cx=cam.x; cy=cam.y;
+      return true;
+    });
+  return true;
 }
 
 void Smooth::fine_at(Screen& screen,Visible *v,int ax,int ay)

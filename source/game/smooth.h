@@ -36,7 +36,8 @@ class Smooth
 
    // The simulation side (writes only Smooth's own state)
    // Myship: the camera and the ship where it set it, 16.16 units
-   static void set_camera(int id,long long fx,long long fy,long long sx,long long sy);
+   static void set_camera(int id,long long fx,long long fy,long long sx,long long sy,
+                          int height,int climb_remainder,int climb_period,int climb_ticks,int climb_direction);
    static void tick_done(bool motion);            // after each simulation step of Game::main_loop
 
    // Game::main_loop
@@ -59,6 +60,8 @@ class Smooth
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
    // shows where v does (the radar on plane 9); clear_fine ends it. No-op when inactive.
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
+    // Temporarily use the ship's predicted ground anchor instead of its airborne anchor.
+    static bool ship_shadow(Screen& screen,Visible *v,int ax,int ay);
    // Read-only frame position and camera, in signed 16.16 before rounding.
    // Inactive or screen-space objects leave all output arguments unchanged.
    static bool visual_position(Visible *v,long long &x,long long &y,
