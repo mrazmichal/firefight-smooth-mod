@@ -157,8 +157,17 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     if(c.definition.empty()) FAILURE("invalid render definition extent");
     if(doit==UPshape) c.color=*reinterpret_cast<const unsigned char*>(uses);
     if(doit==UPtool || doit==UPshtool || doit==UPtr70 || doit==UPtr30) {
-      auto lut=reinterpret_cast<const unsigned char*>(uses);
-      c.lut.assign(lut,lut+((doit==UPtr70 || doit==UPtr30)?65536:256));
+      const bool large=doit==UPtr70 || doit==UPtr30;
+      const bool gpu=ff_render::ScopedRenderTarget::gpuOwns(scr.render_view());
+      if(large) {
+        const auto& table=*reinterpret_cast<const Tsp*>(uses);
+        if(gpu) c.lutResource=table.render_lut();
+        else c.lut.assign(table.data(),table.data()+65536);
+      } else {
+        const auto& table=*reinterpret_cast<const Tool*>(uses);
+        if(gpu) c.lutResource=table.render_lut();
+        else c.lut.assign(table.data(),table.data()+256);
+      }
     }
     ff_render::executeScreenCommand(c);
     return;
@@ -166,6 +175,10 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
   rle.scr_adr=doit==UPcoll ?const_cast<unsigned char*>(scr.cpu_read()) :scr.cpu_write();
   if(doit==UPshcopy && shadow_source)
     uses=reinterpret_cast<intptr_t>(shadow_source->cpu_read());
+  else if(doit==UPtool || doit==UPshtool)
+    uses=reinterpret_cast<intptr_t>(reinterpret_cast<const Tool*>(uses)->data());
+  else if(doit==UPtr70 || doit==UPtr30)
+    uses=reinterpret_cast<intptr_t>(reinterpret_cast<const Tsp*>(uses)->data());
   if(k>1)
   {
     if(doit==UPcoll)
@@ -309,7 +322,7 @@ void Screen::plot_sampled(Tool &tool,int x,int y)
   const int sy=Video::upside_down?py+block-1:py;
   ff_render::Command c(ff_render::Operation::sampledEffect,render_view());
   c.area={px,py,block,block}; c.sourceArea={px,sy,1,1};
-  c.lut.assign(tool.conv,tool.conv+256);
+  c.lutResource=tool.render_lut();
   ff_render::executeScreenCommand(c);
 }
 
@@ -416,7 +429,9 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
   DBG_CHECK((x>=0)&&(y>=0)&&((x+w)<=real_sx)&&((y+h)<=real_sy));
 
   ff_render::Command c(ff_render::Operation::effect,render_view());
-  c.area={x,y,w,h}; c.lut.assign(t.conv,t.conv+256);
+  c.area={x,y,w,h};
+  if(ff_render::ScopedRenderTarget::gpuOwns(render_view())) c.lutResource=t.render_lut();
+  else c.lut.assign(t.data(),t.data()+256);
   ff_render::executeScreenCommand(c);
 }
 

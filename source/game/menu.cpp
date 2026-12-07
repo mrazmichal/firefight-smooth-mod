@@ -43,6 +43,9 @@ static char *port_label(const char *area,char *label)
 
 void Menu::init(char *_descript,char *_titles_in,char *_titles_out)
 {
+  box_tool.set_lut_id(121);
+  letter_in_tool.set_lut_id(122);
+  letter_out_tool.set_lut_id(123);
   DBG_CHECK(!initialized);
   recurse_cursor=-1;
   flushing=0;

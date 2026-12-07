@@ -11,6 +11,13 @@ Text Tools::text;
 void Tools::init(char *file)
 {
   initialized=1;
+  // Fixed semantic ranges; dynamic weather tables use automatic IDs.
+  for(int i=0;i<_LAST;++i) tool[i].set_lut_id(1+i);
+  for(int i=0;i<max_smoketools;++i) {
+    smokeblack_tool[i].set_lut_id(65+i);
+    smokewhite_tool[i].set_lut_id(73+i);
+  }
+  for(int i=0;i<max_radartools;++i) radar_tool[i].set_lut_id(81+i);
   text.load(file);
   int r1=0,g1=0,b1=0,r2=0,g2=0,b2=0;
   for (int i=0;i<_LAST;i++)

@@ -28,7 +28,7 @@ static inline int end_of_def (unsigned char *p)
 // row lengths.
 extern "C" int _pconv (unsigned char *def, Tool &t)
 {
-  unsigned char *conv=(unsigned char*)t.conv;
+  const unsigned char *conv=t.data();
   int size=0;
   unsigned char *p=def;
   do

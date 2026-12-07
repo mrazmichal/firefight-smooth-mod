@@ -1048,19 +1048,19 @@ void Rain::make_tool(void)
     int t=(Video::palette[i].rval()+Video::palette[i].gval()+Video::palette[i].bval())/3;
     if (t<25)
     {
-      tool[0]->conv[i]=(char)white;
+      tool[0]->set_entry(i,(unsigned char)white);
     }
     else
     {
-      tool[0]->conv[i]=(char)black;
+      tool[0]->set_entry(i,(unsigned char)black);
     }
     if (t<18)
     {
-      tool[1]->conv[i]=(char)black;
+      tool[1]->set_entry(i,(unsigned char)black);
     }
     else
     {
-      tool[1]->conv[i]=(char)white;
+      tool[1]->set_entry(i,(unsigned char)white);
     }
   }
   tool[0]->brightness(200);
