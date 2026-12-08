@@ -311,6 +311,8 @@ class GpuBackend final : public Backend {
   // Legacy flags: hires=0x100; horizontal mirror is baked into the
   // definition, while bit 1 reverses row traversal at draw time.
   void sprite(const Command& c) {
+    if(c.borrowedDefinition && (!vd_gl_rgb_enabled() || c.mode==4 || !c.definition.empty()))
+      throw std::logic_error("invalid borrowed RGB sprite payload");
     const auto& d=c.destination;
     const auto a=c.area;
     if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 ||

@@ -186,6 +186,8 @@ class CpuBackend final: public Backend {
 public:
   explicit CpuBackend(SpriteExecutor sprite=nullptr):sprite_(sprite) {}
   void execute(const Command& c) override {
+    if(c.borrowedDefinition || c.packedGlyph)
+      throw std::logic_error("RGB immediate payload on CPU backend");
     c.destination.validate(); c.source.validate();
     const auto& d=c.destination; const auto& s=c.source;
     if(c.op==Operation::sprite) {
