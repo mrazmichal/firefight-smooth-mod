@@ -132,6 +132,8 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();
     c.phase=p; c.artworkType=scr.type; c.definitionMirror=m&1;
+    if(vd_gl_profile_detail_active() && vd_gl_rgb_enabled() && doit!=UPshcopy)
+      vd_gl_profile_asset_name(c.asset+uint64_t(p)*6+uint64_t(m&1),s.name,p,m&1);
     if(typed_shadow) {
       const auto& dst=scr.render_view();
       const auto& src=shadow_source->render_view();

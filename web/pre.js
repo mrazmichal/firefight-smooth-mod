@@ -104,8 +104,8 @@ if (Module.canvas) {
 // or a blocking query result. Frame and per-batch queries use separate modes.
 (function () {
   const mode = new URLSearchParams(location.search).get('profile');
-  if (mode !== '1' && mode !== 'tiles' && mode !== 'split') return;
-  const limit = 8192, maxPending = 512;
+  if (mode !== '1' && mode !== 'tiles' && mode !== 'split' && mode !== 'detail') return;
+  const limit = mode === 'detail' ? 2048 : 8192, maxPending = 512;
   let gl = null, ext = null, pending = [], active = null, frame = null;
   let previous = null, samples = [], serial = 0, dropped = 0, paused = false;
   let lastStart = 0, lastUi = 0;
@@ -181,7 +181,7 @@ if (Module.canvas) {
       const recent=samples.slice(-120).filter(s=>s.intervalMs!==null);
       const mean=key=>recent.length?recent.reduce((a,s)=>a+(s[key]||0),0)/recent.length:0;
       const gpu=recent.filter(s=>s.gpuValid&&s.gpuExpected>0&&s.gpuExpected===s.gpuResolved);
-      const key=mode==='1'?'gpuFrameMs':'gpuTileDrawMs';
+      const key=mode==='1'||mode==='detail'?'gpuFrameMs':'gpuTileDrawMs';
       const gpuMean=gpu.length?gpu.reduce((a,s)=>a+(mode==='split'?
         (s.gpuSceneMs||0)+(s.gpuPresentMs||0):(s[key]||0)),0)/gpu.length:null;
       label.textContent=paused?'Profile paused':('Profile '+samples.length+' | '+mean('intervalMs').toFixed(2)+' ms frame | CPU '+mean('cpuWorkMs').toFixed(2)+' ms | GPU '+(gpuMean===null?'n/a':gpuMean.toFixed(2)+' ms'));
@@ -198,7 +198,7 @@ if (Module.canvas) {
     const a=document.createElement('a'); a.href=url; a.download='firefight-profile-'+mode+'.json'; a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  const api={begin,finish,render:()=>{if(mode==='1')beginQuery('gpuFrameMs');},
+  const api={begin,finish,detail:mode==='detail',render:()=>{if(mode==='1'||mode==='detail')beginQuery('gpuFrameMs');},
     tileBegin:kind=>{
       if(mode==='tiles' && kind<2)beginQuery(kind===0?'gpuSnapshotMs':'gpuTileDrawMs');
       if(mode==='split' && kind>=2)beginQuery(kind===2?'gpuSceneMs':'gpuPresentMs');

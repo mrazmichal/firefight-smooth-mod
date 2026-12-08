@@ -1,4 +1,6 @@
 #include "headers.h"
+#include "1sp_gl.h"
+#include <typeinfo>
 
 //KLASA VIEW
 int View::max_used=0;
@@ -44,13 +46,26 @@ void View::run(Screen& screen,int plane)
   DBG_CHECK(initialized);
   int rx=-world->get_x(),ry=-world->get_y();
   screen.origin(rx,ry);
+  const bool detail=vd_gl_profile_detail_active();
+  // Keep the original three loops, including ordering and screen transforms.
+  // Time each invocation only in the explicitly intrusive detail mode.
+  auto draw=[&](Visible* v,int priority,bool shadow) {
+    const double t0=detail?vd_gl_profile_cpu_begin():0;
+    Smooth::view_object(screen,v,plane,rx,ry);
+    if(shadow) Smooth::ground_origin(screen,v);
+    const double t1=detail?vd_gl_profile_cpu_begin():0;
+    if(shadow) ((Shadow*)v)->draw_shadow(screen,plane);
+    else v->draw_object(screen,plane);
+    if(detail) {
+      const double t2=vd_gl_profile_cpu_begin();
+      vd_gl_profile_object(typeid(*v).name(),priority,shadow,t1-t0,t2-t1);
+    }
+  };
   int i,j;
   j=begin[plane][View::BEFORESHD];
   while (j!=NIL)
   {
-    Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
-    Smooth::ground_origin(screen,space[j].ptr);
-    ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
+    draw(space[j].ptr,View::BEFORESHD,true);
     j=space[j].next;
   }
   for (i=1;i<View::AFTERSHD;i++)
@@ -58,17 +73,14 @@ void View::run(Screen& screen,int plane)
     j=begin[plane][i];
     while (j!=NIL)
     {
-      Smooth::view_object(screen,space[j].ptr,plane,rx,ry);
-      space[j].ptr->draw_object(screen,plane);
+      draw(space[j].ptr,i,false);
       j=space[j].next;
     }
   }
   j=begin[plane][View::AFTERSHD];
   while (j!=NIL)
   {
-    Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
-    Smooth::ground_origin(screen,space[j].ptr);
-    ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
+    draw(space[j].ptr,View::AFTERSHD,true);
     j=space[j].next;
   }
   screen.clear_fine();  // mods: smooth scrolling

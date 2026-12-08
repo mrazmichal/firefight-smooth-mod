@@ -7,6 +7,9 @@
 #include "headers.h"
 #include <SDL.h>
 #include <typeinfo>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 int Smooth::smooth_mode=Smooth::OFF;
 int Smooth::frame_active=0;
@@ -648,7 +651,11 @@ void Smooth::view_object(Screen& screen,Visible *v,int plane,int refx,int refy)
   // shift is relative to the same simulation camera and object anchor.
   screen.set_fine_object(refx,refy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
     [&](long long& x,long long& y,long long& cx,long long& cy) {
-      return visual_position(v,x,y,cx,cy);
+      // Already checked above, and set_fine_object invokes this synchronously.
+      int standing;
+      resolve_object_position(v,x,y,standing);
+      cx=cam.x; cy=cam.y;
+      return true;
     });
 }
 
@@ -881,4 +888,14 @@ const char *Smooth::fps_timing(void)
 double Smooth::now(void)
 {
   return now_seconds();
+}
+
+// Diagnostic clock only. Keep the simulation/prediction timebase untouched.
+double Smooth::timing_now(void)
+{
+#ifdef __EMSCRIPTEN__
+  return emscripten_get_now()/1000.0;
+#else
+  return now_seconds();
+#endif
 }

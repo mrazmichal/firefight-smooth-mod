@@ -47,6 +47,7 @@ class Smooth
    static void fps_note_tick(void);   // mods: fps, a simulation step ran
    static int  fps_poll_key(void);    // 1 when the counter should toggle (` key)
    static double now(void);
+  static double timing_now(void);
    static int  fps_steps(void);
    static void fps_step(double seconds);        // one simulation step took this long
    static void fps_frame(double draw_seconds);  // one frame drawn: draw_seconds in display_service

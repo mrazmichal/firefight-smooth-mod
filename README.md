@@ -101,6 +101,14 @@ RLE-size cache hits/misses. `profile=split` separately times RGB flush and final
 presentation GPU command ranges (not the whole-frame query; late atlas uploads
 outside a flush are excluded). Use the same display and demo for comparisons.
 Timing scopes are diagnostic only; nested CPU scopes are not additive.
+Use `profile=detail` for the deliberately intrusive diagnostic run: per-frame
+object-class/priority/shadow call counts and transform/draw timings, and submitted
+sprite variants by asset ID/name/phase/mirror with candidate rectangle area and
+source coverage. Coverage is measured once per decoded atlas asset; estimated
+covered destination area uses the whole source density, not the clipped mask.
+Asset counts are logical submissions, not expanded multi-pass instances, and
+may include commands later discarded by a full clear. The detail ring retains
+2048 frames. Compare performance using `profile=1`, not detail mode.
 
 Opt in with `?renderer=rgb` in the browser or `FF_RENDERER=rgb` on desktop. The default indexed renderer is unchanged.
 
