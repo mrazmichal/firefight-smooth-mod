@@ -8,6 +8,7 @@
 #include <SDL.h>
 #include <1ba.h>
 #include <1rg.h>
+#include <algorithm>
 
 //----- komunikaty -----------------------------------------------------------
 

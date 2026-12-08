@@ -5,10 +5,13 @@ struct RgbInstance {
   TileCommand cmd;
   float p[4], extra[4];
 };
+static_assert(sizeof(RgbInstance)==24*sizeof(int) && sizeof(float)==sizeof(int),
+              "packed RGB instance vertex layout");
 std::vector<RgbInstance> rgb_instances;
 GLuint rgb_program=0,rgb_present_program=0,rgb_vao=0,rgb_buffer=0,rgb_palette_texture=0;
 std::array<unsigned char,256*10*4> rgb_palette_bytes{};
 int rgb_active_palette=0;
+GLint rgb_view_loc=-1,rgb_active_palette_loc=-1,rgb_gamma_loc=-1,rgb_sharp_loc=-1;
 bool rgb_palette_dirty=true;
 std::array<float,64> rgb_gamma_curve=[] {
   std::array<float,64> c{}; for(int i=0;i<64;++i) c[i]=i*4/255.0f; return c;
@@ -118,6 +121,10 @@ bool rgb_init(){
   tile_texture(rgb_palette_texture,GL_RGBA8,256,10,GL_RGBA,GL_UNSIGNED_BYTE,rgb_palette_bytes.data());
   rgb_palette_dirty=false;
   gl.ActiveTexture(GL_TEXTURE0);
+  rgb_view_loc=gl.GetUniformLocation(rgb_program,"view");
+  rgb_active_palette_loc=gl.GetUniformLocation(rgb_program,"activePalette");
+  rgb_gamma_loc=gl.GetUniformLocation(rgb_present_program,"gammaCurve[0]");
+  rgb_sharp_loc=gl.GetUniformLocation(rgb_present_program,"sharp");
   gl.UseProgram(rgb_program);
   gl.Uniform1i(gl.GetUniformLocation(rgb_program,"artwork"),0);
   gl.Uniform1i(gl.GetUniformLocation(rgb_program,"colors"),1);
@@ -179,8 +186,8 @@ void rgb_flush(){
   gl.Disable(GL_SCISSOR_TEST);
   gl.Enable(GL_BLEND);gl.BlendEquation(GL_FUNC_ADD);
   gl.UseProgram(rgb_program);
-  gl.Uniform2f(gl.GetUniformLocation(rgb_program,"view"),float(scene_w),float(scene_h));
-  gl.Uniform1i(gl.GetUniformLocation(rgb_program,"activePalette"),rgb_active_palette);
+  gl.Uniform2f(rgb_view_loc,float(scene_w),float(scene_h));
+  gl.Uniform1i(rgb_active_palette_loc,rgb_active_palette);
   gl.ActiveTexture(GL_TEXTURE1);gl.BindTexture(GL_TEXTURE_2D,rgb_palette_texture);
   if(rgb_palette_dirty){
     gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,256,10,GL_RGBA,GL_UNSIGNED_BYTE,rgb_palette_bytes.data());
@@ -223,10 +230,10 @@ int rgb_present(int out_w,int out_h,int x,int y,int w,int h){
   gl.Viewport(0,0,out_w,out_h);gl.ClearColor(0,0,0,1);gl.Clear(GL_COLOR_BUFFER_BIT);
   gl.Viewport(x,out_h-y-h,w,h);gl.UseProgram(rgb_present_program);gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE0);gl.BindTexture(GL_TEXTURE_2D,scene_image);
-  gl.Uniform4fv(gl.GetUniformLocation(rgb_present_program,"gammaCurve[0]"),16,rgb_gamma_curve.data());
+  gl.Uniform4fv(rgb_gamma_loc,16,rgb_gamma_curve.data());
   const double scale=std::min(double(w)/scene_w,double(h)/scene_h);
   const int sharp=scale>1?int(std::ceil(scale)):1;
-  gl.Uniform1i(gl.GetUniformLocation(rgb_present_program,"sharp"),sharp);
+  gl.Uniform1i(rgb_sharp_loc,sharp);
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);++performance.present_draws;
   gl.BindTexture(GL_TEXTURE_2D,image);gl.UseProgram(program);
   return scene_gl_commands_queued();
