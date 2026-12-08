@@ -1,7 +1,7 @@
 // Ordered indexed tile compositor. Included by 1sp_gl.cpp.
 // GL 3.3 / ES 3.0 only; no compute, image stores or framebuffer feedback.
 namespace {
-constexpr int tile_size=16, tile_data_width=1024, tile_batch_limit=65536;
+constexpr int tile_size=8, tile_data_width=1024, tile_batch_limit=65536;
 constexpr size_t tile_ref_limit=1024*1024;
 constexpr int tile_sampled_depth=16, tile_sampled_mode=9;
 struct TileCommand {
@@ -106,7 +106,7 @@ const char* tile_fragment =
   "  for(int k=count-1;k>=0;--k) {\n"
   "    int current=chain[k]; ivec4 f=field(current,3);\n"
   "    ivec2 p=field(current,2).xy, c=p*65536+ivec2(32768);\n"
-  "    uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
+  "    uvec2 h=texelFetch(headers,p>>3,0).rg;\n"
   "    int first=int(h.x), last=first+int(h.y), lower=f.w;\n"
   // Skip the prefix that the parent already replaced. Lists are sorted by ID.
   "    while(first<last) { int mid=first+(last-first)/2; if(instanceAt(mid)<=lower) first=mid+1; else last=mid; }\n"
@@ -128,7 +128,7 @@ const char* tile_fragment =
   "uint colorBefore(ivec2 p,int limit) {\n"
   "  ivec4 saved[16]; ivec4 state[16];\n"
   "  int depth=0;\n"
-  "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
+  "  uvec2 h=texelFetch(headers,p>>3,0).rg;\n"
   "  int cursor=int(h.x), last=cursor+int(h.y);\n"
   "  uint d=previousColor(p);\n"
   "  for(;;) {\n"
@@ -148,7 +148,7 @@ const char* tile_fragment =
   "        state[depth]=ivec4(limit,int(d),f.x,f.x==9?f.y:f.z);\n"
   "        ++depth;\n"
   "        p=source; limit=f.x==9?id:f.w;\n"
-  "        h=texelFetch(headers,p>>4,0).rg;\n"
+  "        h=texelFetch(headers,p>>3,0).rg;\n"
   "        cursor=int(h.x); last=cursor+int(h.y); d=previousColor(p);\n"
   "        continue;\n"
   "      }\n"
@@ -164,7 +164,7 @@ const char* tile_fragment =
   "}\n"
   "void main() {\n"
   "  ivec2 c=center16(view), p=c>>16;\n"
-  "  uvec2 h=texelFetch(headers,p>>4,0).rg;\n"
+  "  uvec2 h=texelFetch(headers,p>>3,0).rg;\n"
   "  int first=int(h.x), last=first+int(h.y);\n"
   "  uint d=0u; bool hit=false;\n"
   // Walk each tile exactly once, in original draw order. Only the first
