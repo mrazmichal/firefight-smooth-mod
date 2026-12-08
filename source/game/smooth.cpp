@@ -636,6 +636,26 @@ bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
   return true;
 }
 
+void Smooth::historical_pose_origin(Screen& screen,int ax,int ay,
+    long long x,long long y,long long next_x,long long next_y)
+{
+  if(!frame_active) return;
+  // Unlike the live ship, a delayed pose has a known next sample. Interpolate
+  // forward by the same frame fraction; do not blend across teleports/wraps.
+  if(blend && continuous(Spot{x,y},Spot{next_x,next_y},MAX_CAMERA_STEP)) {
+    x+=static_cast<long long>((next_x-x)*alpha);
+    y+=static_cast<long long>((next_y-y)*alpha);
+  }
+  const int s=scale();
+  const int fx=screen_pixels(x,cam.x,0)-s*(ax-sim_cam_x);
+  const int fy=screen_pixels(y,cam.y,0)-s*(ay-sim_cam_y);
+  screen.set_fine_object(screen.ox,screen.oy,fx,fy,ax,ay,sim_cam_x,sim_cam_y,scale,
+    [&](long long& px,long long& py,long long& cx,long long& cy) {
+      px=x; py=y; cx=cam.x; cy=cam.y;
+      return true;
+    });
+}
+
 void Smooth::world_particle_origin(Screen& screen,double dy)
 {
   if(!frame_active) return;

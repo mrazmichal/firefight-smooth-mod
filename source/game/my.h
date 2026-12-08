@@ -278,6 +278,9 @@ public Sound
    Weapon *weapon;
    AlienSmoke *smoke;
    TrailData trailers[3];
+   // Visual-only fractional history; legacy trail anchors/phase stay intact.
+   struct TrailFine { long long x,y; };
+   TrailFine trailer_fine[3];
    int cloak;
    int shield;
    int cloak_warn_played;

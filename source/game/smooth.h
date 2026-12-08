@@ -56,6 +56,10 @@ class Smooth
    // The drawing
    static int  active(void) {return frame_active;}
    static void world_particle_origin(Screen& screen,double dy); // world-space emitter, no ship motion
+    // Draw a delayed historical pose at a fractional world position, using
+    // the same camera and pixel rounding as other world sprites.
+    static void historical_pose_origin(Screen& screen,int ax,int ay,
+        long long x,long long y,long long next_x,long long next_y);
    static double weather_fraction(void); // forward prediction fraction, -1 outside a smooth frame
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
