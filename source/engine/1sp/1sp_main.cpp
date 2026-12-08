@@ -97,7 +97,10 @@ size_t Sprite::rgb_definition_size(int type,const unsigned char* def,int ph,int 
   static Entry cache[4096];
   const uint64_t id=data->render_id+uint64_t(ph)*6+uint64_t(mirror);
   Entry& e=cache[(id^(id>>12))&4095];
-  if(e.id==id && e.revision==data->revision && e.def==def && e.type==type) return e.size;
+  if(e.id==id && e.revision==data->revision && e.def==def && e.type==type) {
+    if(vd_gl_profile_enabled()) vd_gl_profile_rle_size(true,0);
+    return e.size;
+  }
   const auto extent=definition_extent(type,def);
   size_t n=0,valid=0;
   while(n+2<=extent) {
@@ -108,6 +111,7 @@ size_t Sprite::rgb_definition_size(int type,const unsigned char* def,int ph,int 
     n+=len;
   }
   e={id,data->revision,def,valid,type};
+  if(vd_gl_profile_enabled()) vd_gl_profile_rle_size(false,n);
   return valid;
 }
 

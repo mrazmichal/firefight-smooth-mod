@@ -175,6 +175,8 @@ EM_JS(int, vd_gl_url_glcheck_enabled, (), {
 struct ProfileFrame {
   bool active=false;
   double sim=0,prepare=0,display=0,lists=0,upload=0,snapshot=0,submit=0;
+  double cpuPhases[static_cast<int>(VdGlCpuPhase::count)]{};
+  uint64_t rgbInstances=0,rgbInstanceBytes=0,rgbCoveredPixels=0,rleHits=0,rleMisses=0,rleScanBytes=0;
   unsigned maxTile=0,atlasResets=0,lutResets=0,modes[7]={};
   unsigned sampled=0,sampledDepthFlushes=0,copyDepthFlushes=0;
   unsigned tileCapacityFlushes=0,copyFallbacks=0,tileExternalCopies=0;
@@ -184,7 +186,11 @@ struct ProfileFrame {
 ProfileFrame profile_frame;
 bool profile_enabled=false;
 double profile_clock() {
+#ifdef __EMSCRIPTEN__
+  return emscripten_get_now();
+#else
   return double(SDL_GetPerformanceCounter())*1000.0/SDL_GetPerformanceFrequency();
+#endif
 }
 void profile_tile_begin(int kind) {
 #ifdef __EMSCRIPTEN__
@@ -470,6 +476,18 @@ int fail (const char *what)
 } // namespace
 
 bool vd_gl_profile_enabled() { return profile_enabled; }
+double vd_gl_profile_cpu_begin() {
+  return profile_frame.active?profile_clock():-1;
+}
+void vd_gl_profile_cpu_end(VdGlCpuPhase phase,double start) {
+  if(profile_frame.active && start>=0)
+    profile_frame.cpuPhases[static_cast<int>(phase)]+=profile_clock()-start;
+}
+void vd_gl_profile_rle_size(bool hit,size_t bytes) {
+  if(!profile_frame.active) return;
+  if(hit) ++profile_frame.rleHits;
+  else { ++profile_frame.rleMisses; profile_frame.rleScanBytes+=bytes; }
+}
 void vd_gl_profile_begin() {
 #ifdef __EMSCRIPTEN__
   if(!profile_enabled) return;
@@ -497,14 +515,17 @@ void vd_gl_profile_finish() {
   profile_frame.active=false;
   const auto& p=profile_frame;
   const auto& b=p.before;
-  char json[2048];
+  char json[4096];
   snprintf(json,sizeof(json),
     "{\"simMs\":%.4f,\"prepareMs\":%.4f,\"displayMs\":%.4f,\"listMs\":%.4f,\"uploadMs\":%.4f,"
     "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,\"atlasPageEvictions\":%llu,\"atlasEvictionFlushes\":%llu,\"atlasLateUploads\":%llu,"
     "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"copyDepthFlushes\":%u,\"tileCapacityFlushes\":%u,\"copyFallbacks\":%u,\"tileExternalCopies\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
     "\"draws\":%llu,\"presentDraws\":%llu,\"twoDrawCalls\":%s,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
     "\"spriteUploads\":%llu,\"spriteBytes\":%llu,\"lutUploads\":%llu,\"lutBytes\":%llu,"
-    "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s}",
+    "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s,"
+    "\"acquireMs\":%.5f,\"paletteMs\":%.5f,\"gatherMs\":%.5f,\"terrainMs\":%.5f,\"objectsMs\":%.5f,\"hudMs\":%.5f,"
+    "\"rgbFlushMs\":%.5f,\"rgbPresentMs\":%.5f,\"rgbInstances\":%llu,\"rgbInstanceBytes\":%llu,\"rgbCoveredPixels\":%llu,"
+    "\"rleSizeHits\":%llu,\"rleSizeMisses\":%llu,\"rleScanBytes\":%llu,\"renderer\":\"%s\"}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
     (unsigned long long)(performance.atlas_page_evictions-b.atlas_page_evictions),
     (unsigned long long)(performance.atlas_eviction_flushes-b.atlas_eviction_flushes),
@@ -518,7 +539,10 @@ void vd_gl_profile_finish() {
     (unsigned long long)(performance.tile_data_bytes-b.tile_data_bytes),(unsigned long long)(performance.sprite_uploads-b.sprite_uploads),
     (unsigned long long)(performance.sprite_bytes-b.sprite_bytes),(unsigned long long)(performance.lut_uploads-b.lut_uploads),
     (unsigned long long)(performance.lut_uploaded_bytes-b.lut_uploaded_bytes),(unsigned long long)(performance.scratch_copies-b.scratch_copies),
-    (unsigned long long)(performance.scratch_bytes-b.scratch_bytes),scene_w,scene_h,vd_gl_tiled_enabled()?"true":"false");
+    (unsigned long long)(performance.scratch_bytes-b.scratch_bytes),scene_w,scene_h,vd_gl_tiled_enabled()?"true":"false",
+    p.cpuPhases[0],p.cpuPhases[1],p.cpuPhases[2],p.cpuPhases[3],p.cpuPhases[4],p.cpuPhases[5],p.cpuPhases[6],p.cpuPhases[7],
+    (unsigned long long)p.rgbInstances,(unsigned long long)p.rgbInstanceBytes,(unsigned long long)p.rgbCoveredPixels,
+    (unsigned long long)p.rleHits,(unsigned long long)p.rleMisses,(unsigned long long)p.rleScanBytes,rgb_enabled?"rgb":"indexed");
   profile_js_finish(json);
 #endif
 }

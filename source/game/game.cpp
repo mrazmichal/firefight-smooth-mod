@@ -857,6 +857,7 @@ void Game::display_service(Screen& screen)
   int display_nine=world_visible&&!fade_in_use;
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   world->display(screen,display_nine);
+  VdGlCpuScope profile(VdGlCpuPhase::hud);
   if (display_nine)
   {
     Debuginfo::draw(screen);
