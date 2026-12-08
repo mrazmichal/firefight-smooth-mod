@@ -110,6 +110,7 @@ struct Tool: public Heap_object
 private:
   mutable unsigned char conv [256]{};
   ff_render::LutState lut_state;
+  ff_render::RgbEffect effect_{};
   // Lazy legacy representation, tied to the palette at effect creation.
   mutable std::shared_ptr<LegacyEffectPalette> pending_palette;
   int legacy_power=0;
@@ -120,9 +121,9 @@ private:
 public:
   const unsigned char* data() const { ensure_table(); return conv; }
   unsigned char operator[] (int c) const { return data()[c]; }
-  void set_entry(int c,unsigned char value) { ensure_table(); lut_state.changed(); conv[c]=value; }
+  void set_entry(int c,unsigned char value) { ensure_table(); lut_state.changed(); effect_={}; conv[c]=value; }
   void set_lut_id(std::uint64_t id) { lut_state.identify(id); }
-  ff_render::RgbEffect rgb_effect() const { return lut_state.effect(); }
+  ff_render::RgbEffect rgb_effect() const { return effect_; }
   ff_render::LutHandle render_lut() const { return lut_state.view(data(),sizeof(conv)); }
 
   //----- metody

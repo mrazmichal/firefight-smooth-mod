@@ -45,22 +45,23 @@ int Color::distance (Color &c)
 struct LegacyEffectPalette {
   Color colors[256];
   int first=Video::min_color,last=Video::max_color;
-  std::vector<unsigned short> cache;
+  // Zero is a cache miss; the normal game palette starts at index 10.
+  std::vector<unsigned char> cache;
   bool matches() {
     if(first!=Video::min_color||last!=Video::max_color) return false;
     for(int i=0;i<256;++i) if(colors[i]!=Video::palette[i]) return false;
     return true;
   }
   int closest(Color c) {
-    if(cache.empty()) cache.resize(64*64*64,256);
+    if(cache.empty()) cache.resize(64*64*64,0);
     auto& entry=cache[c.rval()+64*c.gval()+4096*c.bval()];
-    if(entry!=256) return entry;
+    if(entry!=0) return entry;
     int best=0,dist=99999;
     for(int i=first;i<last;++i) {
       int d=c.distance(colors[i]);
       if(d<dist) { best=i; dist=d; if(!d) break; }
     }
-    entry=static_cast<unsigned short>(best);
+    entry=static_cast<unsigned char>(best);
     return best;
   }
 };
@@ -81,7 +82,7 @@ void Tool::configure(ff_render::RgbEffect effect,int power,Color from,Color to)
 {
   pending_palette.reset();
   lut_state.changed();
-  lut_state.describe(effect);
+  effect_=effect;
   legacy_power=power;
   legacy_from=from;
   legacy_to=to;
@@ -122,7 +123,7 @@ void Tool::build_table(LegacyEffectPalette* snapshot) const
   Color* palette=snapshot?snapshot->colors:Video::palette;
   auto closest=[&](Color c){return snapshot?snapshot->closest(c):Video::closest(c);};
   using K=ff_render::RgbEffectKind;
-  const auto kind=lut_state.effect().kind;
+  const auto kind=effect_.kind;
   const int power=legacy_power;
   Color from=legacy_from,to=legacy_to;
   if(kind==K::brightness) {
@@ -156,6 +157,7 @@ void Tool::negative (int power)
 {
   pending_palette.reset();
   lut_state.changed();
+  effect_={};
   int i;
   power=(power*256)/100;
   for (i=0; i<256; i++)

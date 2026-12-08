@@ -163,7 +163,7 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       if(large) {
         const auto& table=*reinterpret_cast<const Tsp*>(uses);
         if(gpu && vd_gl_rgb_enabled())
-          c.rgbEffect={ff_render::RgbEffectKind::transparency,doit==UPtr30?0.34f:0.66f};
+          c.rgbEffect={ff_render::RgbEffectKind::transparency,doit==UPtr70?0.34f:0.66f};
         else if(gpu) c.lutResource=table.render_lut();
         else c.lut.assign(table.data(),table.data()+65536);
       } else {

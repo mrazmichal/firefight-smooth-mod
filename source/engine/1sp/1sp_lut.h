@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace ff_render {
-// Semantic description retained alongside the legacy index table.
+// Backend-neutral true-color effect parameters; no indexed table required.
 enum class RgbEffectKind { unknown, brightness, tint, gradient, transparency };
 struct RgbEffect {
   RgbEffectKind kind=RgbEffectKind::unknown;
@@ -32,22 +32,19 @@ inline std::uint64_t lut_token() {
 class LutState {
   mutable std::uint64_t id_=0;
   mutable LutHandle published_;
-  RgbEffect rgb_;
 public:
   LutState()=default;
   // Copying a Tool copies its bytes, not its identity or published version.
-  LutState(const LutState& other):rgb_(other.rgb_) {}
+  LutState(const LutState&) {}
   LutState& operator=(const LutState& other) {
-    if(this!=&other) { changed(); rgb_=other.rgb_; }
+    if(this!=&other) changed();
     return *this;
   }
   void identify(std::uint64_t id) {
     if(!id || id>0xffffffffu) throw std::logic_error("invalid fixed LUT ID");
     if(id_!=id) { id_=id; published_.reset(); }
   }
-  void changed() { published_.reset(); rgb_={}; }
-  void describe(RgbEffect effect) { published_.reset(); rgb_=effect; }
-  RgbEffect effect() const { return rgb_; }
+  void changed() { published_.reset(); }
   LutHandle view(const std::uint8_t* p,std::size_t n) const {
     if(!p || (n!=256 && n!=65536)) throw std::logic_error("invalid LUT size");
     if(!published_) {
