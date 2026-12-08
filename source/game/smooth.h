@@ -58,6 +58,9 @@ class Smooth
    static void world_particle_origin(Screen& screen,double dy); // world-space emitter, no ship motion
     // Draw a delayed historical pose at a fractional world position, using
     // the same camera and pixel rounding as other world sprites.
+    // Exact world-space particle anchor; velocity is in 16.16 units per tick.
+    static void world_pose_origin(Screen& screen,int ax,int ay,long long x,long long y);
+    static void predicted_pose_origin(Screen& screen,int ax,int ay,long long x,long long y,long long vx,long long vy);
     static void historical_pose_origin(Screen& screen,int ax,int ay,
         long long x,long long y,long long next_x,long long next_y);
    static double weather_fraction(void); // forward prediction fraction, -1 outside a smooth frame

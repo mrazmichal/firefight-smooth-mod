@@ -264,12 +264,14 @@ void Plask::run(void)
 void Plask::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  for (int i=0;i<8;i++)
-  {
-    if (body[i].time>0)
-    {
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
-    }
+  const bool smooth=Smooth::active() && Smooth::high_fps_enabled();
+  for(int i=0;i<8;++i) {
+    const auto& p=body[i];
+    if(p.time<=0) continue;
+    const int ax=p.x>>8,ay=p.y>>8;
+    if(smooth) Smooth::predicted_pose_origin(screen,ax,ay,
+      256LL*p.x,256LL*p.y,256LL*p.vx,256LL*p.vy);
+    screen.plot_sampled(Tools::tool[Tools::LIGHT16],ax,ay);
   }
 }
 
@@ -333,10 +335,14 @@ void AlienChgun::run(void)
 void AlienChgun::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  for (int i=0;i<MAX_ALIENCHGUNBODY;i++)
-  {
-    if (body[i].time>0)
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
+  const bool smooth=Smooth::active() && Smooth::high_fps_enabled();
+  for(int i=0;i<MAX_ALIENCHGUNBODY;++i) {
+    const auto& p=body[i];
+    if(p.time<=0) continue;
+    const int ax=p.x>>8,ay=p.y>>8;
+    if(smooth) Smooth::predicted_pose_origin(screen,ax,ay,
+      256LL*p.x,256LL*p.y,256LL*p.vx,256LL*p.vy);
+    screen.plot_sampled(Tools::tool[Tools::LIGHT16],ax,ay);
   }
 }
 //MORPH

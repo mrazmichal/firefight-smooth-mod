@@ -646,6 +646,22 @@ void Smooth::historical_pose_origin(Screen& screen,int ax,int ay,
     x+=static_cast<long long>((next_x-x)*alpha);
     y+=static_cast<long long>((next_y-y)*alpha);
   }
+  world_pose_origin(screen,ax,ay,x,y);
+}
+
+void Smooth::predicted_pose_origin(Screen& screen,int ax,int ay,long long x,long long y,long long vx,long long vy)
+{
+  if(!frame_active) return;
+  if(blend) {
+    x+=std::llround(vx*alpha);
+    y+=std::llround(vy*alpha);
+  }
+  world_pose_origin(screen,ax,ay,x,y);
+}
+
+void Smooth::world_pose_origin(Screen& screen,int ax,int ay,long long x,long long y)
+{
+  if(!frame_active) return;
   const int s=scale();
   const int fx=screen_pixels(x,cam.x,0)-s*(ax-sim_cam_x);
   const int fy=screen_pixels(y,cam.y,0)-s*(ay-sim_cam_y);

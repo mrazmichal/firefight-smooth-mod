@@ -440,6 +440,8 @@ void MyBomb::draw_object(Screen& screen,int plane)
   {
     if (plane==get_plane()+3)
     {
+      if(Smooth::active() && Smooth::high_fps_enabled())
+        Smooth::world_particle_origin(screen,0);
       for (int i=0;i<size;i++)
       {
         if (buffer[i].phase>=0 && buffer[i].phase<get_phases_num())
@@ -484,6 +486,7 @@ Visible(Mysprites::fireball,View::MYWEAP)
   update_speed();
   x1=x2=x;
   y1=y2=y;
+  trail_x16=get_fine_x(); trail_y16=get_fine_y();
   index=RAND%MAX_LASEROFFSET;
   sstop=time=0;
   life_time=Op::MYLASERLIFETIME;
@@ -507,6 +510,7 @@ void Laser::run(void)
   x1=x;
   y2=y1;
   y1=y;
+  trail_x16=get_fine_x(); trail_y16=get_fine_y();
   go();
   if (move_table[index]<0)
   {
@@ -538,6 +542,22 @@ void Laser::draw_object(Screen& screen,int plane)
   screen.put(x,y,get_sprite(),0);
   screen.put(x,y,get_sprite(),1,Spr::with_tspsoft,(void*)&tsp);
   screen.put(x,y,get_sprite(),2,Spr::with_tsphard,(void*)&tsp);
+
+  long long hx,hy,cx,cy;
+  if(Smooth::high_fps_enabled() && Smooth::visual_position(this,hx,hy,cx,cy)) {
+    const double a=std::max(0.0,Smooth::weather_fraction());
+    const long long tx=trail_x16+std::llround((get_fine_x()-trail_x16)*a);
+    const long long ty=trail_y16+std::llround((get_fine_y()-trail_y16)*a);
+    for(int i=1;i<=2;++i) {
+      const int ax=x+((x1-x)/3)*i,ay=y+((y1-y)/3)*i;
+      Smooth::world_pose_origin(screen,ax,ay,hx+(tx-hx)*i/3,hy+(ty-hy)*i/3);
+      if(i==1) {
+        screen.put(ax,ay,get_sprite(),0,Spr::with_tspsoft,(void*)&tsp);
+        screen.put(ax,ay,get_sprite(),1,Spr::with_tsphard,(void*)&tsp);
+      } else screen.put(ax,ay,get_sprite(),0,Spr::with_tsphard,(void*)&tsp);
+    }
+    return;
+  }
 
   screen.put(x+(x1-x)/3,y+(y1-y)/3,get_sprite(),0,Spr::with_tspsoft,(void*)&tsp);
   screen.put(x+(x1-x)/3,y+(y1-y)/3,get_sprite(),1,Spr::with_tsphard,(void*)&tsp);
@@ -747,12 +767,14 @@ void ChGun::run(void)
 void ChGun::draw_object(Screen& screen,int plane)
 {
   (void)plane;
-  for (int i=0;i<MAX_CHGUNDOTT;i++)
-  {
-    if (body[i].time>0)
-    {
-      screen.plot_sampled(Tools::tool[Tools::LIGHT16],body[i].x>>8,body[i].y>>8);
-    }
+  const bool smooth=Smooth::active() && Smooth::high_fps_enabled();
+  for(int i=0;i<MAX_CHGUNDOTT;++i) {
+    const auto& p=body[i];
+    if(p.time<=0) continue;
+    const int ax=p.x>>8,ay=p.y>>8;
+    if(smooth) Smooth::predicted_pose_origin(screen,ax,ay,
+      256LL*p.x,256LL*p.y,256LL*p.vx,256LL*p.vy);
+    screen.plot_sampled(Tools::tool[Tools::LIGHT16],ax,ay);
   }
 }
 //KLASA SHOOTGUN

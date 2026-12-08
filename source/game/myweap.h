@@ -145,6 +145,7 @@ public Visible
    int sstop;
    int type;
    int x1,x2,y1,y2;
+   long long trail_x16=0,trail_y16=0;
    int life_time;
    int index;
    static int  move_table[MAX_LASEROFFSET];
