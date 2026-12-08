@@ -1176,7 +1176,9 @@ int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
   gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, scene_image);
   ++performance.present_draws;
+  profile_tile_begin(2);
   gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  profile_tile_end();
   gl.BindTexture(GL_TEXTURE_2D, image);
   gl.UseProgram(program);
   return scene_gl_commands_queued();

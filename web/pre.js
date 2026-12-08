@@ -164,7 +164,7 @@ if (Module.canvas) {
     previous = null; lastStart = now;
     if (paused) { frame = null; return; }
     frame = {id:++serial, startMs:now, intervalMs:null, gpuValid:true,
-      gpuExpected:0, gpuResolved:0, gpuFrameMs:null, gpuTileDrawMs:null, gpuSnapshotMs:null};
+      gpuExpected:0, gpuResolved:0, gpuFrameMs:null, gpuTileDrawMs:null, gpuSnapshotMs:null, gpuPresentMs:null};
   }
   function finish(data) {
     endQuery();
@@ -197,7 +197,7 @@ if (Module.canvas) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const api={begin,finish,render:()=>{if(mode==='1')beginQuery('gpuFrameMs');},
-    tileBegin:kind=>{if(mode==='tiles')beginQuery(kind===0?'gpuSnapshotMs':'gpuTileDrawMs');},
+    tileBegin:kind=>{if(mode==='tiles')beginQuery(kind===0?'gpuSnapshotMs':kind===2?'gpuPresentMs':'gpuTileDrawMs');},
     tileEnd:()=>{if(mode==='tiles')endQuery();},data,download,
     pause:()=>{paused=true;},resume:()=>{paused=false;},
     reset:()=>{samples=[];previous=null;dropped=0;},abandon};
