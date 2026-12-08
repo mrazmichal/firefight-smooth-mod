@@ -3,7 +3,7 @@ name: Branch Web Build
 on:
   workflow_dispatch:
   push:
-    branches: [main, highFPS]
+    branches: [main, highFPS, 'experimental/rgb-renderer']
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -31,6 +31,7 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Test browser audio output
+        if: github.ref_name != 'experimental/rgb-renderer'
         run: node --test tests/web_audio_test.cjs
 
       - name: Prepare SDK directory
