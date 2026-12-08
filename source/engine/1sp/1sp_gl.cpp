@@ -11,6 +11,7 @@
 #include <string>
 #include "1sp_gpu_effects.h"
 #include "1sp_gpu_geometry.h"
+#include "1sp_gpu_sparse.h"
 #include <vector>
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -145,7 +146,7 @@ bool scene_glcheck_enabled=true;
 bool scene_gl_error_pending=false;
 // The experimental compositor is implemented after the immediate GL helpers.
 void tile_flush();
-bool rgb_enabled=false;
+bool rgb_enabled=false, rgb_sparse_enabled=true;
 void rgb_clear(unsigned color);
 int rgb_present(int out_w,int out_h,int x,int y,int w,int h);
 int rgb_read_indices(unsigned char* out,int w,int h);
@@ -166,6 +167,9 @@ EM_JS(int, vd_gl_url_rgb_enabled, (), {
   // Palette loading also calls this before video initialization in headless Node.
   return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
 });
+EM_JS(int, vd_gl_url_rgb_sparse_enabled, (), {
+  return typeof location === 'undefined' || new URLSearchParams(location.search).get('rgb_sparse') !== '0' ? 1 : 0;
+});
 EM_JS(int, vd_gl_url_tiled_enabled, (), {
   return new URLSearchParams(location.search).get('tiled') === '0' ? 0 : 1;
 });
@@ -180,6 +184,7 @@ struct ProfileFrame {
   double sim=0,prepare=0,display=0,lists=0,upload=0,snapshot=0,submit=0;
   double cpuPhases[static_cast<int>(VdGlCpuPhase::count)]{};
   uint64_t rgbInstances=0,rgbInstanceBytes=0,rgbCoveredPixels=0,rleHits=0,rleMisses=0,rleScanBytes=0;
+  uint64_t rgbSparseSavedPixels=0,rgbSparseCropped=0,rgbSparseSplit=0,rgbSparseEmpty=0,rgbSparseFractional=0;
   unsigned maxTile=0,atlasResets=0,lutResets=0,modes[7]={};
   unsigned sampled=0,sampledDepthFlushes=0,copyDepthFlushes=0;
   unsigned tileCapacityFlushes=0,copyFallbacks=0,tileExternalCopies=0;
@@ -599,7 +604,8 @@ void vd_gl_profile_finish() {
     "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s,"
     "\"acquireMs\":%.5f,\"paletteMs\":%.5f,\"gatherMs\":%.5f,\"terrainMs\":%.5f,\"objectsMs\":%.5f,\"hudMs\":%.5f,"
     "\"rgbFlushMs\":%.5f,\"rgbPresentMs\":%.5f,\"rgbInstances\":%llu,\"rgbInstanceBytes\":%llu,\"rgbCoveredPixels\":%llu,"
-    "\"rleSizeHits\":%llu,\"rleSizeMisses\":%llu,\"rleScanBytes\":%llu,\"renderer\":\"%s\"}",
+    "\"rleSizeHits\":%llu,\"rleSizeMisses\":%llu,\"rleScanBytes\":%llu,\"renderer\":\"%s\","
+    "\"rgbSparseEnabled\":%s,\"rgbSparseSavedPixels\":%llu,\"rgbSparseCropped\":%llu,\"rgbSparseSplit\":%llu,\"rgbSparseEmpty\":%llu,\"rgbSparseFractionalFallbacks\":%llu}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
     (unsigned long long)(performance.atlas_page_evictions-b.atlas_page_evictions),
     (unsigned long long)(performance.atlas_eviction_flushes-b.atlas_eviction_flushes),
@@ -616,7 +622,9 @@ void vd_gl_profile_finish() {
     (unsigned long long)(performance.scratch_bytes-b.scratch_bytes),scene_w,scene_h,vd_gl_tiled_enabled()?"true":"false",
     p.cpuPhases[0],p.cpuPhases[1],p.cpuPhases[2],p.cpuPhases[3],p.cpuPhases[4],p.cpuPhases[5],p.cpuPhases[6],p.cpuPhases[7],
     (unsigned long long)p.rgbInstances,(unsigned long long)p.rgbInstanceBytes,(unsigned long long)p.rgbCoveredPixels,
-    (unsigned long long)p.rleHits,(unsigned long long)p.rleMisses,(unsigned long long)p.rleScanBytes,rgb_enabled?"rgb":"indexed");
+    (unsigned long long)p.rleHits,(unsigned long long)p.rleMisses,(unsigned long long)p.rleScanBytes,rgb_enabled?"rgb":"indexed",
+    rgb_sparse_enabled?"true":"false",(unsigned long long)p.rgbSparseSavedPixels,(unsigned long long)p.rgbSparseCropped,
+    (unsigned long long)p.rgbSparseSplit,(unsigned long long)p.rgbSparseEmpty,(unsigned long long)p.rgbSparseFractional);
   if(profile_detail_enabled) {
     std::string full(json);
     if(!full.empty() && full.back()=='}') {
@@ -676,13 +684,16 @@ int vd_gl_init (SDL_Window *window, const char **error)
   if(ok) {
 #ifdef __EMSCRIPTEN__
     rgb_enabled=vd_gl_rgb_requested();
+    rgb_sparse_enabled=vd_gl_url_rgb_sparse_enabled()!=0;
     vd_gl_set_tiled(rgb_enabled || vd_gl_url_tiled_enabled()!=0);
     const int profiling=profile_js_enabled();
     profile_enabled=profiling!=0;
     profile_detail_enabled=profiling==2;
 #else
     const char* tiled=SDL_getenv("FF_TILED");
+    const char* sparse=SDL_getenv("FF_RGB_SPARSE");
     rgb_enabled=vd_gl_rgb_requested();
+    rgb_sparse_enabled=!sparse || strcmp(sparse,"0")!=0;
     vd_gl_set_tiled(rgb_enabled || !tiled || strcmp(tiled,"0")!=0);
 #endif
   }

@@ -101,6 +101,15 @@ RLE-size cache hits/misses. `profile=split` separately times RGB flush and final
 presentation GPU command ranges (not the whole-frame query; late atlas uploads
 outside a flush are excluded). Use the same display and demo for comparisons.
 Timing scopes are diagnostic only; nested CPU scopes are not additive.
+RGB sparse geometry is enabled by default; compare with `rgb_sparse=0` (web)
+or `FF_RGB_SPARSE=0` (native). Coverage bounds and up to eight disjoint bands are
+computed from the decoded RLE mask when atlas assets are loaded. Only raster
+bounds change; original sampling geometry and effects remain unchanged.
+Non-integral fixed-point texel steps and raw copies/glyphs retain the old path.
+Split only when the clipped area savings justify the extra instances.
+`rgbSparseSavedPixels` counts logical rectangle area removed before blend-pass
+expansion (including submissions later discarded by a clear); the existing
+`rgbCoveredPixels` counts submitted instance rectangle area after expansion.
 Use `profile=detail` for the deliberately intrusive diagnostic run: per-frame
 object-class/priority/shadow call counts and transform/draw timings, and submitted
 sprite variants by asset ID/name/phase/mirror with candidate rectangle area and
