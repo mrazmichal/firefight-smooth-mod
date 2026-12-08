@@ -70,6 +70,8 @@ class Smooth
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
     // Temporarily use the ship's predicted ground anchor instead of its airborne anchor.
     static bool ship_shadow(Screen& screen,Visible *v,int ax,int ay);
+    // Ground-anchored shadow/top-plane sprite for any tracked climb object.
+    static bool ground_origin(Screen& screen,Visible *v);
    // Read-only frame position and camera, in signed 16.16 before rounding.
    // Inactive or screen-space objects leave all output arguments unchanged.
    static bool visual_position(Visible *v,long long &x,long long &y,

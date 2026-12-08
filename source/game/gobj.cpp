@@ -314,6 +314,8 @@ void Posit::go_up(void)
 {
   if (height<Mp::PIXELSBETWEENPLANES)
   {
+    visual_climb_frame=KbdStat::local_frame();
+    visual_climb_direction=1;
     int dheight(0);
     counted_kstat_up+=KbdStat::time();
     while (counted_kstat_up>=kstat_per_pixel&&height<Mp::PIXELSBETWEENPLANES)
@@ -330,6 +332,8 @@ void Posit::go_down(void)
 {
   if (height>0)
   {
+    visual_climb_frame=KbdStat::local_frame();
+    visual_climb_direction=-1;
     int dheight(0);
     counted_kstat_down+=KbdStat::time();
     while (counted_kstat_down>=kstat_per_pixel&&height>0)

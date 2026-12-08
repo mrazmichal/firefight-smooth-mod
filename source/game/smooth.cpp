@@ -34,6 +34,10 @@ struct Entry
   const std::type_info *type;
   Spot p;
   Motion motion;
+  bool has_altitude;
+  Spot ground;
+  Motion ground_motion;
+  ff_prediction::Altitude altitude;
 };
 
 enum {TABLE_SIZE=2048};  // a power of two, over View::max_objects twice
@@ -159,10 +163,23 @@ void note_object(Visible *v)
       e.p.x=v->get_fine_x();
       e.p.y=v->get_fine_y();
       e.motion=Motion{};
+      e.has_altitude=v->has_visual_climb();
+      e.ground=e.p;
+      e.ground_motion=Motion{};
+      e.altitude={};
+      if(e.has_altitude) {
+        const int dir=v->visual_climb_dir(filling->frame);
+        e.altitude=ff_prediction::altitude(v->visual_height(),Mp::PIXELSBETWEENPLANES,
+          v->visual_climb_remainder(dir),v->visual_climb_period(),KbdStat::time(),dir);
+        e.ground.y+=e.altitude.ground_offset;
+      }
       const Step& previous=steps[(filling->frame&1)^1];
       const Entry* old=find_object(previous,v);
-      if(old&&old->type==e.type)
+      if(old&&old->type==e.type) {
         e.motion=make_motion(old->p,e.p,old->motion,previous,*filling,MAX_OBJECT_STEP);
+        if(e.has_altitude && old->has_altitude)
+          e.ground_motion=make_motion(old->ground,e.ground,old->ground_motion,previous,*filling,MAX_OBJECT_STEP);
+      }
       return;
     }
   }
@@ -512,13 +529,29 @@ static bool ship_positions(Visible *v,Spot& airborne,Spot& ground)
   return true;
 }
 
+// All non-player climb users get the same bounded height model. Ground
+// prediction uses ground-plane deltas, not the airborne Y displacement.
+static bool climbing_positions(Visible *v,Spot& airborne,Spot& ground)
+{
+  if(!v || !v->has_visual_climb()) return false;
+  const Entry* e=find_object(steps[cur_step],v);
+  if(!e || e->type!=&typeid(*v) || !e->has_altitude ||
+     e->p.x!=v->get_fine_x() || e->p.y!=v->get_fine_y() ||
+     e->altitude.ground_offset!=static_cast<long long>(v->visual_height())*ONE)
+    return false;
+  ground=blend?predict(e->ground,e->ground_motion):e->ground;
+  airborne=ground;
+  airborne.y-=ff_prediction::sample_altitude(e->altitude,blend?alpha:0);
+  return true;
+}
+
 static void resolve_object_position(Visible *v,long long &x,long long &y,int &standing)
 {
   x=v->get_fine_x();
   y=v->get_fine_y();
   standing=0;
   Spot airborne,ground;
-  if (ship_positions(v,airborne,ground))
+  if (ship_positions(v,airborne,ground) || climbing_positions(v,airborne,ground))
   {
     x=airborne.x;
     y=airborne.y;
@@ -623,7 +656,7 @@ bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
 {
   if(!frame_active) return false;
   Spot airborne,ground;
-  if(!ship_positions(v,airborne,ground)) return false;
+  if(!ship_positions(v,airborne,ground) && !climbing_positions(v,airborne,ground)) return false;
   const int s=scale();
   const int fx=screen_pixels(ground.x,cam.x,0)-s*(ax-sim_cam_x);
   const int fy=screen_pixels(ground.y,cam.y,0)-s*(ay-sim_cam_y);
@@ -634,6 +667,12 @@ bool Smooth::ship_shadow(Screen& screen,Visible *v,int ax,int ay)
       return true;
     });
   return true;
+}
+
+bool Smooth::ground_origin(Screen& screen,Visible *v)
+{
+  if(!frame_active || !v || !v->has_visual_climb()) return false;
+  return ship_shadow(screen,v,v->get_x(),v->get_y()+v->visual_height());
 }
 
 void Smooth::historical_pose_origin(Screen& screen,int ax,int ay,

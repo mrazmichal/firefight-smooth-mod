@@ -103,6 +103,9 @@ class Posit
    int kstat_per_pixel;
    int counted_kstat_up;
    int counted_kstat_down;
+   // Presentation-only marker, including ticks without an integer height change.
+   int visual_climb_frame=-1;
+   int visual_climb_direction=0;
    void _ctor(int _x,int _y,int _height,int _climb_speed);
   protected:
    int x;
@@ -137,6 +140,11 @@ class Posit
    // mods: smooth scrolling. The position with its fraction, 16.16 (the drawing only)
    long long get_fine_x(void) {return ((long long)x<<16)+fractx;}
    long long get_fine_y(void) {return ((long long)y<<16)+fracty;}
+   bool has_visual_climb() const { return visual_climb_direction!=0; }
+   int visual_height() const { return height; }
+   int visual_climb_dir(int frame) const { return visual_climb_frame==frame?visual_climb_direction:0; }
+   int visual_climb_remainder(int dir) const { return dir>0?counted_kstat_up:counted_kstat_down; }
+   int visual_climb_period() const { return kstat_per_pixel; }
    static void init(void);
    static void quit(void);
    static int is_in(int range,int _x,int _y,int id=-1);
