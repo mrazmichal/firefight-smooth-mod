@@ -1,9 +1,64 @@
 #include "1sp_gpu_rle.h"
+#include "1sp_gpu_sparse.h"
 #include <iostream>
 #include <vector>
 using namespace ff_gpu;
+// Independent pixel-center oracle for half-open raster bounds. A covered
+// source texel must occur exactly once; no pixel may occur twice, even if
+// adjacent bands touch or a blend effect is applied multiple times.
+static bool sparse_regression() {
+  constexpr int w=128,h=96;
+  std::vector<uint8_t> pixels(w*h*2);
+  for(int pattern=0;pattern<7;++pattern) {
+    std::fill(pixels.begin(),pixels.end(),0);
+    uint32_t covered=0;
+    for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
+      bool on=pattern==0?false:pattern==1?true:
+        pattern==2?(x>=61&&x<65&&y>=42&&y<45):
+        pattern==3?((x>=5&&x<13&&y>=7&&y<15)||(x>=113&&x<121&&y>=77&&y<85)):
+        pattern==4?(x>=y&&x<y+3):
+        pattern==5?(x==0||x==w-1||y==0||y==h-1):
+        ((x*13+y*37)%109==0);
+      if(on) { pixels[2*(y*w+x)+1]=1; ++covered; }
+    }
+    const auto plan=sparse_plan(pixels.data(),w,h);
+    if(plan.covered!=covered || plan.count>sparse_max_parts ||
+       (pattern==0 && (!plan.useful||plan.count!=0)) ||
+       (pattern==1 && plan.useful) ||
+       (pattern==2 && (plan.count!=1||plan.tight!=SparseRect{61,42,65,45})) ||
+       (pattern==3 && plan.count<2)) return false;
+    for(int step:{32768,65536,98304,131072}) for(int sign:{-1,1})
+      for(int offset:{-7*65536,-32768,0,32768,65535}) {
+        int q[]={offset,offset,step*w,sign*step*h};
+        if(sign<0) q[1]+=step*h;
+        const int clip[]={3,4,125,93};
+        if(!sparse_exact(q,w,h)) return false;
+        std::array<SparseRect,sparse_max_parts> regions{};
+        unsigned n=sparse_regions(plan,q,clip,w,h,regions);
+        for(int y=clip[1];y<clip[3];++y) for(int x=clip[0];x<clip[2];++x) {
+          unsigned hits=0;
+          for(unsigned i=0;i<n;++i) {
+            const auto& r=regions[i];
+            hits+=x>=r[0]&&x<r[2]&&y>=r[1]&&y<r[3];
+          }
+          if(hits>1) return false;
+          const int dx=x*65536+32768-offset,dy=y*65536+32768-offset;
+          bool on=false;
+          if(dx>=0&&dx<step*w&&dy>=0&&dy<step*h) {
+            const int tx=dx/step,ty=sign<0?h-1-dy/step:dy/step;
+            on=pixels[2*(ty*w+tx)+1]!=0;
+          }
+          if(on&&!hits) return false;
+        }
+      }
+  }
+  int fractional[]={0,0,w*65536+1,h*65536};
+  return !sparse_exact(fractional,w,h);
+}
+
 int main()
 {
+  if(!sparse_regression()) { std::cerr<<"sparse coverage regression\n"; return 1; }
   // Row 0: skip 1, literal [0,7], skip 1, fill [9,9].
   // Row 1: entirely transparent.
   const std::vector<std::uint8_t> rle = {

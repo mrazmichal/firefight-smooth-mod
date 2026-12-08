@@ -2122,6 +2122,74 @@ static int rgb_immediate_payload_commands()
   return 0;
 }
 
+// Real RGB A/B pixel parity: identical artwork, original geometry, clipping,
+// blending and revision changes, with sparse raster bounds toggled only.
+static int rgb_sparse_commands() {
+  using namespace ff_render;
+  constexpr int w=160,h=120,aw=128,ah=96;
+  unsigned variants[10*256];
+  for(int p=0;p<10;++p) for(int i=0;i<256;++i)
+    variants[p*256+i]=0xff000000u|unsigned(std::min(i,252))*0x010101u;
+  vd_gl_rgb_palette(variants,0);
+  auto artwork=[](int pattern) {
+    std::vector<unsigned char> bytes;
+    auto word=[&](unsigned n){bytes.push_back(n&255);bytes.push_back(n>>8);};
+    for(int y=0;y<ah;++y) {
+      const bool first=y>=8&&y<16, second=y>=78&&y<86;
+      if(pattern==2||(!first&&!second)) {word(0);continue;}
+      word(7);word(1);
+      word(first?(pattern?23:6):112);word(65536-8);
+      bytes.push_back(first?0:170); // covered zero must not be discarded
+    }
+    word(65535);return bytes;
+  };
+  auto rle=artwork(0),revised=artwork(1),empty=artwork(2);
+  const uint64_t id=0x6fff9100;
+  if(!vd_gl_scene_resize(w,h)) return 31;
+  std::vector<unsigned> reference(w*h),actual(w*h);
+  for(int pass=0;pass<2;++pass) {
+    vd_gl_set_rgb_sparse(pass!=0);
+    VdGlAtlasSource preload{id,1,rle.data(),rle.size(),aw,ah};
+    vd_gl_prepare_atlas(&preload,1);
+    if(!vd_gl_scene_begin(40)) return 32;
+    auto draw=[&](uint64_t asset,uint64_t rev,const std::vector<unsigned char>& bytes,
+                  double x,double y,double sw,double sh,int mode,unsigned ink,
+                  int cx,int cy,int cw,int ch,RgbEffect effect={}) {
+      return vd_gl_tile_sprite(asset,rev,bytes.data(),bytes.size(),aw,ah,
+                               x,y,sw,sh,mode,ink,cx,cy,cw,ch,{},effect)!=0;
+    };
+    RgbEffect alpha{RgbEffectKind::transparency,0.66f};
+    RgbEffect light{RgbEffectKind::brightness,2.0f};
+    RgbEffect shadow{RgbEffectKind::brightness,-0.5f};
+    if(!draw(id,1,rle,0,0,aw,ah,0,0,0,0,w,h) ||
+       !draw(id,1,rle,0.5,ah+0.5,aw,-ah,5,0,1,1,w-2,h-2,alpha) ||
+       !draw(id,1,rle,-3.5,2.5,aw,ah,3,0,3,4,w-8,h-8,shadow) ||
+       !draw(id,1,rle,4.5,3.5,aw,ah,3,0,0,0,w,h,light) ||
+       !draw(id,1,rle,-7.25,-3.25,aw*1.5,ah*1.5,1,60,0,0,w,h) ||
+       !draw(id,1,rle,3.125,7.25,aw+0.375,ah+0.125,0,0,0,0,w,h) ||
+       !draw(id,1,rle,0,0,aw,ah,0,0,40,40,10,10) ||
+       !draw(id+6,1,empty,0,0,aw,ah,0,0,0,0,w,h) ||
+       !draw(id,2,revised,10,15,aw,ah,0,0,0,0,w,h)) return 33;
+    // Color-keyed raw copies ignore the RLE coverage byte. No sparse culling
+    // may be applied to this path (index 0 is the key, 77 must remain visible).
+    const unsigned char raw[]={0,0,77,0};
+    if(!vd_gl_tile_pixels(raw,sizeof(raw),2,1,151,115,2,1,10,0,0,0,w,h)) return 34;
+    vd_gl_scene_end();
+    auto& out=pass?actual:reference;
+    if(!vd_gl_rgb_capture(out.data(),w,h)) return 35;
+  }
+  vd_gl_set_rgb_sparse(true);
+  if(reference!=actual) {
+    for(size_t i=0;i<reference.size();++i) if(reference[i]!=actual[i]) {
+      std::cerr<<"RGB sparse parity mismatch at "<<i<<"\n"; break;
+    }
+    return 36;
+  }
+  if(actual[115*w+152]!=variants[77]||actual[115*w+151]!=variants[40]||
+     std::all_of(actual.begin(),actual.end(),[&](unsigned v){return v==variants[40];})) return 37;
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
@@ -2160,6 +2228,7 @@ int main(int argc, char** argv)
     if (software) std::cerr<<"Software GL implementation; not drawable GPU verification\n";
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 :
       (rgb ? rgb_immediate_payload_commands() : run(window)));
+    if(rgb && !result) { result=rgb_sparse_commands(); if(result) std::cerr<<"rgb_sparse_commands failed: "<<result<<"\n"; }
     if(!rgb) {
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
     if (!result) { result=scene_target_commands(); if(result) std::cerr<<"scene_target_commands failed: "<<result<<"\n"; }

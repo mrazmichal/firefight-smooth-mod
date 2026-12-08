@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 
 namespace ff_gpu {
@@ -26,7 +27,7 @@ inline SparsePlan sparse_plan(const uint8_t* pixels,int w,int h) {
   std::vector<Span> rows(h),cols(w);
   SparseRect tight{w,h,0,0};
   for(int y=0;y<h;++y) for(int x=0;x<w;++x) {
-    if(!pixels[2*(size_t(y)*w+x)+1]) continue;
+    if(!pixels[2*(std::size_t(y)*w+x)+1]) continue;
     ++plan.covered;
     rows[y].lo=std::min(rows[y].lo,x); rows[y].hi=std::max(rows[y].hi,x+1);
     cols[x].lo=std::min(cols[x].lo,y); cols[x].hi=std::max(cols[x].hi,y+1);
