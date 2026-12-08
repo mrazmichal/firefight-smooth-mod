@@ -1937,6 +1937,13 @@ static int universal_tile_frame()
       vd_gl_scene_shcopy_spans(def,sizeof(def),2,2,20,18,10,10,false,0,0,w,h,-1,0) &&
       (tiled?vd_gl_tile_sampled_effect(50,50,5,5,22,18,lut):
              vd_gl_scene_sampled_effect(50,50,5,5,22,18,lut->bytes.data(),lut));
+    // A later opaque operation hides the original source on screen, but
+    // earlier spatial copies and sampled effects must still see its prefix.
+    // Also cover an earlier LUT with a keyed sprite containing a hole.
+    ok=ok && rect(18,18,8,8,201) &&
+      rect(33,33,12,12,44) && rect(33,33,12,12,0,lut) &&
+      (tiled?vd_gl_tile_pixels(external,sizeof(external),2,2,33,33,12,12,10,0,0,0,w,h):
+             vd_gl_scene_copy_scaled(copyTexture,33,33,12,12,0,0,w,h,0));
     vd_gl_scene_end();
     const auto after=vd_gl_performance();
     if(tiled && (after.scene_draws-before.scene_draws!=1 ||

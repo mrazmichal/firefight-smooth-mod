@@ -167,10 +167,19 @@ const char* tile_fragment =
   "  uvec2 h=texelFetch(headers,p>>3,0).rg;\n"
   "  int first=int(h.x), last=first+int(h.y);\n"
   "  uint d=0u; bool hit=false;\n"
-  // Walk each tile exactly once, in original draw order. Only the first
-  // covered dependent operation needs the pre-batch destination; opaque
-  // operations initialize d themselves. Empty pixels keep the existing scene.
-  "  for(int i=first;i<last;++i) {\n"
+  // Find the last actually covered destination-independent operation.
+  // Never remove commands from the tile lists: spatial reads can still
+  // evaluate any earlier prefix at their own source coordinate.
+  // Modes 0/1/2/10 replace the destination; all others are conservative.
+  "  int start=first;\n"
+  "  for(int i=last-1;i>=first;--i) {\n"
+  "    int id=instanceAt(i); ivec4 f=field(id,3);\n"
+  "    if(f.x!=0 && f.x!=1 && f.x!=2 && f.x!=10) continue;\n"
+  "    int s; if(!sampleSprite(id,p,c,s)) continue;\n"
+  "    d=applyEffect(f,s,0u); hit=true; start=i+1; break;\n"
+  "  }\n"
+  // Evaluate the remaining suffix in original draw order.
+  "  for(int i=start;i<last;++i) {\n"
   "    int id=instanceAt(i),s; if(!sampleSprite(id,p,c,s)) continue;\n"
   "    ivec4 f=field(id,3);\n"
   "    if(f.x==4) {\n"
