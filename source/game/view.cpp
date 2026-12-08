@@ -50,6 +50,7 @@ void View::run(Screen& screen,int plane)
   // Keep the original three loops, including ordering and screen transforms.
   // Time each invocation only in the explicitly intrusive detail mode.
   auto draw=[&](Visible* v,int priority,bool shadow) {
+    const char* type=detail?typeid(*v).name():nullptr;
     const double t0=detail?vd_gl_profile_cpu_begin():0;
     Smooth::view_object(screen,v,plane,rx,ry);
     if(shadow) Smooth::ground_origin(screen,v);
@@ -58,7 +59,7 @@ void View::run(Screen& screen,int plane)
     else v->draw_object(screen,plane);
     if(detail) {
       const double t2=vd_gl_profile_cpu_begin();
-      vd_gl_profile_object(typeid(*v).name(),priority,shadow,t1-t0,t2-t1);
+      vd_gl_profile_object(type,priority,shadow,t1-t0,t2-t1);
     }
   };
   int i,j;

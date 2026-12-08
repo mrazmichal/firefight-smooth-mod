@@ -163,7 +163,8 @@ EM_JS(void, profile_js_tile_end, (), { Module['ffProfiler'].tileEnd(); });
 EM_JS(void, profile_js_abandon, (), { if(Module['ffProfiler']) Module['ffProfiler'].abandon(); });
 EM_JS(void, profile_js_finish, (const char* json), { Module['ffProfiler'].finish(JSON.parse(UTF8ToString(json))); });
 EM_JS(int, vd_gl_url_rgb_enabled, (), {
-  return new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
+  // Palette loading also calls this before video initialization in headless Node.
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
 });
 EM_JS(int, vd_gl_url_tiled_enabled, (), {
   return new URLSearchParams(location.search).get('tiled') === '0' ? 0 : 1;
