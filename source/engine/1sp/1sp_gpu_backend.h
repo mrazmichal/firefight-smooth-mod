@@ -214,10 +214,12 @@ inline bool project_legacy_command(const Command& logical,
         const int r=std::min(c.area.x+c.area.w,sc.x+sc.w);
         const int b=std::min(c.area.y+c.area.h,sc.y+sc.h);
         c.area={l,t,std::max(0,r-l),std::max(0,b-t)};
-        // The shifted dot samples its own top/bottom pixel. Avoid reading
-        // outside the drawable at a clipped edge.
-        c.sourceArea={std::clamp(l,0,viewport.w-1),
-          std::clamp(sa.y>a.y?b-1:t,0,viewport.h-1),1,1};
+        // Preserve the original source pixel center relative to the shifted
+        // dot, including its ground-lock correction. Clamp at visible edges.
+        const auto sx=quad.x+project_edge((int64_t(sa.x)-a.x)*65536+32768,picture_w,viewport.w);
+        const auto sy=quad.y+project_edge((int64_t(sa.y)-a.y)*65536+32768,picture_h,viewport.h);
+        c.sourceArea={std::clamp(int(sx/65536),0,viewport.w-1),
+          std::clamp(int(sy/65536),0,viewport.h-1),1,1};
         c.exactOrigin=false; c.exactX16=c.exactY16=0;
       } else {
         const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);

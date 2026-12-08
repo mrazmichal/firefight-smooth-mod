@@ -850,6 +850,11 @@ void Fog::prepare_visual(void)
     visual_fx=Smooth::parallax_fine(mx,wx,0);
     visual_fy=Smooth::parallax_fine(my,wy,1);
     int s=Smooth::pixels_per_unit();
+    if(Smooth::high_fps_enabled() && time>0) {
+      const double drift=(count+std::max(0.0,Smooth::weather_fraction()))/time;
+      visual_fx+=Smooth::ifloor(s*vx*drift);
+      visual_fy+=Smooth::ifloor(s*vy*drift);
+    }
     if (s*visual_x+visual_fx>=s*xsize) visual_x-=xsize;
     if (s*visual_x+visual_fx<0) visual_x+=xsize;
     if (s*visual_y+visual_fy>=s*ysize) visual_y-=ysize;
@@ -1511,8 +1516,8 @@ void Cloud::run(void)
     Elm* t=&cloud[i];
     const int sx=(int)(t->vx*_x),sy=(int)(t->vy*_y);
     // Keep the stock integer updates; the separate residual is visual only.
-    cloud_offsets[i].rx+=sx-double(t->vx)*_x;
-    cloud_offsets[i].ry+=sy-double(t->vy)*_y;
+    cloud_offsets[i].rx=std::fmod(cloud_offsets[i].rx+sx-double(t->vx)*_x,Mp::SX+2*overscan);
+    cloud_offsets[i].ry=std::fmod(cloud_offsets[i].ry+sy-double(t->vy)*_y,Mp::SY+2*overscan);
     t->x-=sx;
     t->y-=sy;
     if (t->x<-overscan)  t->x+=Mp::SX+2*overscan;
@@ -1530,10 +1535,8 @@ void Cloud::prepare_visual(void)
   double dy=Smooth::parallax_delta(my,wy,1);
   for (int i=0;i<max;i++)
   {
-    const double rx=Smooth::high_fps_enabled()?cloud_offsets[i].rx:0;
-    const double ry=Smooth::high_fps_enabled()?cloud_offsets[i].ry:0;
-    cloud_offsets[i].fx=Smooth::ifloor(Smooth::pixels_per_unit()*(rx-cloud[i].vx*dx)+0.5);
-    cloud_offsets[i].fy=Smooth::ifloor(Smooth::pixels_per_unit()*(ry-cloud[i].vy*dy)+0.5);
+    cloud_offsets[i].fx=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vx*dx+0.5);
+    cloud_offsets[i].fy=-Smooth::ifloor(Smooth::pixels_per_unit()*cloud[i].vy*dy+0.5);
   }
 }
 
@@ -1551,19 +1554,31 @@ void Cloud::draw_object(Screen& screen,int plane)
     int px=t->x,py=t->y;
     if (Smooth::active()) {
       const auto& offset=cloud_offsets[i];
-      screen.set_fine(0,0,offset.fx,offset.fy,[&] {
-        const double s=Smooth::pixels_per_unit()*65536.0;
-        const double rx=Smooth::high_fps_enabled()?offset.rx:0;
-        const double ry=Smooth::high_fps_enabled()?offset.ry:0;
-        const long long dx=static_cast<long long>(s*(rx-t->vx*Smooth::parallax_delta(mx,wx,0)));
-        const long long dy=static_cast<long long>(s*(ry-t->vy*Smooth::parallax_delta(my,wy,1)));
-        if(Smooth::high_fps_enabled()) {
-          px=ff_render::wrap_fixed_anchor(px+overscan,Mp::SX+2*overscan,Smooth::pixels_per_unit(),dx)-overscan;
-          py=ff_render::wrap_fixed_anchor(py+overscan,Mp::SY+2*overscan,Smooth::pixels_per_unit(),dy)-overscan;
-        }
-        screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
-        return true;
-      });
+      if(Smooth::high_fps_enabled()) {
+        // Normalize the actual predicted position before choosing repeated
+        // sprite anchors. Keep only the sub-unit residual in Screen.
+        auto wrap=[&](double v,int period) {
+          return v-period*std::floor((v+overscan)/period);
+        };
+        const double x=wrap(t->x+offset.rx-t->vx*Smooth::parallax_delta(mx,wx,0),Mp::SX+2*overscan);
+        const double y=wrap(t->y+offset.ry-t->vy*Smooth::parallax_delta(my,wy,1),Mp::SY+2*overscan);
+        px=Smooth::ifloor(x); py=Smooth::ifloor(y);
+        const int s=Smooth::pixels_per_unit();
+        const int fx=Smooth::ifloor(s*(x-px)),fy=Smooth::ifloor(s*(y-py));
+        screen.set_fine(0,0,fx,fy,[&] {
+          screen.set_fine16(0,0,fx,fy,ff_render::residual_fixed(s*(x-px)),
+            ff_render::residual_fixed(s*(y-py)));
+          return true;
+        });
+      } else {
+        screen.set_fine(0,0,offset.fx,offset.fy,[&] {
+          const double s=Smooth::pixels_per_unit()*65536.0;
+          const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
+          const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
+          screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
+          return true;
+        });
+      }
     }
     auto emit=[&](int px,int py) {
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);

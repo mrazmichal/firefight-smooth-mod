@@ -333,7 +333,7 @@ void Screen::plot_sampled(Tool &tool,int x,int y)
     c.exactOrigin=true;
     c.exactX16=ff_render::exact_picture_origin(px,fine_x,fine_x16);
     c.exactY16=ff_render::exact_picture_origin(py,fine_y,fine_y16,Video::upside_down!=0);
-    if(ground_lock) c.groundLock={{ground_x16,ground_y16}};
+    if(ground_lock && !Video::upside_down) c.groundLock=std::pair{ground_x16,ground_y16};
   }
   if(vd_gl_rgb_enabled()) c.rgbEffect=tool.rgb_effect();
   else c.lutResource=tool.render_lut();
