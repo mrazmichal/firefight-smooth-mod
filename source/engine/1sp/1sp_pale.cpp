@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gl.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -38,80 +39,122 @@ int Color::distance (Color &c)
 
 //----- narzedzia i przezroczystosc -----------------------------------------------------
 
-void Tool::brightness (int power)
+// Deferred CPU tables must use the palette that was current when the effect
+// was configured, even if a different mission/title palette is now active.
+// Share identical snapshots; cache only colors actually requested on fallback.
+struct LegacyEffectPalette {
+  Color colors[256];
+  int first=Video::min_color,last=Video::max_color;
+  std::vector<unsigned short> cache;
+  bool matches() {
+    if(first!=Video::min_color||last!=Video::max_color) return false;
+    for(int i=0;i<256;++i) if(colors[i]!=Video::palette[i]) return false;
+    return true;
+  }
+  int closest(Color c) {
+    if(cache.empty()) cache.resize(64*64*64,256);
+    auto& entry=cache[c.rval()+64*c.gval()+4096*c.bval()];
+    if(entry!=256) return entry;
+    int best=0,dist=99999;
+    for(int i=first;i<last;++i) {
+      int d=c.distance(colors[i]);
+      if(d<dist) { best=i; dist=d; if(!d) break; }
+    }
+    entry=static_cast<unsigned short>(best);
+    return best;
+  }
+};
+
+static std::shared_ptr<LegacyEffectPalette> effect_palette()
 {
-  lut_state.changed();
-  lut_state.describe({ff_render::RgbEffectKind::brightness,float((power*256)/100)/256.0f});
-  int i;
-  power=(power*256)/100;
-  if (power>=0)
-  {
-    for (i=0; i<256; i++)
-    {
-      int r=Video::palette[i].rval()+(Video::palette[i].rval()*power)/256;
-      int g=Video::palette[i].gval()+(Video::palette[i].gval()*power)/256;
-      int b=Video::palette[i].bval()+(Video::palette[i].bval()*power)/256;
-      Color c=Color((r>63)?63:r, (g>63)?63:g, (b>63)?63:b);
-      conv[i]=(char)Video::closest(c);
-    }
+  static std::weak_ptr<LegacyEffectPalette> last;
+  auto snapshot=last.lock();
+  if(!snapshot||!snapshot->matches()) {
+    snapshot=std::make_shared<LegacyEffectPalette>();
+    for(int i=0;i<256;++i) snapshot->colors[i]=Video::palette[i];
+    last=snapshot;
   }
-  else
-  {
-    power=-power;
-    for (i=0; i<256; i++)
-    {
-      int r=Video::palette[i].rval()-(Video::palette[i].rval()*power)/256;
-      int g=Video::palette[i].gval()-(Video::palette[i].gval()*power)/256;
-      int b=Video::palette[i].bval()-(Video::palette[i].bval()*power)/256;
-      Color c=Color((r<0)?0:r, (g<0)?0:g, (b<0)?0:b);
-      conv[i]=(char)Video::closest(c);
-    }
-  }
+  return snapshot;
 }
 
-void Tool::glass (Color col, int power)
+void Tool::configure(ff_render::RgbEffect effect,int power,Color from,Color to)
 {
+  pending_palette.reset();
   lut_state.changed();
-  lut_state.describe({ff_render::RgbEffectKind::tint,float((power*256)/100)/256.0f,
-    col.rval()*4/255.0f,col.gval()*4/255.0f,col.bval()*4/255.0f});
-  int i;
-  power=(power*256)/100;
-  for (i=0; i<256; i++)
-  {
-    Color c=Color(
-      Video::palette[i].rval()+((col.rval()-Video::palette[i].rval())*power)/256,
-      Video::palette[i].gval()+((col.gval()-Video::palette[i].gval())*power)/256,
-      Video::palette[i].bval()+((col.bval()-Video::palette[i].bval())*power)/256);
-    conv[i]=(char)Video::closest(c);
-  }
+  lut_state.describe(effect);
+  legacy_power=power;
+  legacy_from=from;
+  legacy_to=to;
+  if(vd_gl_rgb_requested()) pending_palette=effect_palette();
+  else build_table(nullptr);
 }
 
-void Tool::glass (Color from, Color to)
+void Tool::brightness(int power)
 {
-  lut_state.changed();
-  lut_state.describe({ff_render::RgbEffectKind::gradient,0,
+  power=(power*256)/100;
+  configure({ff_render::RgbEffectKind::brightness,float(power)/256.0f},power);
+}
+
+void Tool::glass(Color col,int power)
+{
+  power=(power*256)/100;
+  configure({ff_render::RgbEffectKind::tint,float(power)/256.0f,
+    col.rval()*4/255.0f,col.gval()*4/255.0f,col.bval()*4/255.0f},power,col);
+}
+
+void Tool::glass(Color from,Color to)
+{
+  configure({ff_render::RgbEffectKind::gradient,0,
     from.rval()*4/255.0f,from.gval()*4/255.0f,from.bval()*4/255.0f,
-    to.rval()*4/255.0f,to.gval()*4/255.0f,to.bval()*4/255.0f});
-  int i;
-  char filter[64];
-  for (i=0; i<256; i+=4)
-  {
-    Color c=Color(
-      from.rval()+((to.rval()-from.rval())*i)/256,
-      from.gval()+((to.gval()-from.gval())*i)/256,
-      from.bval()+((to.bval()-from.bval())*i)/256);
-    filter[i/4]=(char)Video::closest(c);
-  }
+    to.rval()*4/255.0f,to.gval()*4/255.0f,to.bval()*4/255.0f},0,from,to);
+}
 
-  for (i=0; i<256; i++)
-    conv[i]=filter[rgb2bw[
-      Video::palette[i].rval()+
-      Video::palette[i].gval()+
-      Video::palette[i].bval()]];
+void Tool::ensure_table() const
+{
+  if(pending_palette) {
+    build_table(pending_palette.get());
+    pending_palette.reset();
+  }
+}
+
+void Tool::build_table(LegacyEffectPalette* snapshot) const
+{
+  Color* palette=snapshot?snapshot->colors:Video::palette;
+  auto closest=[&](Color c){return snapshot?snapshot->closest(c):Video::closest(c);};
+  using K=ff_render::RgbEffectKind;
+  const auto kind=lut_state.effect().kind;
+  const int power=legacy_power;
+  Color from=legacy_from,to=legacy_to;
+  if(kind==K::brightness) {
+    // Match the legacy integer rounding, including negative brightness.
+    for(int i=0;i<256;++i) {
+      auto channel=[&](int v){return std::clamp(v+v*power/256,0,63);};
+      conv[i]=static_cast<unsigned char>(closest(Color(channel(palette[i].rval()),
+        channel(palette[i].gval()),channel(palette[i].bval()))));
+    }
+  } else if(kind==K::tint) {
+    for(int i=0;i<256;++i) {
+      Color c(palette[i].rval()+((from.rval()-palette[i].rval())*power)/256,
+              palette[i].gval()+((from.gval()-palette[i].gval())*power)/256,
+              palette[i].bval()+((from.bval()-palette[i].bval())*power)/256);
+      conv[i]=static_cast<unsigned char>(closest(c));
+    }
+  } else if(kind==K::gradient) {
+    unsigned char filter[64];
+    for(int i=0;i<256;i+=4) {
+      Color c(from.rval()+((to.rval()-from.rval())*i)/256,
+              from.gval()+((to.gval()-from.gval())*i)/256,
+              from.bval()+((to.bval()-from.bval())*i)/256);
+      filter[i/4]=static_cast<unsigned char>(closest(c));
+    }
+    for(int i=0;i<256;++i)
+      conv[i]=filter[rgb2bw[palette[i].rval()+palette[i].gval()+palette[i].bval()]];
+  }
 }
 
 void Tool::negative (int power)
 {
+  pending_palette.reset();
   lut_state.changed();
   int i;
   power=(power*256)/100;
@@ -127,7 +170,24 @@ void Tool::negative (int power)
 
 void Tsp::update (void)
 {
+  pending_palette.reset();
   lut_state.changed();
+  if(vd_gl_rgb_requested()) pending_palette=effect_palette();
+  else build_table(nullptr);
+}
+
+void Tsp::ensure_table() const
+{
+  if(pending_palette) {
+    build_table(pending_palette.get());
+    pending_palette.reset();
+  }
+}
+
+void Tsp::build_table(LegacyEffectPalette* snapshot) const
+{
+  Color* palette=snapshot?snapshot->colors:Video::palette;
+  auto closest=[&](Color c){return snapshot?snapshot->closest(c):Video::closest(c);};
   int c,s;
   double sm=double(66)/100;
   double cm=1-sm;
@@ -138,24 +198,24 @@ void Tsp::update (void)
   for(s=0; s<256; s++)
   {
     smt[s]=Color(
-      (int)(Video::palette[s].rval()*sm),
-      (int)(Video::palette[s].gval()*sm),
-      (int)(Video::palette[s].bval()*sm));
+      (int)(palette[s].rval()*sm),
+      (int)(palette[s].gval()*sm),
+      (int)(palette[s].bval()*sm));
   }
 
   for(c=0; c<256; c++)
   {
     cmt[c]=Color(
-      (int)(Video::palette[c].rval()*cm),
-      (int)(Video::palette[c].gval()*cm),
-      (int)(Video::palette[c].bval()*cm));
+      (int)(palette[c].rval()*cm),
+      (int)(palette[c].gval()*cm),
+      (int)(palette[c].bval()*cm));
   }
 
   for(c=0; c<256; c++)
     for(s=0; s<256; s++)
     {
-      int color=(*(int*)&cmt[c]+*(int*)&smt[s]);
-      conv[c*256+s]=(char)Video::closest(*(Color*)&color);
+      Color color(cmt[c].rval()+smt[s].rval(),cmt[c].gval()+smt[s].gval(),cmt[c].bval()+smt[s].bval());
+      conv[c*256+s]=(char)closest(color);
     }
 }
 

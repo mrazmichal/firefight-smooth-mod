@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_render.h"
+#include "1sp_gl.h"
 #include "1sp_gpu_geometry.h"
 #include "1sp_exact_math.h"
 #include <1ba.h>
@@ -161,11 +162,14 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       const bool gpu=ff_render::ScopedRenderTarget::gpuOwns(scr.render_view());
       if(large) {
         const auto& table=*reinterpret_cast<const Tsp*>(uses);
-        if(gpu) c.lutResource=table.render_lut();
+        if(gpu && vd_gl_rgb_enabled())
+          c.rgbEffect={ff_render::RgbEffectKind::transparency,doit==UPtr30?0.34f:0.66f};
+        else if(gpu) c.lutResource=table.render_lut();
         else c.lut.assign(table.data(),table.data()+65536);
       } else {
         const auto& table=*reinterpret_cast<const Tool*>(uses);
-        if(gpu) c.lutResource=table.render_lut();
+        if(gpu && vd_gl_rgb_enabled()) c.rgbEffect=table.rgb_effect();
+        else if(gpu) c.lutResource=table.render_lut();
         else c.lut.assign(table.data(),table.data()+256);
       }
     }
@@ -323,7 +327,8 @@ void Screen::plot_sampled(Tool &tool,int x,int y)
   const int sy=Video::upside_down?py+block-1:py;
   ff_render::Command c(ff_render::Operation::sampledEffect,render_view());
   c.area={px,py,block,block}; c.sourceArea={px,sy,1,1};
-  c.lutResource=tool.render_lut();
+  if(vd_gl_rgb_enabled()) c.rgbEffect=tool.rgb_effect();
+  else c.lutResource=tool.render_lut();
   ff_render::executeScreenCommand(c);
 }
 
@@ -431,7 +436,10 @@ void Screen::rectangle (Tool &t,int x,int y,int w,int h)
 
   ff_render::Command c(ff_render::Operation::effect,render_view());
   c.area={x,y,w,h};
-  if(ff_render::ScopedRenderTarget::gpuOwns(render_view())) c.lutResource=t.render_lut();
+  if(ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
+    if(vd_gl_rgb_enabled()) c.rgbEffect=t.rgb_effect();
+    else c.lutResource=t.render_lut();
+  }
   else c.lut.assign(t.data(),t.data()+256);
   ff_render::executeScreenCommand(c);
 }

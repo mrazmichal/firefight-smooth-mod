@@ -561,7 +561,8 @@ void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
 
 static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
-                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,bool raw=false,int transparent=-1) {
+                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,bool raw=false,int transparent=-1,
+                      const ff_render::RgbEffect& rgb={}) {
   if(!tile_enabled || !scene_active || (!raw && !id) || aw<=0 || ah<=0 ||
      aw>2048 || ah>2048 || !(w>0) || !(h>0 || h<0) ||
      mode<0 || (mode>6 && !(raw && mode==10)) || mode==4 || color>255 ||
@@ -569,7 +570,8 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
      cx<0 || cy<0 || cw<0 || ch<0 || cx>scene_w || cy>scene_h ||
      cw>scene_w-cx || ch>scene_h-cy) return 0;
   const size_t required=(mode<=1 || mode==10)?0:mode<=3?256:65536;
-  if(required && (!lut || lut->bytes.size()!=required)) return 0;
+  if(required && (rgb_enabled ? rgb.kind==ff_render::RgbEffectKind::unknown :
+                 (!lut || lut->bytes.size()!=required))) return 0;
   TileCommand s{};
   if(!quad16(x,y,w,h,s.q) || !s.q[2] || !s.q[3]) return 0;
   auto edge=[](int f){return int(std::ceil((double(f)-32768.0)/65536.0));};
@@ -615,7 +617,7 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   const int row=required&&!rgb_enabled?tile_lut_row(lut,required):0;
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color); s.effect[3]=a.page;
   tile_last_use[a.page]=++tile_use_clock;
-  if(rgb_enabled) return rgb_enqueue(s,lut);
+  if(rgb_enabled) return rgb_enqueue(s,rgb);
   tile_queue.push_back(s); tile_refs+=refs;
   if(profile_frame.active) {
     if(mode<=6) ++profile_frame.modes[mode];
@@ -626,8 +628,8 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
 
 int vd_gl_tile_sprite(uint64_t id,uint64_t revision,const unsigned char* bytes,size_t size,
                       int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
-                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut) {
-  return tile_sprite_impl(id,revision,bytes,size,aw,ah,x,y,w,h,mode,color,cx,cy,cw,ch,lut);
+                      int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,const ff_render::RgbEffect& rgb) {
+  return tile_sprite_impl(id,revision,bytes,size,aw,ah,x,y,w,h,mode,color,cx,cy,cw,ch,lut,false,-1,rgb);
 }
 int vd_gl_tile_pixels(const unsigned char* bytes,size_t size,int aw,int ah,
                       double x,double y,double w,double h,int mode,int value,
@@ -637,14 +639,17 @@ int vd_gl_tile_pixels(const unsigned char* bytes,size_t size,int aw,int ah,
   return tile_sprite_impl(0,0,bytes,size,aw,ah,x,y,w,h,mode,mode==1?unsigned(value):0,
                           cx,cy,cw,ch,{},true,mode==10?value:-1);
 }
-int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut) {
+int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut,
+                         const ff_render::RgbEffect& rgb) {
+  const bool effect=rgb_enabled?rgb.kind!=ff_render::RgbEffectKind::unknown:bool(lut);
+  if(rgb_enabled && lut && !effect) return 0;
   if(!tile_enabled || !scene_active || color>255 || x<0 || y<0 ||
      w<=0 || h<=0 || w>scene_w || h>scene_h || x>scene_w-w || y>scene_h-h ||
-     (lut && lut->bytes.size()!=256)) return 0;
+     (!rgb_enabled && lut && lut->bytes.size()!=256)) return 0;
   if(!tile_init()) return 0;
   // A full opaque clear makes all preceding commands irrelevant. This also
   // reseeds passes resumed after present without copying the previous frame.
-  if(!lut && x==0 && y==0 && w==scene_w && h==scene_h) {
+  if(!effect && x==0 && y==0 && w==scene_w && h==scene_h) {
     tile_queue.clear(); rgb_discard(); tile_refs=0; tile_reset_dependencies();
     tile_initial_index=int(color);
     if(profile_frame.active) ++profile_frame.modes[1];
@@ -653,8 +658,8 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
   if(rgb_enabled) {
     TileCommand s{};
     s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
-    s.effect[0]=lut?3:1; s.effect[2]=int(color);
-    return rgb_enqueue(s,lut);
+    s.effect[0]=effect?3:1; s.effect[2]=int(color);
+    return rgb_enqueue(s,rgb);
   }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
                          ((y+h-1)/tile_size-y/tile_size+1);
@@ -673,8 +678,9 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
 }
 
 int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
-                              const ff_render::LutHandle& lut) {
-  if(!tile_enabled || !scene_active || !lut || lut->bytes.size()!=256 ||
+                              const ff_render::LutHandle& lut,const ff_render::RgbEffect& rgb) {
+  if(!tile_enabled || !scene_active ||
+     (rgb_enabled?rgb.kind==ff_render::RgbEffectKind::unknown:(!lut||lut->bytes.size()!=256)) ||
      x<0 || y<0 || w<=0 || h<=0 || w>scene_w || h>scene_h ||
      x>scene_w-w || y>scene_h-h || sx<0 || sy<0 || sx>=scene_w || sy>=scene_h)
     return 0;
@@ -683,7 +689,7 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
     TileCommand s{};
     s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
     s.effect[0]=3; // approximate sampled effect by local destination blending
-    return rgb_enqueue(s,lut);
+    return rgb_enqueue(s,rgb);
   }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;

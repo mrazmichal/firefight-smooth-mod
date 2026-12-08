@@ -139,14 +139,14 @@ void rgb_clear(unsigned color){
   gl.ClearColor(p[0]/255.0f,p[1]/255.0f,p[2]/255.0f,1);
   gl.Clear(GL_COLOR_BUFFER_BIT);
 }
-bool rgb_enqueue(const TileCommand& c,const ff_render::LutHandle& lut){
+bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect){
   if(rgb_instances.size()>=tile_batch_limit) tile_flush();
   RgbInstance r{}; r.cmd=c; r.cmd.effect[1]=0;
   const int mode=c.effect[0];
-  const auto effect=lut?lut->rgb:ff_render::RgbEffect{};
   using K=ff_render::RgbEffectKind;
   if(mode==5||mode==6){
-    r.cmd.effect[1]=6; r.p[3]=mode==5?0.34f:0.66f;
+    if(effect.kind!=K::transparency) return false;
+    r.cmd.effect[1]=6; r.p[3]=std::clamp(effect.power,0.0f,1.0f);
   } else if(mode==2||mode==3){
     if(effect.kind==K::brightness){
       if(mode==2){r.cmd.effect[1]=3;r.p[3]=effect.power;}
@@ -167,8 +167,7 @@ bool rgb_enqueue(const TileCommand& c,const ff_render::LutHandle& lut){
       r.cmd.effect[1]=5;r.p[0]=effect.r;r.p[1]=effect.g;r.p[2]=effect.b;
       r.extra[0]=effect.r2;r.extra[1]=effect.g2;r.extra[2]=effect.b2;
     } else {
-      snprintf(error_text,sizeof(error_text),"unsupported RGB effect mode %d LUT %llu",mode,
-        static_cast<unsigned long long>(lut?lut->id:0));
+      snprintf(error_text,sizeof(error_text),"unsupported RGB effect mode %d kind %d",mode,int(effect.kind));
       return false;
     }
   } else if(mode!=0&&mode!=1&&mode!=10) return false;

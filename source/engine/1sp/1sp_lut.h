@@ -10,17 +10,16 @@
 
 namespace ff_render {
 // Semantic description retained alongside the legacy index table.
-enum class RgbEffectKind { unknown, brightness, tint, gradient };
+enum class RgbEffectKind { unknown, brightness, tint, gradient, transparency };
 struct RgbEffect {
   RgbEffectKind kind=RgbEffectKind::unknown;
   float power=0, r=0, g=0, b=0, r2=0, g2=0, b2=0;
 };
 struct LutVersion {
-  RgbEffect rgb;
   std::uint64_t id, revision;
   std::vector<std::uint8_t> bytes;
-  LutVersion(std::uint64_t i,std::uint64_t r,const std::uint8_t* p,std::size_t n,RgbEffect effect={})
-    :rgb(effect),id(i),revision(r),bytes(p,p+n) {}
+  LutVersion(std::uint64_t i,std::uint64_t r,const std::uint8_t* p,std::size_t n)
+    :id(i),revision(r),bytes(p,p+n) {}
 };
 using LutHandle=std::shared_ptr<const LutVersion>;
 
@@ -48,11 +47,12 @@ public:
   }
   void changed() { published_.reset(); rgb_={}; }
   void describe(RgbEffect effect) { published_.reset(); rgb_=effect; }
+  RgbEffect effect() const { return rgb_; }
   LutHandle view(const std::uint8_t* p,std::size_t n) const {
     if(!p || (n!=256 && n!=65536)) throw std::logic_error("invalid LUT size");
     if(!published_) {
       if(!id_) id_=lut_token();
-      published_=std::make_shared<const LutVersion>(id_,lut_token(),p,n,rgb_);
+      published_=std::make_shared<const LutVersion>(id_,lut_token(),p,n);
     }
     return published_;
   }

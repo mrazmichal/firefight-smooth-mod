@@ -1,5 +1,6 @@
 #include "1sp_hdrs.h"
 #include "1sp_vide.h"
+#include "1sp_gl.h"
 #include <1ba.h>
 #include <1rg.h>
 
@@ -160,12 +161,18 @@ void Video::load_palette (char *fname, int update_tsp)
       }
       close_flic();
 
-      for(int r=0; r<64; r++)
-        for(int g=0; g<64; g++)
-          for(int b=0; b<64; b++)
-            tmp[r+g*64+b*64*64]=(unsigned char)closest(r,g,b);
-
-      closest_colors=tmp;
+      // RGB needs no exhaustive quantizer. Keep the legacy table for indexed
+      // runs and explicit asset CRC dumps; CPU fallback can use exact search.
+      if(!vd_gl_rgb_requested() || Spr::dump) {
+        for(int r=0; r<64; r++)
+          for(int g=0; g<64; g++)
+            for(int b=0; b<64; b++)
+              tmp[r+g*64+b*64*64]=(unsigned char)closest(r,g,b);
+        closest_colors=tmp;
+      } else {
+        Heap::free(tmp);
+        tmp=nullptr;
+      }
       tsp.set_lut_id(135);
       if(update_tsp)
         tsp.update();

@@ -102,18 +102,28 @@ private:
 
 //--- narzedzia -------------------------------------------------------------
 
+struct LegacyEffectPalette;
+
 struct Tool: public Heap_object
 {
   //----- zmienne
 private:
-  unsigned char conv [256];
+  mutable unsigned char conv [256]{};
   ff_render::LutState lut_state;
+  // Lazy legacy representation, tied to the palette at effect creation.
+  mutable std::shared_ptr<LegacyEffectPalette> pending_palette;
+  int legacy_power=0;
+  Color legacy_from, legacy_to;
+  void configure(ff_render::RgbEffect effect,int power,Color from={},Color to={});
+  void build_table(LegacyEffectPalette* palette) const;
+  void ensure_table() const;
 public:
-  const unsigned char* data() const { return conv; }
-  unsigned char operator[] (int c) const { return conv[c]; }
-  void set_entry(int c,unsigned char value) { lut_state.changed(); conv[c]=value; }
+  const unsigned char* data() const { ensure_table(); return conv; }
+  unsigned char operator[] (int c) const { return data()[c]; }
+  void set_entry(int c,unsigned char value) { ensure_table(); lut_state.changed(); conv[c]=value; }
   void set_lut_id(std::uint64_t id) { lut_state.identify(id); }
-  ff_render::LutHandle render_lut() const { return lut_state.view(conv,sizeof(conv)); }
+  ff_render::RgbEffect rgb_effect() const { return lut_state.effect(); }
+  ff_render::LutHandle render_lut() const { return lut_state.view(data(),sizeof(conv)); }
 
   //----- metody
   void brightness (int power);
@@ -126,15 +136,18 @@ struct Tsp: public Heap_object
 {
   //----- zmienne
 private:
-  unsigned char conv [256*256];
+  mutable unsigned char conv [256*256]{};
   ff_render::LutState lut_state;
+  mutable std::shared_ptr<LegacyEffectPalette> pending_palette;
+  void build_table(LegacyEffectPalette* palette) const;
+  void ensure_table() const;
 public:
-  const unsigned char* data() const { return conv; }
-  unsigned char operator[] (int c) const { return conv[c]; }
-  unsigned char operator() (int color, int scrn) const { return conv[color*256+scrn]; }
-  void clear() { lut_state.changed(); std::memset(conv,0,sizeof(conv)); }
+  const unsigned char* data() const { ensure_table(); return conv; }
+  unsigned char operator[] (int c) const { return data()[c]; }
+  unsigned char operator() (int color, int scrn) const { return data()[color*256+scrn]; }
+  void clear() { pending_palette.reset(); lut_state.changed(); std::memset(conv,0,sizeof(conv)); }
   void set_lut_id(std::uint64_t id) { lut_state.identify(id); }
-  ff_render::LutHandle render_lut() const { return lut_state.view(conv,sizeof(conv)); }
+  ff_render::LutHandle render_lut() const { return lut_state.view(data(),sizeof(conv)); }
 
   //----- metody
   void update (void);

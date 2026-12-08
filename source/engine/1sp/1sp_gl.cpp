@@ -571,17 +571,26 @@ int vd_gl_init (SDL_Window *window, const char **error)
   const int ok=rebuild_presentation();
   if(ok) {
 #ifdef __EMSCRIPTEN__
-    rgb_enabled=vd_gl_url_rgb_enabled()!=0;
+    rgb_enabled=vd_gl_rgb_requested();
     vd_gl_set_tiled(rgb_enabled || vd_gl_url_tiled_enabled()!=0);
     profile_enabled=profile_js_enabled()!=0;
 #else
     const char* tiled=SDL_getenv("FF_TILED");
-    const char* renderer=SDL_getenv("FF_RENDERER");
-    rgb_enabled=renderer && strcmp(renderer,"rgb")==0;
+    rgb_enabled=vd_gl_rgb_requested();
     vd_gl_set_tiled(rgb_enabled || !tiled || strcmp(tiled,"0")!=0);
 #endif
   }
   return ok;
+}
+
+bool vd_gl_rgb_requested()
+{
+#ifdef __EMSCRIPTEN__
+  static const bool requested=vd_gl_url_rgb_enabled()!=0;
+#else
+  static const bool requested=[] { const char* r=SDL_getenv("FF_RENDERER"); return r && strcmp(r,"rgb")==0; }();
+#endif
+  return requested;
 }
 
 static int rebuild_presentation()
