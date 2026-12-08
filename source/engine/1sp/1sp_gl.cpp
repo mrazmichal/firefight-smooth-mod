@@ -1224,9 +1224,9 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
                        int dx, int dy, int transparent, int ex=0, int ey=0,
                        int ax=0,int ay=0,int aw=0,int ah=0,
-                       const ff_render::LutHandle& resource={
-  if(rgb_enabled) return 0; // no integer compositor fallback on an RGB target})
+                       const ff_render::LutHandle& resource={})
 {
+  if(rgb_enabled) return 0; // no integer compositor fallback on an RGB target
   tile_flush();
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
       color>255 || !(mode==1 || mode==2 || mode==3 || mode==4 || mode==5 || mode==6 || mode==8 || mode==9 || mode==10))
