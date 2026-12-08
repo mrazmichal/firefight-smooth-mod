@@ -88,6 +88,29 @@ size_t Sprite::definition_extent(int type,const unsigned char* def) const {
   return end-(p-base);
 }
 
+// Bounded, render-only size memo. Asset IDs are never reused; a revision
+// change (including convert) forces the original checked scan again. The
+// pointer is compared, never dereferenced on a hit, and no bytes are retained.
+size_t Sprite::rgb_definition_size(int type,const unsigned char* def,int ph,int mirror) const {
+  if(!data || !def || ph<0 || ph>=data->phases || mirror<0 || mirror>1) return 0;
+  struct Entry { uint64_t id=0,revision=0; const unsigned char* def=nullptr; size_t size=0; int type=0; };
+  static Entry cache[4096];
+  const uint64_t id=data->render_id+uint64_t(ph)*6+uint64_t(mirror);
+  Entry& e=cache[(id^(id>>12))&4095];
+  if(e.id==id && e.revision==data->revision && e.def==def && e.type==type) return e.size;
+  const auto extent=definition_extent(type,def);
+  size_t n=0,valid=0;
+  while(n+2<=extent) {
+    const unsigned len=unsigned(def[n])|(unsigned(def[n+1])<<8);
+    n+=2;
+    if(len==0xffff) { valid=n; break; }
+    if(len>=0x8000 || len>extent-n) break;
+    n+=len;
+  }
+  e={id,data->revision,def,valid,type};
+  return valid;
+}
+
 void Spr::prepare_gpu_atlas()
 {
   if(!vd_gl_atlas_available()) return;

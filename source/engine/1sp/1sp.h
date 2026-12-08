@@ -195,6 +195,7 @@ public:
   void load (char *file_name);
   void convert (Tool &t);
   size_t definition_extent(int type, const unsigned char* def) const;
+  size_t rgb_definition_size(int type,const unsigned char* def,int phase,int mirror) const;
   uint64_t render_asset() const;
   uint64_t render_revision() const;
 

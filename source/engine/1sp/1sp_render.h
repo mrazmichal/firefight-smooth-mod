@@ -140,6 +140,16 @@ struct Command {
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut; // anonymous/diagnostic and legacy CPU payload
+  // Immediate RGB submissions only. The caller owns these immutable bytes
+  // until executeScreenCommand returns; neither projection nor atlas retains
+  // the pointer. Owned vectors remain the default for all other commands.
+  const uint8_t* borrowedDefinition=nullptr;
+  size_t borrowedDefinitionSize=0;
+  const uint8_t* definitionData() const { return borrowedDefinition?borrowedDefinition:definition.data(); }
+  size_t definitionSize() const { return borrowedDefinition?borrowedDefinitionSize:definition.size(); }
+  // Immutable built-in glyph pixels, already packed as index/coverage pairs.
+  const uint8_t* packedGlyph=nullptr;
+  size_t packedGlyphSize=0;
   // True-color effects are independent of indexed table storage/versioning.
   RgbEffect rgbEffect{};
   LutHandle lutResource;

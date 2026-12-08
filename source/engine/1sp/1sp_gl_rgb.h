@@ -126,7 +126,8 @@ void main(){
 }
 )GLSL";
 
-void rgb_discard(){rgb_instances.clear();}
+void rgb_discard(){rgb_instances.clear();rgb_pinned_pages.fill(false);}
+bool rgb_batch_full(){return rgb_instances.size()>=tile_batch_limit;}
 void rgb_reset(){
   if(context){
     if(rgb_program) gl.DeleteProgram(rgb_program);
@@ -150,6 +151,14 @@ bool rgb_init(){
   if(!rgb_program||!rgb_present_program||!rgb_gamma_program){rgb_reset();return false;}
   gl.GenVertexArrays(1,&rgb_vao);
   gl.GenBuffers(1,&rgb_buffer);
+  // Enable/divisor state belongs to this dedicated VAO. Only buffer offsets
+  // need to change between instanced batches on GL 3.3 / WebGL2.
+  gl.BindVertexArray(rgb_vao);
+  for(GLuint i=0;i<6;++i) {
+    gl.EnableVertexAttribArray(i);
+    gl.VertexAttribDivisor(i,1);
+  }
+  gl.BindVertexArray(vao);
   gl.ActiveTexture(GL_TEXTURE1);
   tile_texture(rgb_palette_texture,GL_RGBA8,256,10,GL_RGBA,GL_UNSIGNED_BYTE,rgb_palette_bytes.data());
   rgb_palette_dirty=false;
@@ -206,7 +215,7 @@ bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect){
     }
   } else if(mode!=0&&mode!=1&&mode!=10) return false;
   rgb_instances.push_back(r);
-  tile_queue.push_back(c); // atlas eviction pins only; never used to build tile lists
+  if(c.atlas[2]>0) rgb_pinned_pages[c.effect[3]]=true;
   return true;
 }
 // All commands have clipped, half-open destination pixel bounds. RGB
@@ -257,7 +266,7 @@ void rgb_flush(){
   }
   if(tile_initial_index>=0) rgb_clear(unsigned(tile_initial_index));
   tile_initial_index=-1;
-  if(rgb_instances.empty()){tile_queue.clear();tile_refs=0;return;}
+  if(rgb_instances.empty()){rgb_discard();tile_queue.clear();tile_refs=0;return;}
   rgb_group_disjoint_lights();
   gl.Disable(GL_SCISSOR_TEST);
   gl.Enable(GL_BLEND);gl.BlendEquation(GL_FUNC_ADD);
@@ -281,11 +290,9 @@ void rgb_flush(){
                          GL_ZERO,GL_ONE);
     size_t offset=first*sizeof(RgbInstance);
     for(GLuint i=0;i<6;++i){
-      gl.EnableVertexAttribArray(i);
       const void* ptr=reinterpret_cast<const void*>(offset+i*4*sizeof(int));
       if(i<4)gl.VertexAttribIPointer(i,4,GL_INT,sizeof(RgbInstance),ptr);
       else gl.VertexAttribPointer(i,4,GL_FLOAT,GL_FALSE,sizeof(RgbInstance),ptr);
-      gl.VertexAttribDivisor(i,1);
     }
     gl.DrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,GLsizei(end-first));
     ++performance.scene_draws;

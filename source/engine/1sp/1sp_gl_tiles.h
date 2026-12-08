@@ -20,6 +20,7 @@ std::unordered_map<std::string,ff_render::LutHandle> tile_anonymous_luts;
 std::vector<TileCommand> tile_queue;
 GLuint tile_program=0,tile_atlas=0,tile_lut=0,tile_data=0,tile_headers=0,tile_ids=0;
 constexpr int tile_atlas_size=2048,tile_atlas_pages=10;
+std::array<bool,tile_atlas_pages> rgb_pinned_pages{};
 int tile_lut_rows=0,tile_next_lut=0;
 std::array<ff_gpu::Skyline,tile_atlas_pages> tile_packers;
 std::array<uint64_t,tile_atlas_pages> tile_last_use{};
@@ -388,10 +389,11 @@ bool tile_place(int w,int h,bool evict,TileAsset& a) {
       a.x=pos.x; a.y=pos.y; a.w=w; a.h=h; a.page=p; return true;
     }
   if(!evict) return false;
-  std::array<bool,tile_atlas_pages> pinned{};
-  for(const auto& s:tile_queue)
-    if(s.effect[0]!=tile_sampled_mode && s.effect[0]!=4 && s.atlas[2]>0)
-      pinned[s.effect[3]]=true;
+  std::array<bool,tile_atlas_pages> pinned=rgb_enabled?rgb_pinned_pages:std::array<bool,tile_atlas_pages>{};
+  if(!rgb_enabled)
+    for(const auto& s:tile_queue)
+      if(s.effect[0]!=tile_sampled_mode && s.effect[0]!=4 && s.atlas[2]>0)
+        pinned[s.effect[3]]=true;
   int victim=-1;
   for(int p=0;p<tile_atlas_pages;++p)
     if(!pinned[p] && (victim<0 || tile_last_use[p]<tile_last_use[victim])) victim=p;
@@ -586,10 +588,16 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   s.bounds[3]=std::min(cy+ch,edge(std::max(s.q[1],s.q[1]+s.q[3])));
   if(s.bounds[0]>=s.bounds[2] || s.bounds[1]>=s.bounds[3]) return 1;
   if(!tile_init()) return 0;
-  const size_t refs=size_t((s.bounds[2]-1)/tile_size-s.bounds[0]/tile_size+1)*
-                        ((s.bounds[3]-1)/tile_size-s.bounds[1]/tile_size+1);
-  if(!rgb_enabled && refs>tile_ref_limit) return 0;
-  if(tile_queue.size()>=tile_batch_limit || (!rgb_enabled && tile_refs+refs>tile_ref_limit)) {
+  size_t refs=0;
+  if(!rgb_enabled) {
+    refs=size_t((s.bounds[2]-1)/tile_size-s.bounds[0]/tile_size+1)*
+         ((s.bounds[3]-1)/tile_size-s.bounds[1]/tile_size+1);
+    if(refs>tile_ref_limit) return 0;
+    if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
+      if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
+      tile_flush();
+    }
+  } else if(rgb_batch_full()) {
     if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
     tile_flush();
   }
