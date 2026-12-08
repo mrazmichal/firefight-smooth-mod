@@ -176,6 +176,48 @@ bool rgb_enqueue(const TileCommand& c,const ff_render::LutHandle& lut){
   tile_queue.push_back(c); // atlas eviction pins only; never used to build tile lists
   return true;
 }
+// All commands have clipped, half-open destination pixel bounds. RGB
+// effects read only the pixel they cover (including approximated sampled
+// effects), so disjoint rectangles imply independent framebuffer writes.
+bool rgb_bounds_overlap(const RgbInstance& a,const RgbInstance& b){
+  const int* x=a.cmd.bounds;
+  const int* y=b.cmd.bounds;
+  return x[0]<y[2] && y[0]<x[2] && x[1]<y[3] && y[1]<x[3];
+}
+bool rgb_is_bright(const RgbInstance& i){return i.cmd.effect[1]==1;}
+
+// Try to join a preceding brightness run by moving a light left across
+// ordinary commands, but only across disjoint bounds. Never cross another
+// light, even if it is disjoint: retain the order within each blend mode
+// (including multi-instance brightness and RGBA8 rounding).
+// The bounded search keeps CPU work linear with a small constant and avoids
+// touching the common all-alpha or already-batched path. Only rotate if an
+// earlier brightness run is actually reached, so no extra batches are made.
+// This operates within a single flush; palette changes, clears, captures,
+// atlas eviction and all other flush boundaries remain ordering barriers.
+void rgb_group_disjoint_lights(){
+  constexpr size_t lookback=32;
+  for(size_t i=1;i<rgb_instances.size();++i){
+    if(!rgb_is_bright(rgb_instances[i]) || rgb_is_bright(rgb_instances[i-1])) continue;
+    const auto& light=rgb_instances[i];
+    size_t pos=i;
+    size_t checked=0;
+    while(pos>0 && checked<lookback){
+      const auto& previous=rgb_instances[pos-1];
+      if(rgb_is_bright(previous)){
+        // Rotate [ordinary commands..., light] to [light, ordinary commands...].
+        // All crossed commands have been checked, not just the nearest one.
+        std::rotate(rgb_instances.begin()+pos,rgb_instances.begin()+i,
+                    rgb_instances.begin()+i+1);
+        break;
+      }
+      if(rgb_bounds_overlap(light,previous)) break;
+      --pos;
+      ++checked;
+    }
+  }
+}
+
 void rgb_flush(){
   if(!context||!scene_active){
     rgb_discard();tile_queue.clear();tile_initial_index=-1;tile_refs=0;return;
@@ -183,6 +225,7 @@ void rgb_flush(){
   if(tile_initial_index>=0) rgb_clear(unsigned(tile_initial_index));
   tile_initial_index=-1;
   if(rgb_instances.empty()){tile_queue.clear();tile_refs=0;return;}
+  rgb_group_disjoint_lights();
   gl.Disable(GL_SCISSOR_TEST);
   gl.Enable(GL_BLEND);gl.BlendEquation(GL_FUNC_ADD);
   gl.UseProgram(rgb_program);
@@ -198,9 +241,9 @@ void rgb_flush(){
   gl.BufferData(GL_ARRAY_BUFFER,GLsizeiptr(rgb_instances.size()*sizeof(RgbInstance)),rgb_instances.data(),GL_STREAM_DRAW);
   size_t first=0;
   while(first<rgb_instances.size()){
-    bool bright=rgb_instances[first].cmd.effect[1]==1;
+    bool bright=rgb_is_bright(rgb_instances[first]);
     size_t end=first+1;
-    while(end<rgb_instances.size()&&(rgb_instances[end].cmd.effect[1]==1)==bright)++end;
+    while(end<rgb_instances.size()&&rgb_is_bright(rgb_instances[end])==bright)++end;
     gl.BlendFuncSeparate(bright?GL_DST_COLOR:GL_ONE,bright?GL_ONE:GL_ONE_MINUS_SRC_ALPHA,
                          GL_ZERO,GL_ONE);
     size_t offset=first*sizeof(RgbInstance);
