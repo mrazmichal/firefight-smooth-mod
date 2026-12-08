@@ -462,7 +462,12 @@ void vd_gl_rgb_palette(const unsigned* variants,int active){
 }
 void vd_gl_rgb_gamma(const char* curve){
   if(!curve)return;
-  for(int i=0;i<64;++i)rgb_gamma_curve[i]=static_cast<unsigned char>(curve[i])*4/255.0f;
+  rgb_gamma_neutral=true;
+  for(int i=0;i<64;++i){
+    const unsigned char value=static_cast<unsigned char>(curve[i]);
+    rgb_gamma_curve[i]=value*4/255.0f;
+    if(value!=i) rgb_gamma_neutral=false;
+  }
 }
 int vd_gl_rgb_capture(unsigned* argb,int w,int h){
   if(!rgb_enabled||!argb)return 0;

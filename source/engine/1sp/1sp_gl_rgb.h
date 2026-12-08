@@ -8,10 +8,13 @@ struct RgbInstance {
 static_assert(sizeof(RgbInstance)==24*sizeof(int) && sizeof(float)==sizeof(int),
               "packed RGB instance vertex layout");
 std::vector<RgbInstance> rgb_instances;
-GLuint rgb_program=0,rgb_present_program=0,rgb_vao=0,rgb_buffer=0,rgb_palette_texture=0;
+GLuint rgb_program=0,rgb_present_program=0,rgb_gamma_program=0,rgb_vao=0,rgb_buffer=0,rgb_palette_texture=0;
+GLuint rgb_gamma_fbo=0,rgb_gamma_image=0;
+int rgb_gamma_w=0,rgb_gamma_h=0;
+bool rgb_gamma_neutral=true;
 std::array<unsigned char,256*10*4> rgb_palette_bytes{};
 int rgb_active_palette=0;
-GLint rgb_view_loc=-1,rgb_active_palette_loc=-1,rgb_gamma_loc=-1,rgb_sharp_loc=-1;
+GLint rgb_view_loc=-1,rgb_active_palette_loc=-1,rgb_gamma_loc=-1;
 bool rgb_palette_dirty=true;
 std::array<float,64> rgb_gamma_curve=[] {
   std::array<float,64> c{}; for(int i=0;i<64;++i) c[i]=i*4/255.0f; return c;
@@ -27,11 +30,26 @@ layout(location=5) in vec4 extra;
 uniform vec2 view;
 flat out ivec4 vq, va, ve;
 flat out vec4 vp, vx;
+flat out ivec2 texelStep;
+out vec2 texelUV;
 void main(){
   vec2 k=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
   vec2 xy=mix(vec2(bounds.xy),vec2(bounds.zw),k);
   gl_Position=vec4(xy.x/view.x*2.0-1.0,1.0-xy.y/view.y*2.0,0,1);
   vq=q; va=atlas; ve=effect; vp=params; vx=extra;
+  texelStep=ivec2(0);
+  texelUV=vec2(0);
+  if(atlas.z>0 && atlas.w>0){
+    ivec2 e=abs(q.zw), n=atlas.zw;
+    // Keep exact division for an integral fixed-point texel extent; compute
+    // this once per vertex, not once per covered fragment.
+    if(e.x>0 && e.x%n.x==0) texelStep.x=e.x/n.x;
+    if(e.y>0 && e.y%n.y==0) texelStep.y=e.y/n.y;
+    // Interpolate local texel coordinates over the clipped quad. Subtract
+    // in fixed point first to avoid losing subpixel precision at large origins.
+    ivec2 d=ivec2(xy)*65536-min(q.xy,q.xy+q.zw);
+    texelUV=vec2(d)/vec2(max(e,ivec2(1)))*vec2(n);
+  }
 }
 )GLSL";
 const char* rgb_fragment=
@@ -41,24 +59,35 @@ const char* rgb_fragment=
 "uniform vec2 view;\n"
 "flat in ivec4 vq,va,ve;\n"
 "flat in vec4 vp,vx;\n"
+"flat in ivec2 texelStep;\n"
+"in vec2 texelUV;\n"
 "out vec4 color;\n"
-FF_TEXEL_FN
 R"GLSL(
+ivec2 center16(vec2 view){
+  return ivec2(int(gl_FragCoord.x)*65536+32768,
+    (int(view.y)-1-int(gl_FragCoord.y))*65536+32768);
+}
+
 void main(){
   int idx=ve.z;
   if(va.z>0){
     ivec2 d=center16(view)-min(vq.xy,vq.xy+vq.zw), e=abs(vq.zw);
     if(any(lessThan(d,ivec2(0)))||any(greaterThanEqual(d,e))) discard;
-    ivec2 t=ivec2(texel_index(d.x,va.z,e.x),texel_index(d.y,va.w,e.y));
+    // Coverage is still exact and half-open. Nearest sampling for arbitrary
+    // scale uses the GPU's interpolated texel coordinates, not long division.
+    ivec2 t=ivec2(floor(texelUV));
+    if(texelStep.x>0) t.x=d.x/texelStep.x;
+    if(texelStep.y>0) t.y=d.y/texelStep.y;
+    t=clamp(t,ivec2(0),va.zw-1);
     if(vq.w<0) t.y=va.w-1-t.y;
     uvec2 v=texelFetch(artwork,ivec3(va.xy+t,ve.w),0).rg;
     if(ve.x==10 ? int(v.r)==ve.z : v.g==0u) discard;
     if(ve.x!=1) idx=int(v.r);
   }
-  vec3 c=texelFetch(colors,ivec2(clamp(idx,0,255),activePalette),0).rgb;
   int kind=ve.y;
   if(kind==1){ color=vec4(vp.rgb,0); return; } // hardware destination multiply-add
   if(kind==2){ color=vec4(vp.rgb*vp.a,vp.a); return; } // constant tint or shadow
+  vec3 c=texelFetch(colors,ivec2(clamp(idx,0,255),activePalette),0).rgb;
   if(kind==3) c=clamp(c*(1.0+vp.a),0.0,252.0/255.0);
   if(kind==4) c=mix(c,vp.rgb,vp.a);
   if(kind==5) {
@@ -69,32 +98,31 @@ void main(){
   color=vec4(c*a,a);
 }
 )GLSL";
+// Nearest is native texture filtering on the already composed RGB image.
+// The neutral curve is exactly min(channel,252/255), so no extra pass.
 const char* rgb_present_fragment=R"GLSL(
 uniform sampler2D scene;
-uniform vec4 gammaCurve[16];
-uniform int sharp;
 in vec2 uv;
+out vec4 color;
+void main(){
+  color=vec4(min(texture(scene,vec2(uv.x,1.0-uv.y)).rgb,vec3(252.0/255.0)),1);
+}
+)GLSL";
+
+// Non-neutral gamma is evaluated once per scene texel, before enlargement.
+// Both scene and corrected image have the same GL framebuffer orientation.
+const char* rgb_gamma_fragment=R"GLSL(
+uniform sampler2D scene;
+uniform vec4 gammaCurve[16];
 out vec4 color;
 float tone(float v){
   float t=clamp(v*255.0/4.0,0.0,63.0);
   int a=int(t), b=min(63,a+1);
   return mix(gammaCurve[a/4][a%4],gammaCurve[b/4][b%4],fract(t));
 }
-vec3 px(ivec2 p){
-  ivec2 n=textureSize(scene,0);
-  vec3 c=texelFetch(scene,clamp(p,ivec2(0),n-1),0).rgb;
-  return vec3(tone(c.r),tone(c.g),tone(c.b));
-}
 void main(){
-  vec2 n=vec2(textureSize(scene,0));
-  vec2 p=vec2(uv.x,1.0-uv.y)*n;
-  if(sharp<2){color=vec4(px(ivec2(floor(p))),1);return;}
-  vec2 q=p*float(sharp)-0.5;
-  ivec2 a=ivec2(floor(q)), b=a+1;
-  vec2 f=fract(q);
-  a=max(a,ivec2(0))/sharp; b=max(b,ivec2(0))/sharp;
-  color=vec4(mix(mix(px(a),px(ivec2(b.x,a.y)),f.x),
-                 mix(px(ivec2(a.x,b.y)),px(b),f.x),f.y),1);
+  vec3 c=texelFetch(scene,ivec2(gl_FragCoord.xy),0).rgb;
+  color=vec4(tone(c.r),tone(c.g),tone(c.b),1);
 }
 )GLSL";
 
@@ -103,18 +131,23 @@ void rgb_reset(){
   if(context){
     if(rgb_program) gl.DeleteProgram(rgb_program);
     if(rgb_present_program) gl.DeleteProgram(rgb_present_program);
+    if(rgb_gamma_program) gl.DeleteProgram(rgb_gamma_program);
+    if(rgb_gamma_fbo) gl.DeleteFramebuffers(1,&rgb_gamma_fbo);
+    if(rgb_gamma_image) gl.DeleteTextures(1,&rgb_gamma_image);
     if(rgb_buffer) gl.DeleteBuffers(1,&rgb_buffer);
     if(rgb_vao) gl.DeleteVertexArrays(1,&rgb_vao);
     if(rgb_palette_texture) gl.DeleteTextures(1,&rgb_palette_texture);
   }
-  rgb_program=rgb_present_program=rgb_vao=rgb_buffer=rgb_palette_texture=0;
+  rgb_program=rgb_present_program=rgb_gamma_program=rgb_vao=rgb_buffer=rgb_palette_texture=0;
+  rgb_gamma_fbo=rgb_gamma_image=0; rgb_gamma_w=rgb_gamma_h=0;
   rgb_palette_dirty=true; rgb_discard();
 }
 bool rgb_init(){
-  if(rgb_program&&rgb_present_program&&rgb_vao&&rgb_buffer&&rgb_palette_texture) return true;
+  if(rgb_program&&rgb_present_program&&rgb_gamma_program&&rgb_vao&&rgb_buffer&&rgb_palette_texture) return true;
   rgb_program=link_scene_program(rgb_vertex,rgb_fragment,nullptr);
   rgb_present_program=link_scene_program(vertex_src,rgb_present_fragment,nullptr);
-  if(!rgb_program||!rgb_present_program){rgb_reset();return false;}
+  rgb_gamma_program=link_scene_program(vertex_src,rgb_gamma_fragment,nullptr);
+  if(!rgb_program||!rgb_present_program||!rgb_gamma_program){rgb_reset();return false;}
   gl.GenVertexArrays(1,&rgb_vao);
   gl.GenBuffers(1,&rgb_buffer);
   gl.ActiveTexture(GL_TEXTURE1);
@@ -123,13 +156,14 @@ bool rgb_init(){
   gl.ActiveTexture(GL_TEXTURE0);
   rgb_view_loc=gl.GetUniformLocation(rgb_program,"view");
   rgb_active_palette_loc=gl.GetUniformLocation(rgb_program,"activePalette");
-  rgb_gamma_loc=gl.GetUniformLocation(rgb_present_program,"gammaCurve[0]");
-  rgb_sharp_loc=gl.GetUniformLocation(rgb_present_program,"sharp");
+  rgb_gamma_loc=gl.GetUniformLocation(rgb_gamma_program,"gammaCurve[0]");
   gl.UseProgram(rgb_program);
   gl.Uniform1i(gl.GetUniformLocation(rgb_program,"artwork"),0);
   gl.Uniform1i(gl.GetUniformLocation(rgb_program,"colors"),1);
   gl.UseProgram(rgb_present_program);
   gl.Uniform1i(gl.GetUniformLocation(rgb_present_program,"scene"),0);
+  gl.UseProgram(rgb_gamma_program);
+  gl.Uniform1i(gl.GetUniformLocation(rgb_gamma_program,"scene"),0);
   gl.UseProgram(program);
   return gl.GetError()==GL_NO_ERROR && rgb_vao && rgb_buffer && rgb_palette_texture;
 }
@@ -265,17 +299,49 @@ void rgb_flush(){
   gl.UseProgram(program);
   rgb_discard();tile_queue.clear();tile_refs=0;
 }
+// Allocate only when a non-neutral gamma curve is actually used.
+// Resizing or context recovery rebuilds the scene-sized correction target.
+bool rgb_gamma_target(){
+  if(rgb_gamma_fbo && rgb_gamma_image && rgb_gamma_w==scene_w && rgb_gamma_h==scene_h) return true;
+  if(!rgb_gamma_fbo) gl.GenFramebuffers(1,&rgb_gamma_fbo);
+  gl.ActiveTexture(GL_TEXTURE0);
+  tile_texture(rgb_gamma_image,GL_RGBA8,scene_w,scene_h,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+  gl.BindFramebuffer(GL_FRAMEBUFFER,rgb_gamma_fbo);
+  gl.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,rgb_gamma_image,0);
+  const bool ok=rgb_gamma_fbo && rgb_gamma_image &&
+    gl.CheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+  gl.BindFramebuffer(GL_FRAMEBUFFER,0);
+  if(!ok || gl.GetError()!=GL_NO_ERROR) return false;
+  rgb_gamma_w=scene_w; rgb_gamma_h=scene_h;
+  return true;
+}
 int rgb_present(int out_w,int out_h,int x,int y,int w,int h){
   if(!context||!scene_fbo||scene_active||out_w<=0||out_h<=0||w<=0||h<=0) return 0;
   if(!rgb_init()) return 0;
-  gl.BindFramebuffer(GL_FRAMEBUFFER,0);gl.Disable(GL_BLEND);
-  gl.Viewport(0,0,out_w,out_h);gl.ClearColor(0,0,0,1);gl.Clear(GL_COLOR_BUFFER_BIT);
-  gl.Viewport(x,out_h-y-h,w,h);gl.UseProgram(rgb_present_program);gl.BindVertexArray(vao);
-  gl.ActiveTexture(GL_TEXTURE0);gl.BindTexture(GL_TEXTURE_2D,scene_image);
-  gl.Uniform4fv(rgb_gamma_loc,16,rgb_gamma_curve.data());
-  const double scale=std::min(double(w)/scene_w,double(h)/scene_h);
-  const int sharp=scale>1?int(std::ceil(scale)):1;
-  gl.Uniform1i(rgb_sharp_loc,sharp);
+  gl.Disable(GL_BLEND);
+  gl.Disable(GL_SCISSOR_TEST);
+  gl.BindVertexArray(vao);
+  gl.ActiveTexture(GL_TEXTURE0);
+  GLuint source=scene_image;
+  if(!rgb_gamma_neutral){
+    if(!rgb_gamma_target()) return 0;
+    gl.BindFramebuffer(GL_FRAMEBUFFER,rgb_gamma_fbo);
+    gl.Viewport(0,0,scene_w,scene_h);
+    gl.UseProgram(rgb_gamma_program);
+    gl.BindTexture(GL_TEXTURE_2D,scene_image);
+    gl.Uniform4fv(rgb_gamma_loc,16,rgb_gamma_curve.data());
+    gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);++performance.present_draws;
+    source=rgb_gamma_image;
+  }
+  gl.BindFramebuffer(GL_FRAMEBUFFER,0);
+  // Only clear when there are letterbox bars; the opaque quad covers the
+  // whole output otherwise.
+  if(x!=0||y!=0||w!=out_w||h!=out_h){
+    gl.Viewport(0,0,out_w,out_h);
+    gl.ClearColor(0,0,0,1);gl.Clear(GL_COLOR_BUFFER_BIT);
+  }
+  gl.Viewport(x,out_h-y-h,w,h);gl.UseProgram(rgb_present_program);
+  gl.BindTexture(GL_TEXTURE_2D,source);
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);++performance.present_draws;
   gl.BindTexture(GL_TEXTURE_2D,image);gl.UseProgram(program);
   return scene_gl_commands_queued();
