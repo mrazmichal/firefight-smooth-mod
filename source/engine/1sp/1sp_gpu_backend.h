@@ -356,6 +356,7 @@ class GpuBackend final : public Backend {
     if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
        cx,cy,c.clip.w,c.clip.h,tileLut)) return;
+    if(vd_gl_rgb_enabled()) throw std::logic_error("unsupported RGB sprite effect or atlas allocation");
     vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
@@ -470,6 +471,7 @@ public:
            x,y+(flip?h:0),w,flip?-h:h,1,int(c.color),
            scene?c.clip.x:d.rect.x+c.clip.x,scene?c.clip.y:d.rect.y+c.clip.y,
            c.clip.w,c.clip.h)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("RGB glyph atlas allocation failed");
         vd_gl_scene_flush_tiles();
         const bool cached=a.w/c.scale<=8 && a.h/c.scale<=8;
         const auto texture=cached
@@ -510,6 +512,7 @@ public:
         if(vd_gl_tile_pixels(pixels.data(),pixels.size(),b.w,b.h,
            float(double(c.x16)/65536.0),float(double(c.y16)/65536.0),float(c.drawW),float(c.drawH),10,c.transparent,
            c.clip.x,c.clip.y,c.clip.w,c.clip.h)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("RGB external copy atlas allocation failed");
         vd_gl_scene_flush_tiles();
         const bool cached=c.cacheCopySource&&pixels.size()<=8u*1024u*1024u;
         const unsigned texture=cached
@@ -582,6 +585,7 @@ public:
           }
           if(vd_gl_tile_pixels(pixels.data(),pixels.size(),a.w,a.h,x,y,a.w,a.h,10,c.transparent,
              x,y,a.w,a.h)) return;
+          if(vd_gl_rgb_enabled()) throw std::logic_error("RGB external copy atlas allocation failed");
           vd_gl_scene_flush_tiles();
           const bool cached=c.cacheCopySource && pixels.size()<=8u*1024u*1024u;
           unsigned texture=cached

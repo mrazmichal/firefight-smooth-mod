@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <algorithm>
+#include <cmath>
 #ifdef __EMSCRIPTEN__
 #include <emscripten/html5_webgl.h>
 #include <emscripten.h>
@@ -51,6 +52,16 @@
   X(void, Uniform4iv, (GLint, GLsizei, const GLint*)) \
   X(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
   X(void, DrawArraysInstanced, (GLenum, GLint, GLsizei, GLsizei)) \
+  X(void, BlendEquation, (GLenum)) \
+  X(void, BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
+  X(void, GenBuffers, (GLsizei, GLuint*)) \
+  X(void, DeleteBuffers, (GLsizei, const GLuint*)) \
+  X(void, BindBuffer, (GLenum, GLuint)) \
+  X(void, BufferData, (GLenum, GLsizeiptr, const void*, GLenum)) \
+  X(void, EnableVertexAttribArray, (GLuint)) \
+  X(void, VertexAttribIPointer, (GLuint, GLint, GLenum, GLsizei, const void*)) \
+  X(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
+  X(void, VertexAttribDivisor, (GLuint, GLuint)) \
   X(void, GenTextures, (GLsizei, GLuint*)) \
   X(void, DeleteTextures, (GLsizei, const GLuint*)) \
   X(void, BindTexture, (GLenum, GLuint)) \
@@ -134,6 +145,10 @@ bool scene_glcheck_enabled=true;
 bool scene_gl_error_pending=false;
 // The experimental compositor is implemented after the immediate GL helpers.
 void tile_flush();
+bool rgb_enabled=false;
+void rgb_clear(unsigned color);
+int rgb_present(int out_w,int out_h,int x,int y,int w,int h);
+int rgb_read_indices(unsigned char* out,int w,int h);
 void tile_reset();
 void tile_invalidate(uint64_t first,uint64_t count);
 
@@ -145,6 +160,9 @@ EM_JS(void, profile_js_tile_begin, (int kind), { Module['ffProfiler'].tileBegin(
 EM_JS(void, profile_js_tile_end, (), { Module['ffProfiler'].tileEnd(); });
 EM_JS(void, profile_js_abandon, (), { if(Module['ffProfiler']) Module['ffProfiler'].abandon(); });
 EM_JS(void, profile_js_finish, (const char* json), { Module['ffProfiler'].finish(JSON.parse(UTF8ToString(json))); });
+EM_JS(int, vd_gl_url_rgb_enabled, (), {
+  return new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
+});
 EM_JS(int, vd_gl_url_tiled_enabled, (), {
   return new URLSearchParams(location.search).get('tiled') === '0' ? 0 : 1;
 });
@@ -553,11 +571,14 @@ int vd_gl_init (SDL_Window *window, const char **error)
   const int ok=rebuild_presentation();
   if(ok) {
 #ifdef __EMSCRIPTEN__
-    vd_gl_set_tiled(vd_gl_url_tiled_enabled()!=0);
+    rgb_enabled=vd_gl_url_rgb_enabled()!=0;
+    vd_gl_set_tiled(rgb_enabled || vd_gl_url_tiled_enabled()!=0);
     profile_enabled=profile_js_enabled()!=0;
 #else
     const char* tiled=SDL_getenv("FF_TILED");
-    vd_gl_set_tiled(!tiled || strcmp(tiled,"0")!=0);
+    const char* renderer=SDL_getenv("FF_RENDERER");
+    rgb_enabled=renderer && strcmp(renderer,"rgb")==0;
+    vd_gl_set_tiled(rgb_enabled || !tiled || strcmp(tiled,"0")!=0);
 #endif
   }
   return ok;
@@ -1010,11 +1031,11 @@ int vd_gl_scene_resize(int w, int h)
 {
   if (!context || w <= 0 || h <= 0 || scene_active) return 0;
   if (scene_fbo && w == scene_w && h == scene_h) return 1;
-  if (!scene_draw_program)
+  if (!rgb_enabled && !scene_draw_program)
     scene_draw_program = link_scene_program(sprite_vertex_src, scene_fragment, &draw_loc);
-  if (!scene_present_program)
+  if (!rgb_enabled && !scene_present_program)
     scene_present_program = link_scene_program(vertex_src, scene_present_fragment, &present_loc);
-  if (!scene_draw_program || !scene_present_program) return 0;
+  if (!rgb_enabled && (!scene_draw_program || !scene_present_program)) return 0;
   vd_gl_scene_free();
   gl.ActiveTexture(GL_TEXTURE0);
   gl.GenTextures(1, &scene_image);
@@ -1023,7 +1044,8 @@ int vd_gl_scene_resize(int w, int h)
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gl.TexImage2D(GL_TEXTURE_2D, 0, GL_R8UI, w, h, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, NULL);
+  gl.TexImage2D(GL_TEXTURE_2D, 0, rgb_enabled?GL_RGBA8:GL_R8UI, w, h, 0,
+                rgb_enabled?GL_RGBA:GL_RED_INTEGER, GL_UNSIGNED_BYTE, NULL);
   gl.GenFramebuffers(1, &scene_fbo);
   gl.BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
   gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, scene_image, 0);
@@ -1064,7 +1086,7 @@ int vd_gl_scene_begin(unsigned color)
   if (!context || !scene_fbo || scene_active || color > 255) return 0;
   if(scene_gl_error_pending) { scene_gl_error_pending=false; return 0; }
   bind_indexed_scene();
-  tile_initial_index=vd_gl_tiled_enabled()?int(color):-1;
+  tile_initial_index=(rgb_enabled||vd_gl_tiled_enabled())?int(color):-1;
   if(tile_initial_index<0) {
     const GLuint value[4] = {color, 0, 0, 0};
     gl.ClearBufferuiv(GL_COLOR, 0, value);
@@ -1090,6 +1112,7 @@ static bool quad16(double x,double y,double w,double h,int* o)
 static int scene_sprite_region(unsigned texture, double x, double y, double w, double h,
                                int ax,int ay,int aw,int ah)
 {
+  if(rgb_enabled) return 0;
   tile_flush();
   if (!scene_active || !texture || texture == scene_image || !(w > 0) || !(h > 0 || h < 0)) return 0;
   gl.UseProgram(scene_draw_program);
@@ -1137,6 +1160,7 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
 {
   if (!context || !scene_fbo || scene_active || !out ||
       w != scene_w || h != scene_h) return 0;
+  if(rgb_enabled) return rgb_read_indices(out,w,h);
   const char* version=reinterpret_cast<const char*>(gl.GetString(GL_VERSION));
   const bool es=version && strstr(version,"OpenGL ES");
   // Read into independent staging, then normalize GL bottom-up orientation.
@@ -1164,6 +1188,7 @@ int vd_gl_scene_read_indices(unsigned char* out, int w, int h)
 
 int vd_gl_scene_present(int out_w, int out_h, int x, int y, int w, int h)
 {
+  if(rgb_enabled) return rgb_present(out_w,out_h,x,y,w,h);
   if (!context || !scene_fbo || scene_active || !palette_valid ||
       out_w <= 0 || out_h <= 0 || w <= 0 || h <= 0) return 0;
   gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1199,7 +1224,8 @@ static int scene_effect(unsigned texture, double x, double y, double w, double h
                        int mode, unsigned color, const unsigned char* lut, unsigned lut_size,
                        int dx, int dy, int transparent, int ex=0, int ey=0,
                        int ax=0,int ay=0,int aw=0,int ah=0,
-                       const ff_render::LutHandle& resource={})
+                       const ff_render::LutHandle& resource={
+  if(rgb_enabled) return 0; // no integer compositor fallback on an RGB target})
 {
   tile_flush();
   if (!scene_active || !texture || texture == scene_image || !(w>0) || !(h>0 || h<0) ||
@@ -1359,8 +1385,8 @@ int vd_gl_scene_clear(unsigned color)
 {
   tile_flush();
   if (!scene_active || color>255) return 0;
-  const GLuint value[4]={color,0,0,0};
-  gl.ClearBufferuiv(GL_COLOR,0,value);
+  if(rgb_enabled) rgb_clear(color);
+  else { const GLuint value[4]={color,0,0,0}; gl.ClearBufferuiv(GL_COLOR,0,value); }
   return scene_gl_commands_queued();
 }
 

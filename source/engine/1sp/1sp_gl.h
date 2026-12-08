@@ -47,6 +47,10 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 // drawable resolution, end the pass, then resolve the palette to the window.
 // All calls use the owning GL context; do not interleave legacy draws in a pass.
 void vd_gl_palette(const unsigned *argb);
+bool vd_gl_rgb_enabled();
+void vd_gl_rgb_palette(const unsigned* variants,int active);
+void vd_gl_rgb_gamma(const char* curve);
+int vd_gl_rgb_capture(unsigned* argb,int w,int h);
 int vd_gl_scene_resize(int w, int h);
 void vd_gl_scene_free();
 // Changes whenever the indexed scene is destroyed (including context teardown).

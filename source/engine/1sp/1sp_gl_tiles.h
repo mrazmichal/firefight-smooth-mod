@@ -205,7 +205,11 @@ void tile_texture(GLuint& t,GLenum internal,int w,int h,GLenum format,GLenum typ
   gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
   gl.TexImage2D(GL_TEXTURE_2D,0,internal,w,h,0,format,type,bytes);
 }
+void rgb_reset();
+bool rgb_init();
+void rgb_discard();
 void tile_reset() {
+  rgb_reset();
   if(context && gl.DeleteTextures) {
     GLuint names[]={tile_atlas,tile_lut,tile_data,tile_headers,tile_ids};
     gl.DeleteTextures(5,names);
@@ -218,7 +222,7 @@ void tile_reset() {
 }
 bool tile_init() {
   if(tile_unavailable || !context || scene_w>8192 || scene_h>8192) return false;
-  if(tile_program) return true;
+  if(rgb_enabled ? tile_atlas!=0 : tile_program!=0) return true;
   GLint max_size=0,layers=0;
   gl.GetIntegerv(GL_MAX_TEXTURE_SIZE,&max_size);
   gl.GetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&layers);
@@ -226,12 +230,14 @@ bool tile_init() {
   tile_lut_rows=std::min(4096,int(max_size));
   // Desktop GLSL accepts precision qualifiers, but not every 3.3 compiler
   // accepts highp on a sampler. ES needs explicit integer sampler precision.
+  if(!rgb_enabled) {
   tile_program=link_scene_program(vertex_src,tile_fragment,nullptr);
   if(!tile_program) { tile_unavailable=true; return false; }
   gl.UseProgram(tile_program);
   const char* names[]={"artwork","tables","previous","spriteData","headers","ids"};
   for(int i=0;i<6;++i) gl.Uniform1i(gl.GetUniformLocation(tile_program,names[i]),i);
   gl.UseProgram(program);
+  } else if(!rgb_init()) { tile_unavailable=true; return false; }
   gl.ActiveTexture(GL_TEXTURE0);
   gl.GenTextures(1,&tile_atlas);
   gl.BindTexture(GL_TEXTURE_2D_ARRAY,tile_atlas);
@@ -246,6 +252,7 @@ bool tile_init() {
     const int seed=tile_initial_index;
     tile_reset(); tile_initial_index=seed; tile_unavailable=true; return false;
   }
+  if(rgb_enabled) return true;
   tile_texture(tile_lut,GL_R8UI,256,tile_lut_rows,GL_RED_INTEGER,GL_UNSIGNED_BYTE,nullptr);
   gl.BindTexture(GL_TEXTURE_2D,image);
   if(gl.GetError()!=GL_NO_ERROR) {
@@ -268,7 +275,10 @@ void tile_upload(GLuint& texture,TileUploadSize& capacity,GLenum internal,
   } else gl.BindTexture(GL_TEXTURE_2D,texture);
   gl.TexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,format,type,bytes);
 }
+#include "1sp_gl_rgb.h"
+
 void tile_flush() {
+  if(rgb_enabled) { rgb_flush(); return; }
   if(tile_queue.empty()) {
     if(context && scene_active && tile_initial_index>=0) {
       const GLuint value[4]={GLuint(tile_initial_index),0,0,0};
@@ -436,7 +446,39 @@ void tile_invalidate(uint64_t first,uint64_t count) {
 }
 } // namespace
 
-void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=enabled; }
+bool vd_gl_rgb_enabled(){return rgb_enabled;}
+void vd_gl_rgb_palette(const unsigned* variants,int active){
+  if(!rgb_enabled||!variants||active<0||active>=10)return;
+  std::array<unsigned char,256*10*4> now{};
+  for(size_t i=0;i<256*10;++i){
+    now[i*4]=static_cast<unsigned char>(variants[i]>>16);
+    now[i*4+1]=static_cast<unsigned char>(variants[i]>>8);
+    now[i*4+2]=static_cast<unsigned char>(variants[i]);
+    now[i*4+3]=255;
+  }
+  if(now!=rgb_palette_bytes||active!=rgb_active_palette){
+    tile_flush();rgb_palette_bytes=now;rgb_active_palette=active;rgb_palette_dirty=true;
+  }
+}
+void vd_gl_rgb_gamma(const char* curve){
+  if(!curve)return;
+  for(int i=0;i<64;++i)rgb_gamma_curve[i]=static_cast<unsigned char>(curve[i])*4/255.0f;
+}
+int vd_gl_rgb_capture(unsigned* argb,int w,int h){
+  if(!rgb_enabled||!argb)return 0;
+  std::vector<unsigned char> bytes;
+  if(!rgb_read(bytes,w,h))return 0;
+  auto tone=[](unsigned char v){
+    float t=std::min(63.0f,v/4.0f);int a=int(t),b=std::min(63,a+1);
+    return unsigned(std::clamp((rgb_gamma_curve[a]+(rgb_gamma_curve[b]-rgb_gamma_curve[a])*(t-a))*255.0f+0.5f,0.0f,255.0f));
+  };
+  for(int y=0;y<h;++y)for(int x=0;x<w;++x){
+    auto p=bytes.data()+4*(size_t(h-1-y)*w+x);
+    argb[size_t(y)*w+x]=0xff000000u|(tone(p[0])<<16)|(tone(p[1])<<8)|tone(p[2]);
+  }
+  return 1;
+}
+void vd_gl_set_tiled(bool enabled) { tile_flush(); tile_enabled=rgb_enabled||enabled; }
 bool vd_gl_tiled_enabled() { return tile_enabled; }
 void vd_gl_scene_flush_tiles() { tile_flush(); }
 
@@ -447,7 +489,7 @@ void vd_gl_scene_flush_tiles() { tile_flush(); }
 // and partial presentations deliberately retain their previous behavior.
 void vd_gl_scene_begin_full_frame() {
   if(!tile_enabled || !scene_active || !context) return;
-  tile_queue.clear(); tile_refs=0; tile_reset_dependencies();
+  tile_queue.clear(); rgb_discard(); tile_refs=0; tile_reset_dependencies();
   tile_initial_index=0;
 }
 
@@ -539,8 +581,8 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   if(!tile_init()) return 0;
   const size_t refs=size_t((s.bounds[2]-1)/tile_size-s.bounds[0]/tile_size+1)*
                         ((s.bounds[3]-1)/tile_size-s.bounds[1]/tile_size+1);
-  if(refs>tile_ref_limit) return 0;
-  if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
+  if(!rgb_enabled && refs>tile_ref_limit) return 0;
+  if(tile_queue.size()>=tile_batch_limit || (!rgb_enabled && tile_refs+refs>tile_ref_limit)) {
     if(profile_frame.active) ++profile_frame.tileCapacityFlushes;
     tile_flush();
   }
@@ -570,9 +612,10 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
     else tile_assets.insert_or_assign(id,a);
   }
   s.atlas[0]=a.x; s.atlas[1]=a.y; s.atlas[2]=a.w; s.atlas[3]=a.h;
-  const int row=required?tile_lut_row(lut,required):0;
+  const int row=required&&!rgb_enabled?tile_lut_row(lut,required):0;
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color); s.effect[3]=a.page;
   tile_last_use[a.page]=++tile_use_clock;
+  if(rgb_enabled) return rgb_enqueue(s,lut);
   tile_queue.push_back(s); tile_refs+=refs;
   if(profile_frame.active) {
     if(mode<=6) ++profile_frame.modes[mode];
@@ -602,10 +645,16 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
   // A full opaque clear makes all preceding commands irrelevant. This also
   // reseeds passes resumed after present without copying the previous frame.
   if(!lut && x==0 && y==0 && w==scene_w && h==scene_h) {
-    tile_queue.clear(); tile_refs=0; tile_reset_dependencies();
+    tile_queue.clear(); rgb_discard(); tile_refs=0; tile_reset_dependencies();
     tile_initial_index=int(color);
     if(profile_frame.active) ++profile_frame.modes[1];
     return 1;
+  }
+  if(rgb_enabled) {
+    TileCommand s{};
+    s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
+    s.effect[0]=lut?3:1; s.effect[2]=int(color);
+    return rgb_enqueue(s,lut);
   }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
                          ((y+h-1)/tile_size-y/tile_size+1);
@@ -630,6 +679,12 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
      x>scene_w-w || y>scene_h-h || sx<0 || sy<0 || sx>=scene_w || sy>=scene_h)
     return 0;
   if(!tile_init()) return 0;
+  if(rgb_enabled) {
+    TileCommand s{};
+    s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
+    s.effect[0]=3; // approximate sampled effect by local destination blending
+    return rgb_enqueue(s,lut);
+  }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;
   if(tile_queue.size()>=tile_batch_limit || tile_refs+refs>tile_ref_limit) {
@@ -681,6 +736,7 @@ int tile_copy_depth(const TileCommand& c) {
       c.atlas[1]+c.bounds[3]-c.bounds[1]);
 }
 bool tile_copy_group(std::vector<TileCommand>& commands) {
+  if(rgb_enabled) return false; // deliberately unsupported in first RGB version
   if(commands.empty()) return true;
   if(!tile_enabled || !scene_active || commands.size()>size_t(tile_batch_limit) || !tile_init()) return false;
   size_t refs=0;

@@ -41,6 +41,7 @@ int Color::distance (Color &c)
 void Tool::brightness (int power)
 {
   lut_state.changed();
+  lut_state.describe({ff_render::RgbEffectKind::brightness,float((power*256)/100)/256.0f});
   int i;
   power=(power*256)/100;
   if (power>=0)
@@ -71,6 +72,8 @@ void Tool::brightness (int power)
 void Tool::glass (Color col, int power)
 {
   lut_state.changed();
+  lut_state.describe({ff_render::RgbEffectKind::tint,float((power*256)/100)/256.0f,
+    col.rval()*4/255.0f,col.gval()*4/255.0f,col.bval()*4/255.0f});
   int i;
   power=(power*256)/100;
   for (i=0; i<256; i++)
@@ -86,6 +89,9 @@ void Tool::glass (Color col, int power)
 void Tool::glass (Color from, Color to)
 {
   lut_state.changed();
+  lut_state.describe({ff_render::RgbEffectKind::gradient,0,
+    from.rval()*4/255.0f,from.gval()*4/255.0f,from.bval()*4/255.0f,
+    to.rval()*4/255.0f,to.gval()*4/255.0f,to.bval()*4/255.0f});
   int i;
   char filter[64];
   for (i=0; i<256; i+=4)

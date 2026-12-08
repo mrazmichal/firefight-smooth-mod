@@ -9,11 +9,18 @@
 #include <vector>
 
 namespace ff_render {
+// Semantic description retained alongside the legacy index table.
+enum class RgbEffectKind { unknown, brightness, tint, gradient };
+struct RgbEffect {
+  RgbEffectKind kind=RgbEffectKind::unknown;
+  float power=0, r=0, g=0, b=0, r2=0, g2=0, b2=0;
+};
 struct LutVersion {
+  RgbEffect rgb;
   std::uint64_t id, revision;
   std::vector<std::uint8_t> bytes;
-  LutVersion(std::uint64_t i,std::uint64_t r,const std::uint8_t* p,std::size_t n)
-    :id(i),revision(r),bytes(p,p+n) {}
+  LutVersion(std::uint64_t i,std::uint64_t r,const std::uint8_t* p,std::size_t n,RgbEffect effect={})
+    :rgb(effect),id(i),revision(r),bytes(p,p+n) {}
 };
 using LutHandle=std::shared_ptr<const LutVersion>;
 
@@ -26,24 +33,26 @@ inline std::uint64_t lut_token() {
 class LutState {
   mutable std::uint64_t id_=0;
   mutable LutHandle published_;
+  RgbEffect rgb_;
 public:
   LutState()=default;
   // Copying a Tool copies its bytes, not its identity or published version.
-  LutState(const LutState&) {}
+  LutState(const LutState& other):rgb_(other.rgb_) {}
   LutState& operator=(const LutState& other) {
-    if(this!=&other) changed();
+    if(this!=&other) { changed(); rgb_=other.rgb_; }
     return *this;
   }
   void identify(std::uint64_t id) {
     if(!id || id>0xffffffffu) throw std::logic_error("invalid fixed LUT ID");
-    if(id_!=id) { id_=id; changed(); }
+    if(id_!=id) { id_=id; published_.reset(); }
   }
-  void changed() { published_.reset(); }
+  void changed() { published_.reset(); rgb_={}; }
+  void describe(RgbEffect effect) { published_.reset(); rgb_=effect; }
   LutHandle view(const std::uint8_t* p,std::size_t n) const {
     if(!p || (n!=256 && n!=65536)) throw std::logic_error("invalid LUT size");
     if(!published_) {
       if(!id_) id_=lut_token();
-      published_=std::make_shared<const LutVersion>(id_,lut_token(),p,n);
+      published_=std::make_shared<const LutVersion>(id_,lut_token(),p,n,rgb_);
     }
     return published_;
   }
