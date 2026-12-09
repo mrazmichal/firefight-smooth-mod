@@ -1,0 +1,32 @@
+
+/* Mobile controls are a DOM overlay, independent of the renderer. */
+body.ff-touch { overscroll-behavior:none; }
+body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:var(--ff-w)!important; height:var(--ff-h)!important; touch-action:none; }
+#screen { z-index:3; }
+#ff-touch-mode { padding:8px; background:#201808; color:#eee; font:inherit; }
+#ff-touch { position:fixed; inset:0; z-index:2; pointer-events:none; user-select:none; -webkit-user-select:none; touch-action:none;
+  --stick:clamp(76px,min(36.67vh,36vw),160px); --stick:clamp(76px,min(36.67dvh,36vw),160px);
+  --left:max(24px,calc(env(safe-area-inset-left,0px) + 10px)); --right:max(24px,calc(env(safe-area-inset-right,0px) + 10px));
+  --bottom:max(clamp(12px,10vh,36px),calc(env(safe-area-inset-bottom,0px) + 8px)); }
+#ff-touch button,.ff-stick { pointer-events:auto; touch-action:none; }
+#ff-touch button { padding:0; min-width:44px; min-height:44px; font-size:19px; background:#101515b8; color:#eee; border:1px solid #aeb8b388; border-radius:8px; -webkit-tap-highlight-color:transparent; }
+#ff-touch button:active { background:#8a743cbb; }
+.ff-stick { position:absolute; width:var(--stick); height:var(--stick); bottom:var(--bottom); border-radius:50%; box-sizing:border-box; background:#121b1855; border:2px solid var(--accent); }
+.ff-stick.left { left:var(--left); --accent:#d6b568; }
+.ff-stick.right { right:var(--right); --accent:#c6a19b; }
+.ff-stick::before { content:''; position:absolute; inset:5%; border-radius:50%; border:1px solid #b4c0b9a8; background:#171d1930; pointer-events:none; }
+.ff-stick.active.left { --accent:#ffd05a; background:#d6a53c55; box-shadow:inset 0 0 0 8px #d6a53c44; }
+.ff-stick.active.right { --accent:#ff6d61; background:#d65d5455; box-shadow:inset 0 0 0 8px #d65d5444; }
+.ff-stick .knob { position:absolute; left:50%; top:50%; width:35%; height:35%; border:1px solid #d5dfd9; border-radius:50%; background:#899d92b0; transform:translate(-50%,-50%); pointer-events:none; display:grid; place-items:center; color:#fff; font-size:18px; }
+.ff-stick.active .knob { background:var(--accent); color:#171717; }
+.ff-stick .legend { position:absolute; left:0; right:0; top:-19px; text-align:center; font-size:10px; font-weight:bold; color:var(--accent); pointer-events:none; white-space:nowrap; text-shadow:0 1px 3px #000; }
+.ff-system { position:absolute; top:max(10px,env(safe-area-inset-top,0px)); display:grid; gap:8px; }
+.ff-system.left { left:max(8px,env(safe-area-inset-left,0px)); }
+.ff-system.right { right:max(8px,env(safe-area-inset-right,0px)); }
+.ff-menu-nav { position:absolute; bottom:var(--bottom); display:grid; gap:5px; grid-template-columns:repeat(3,44px); }
+.ff-menu-nav.left { left:var(--left); }
+.ff-menu-nav.right { right:var(--right); grid-template-columns:58px; }
+#ff-touch .ff-hud-hit { position:absolute; min-width:0; min-height:0; border:none; border-radius:0; background:transparent; padding:0; }
+#ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
+#ff-touch .ff-inventory-arrow { position:absolute; min-width:36px; min-height:36px; background:#101515bd; font-size:20px; }
+.ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }

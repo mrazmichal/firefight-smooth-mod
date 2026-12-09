@@ -4,6 +4,9 @@
 Bitflag Vkey::status(0);
 Array<Vkey::Item> *Vkey::array;
 int Vkey::quantity(0);
+#ifdef FF_BROWSER
+void (*Vkey::browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*)=nullptr;
+#endif
 
 //----------------------------------------------------------------------------
 // Status flags
@@ -201,6 +204,10 @@ void Vkey::complete (void)
         break;
       }
     }
+#ifdef FF_BROWSER
+  if (browser_touch_complete)
+    browser_touch_complete(stv->arr_state,stv->arr_struck,stv->arr_release,&Eem::get_new()->user_flags);
+#endif
 }                                                                                                    
 //---------------------------------------------------------------------------                                                                              
 char *Vkey::get_key_name(int code)

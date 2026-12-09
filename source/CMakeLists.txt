@@ -229,6 +229,8 @@ if(FF_BROWSER)
   configure_file("${CMAKE_SOURCE_DIR}/web/index.html" "${CMAKE_CURRENT_BINARY_DIR}/index.html" @ONLY)
   file(GENERATE OUTPUT "${FF_WEB_DIR}/index.html" INPUT "${CMAKE_CURRENT_BINARY_DIR}/index.html")
   file(GENERATE OUTPUT "${FF_WEB_DIR}/audio-worklet.js" INPUT "${CMAKE_SOURCE_DIR}/web/audio-worklet.js")
+  file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile.js" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.js")
+  file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile.css" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.css")
   return()
 endif()
 

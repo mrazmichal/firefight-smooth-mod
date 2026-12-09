@@ -1,6 +1,12 @@
 #include "1ee_hdrs.h"
 #include "1ee_scan_match.h"
 #include <SDL.h>
+#ifdef FF_BROWSER
+#include <emscripten.h>
+EM_JS(int, ff_touch_menu_scan, (), {
+  const ui=Module['ffTouch']; return ui ? ui.menuScan() : 0;
+});
+#endif
 
 //----------------------------------------------------------------------------
 // Kbd scan code masks
@@ -589,7 +595,16 @@ void Kbd::next_read (void)
 }                                                                                                    
 //---------------------------------------------------------------------------                        
 void Kbd::complete (void)
-{                                                                                                    
+{
+#ifdef FF_BROWSER
+  // One pulse per input tick: no held key and no synthetic DOM events.
+  const int scan=ff_touch_menu_scan();
+  if (scan>0 && scan<256) {
+    Eem::St_kbd *st=&Eem::get_new()->kbd;
+    Bit::set(st->arr_struck,scan);
+    Bit::set(st->arr_release,scan);
+  }
+#endif
 }                                                                                                    
 //===========================================================================                        
 char Kbd::upper_scan(char ch)

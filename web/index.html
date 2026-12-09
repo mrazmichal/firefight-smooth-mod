@@ -4,7 +4,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fire Fight</title>
 <link rel="icon" href="data:,">
 <style>
@@ -75,6 +75,7 @@
     display: none !important;
   }
 </style>
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
@@ -85,9 +86,11 @@
   <div id="buttons" hidden>
     <button id="play" type="button">Play</button>
     <button id="play-fullscreen" type="button">Play full screen</button>
+    <label>Controls <select id="ff-touch-mode"><option value="auto">Auto</option><option value="touch">Touch</option><option value="desktop">Desktop</option></select></label>
   </div>
   <p id="note">Chaos Works, 1996. Port @PROJECT_VERSION@.</p>
 </div>
+<script src="mobile.js"></script>
 <script>
 'use strict';
 
@@ -98,6 +101,7 @@ const progressBar = document.getElementById('progress');
 const buttons = document.getElementById('buttons');
 
 let running = false;
+const touch = FFTouch.create(canvas, document.getElementById('ff-touch-mode'));
 
 function show(text, withButtons) {
   screenDiv.hidden = false;
@@ -108,13 +112,13 @@ function show(text, withButtons) {
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
 // ?demo=level1&fast gives --demo level1 --fast. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
-const pageOptions = ['asyncify', 'legacy_audio'];
+const pageOptions = ['asyncify', 'legacy_audio', 'touch'];
 
 function argumentsFromUrl() {
   const options = new URLSearchParams(location.search);
   const args = [];
   for (const [key, value] of options) {
-    if (pageOptions.includes(key))
+    if (pageOptions.includes(key) || (touch.enabled && key === 'widescreen'))
       continue;
     if (key === 'smooth' || key === 'prediction_correction' || key === 'render_low' || key === 'widescreen') {
       if (value !== '') args.push(key + '=' + value);
@@ -124,12 +128,15 @@ function argumentsFromUrl() {
     if (value !== '')
       args.push(value);
   }
+  if (touch.enabled) args.push('widescreen=712');
   return args;
 }
 
 // Sound, pointer lock and full screen each need a user gesture, so the game starts on a click.
 function start(fullscreen) {
-  if (fullscreen) {
+  const mobile = touch.configure();
+  if (mobile) touch.fullscreen();
+  else if (fullscreen) {
     const page = document.documentElement;
     const request = page.requestFullscreen || page.webkitRequestFullscreen;
     if (request)
@@ -164,6 +171,7 @@ addEventListener('beforeunload', (event) => {
 
 var Module = {
   canvas: canvas,
+  ffTouch: touch,
   ffTracks: [@FF_WEB_TRACKS@],
   // The engine's log goes to stderr: all of it is console.log here, not errors.
   print: (text) => console.log(text),
@@ -191,12 +199,13 @@ var Module = {
   ffFirstFrame: () => {
     screenDiv.hidden = true;
     canvas.focus();
+    touch.begin();
   },
   // ffMessage: the engine's last error message (compat/browser.cpp), if any; its first line says
   // what failed.
   onExit: (code) => {
     running = false;
-    if (document.fullscreenElement)
+    touch.end();    if (document.fullscreenElement)
       document.exitFullscreen().catch(() => {});
     const reason = (Module.ffMessage || '').split('\n')[0].replace(/\.$/, '');
     show(code === 0 ? 'The game has ended.'
@@ -207,7 +216,7 @@ var Module = {
   },
   onAbort: (what) => {
     running = false;
-    show('The game stopped: ' + what, false);
+    touch.end();    show('The game stopped: ' + what, false);
     offerRestart();
   },
 };

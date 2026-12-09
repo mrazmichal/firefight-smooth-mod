@@ -53,6 +53,8 @@ The browser build uses the Emscripten SDK: `cmake --workflow --preset web-emscri
 | Pause | Pause |
 | Alt+X (Cmd+Q on macOS) | Quit |
 
+On touch devices the web page offers Auto, Touch or Desktop controls (`?touch=touch` forces touch). Touch uses a centered 712×400 picture and two independent sticks: left thrust/strafe, right aim. Push either stick to 90% to activate turbo (left) or fire (right); move back below 80% to stop the extra action. Tap a weapon slot to select it; tap inventory to use, or the arrows to cycle. Outside missions use the navigation buttons. Fullscreen and landscape locking are best effort. The mobile UI is experimental. Run `node tests/mobile_controls_test.js` for the touch geometry and radial math test.
+
 With mouse steering, the right button flies towards the pointer and the left button fires. With a game controller, the d-pad or the left stick steers, A fires and B is turbo.
 
 ## Network play

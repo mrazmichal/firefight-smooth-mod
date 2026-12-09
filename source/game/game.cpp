@@ -2,6 +2,101 @@
 #include "1sp_viewport.h"
 #include "1sp_gl.h"
 
+#ifdef FF_BROWSER
+#include <emscripten.h>
+// Inject ordinary virtual actions before Eem records or transmits Player_state.
+// No changes to the simulation or to the replay/network packet layout.
+EM_JS(int, ff_mobile_enabled, (), {
+  const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
+});
+EM_JS(int, ff_mobile_sample, (int *out), {
+  const ui=Module['ffTouch'];
+  if (!ui || !ui.enabled) return 0;
+  const v=ui.sample();
+  for(let i=0;i<4;++i) HEAP32[(out>>2)+i]=v[i];
+  return 1;
+});
+EM_JS(void, ff_mobile_scene, (int active), {
+  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.scene(!!active);
+});
+EM_JS(void, ff_mobile_hud, (int w,int h,int wx,int wy,int ww,int wh,int step,
+                            int ix,int iy,int iw,int ih), {
+  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.setHud(w,h,wx,wy,ww,wh,step,ix,iy,iw,ih);
+});
+static bool mobile_gameplay()
+{
+  return !Menu::in_use() && !Game::get_paused() && !NetMsg::in_use() &&
+         KbdStat::is_demo()!=KbdStat::PLAY_DEMO;
+}
+static void mobile_complete(unsigned char *state,unsigned char *struck,
+                            unsigned char *released,unsigned char *flags)
+{
+  const bool active=mobile_gameplay();
+  ff_mobile_scene(active);
+  int input[4]={};
+  if (!ff_mobile_sample(input)) return;
+  // Keyboard-style steering and momentary turbo for the local touch player.
+  // Leave the saved physical-device preferences untouched.
+  *flags &= ~7;
+  memset(state,0,VKEY_ARRAY_SIZE);
+  memset(struck,0,VKEY_ARRAY_SIZE);
+  memset(released,0,VKEY_ARRAY_SIZE);
+  if (!active) return;
+  auto hold=[&](int action) {
+    const int code=RegData::Controls.VKeys[action];
+    if(code>0 && code<VKEY_REF_SIZE) Bit::set(state,code);
+  };
+  auto pulse=[&](int action) {
+    const int code=RegData::Controls.VKeys[action];
+    if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
+  };
+  const int bits=input[0];
+  if(bits&1) hold(RegData::ctl_MoveForward);
+  if(bits&2) hold(RegData::ctl_MoveBack);
+  if(bits&4) hold(RegData::ctl_StrafeLeft);
+  if(bits&8) hold(RegData::ctl_StrafeRight);
+  if(bits&16) hold(RegData::ctl_TurboShift);
+  if(bits&32) hold(RegData::ctl_Fire1);
+  if(input[1]||input[2]) {
+    const int target=Turn::get_dangle(input[1],input[2]);
+    const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
+    // Keep the original rotation rate; tolerate a small angular error to
+    // prevent toggling left/right around the target with discrete turning.
+    if(delta>4) hold(RegData::ctl_MoveRight);
+    else if(delta<-4) hold(RegData::ctl_MoveLeft);
+  }
+  switch(input[3]) {
+    case 1: pulse(RegData::ctl_Weapon1); break;
+    case 2: pulse(RegData::ctl_Weapon2); break;
+    case 3: pulse(RegData::ctl_Weapon3); break;
+    case 4: pulse(RegData::ctl_Weapon4); break;
+    case 5: pulse(RegData::ctl_Weapon5); break;
+    case 6: pulse(RegData::ctl_Weapon6); break;
+    case 7: pulse(RegData::ctl_PrevInvent); break;
+    case 8: pulse(RegData::ctl_NextInvent); break;
+    case 9: pulse(RegData::ctl_UseInvent); break;
+  }
+}
+struct MobileMissionScope {
+  bool enabled=false;
+  MobileMissionScope() {
+    if(!ff_mobile_enabled()||KbdStat::is_demo()==KbdStat::PLAY_DEMO) return;
+    enabled=true;
+    Vkey::browser_touch_complete=mobile_complete;
+    const int x=Video::wide_extra-Op::DISPINFOORGX,y=-Op::DISPINFOORGY;
+    ff_mobile_hud(Mp::SX+2*Video::wide_extra,Mp::SY,
+      x+Op::DISPINFOWEAPX,y+Op::DISPINFOWEAPY,
+      Op::DISPINFOWEAPSX,Op::DISPINFOWEAPSY,Op::DISPINFOWEAPSX+Op::DISPINFOWEAPSPACEX,
+      x+Op::DISPINFOINVX,y+Op::DISPINFOINVY,Op::DISPINFOINVSX,Op::DISPINFOINVSY);
+    ff_mobile_scene(mobile_gameplay());
+  }
+  ~MobileMissionScope() {
+    if(enabled) {Vkey::browser_touch_complete=nullptr;ff_mobile_scene(0);}
+  }
+};
+#endif
+
+
 DATE_STAMP;
 char *builders_mbn="builders";
 char *gobjects_mbn="game objects";
@@ -437,6 +532,9 @@ void Game::loop_quit(void)
 
 void Game::main_loop(void)
 {
+#ifdef FF_BROWSER
+  MobileMissionScope mobile_scope;
+#endif
   if (Smooth::high_fps_enabled())
   {
     // Presentation owns frame pacing (swap interval or browser rAF). Only the

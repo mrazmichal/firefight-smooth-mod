@@ -431,6 +431,10 @@ public:
   static int  set(int device, unsigned char scan, char *name, unsigned char parallel_scan=0);
   static int  is (int code);
   static int live_is(int code);
+#ifdef FF_BROWSER
+  // Local touch adapter, called before the input state is sent/recorded.
+  static void (*browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*);
+#endif
   static int  struck (int code);
   static int  press  (int code);
   static int  release (int code);
