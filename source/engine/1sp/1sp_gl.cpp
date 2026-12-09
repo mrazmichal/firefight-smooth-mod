@@ -165,7 +165,7 @@ EM_JS(void, profile_js_abandon, (), { if(Module['ffProfiler']) Module['ffProfile
 EM_JS(void, profile_js_finish, (const char* json), { Module['ffProfiler'].finish(JSON.parse(UTF8ToString(json))); });
 EM_JS(int, vd_gl_url_rgb_enabled, (), {
   // Palette loading also calls this before video initialization in headless Node.
-  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') !== 'indexed' ? 1 : 0;
 });
 EM_JS(int, vd_gl_url_rgb_sparse_enabled, (), {
   return typeof location === 'undefined' || new URLSearchParams(location.search).get('rgb_sparse') !== '0' ? 1 : 0;
@@ -705,7 +705,7 @@ bool vd_gl_rgb_requested()
 #ifdef __EMSCRIPTEN__
   static const bool requested=vd_gl_url_rgb_enabled()!=0;
 #else
-  static const bool requested=[] { const char* r=SDL_getenv("FF_RENDERER"); return r && strcmp(r,"rgb")==0; }();
+  static const bool requested=[] { const char* r=SDL_getenv("FF_RENDERER"); return !r || strcmp(r,"indexed")!=0; }();
 #endif
   return requested;
 }
