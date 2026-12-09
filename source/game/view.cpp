@@ -49,6 +49,7 @@ void View::run(Screen& screen,int plane)
   while (j!=NIL)
   {
     Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
+    Smooth::ground_origin(screen,space[j].ptr);
     ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
     j=space[j].next;
   }
@@ -66,6 +67,7 @@ void View::run(Screen& screen,int plane)
   while (j!=NIL)
   {
     Smooth::view_object(screen,space[j].ptr,plane,rx,ry);  // mods: smooth scrolling
+    Smooth::ground_origin(screen,space[j].ptr);
     ((Shadow*)space[j].ptr)->draw_shadow(screen,plane);
     j=space[j].next;
   }

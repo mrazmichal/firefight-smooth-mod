@@ -2492,10 +2492,12 @@ void Myship::update_trailers(void)
     trailers[i].x=trailers[i+1].x;
     trailers[i].y=trailers[i+1].y;
     trailers[i].phase=trailers[i+1].phase;
+    trailer_fine[i]=trailer_fine[i+1];
   }
   trailers[2].x=x;
   trailers[2].y=y;
   trailers[2].phase=get_phase();
+  trailer_fine[2]={get_fine_x(),get_fine_y()};
 }
 
 void Myship::reset_trailers(void)
@@ -2505,6 +2507,7 @@ void Myship::reset_trailers(void)
     trailers[i].x=x;
     trailers[i].y=y;
     trailers[i].phase=get_phase();
+    trailer_fine[i]={get_fine_x(),get_fine_y()};
   }
 }
 
@@ -2615,15 +2618,18 @@ void Myship::draw_trailers(Screen &screen)
   Sprite &spr=(shield>0)?Mysprites::ship_shield:get_sprite();
   if(Smooth::active() && Smooth::high_fps_enabled())
   {
-    // These are stored historical ship poses, not interpolated rotations.
-    // Temporarily use the stationary world camera, not the current ship's
-    // motion residual, for the historical positions.
+    // Each delayed pose has a known next historical sample. Move it
+    // continuously in world space with the same frame clock as the live ship.
+    // Keep the original discrete sprite phases and restore the ship transform.
     const int fx=screen.fine_x,fy=screen.fine_y,rx=screen.fine_refx,ry=screen.fine_refy;
     const bool fine=screen.fine_on,exact=screen.fine_exact,lock=screen.ground_lock;
     const auto x16=screen.fine_x16,y16=screen.fine_y16,gx=screen.ground_x16,gy=screen.ground_y16;
-    Smooth::world_particle_origin(screen,0);
-    screen.put(trailers[0].x,trailers[0].y,spr,trailers[0].phase,Spr::with_tsphard,(void*)&tsp);
-    screen.put(trailers[1].x,trailers[1].y,spr,trailers[1].phase,Spr::with_tspsoft,(void*)&tsp);
+    for(int i=0;i<2;++i) {
+      Smooth::historical_pose_origin(screen,trailers[i].x,trailers[i].y,
+        trailer_fine[i].x,trailer_fine[i].y,trailer_fine[i+1].x,trailer_fine[i+1].y);
+      screen.put(trailers[i].x,trailers[i].y,spr,trailers[i].phase,
+        i==0?Spr::with_tsphard:Spr::with_tspsoft,(void*)&tsp);
+    }
     if(fine) {
       if(exact) { screen.set_fine16(rx,ry,fx,fy,x16,y16); if(lock) screen.set_ground_lock(gx,gy); }
       else screen.set_fine(rx,ry,fx,fy);

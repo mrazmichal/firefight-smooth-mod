@@ -147,7 +147,7 @@ inline bool project_legacy_command(const Command& logical,
   const auto a=logical.op==Operation::clear?Rect{0,0,d.w,d.h}:logical.area;
   if(a.w<0||a.h<0) return false;
   if(logical.exactOrigin && logical.op!=Operation::sprite &&
-     logical.op!=Operation::rectangle) return false;
+     logical.op!=Operation::rectangle && logical.op!=Operation::sampledEffect) return false;
   const bool exactOrigin=logical.exactOrigin;
   auto drawableQuad=[&](SceneQuad& q) {
     constexpr int64_t limit=int64_t(2147483647)*65536;
@@ -199,20 +199,35 @@ inline bool project_legacy_command(const Command& logical,
     }
     c.clip={0,0,viewport.w,viewport.h};
   } else if(logical.op==Operation::sampledEffect||logical.op==Operation::copy) {
-    if(!contains(clip,a)) return false;
+    if(!logical.exactOrigin && !contains(clip,a)) return false;
     logical.source.validate();
     const auto s=logical.source.rect;
     const auto sa=logical.sourceArea;
-    if(!contains({0,0,s.w,s.h},sa)) return false;
+    if(!logical.exactOrigin && !contains({0,0,s.w,s.h},sa)) return false;
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
          (c.lutSize()!=256 && !c.hasRgbEffect())) return false;
-      const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
-      const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
-      if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
-        return false;
-      c.sourceArea={int(sx/65536),int(sy/65536),1,1};
       c.area=pixelRect(quad);
+      if(logical.exactOrigin) {
+        const auto sc=drawableClip();
+        const int l=std::max(c.area.x,sc.x),t=std::max(c.area.y,sc.y);
+        const int r=std::min(c.area.x+c.area.w,sc.x+sc.w);
+        const int b=std::min(c.area.y+c.area.h,sc.y+sc.h);
+        c.area={l,t,std::max(0,r-l),std::max(0,b-t)};
+        // Preserve the original source pixel center relative to the shifted
+        // dot, including its ground-lock correction. Clamp at visible edges.
+        const auto sx=quad.x+project_edge((int64_t(sa.x)-a.x)*65536+32768,picture_w,viewport.w);
+        const auto sy=quad.y+project_edge((int64_t(sa.y)-a.y)*65536+32768,picture_h,viewport.h);
+        c.sourceArea={std::clamp(int(sx/65536),0,viewport.w-1),
+          std::clamp(int(sy/65536),0,viewport.h-1),1,1};
+        c.exactOrigin=false; c.exactX16=c.exactY16=0;
+      } else {
+        const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
+        const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
+        if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
+          return false;
+        c.sourceArea={int(sx/65536),int(sy/65536),1,1};
+      }
       c.clip={0,0,viewport.w,viewport.h};
     } else {
       if(sa.w!=a.w||sa.h!=a.h) return false;

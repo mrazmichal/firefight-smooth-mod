@@ -308,9 +308,9 @@ void Taran::draw_object(Screen& screen,int plane)
         switch (invisible)
         {
           case 0:  screen.put(x,y,get_sprite(),get_phase()); break;
-          case 2:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
+          case 2:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
 			             break;
-          case 1:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
+          case 1:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
 			             break;
         }
         break;
@@ -684,9 +684,9 @@ void Simple1::draw_object(Screen& screen,int plane)
         switch (invisible)
         {
           case 0:  screen.put(x,y,get_sprite(),get_phase());break;
-          case 2:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
+          case 2:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
 			             break;
-          case 1:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
+          case 1:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
 			             break;
         }
         break;
@@ -1003,9 +1003,9 @@ void Simple3::draw_object(Screen& screen,int plane)
         switch (invisible)
         {
           case 0:  screen.put(x,y,get_sprite(),get_phase()); break;
-          case 2:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
+          case 2:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
 			             break;
-          case 1:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
+          case 1:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
 			             break;
         }
         break;
@@ -1466,9 +1466,9 @@ void MBoss1::draw_object(Screen& screen,int plane)
         switch (invisible)
         {
           case 0:  screen.put(x,y,get_sprite(),get_phase()); break;
-          case 2:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
+          case 2:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tspsoft,(void*)&tsp);
 			             break;
-          case 1:  screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
+          case 1:  Smooth::ground_origin(screen,this); screen.put(x,y-(Mp::PIXELSBETWEENPLANES-height),get_sprite(),get_phase(),Spr::with_tsphard,(void*)&tsp);
 			             break;
         }
         break;
@@ -1476,6 +1476,8 @@ void MBoss1::draw_object(Screen& screen,int plane)
     default : screen.put(x,y,get_sprite(),get_phase()); break;
   }
 
+  if(order==START && (invisible==1||invisible==2))
+    Smooth::view_object(screen,this,plane,-world->get_x(),-world->get_y());
   if (chgun>0)
   {
     if (chgun>3) screen.put(x,y,Mysprites::mboss3_fire_left,get_phase());

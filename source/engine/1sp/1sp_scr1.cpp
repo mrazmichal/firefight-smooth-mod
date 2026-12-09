@@ -322,11 +322,19 @@ void Screen::plot_sampled(Tool &tool,int x,int y)
   const int block=type==Spr::hires?convert(1):1;
   const int px=convert(x)+real_ox;
   const int py=Video::upside_down?real_sy-convert(y)-real_oy-block:convert(y)+real_oy;
-  if(px<0 || py<0 || px>real_sx-block || py>real_sy-block) return;
+  const bool exact=fine_on && fine_exact && ox==fine_refx && oy==fine_refy &&
+    ff_render::ScopedRenderTarget::sceneOwns(render_view());
+  if(!exact && (px<0 || py<0 || px>real_sx-block || py>real_sy-block)) return;
   // check() samples the bottom row of the logical dot when upside down.
   const int sy=Video::upside_down?py+block-1:py;
   ff_render::Command c(ff_render::Operation::sampledEffect,render_view());
   c.area={px,py,block,block}; c.sourceArea={px,sy,1,1};
+  if(exact) {
+    c.exactOrigin=true;
+    c.exactX16=ff_render::exact_picture_origin(px,fine_x,fine_x16);
+    c.exactY16=ff_render::exact_picture_origin(py,fine_y,fine_y16,Video::upside_down!=0);
+    if(ground_lock && !Video::upside_down) c.groundLock=std::pair{ground_x16,ground_y16};
+  }
   if(vd_gl_rgb_enabled()) c.rgbEffect=tool.rgb_effect();
   else c.lutResource=tool.render_lut();
   ff_render::executeScreenCommand(c);

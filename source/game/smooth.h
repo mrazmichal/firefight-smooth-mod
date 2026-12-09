@@ -56,6 +56,13 @@ class Smooth
    // The drawing
    static int  active(void) {return frame_active;}
    static void world_particle_origin(Screen& screen,double dy); // world-space emitter, no ship motion
+    // Draw a delayed historical pose at a fractional world position, using
+    // the same camera and pixel rounding as other world sprites.
+    // Exact world-space particle anchor; velocity is in 16.16 units per tick.
+    static void world_pose_origin(Screen& screen,int ax,int ay,long long x,long long y);
+    static void predicted_pose_origin(Screen& screen,int ax,int ay,long long x,long long y,long long vx,long long vy);
+    static void historical_pose_origin(Screen& screen,int ax,int ay,
+        long long x,long long y,long long next_x,long long next_y);
    static double weather_fraction(void); // forward prediction fraction, -1 outside a smooth frame
    static void view_object(Screen& screen,Visible *v,int plane,int refx,int refy);  // View::run
    // Shifts what is drawn at the screen's current origin so that v's whole-unit spot (ax, ay)
@@ -63,6 +70,8 @@ class Smooth
    static void fine_at(Screen& screen,Visible *v,int ax,int ay);
     // Temporarily use the ship's predicted ground anchor instead of its airborne anchor.
     static bool ship_shadow(Screen& screen,Visible *v,int ax,int ay);
+    // Ground-anchored shadow/top-plane sprite for any tracked climb object.
+    static bool ground_origin(Screen& screen,Visible *v);
    // Read-only frame position and camera, in signed 16.16 before rounding.
    // Inactive or screen-space objects leave all output arguments unchanged.
    static bool visual_position(Visible *v,long long &x,long long &y,

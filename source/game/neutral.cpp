@@ -369,6 +369,13 @@ void Splinters::draw_object(Screen& screen,int plane)
   {
     if (spl->time>0)
     {
+      if(Smooth::active() && Smooth::high_fps_enabled()) {
+        const double a=std::max(0.0,Smooth::weather_fraction());
+        const long long px=256LL*spl->x+std::llround(256.0*spl->vx*a);
+        const long long py=256LL*spl->y+std::llround(256.0*spl->vy*a);
+        const long long h=std::max(0LL,256LL*spl->h+std::llround(256.0*spl->vh*a));
+        Smooth::world_pose_origin(screen,spl->x>>8,(spl->y>>8)-(spl->h>>8),px,py-h);
+      }
       if (spl->time<200)
       {
         screen.put (spl->x>>8,(spl->y>>8)-(spl->h>>8),Mysprites::splinter[spl->spr],spl->phs,Spr::with_tsphard,(void*)&tsp);
@@ -394,6 +401,12 @@ void Splinters::draw_shadow(Screen& screen,int plane)
   {
     if (spl->time>0)
     {
+      if(Smooth::active() && Smooth::high_fps_enabled()) {
+        const double a=std::max(0.0,Smooth::weather_fraction());
+        const long long px=256LL*spl->x+std::llround(256.0*spl->vx*a);
+        const long long py=256LL*spl->y+std::llround(256.0*spl->vy*a);
+        Smooth::world_pose_origin(screen,spl->x>>8,spl->y>>8,px,py);
+      }
       if (spl->time<200)
       {
         screen.shape (spl->x>>8,spl->y>>8,Mysprites::splinter[spl->spr],spl->phs,Spr::with_tool,(void*)&Tools::tool[Tools::VLSHADOW]);
@@ -837,6 +850,11 @@ void Fog::prepare_visual(void)
     visual_fx=Smooth::parallax_fine(mx,wx,0);
     visual_fy=Smooth::parallax_fine(my,wy,1);
     int s=Smooth::pixels_per_unit();
+    if(Smooth::high_fps_enabled() && time>0) {
+      const double drift=(count+std::max(0.0,Smooth::weather_fraction()))/time;
+      visual_fx+=Smooth::ifloor(s*vx*drift);
+      visual_fy+=Smooth::ifloor(s*vy*drift);
+    }
     if (s*visual_x+visual_fx>=s*xsize) visual_x-=xsize;
     if (s*visual_x+visual_fx<0) visual_x+=xsize;
     if (s*visual_y+visual_fy>=s*ysize) visual_y-=ysize;
@@ -855,8 +873,10 @@ void Fog::draw_object(Screen& screen,int plane)
   if (Smooth::active()) {
     screen.set_fine(0,0,visual_fx,visual_fy,[&] {
       const double s=Smooth::pixels_per_unit()*65536.0;
-      const long long dx=static_cast<long long>(-s*Smooth::parallax_delta(mx,wx,0));
-      const long long dy=static_cast<long long>(-s*Smooth::parallax_delta(my,wy,1));
+      const double drift=Smooth::high_fps_enabled() && time>0?
+        (count+std::max(0.0,Smooth::weather_fraction()))/time:0.0;
+      const long long dx=static_cast<long long>(s*(vx*drift-Smooth::parallax_delta(mx,wx,0)));
+      const long long dy=static_cast<long long>(s*(vy*drift-Smooth::parallax_delta(my,wy,1)));
       screen.set_fine_wrapped(0,0,visual_fx,visual_fy,dx,dy,x,y,xsize,ysize,Smooth::pixels_per_unit);
       return true;
     });
@@ -1442,6 +1462,7 @@ Visible(Mysprites::cloud,View::NEXPL)
   cloud_offsets=(CloudOffset*)Heap::alloc(sizeof(CloudOffset)*max,gobjects_mbn);
   for (int i=0;i<max;i++)
   {
+    cloud_offsets[i]={0,0,0,0};
     cloud[i].x=RAND%(Mp::SX+2*overscan)-overscan;
     cloud[i].y=RAND%(Mp::SY+2*overscan)-overscan;
     if ((RAND%2))
@@ -1493,8 +1514,12 @@ void Cloud::run(void)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
-    t->x-=(int)(t->vx*_x);
-    t->y-=(int)(t->vy*_y);
+    const int sx=(int)(t->vx*_x),sy=(int)(t->vy*_y);
+    // Keep the stock integer updates; the separate residual is visual only.
+    cloud_offsets[i].rx=std::fmod(cloud_offsets[i].rx+sx-double(t->vx)*_x,Mp::SX+2*overscan);
+    cloud_offsets[i].ry=std::fmod(cloud_offsets[i].ry+sy-double(t->vy)*_y,Mp::SY+2*overscan);
+    t->x-=sx;
+    t->y-=sy;
     if (t->x<-overscan)  t->x+=Mp::SX+2*overscan;
     if (t->x>Mp::SX+overscan)  t->x-=Mp::SX+2*overscan;
 
@@ -1526,21 +1551,40 @@ void Cloud::draw_object(Screen& screen,int plane)
   for (int i=0;i<max;i++)
   {
     Elm* t=&cloud[i];
+    int px=t->x,py=t->y;
     if (Smooth::active()) {
       const auto& offset=cloud_offsets[i];
-      screen.set_fine(0,0,offset.fx,offset.fy,[&] {
-        const double s=Smooth::pixels_per_unit()*65536.0;
-        const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
-        const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
-        screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
-        return true;
-      });
+      if(Smooth::high_fps_enabled()) {
+        // Normalize the actual predicted position before choosing repeated
+        // sprite anchors. Keep only the sub-unit residual in Screen.
+        auto wrap=[&](double v,int period) {
+          return v-period*std::floor((v+overscan)/period);
+        };
+        const double x=wrap(t->x+offset.rx-t->vx*Smooth::parallax_delta(mx,wx,0),Mp::SX+2*overscan);
+        const double y=wrap(t->y+offset.ry-t->vy*Smooth::parallax_delta(my,wy,1),Mp::SY+2*overscan);
+        px=Smooth::ifloor(x); py=Smooth::ifloor(y);
+        const int s=Smooth::pixels_per_unit();
+        const int fx=Smooth::ifloor(s*(x-px)),fy=Smooth::ifloor(s*(y-py));
+        screen.set_fine(0,0,fx,fy,[&] {
+          screen.set_fine16(0,0,fx,fy,ff_render::residual_fixed(s*(x-px)),
+            ff_render::residual_fixed(s*(y-py)));
+          return true;
+        });
+      } else {
+        screen.set_fine(0,0,offset.fx,offset.fy,[&] {
+          const double s=Smooth::pixels_per_unit()*65536.0;
+          const long long dx=static_cast<long long>(-s*t->vx*Smooth::parallax_delta(mx,wx,0));
+          const long long dy=static_cast<long long>(-s*t->vy*Smooth::parallax_delta(my,wy,1));
+          screen.set_fine16(0,0,offset.fx,offset.fy,dx,dy);
+          return true;
+        });
+      }
     }
     auto emit=[&](int px,int py) {
       screen.put(px,py,get_sprite(),t->spr,Spr::with_tsphard,(void*)&tsp);
     };
     const int ex=Video::wide_extra,ey=0;
-    screen.draw_weather_repeats(t->x,t->y,Mp::SX,Mp::SY,ex,ey,overscan,Background::smooth_margin,
+    screen.draw_weather_repeats(px,py,Mp::SX,Mp::SY,ex,ey,overscan,Background::smooth_margin,
       [&]() -> const Phase& { return get_sprite()[t->spr]; },emit);
   }
   screen.clear_fine();
@@ -2206,6 +2250,9 @@ void Destsmoke::draw_object(Screen& screen,int plane)
   {
     if (table[index].level>0)
     {
+      if(Smooth::active() && Smooth::high_fps_enabled())
+        Smooth::predicted_pose_origin(screen,table[index].x,table[index].y,
+          65536LL*table[index].x,65536LL*table[index].y,0,-32768);
       int t=get_phases_num()-table[index].level;
       for (int i=0;i<table[index].level;i++,t++)
       {

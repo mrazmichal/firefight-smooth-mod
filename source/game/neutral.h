@@ -368,7 +368,7 @@ public Visible
      int x,y,spr;
      float vx,vy;
    }* cloud;
-   struct CloudOffset { int fx,fy; } *cloud_offsets;
+   struct CloudOffset { int fx,fy; double rx,ry; } *cloud_offsets;
    int overscan;
    int max,plane;
    int wx,wy;
