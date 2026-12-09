@@ -2208,13 +2208,16 @@ static int rgb_sharp_presentation() {
   for(int y=0;y<sh;++y) for(int x=0;x<sw;++x)
     if(!vd_gl_tile_rectangle(x,y,1,1,unsigned(y*sw+x),{})) return 42;
   vd_gl_scene_end();
-  const int sizes[][2]={{5,7},{6,6},{6,5},{2,2},{5,7}};
-  for(int gamma=0;gamma<2;++gamma){
+  const int sizes[][2]={{5,7},{6,6},{6,5},{5,6},{3,3},{2,2},{5,7}};
+  // Return to neutral gamma as well, exercising the source switch in both directions.
+  for(int pass=0;pass<3;++pass){
+    const int gamma=pass==1?1:0;
     char curve[64];
     for(int i=0;i<64;++i) curve[i]=char(gamma ? i*i/63 : i);
     vd_gl_rgb_gamma(curve);
     unsigned source[sw*sh];
     if(!vd_gl_rgb_capture(source,sw,sh)) return 43;
+    if(!gamma && !std::equal(source,source+sw*sh,colors)) return 48;
     for(const auto& size:sizes){
       const int w=size[0],h=size[1];
       auto before=vd_gl_performance().present_draws;
