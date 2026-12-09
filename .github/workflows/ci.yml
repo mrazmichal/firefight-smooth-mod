@@ -81,7 +81,7 @@ jobs:
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri
           cmake --preset linux-gcc -DFF_GPU_GL_TEST=ON
           cmake --build --preset linux-gcc-release --target gpu_gl_test
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl$' --no-tests=error --output-on-failure
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset linux-gcc-release -R '^gpu_gl(_rgb)?$' --no-tests=error --output-on-failure
 
       - name: Preserve regression logs
         if: always()
