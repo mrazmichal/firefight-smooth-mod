@@ -182,9 +182,20 @@ void rgb_clear(unsigned color){
   gl.ClearColor(p[0]/255.0f,p[1]/255.0f,p[2]/255.0f,1);
   gl.Clear(GL_COLOR_BUFFER_BIT);
 }
-bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect){
-  if(rgb_instances.size()>=tile_batch_limit) tile_flush();
+bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect,
+                 const ff_gpu::SparseRect* regions=nullptr,unsigned region_count=0){
   RgbInstance r{}; r.cmd=c; r.cmd.effect[1]=0;
+  // Emit each disjoint region for each original blend pass. No region may
+  // change the original q/atlas, and no new atlas allocation occurs here.
+  auto emit=[&]() {
+    const unsigned count=regions?region_count:1;
+    for(unsigned i=0;i<count;++i) {
+      if(rgb_instances.size()>=tile_batch_limit) tile_flush();
+      if(regions) std::copy_n(regions[i].data(),4,r.cmd.bounds);
+      rgb_instances.push_back(r);
+      if(c.atlas[2]>0) rgb_pinned_pages[c.effect[3]]=true;
+    }
+  };
   const int mode=c.effect[0];
   using K=ff_render::RgbEffectKind;
   if(mode==5||mode==6){
@@ -198,7 +209,7 @@ bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect){
         r.cmd.effect[1]=1;
         float multiplier=1+effect.power;
         while(multiplier>2.0f){
-          r.p[0]=r.p[1]=r.p[2]=1; rgb_instances.push_back(r); multiplier*=0.5f;
+          r.p[0]=r.p[1]=r.p[2]=1; emit(); multiplier*=0.5f;
         }
         r.p[0]=r.p[1]=r.p[2]=multiplier-1;
       }
@@ -214,8 +225,7 @@ bool rgb_enqueue(const TileCommand& c,const ff_render::RgbEffect& effect){
       return false;
     }
   } else if(mode!=0&&mode!=1&&mode!=10) return false;
-  rgb_instances.push_back(r);
-  if(c.atlas[2]>0) rgb_pinned_pages[c.effect[3]]=true;
+  emit();
   return true;
 }
 // All commands have clipped, half-open destination pixel bounds. RGB

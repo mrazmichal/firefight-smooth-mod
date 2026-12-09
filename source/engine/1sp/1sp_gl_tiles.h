@@ -11,7 +11,10 @@ struct TileCommand {
   int effect[4]; // mode, LUT base row, color, atlas page or dependency ID
 };
 static_assert(sizeof(TileCommand)==16*sizeof(int),"packed RGBA32I data");
-struct TileAsset { uint64_t revision; int x,y,w,h,page; uint32_t covered=0; };
+struct TileAsset {
+  uint64_t revision; int x,y,w,h,page; uint32_t covered=0;
+  ff_gpu::SparsePlan sparse{};
+};
 uint32_t profile_count_coverage(const unsigned char* pixels,int w,int h) {
   uint32_t n=0;
   for(size_t i=0;i<size_t(w)*h;++i) n+=pixels[2*i+1]!=0;
@@ -454,6 +457,7 @@ void tile_invalidate(uint64_t first,uint64_t count) {
 } // namespace
 
 bool vd_gl_rgb_enabled(){return rgb_enabled;}
+void vd_gl_set_rgb_sparse(bool enabled){rgb_sparse_enabled=enabled;}
 void vd_gl_rgb_palette(const unsigned* variants,int active){
   if(!rgb_enabled||!variants||active<0||active>=10)return;
   std::array<unsigned char,256*10*4> now{};
@@ -557,8 +561,10 @@ void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
       for(int y=0;y<a.h;++y)
         std::copy_n(decoded.pixels.data()+size_t(y)*a.w*2,size_t(a.w)*2,
                     buffer.data()+(size_t(a.y+y)*tile_atlas_size+a.x)*2);
-      if(profile_detail_enabled && rgb_enabled)
-        a.covered=profile_count_coverage(decoded.pixels.data(),a.w,a.h);
+      if(rgb_enabled) {
+        a.sparse=ff_gpu::sparse_plan(decoded.pixels.data(),a.w,a.h);
+        a.covered=a.sparse.covered;
+      }
       tile_assets.insert_or_assign(s.id,a);
       ++loaded;
     }
@@ -628,7 +634,10 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
     const unsigned char* pixels=raw?bytes:decoded.pixels.data();
     a.revision=revision;
     if(!tile_place(aw,ah,true,a)) return 0;
-    if(profile_detail_enabled && rgb_enabled)
+    if(rgb_enabled && !raw) {
+      a.sparse=ff_gpu::sparse_plan(pixels,aw,ah);
+      a.covered=a.sparse.covered;
+    } else if(profile_detail_enabled && rgb_enabled)
       a.covered=profile_count_coverage(pixels,aw,ah);
     tile_upload(a,pixels);
     ++performance.atlas_late_uploads;
@@ -640,7 +649,27 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color); s.effect[3]=a.page;
   tile_last_use[a.page]=++tile_use_clock;
   if(rgb_enabled) {
-    const bool ok=rgb_enqueue(s,rgb);
+    // Raw glyph/copy coverage has separate semantics and remains untouched.
+    // Atlas metadata is revision-owned and evicted along with the texture.
+    bool ok;
+    if(rgb_sparse_enabled && !raw && a.sparse.useful &&
+       ff_gpu::sparse_exact(s.q,aw,ah)) {
+      std::array<ff_gpu::SparseRect,ff_gpu::sparse_max_parts> regions{};
+      const unsigned n=ff_gpu::sparse_regions(a.sparse,s.q,s.bounds,aw,ah,regions);
+      ok=rgb_enqueue(s,rgb,regions.data(),n);
+      if(ok && profile_frame.active) {
+        const uint64_t original=uint64_t(s.bounds[2]-s.bounds[0])*(s.bounds[3]-s.bounds[1]);
+        uint64_t area=0; for(unsigned i=0;i<n;++i) area+=ff_gpu::sparse_area(regions[i]);
+        profile_frame.rgbSparseSavedPixels+=original-area;
+        if(!n) ++profile_frame.rgbSparseEmpty;
+        else if(n>1) ++profile_frame.rgbSparseSplit;
+        else if(area<original) ++profile_frame.rgbSparseCropped;
+      }
+    } else {
+      if(profile_frame.active && rgb_sparse_enabled && !raw && a.sparse.useful)
+        ++profile_frame.rgbSparseFractional;
+      ok=rgb_enqueue(s,rgb);
+    }
     if(ok && vd_gl_profile_detail_active()) {
       auto& stats=raw?profile_primitives[mode==10?1:0]:profile_assets[id];
       profile_asset_draw(stats,uint64_t(s.bounds[2]-s.bounds[0])*(s.bounds[3]-s.bounds[1]),

@@ -49,6 +49,8 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 void vd_gl_palette(const unsigned *argb);
 bool vd_gl_rgb_requested();
 bool vd_gl_rgb_enabled();
+// Diagnostic A/B switch; affects subsequent RGB submissions only.
+void vd_gl_set_rgb_sparse(bool enabled);
 void vd_gl_rgb_palette(const unsigned* variants,int active);
 void vd_gl_rgb_gamma(const char* curve);
 int vd_gl_rgb_capture(unsigned* argb,int w,int h);
