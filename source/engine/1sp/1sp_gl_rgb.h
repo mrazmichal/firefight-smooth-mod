@@ -15,6 +15,7 @@ bool rgb_gamma_neutral=true;
 std::array<unsigned char,256*10*4> rgb_palette_bytes{};
 int rgb_active_palette=0;
 GLint rgb_view_loc=-1,rgb_active_palette_loc=-1,rgb_gamma_loc=-1;
+GLint rgb_present_sharp_loc=-1;
 bool rgb_palette_dirty=true;
 std::array<float,64> rgb_gamma_curve=[] {
   std::array<float,64> c{}; for(int i=0;i<64;++i) c[i]=i*4/255.0f; return c;
@@ -98,14 +99,25 @@ void main(){
   color=vec4(c*a,a);
 }
 )GLSL";
-// Nearest is native texture filtering on the already composed RGB image.
-// The neutral curve is exactly min(channel,252/255), so no extra pass.
+// Sharp bilinear is equivalent to nearest enlargement by an integer factor
+// followed by bilinear resampling, but folds both into a single RGB sample.
+// A zero factor selects nearest for an integral scale or a shrinking axis.
 const char* rgb_present_fragment=R"GLSL(
-uniform sampler2D scene;
+uniform highp sampler2D scene;
+uniform vec2 sharpScale;
 in vec2 uv;
 out vec4 color;
 void main(){
-  color=vec4(min(texture(scene,vec2(uv.x,1.0-uv.y)).rgb,vec3(252.0/255.0)),1);
+  vec2 coord=vec2(uv.x,1.0-uv.y);
+  if(any(greaterThan(sharpScale,vec2(0.0)))){
+    vec2 size=vec2(textureSize(scene,0));
+    vec2 p=coord*size;
+    vec2 edge=floor(p+0.5);
+    vec2 sharp=edge+clamp((p-edge)*sharpScale,vec2(-0.5),vec2(0.5));
+    vec2 nearest=floor(p)+0.5;
+    coord=mix(nearest,sharp,greaterThan(sharpScale,vec2(0.0)))/size;
+  }
+  color=vec4(min(texture(scene,coord).rgb,vec3(252.0/255.0)),1);
 }
 )GLSL";
 
@@ -171,6 +183,7 @@ bool rgb_init(){
   gl.Uniform1i(gl.GetUniformLocation(rgb_program,"colors"),1);
   gl.UseProgram(rgb_present_program);
   gl.Uniform1i(gl.GetUniformLocation(rgb_present_program,"scene"),0);
+  rgb_present_sharp_loc=gl.GetUniformLocation(rgb_present_program,"sharpScale");
   gl.UseProgram(rgb_gamma_program);
   gl.Uniform1i(gl.GetUniformLocation(rgb_gamma_program,"scene"),0);
   gl.UseProgram(program);
@@ -378,7 +391,23 @@ int rgb_present(int out_w,int out_h,int x,int y,int w,int h){
   }
   gl.Viewport(x,out_h-y-h,w,h);gl.UseProgram(rgb_present_program);
   gl.BindTexture(GL_TEXTURE_2D,source);
+  // Only fractional enlargement needs filtering. Restore the source's nearest
+  // state after this draw; neither the artwork atlas nor gamma pass is changed.
+  const auto sharp_factor=[](int dst,int src){
+    return dst>src && dst%src!=0 ? float(1+(dst-1)/src) : 0.0f;
+  };
+  const float sharp_x=sharp_factor(w,scene_w),sharp_y=sharp_factor(h,scene_h);
+  const bool linear=sharp_x>0.0f || sharp_y>0.0f;
+  gl.Uniform2f(rgb_present_sharp_loc,sharp_x,sharp_y);
+  if(linear){
+    gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+  }
   gl.DrawArrays(GL_TRIANGLE_STRIP,0,4);++performance.present_draws;
+  if(linear){
+    gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    gl.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  }
   gl.BindTexture(GL_TEXTURE_2D,image);gl.UseProgram(program);
   return scene_gl_commands_queued();
 }
