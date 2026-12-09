@@ -94,6 +94,22 @@ The 16×16 tile fragment compositor is enabled by default for the indexed GPU re
 
 ### Experimental RGB renderer
 
+For CPU diagnostics, `profile=1` now records coarse inclusive acquisition, palette,
+terrain gather, terrain emission, dynamic object, HUD, RGB flush and presentation
+times, as well as RGB instance counts/bytes, bounding-box fragment candidates and
+RLE-size cache hits/misses. `profile=split` separately times RGB flush and final
+presentation GPU command ranges (not the whole-frame query; late atlas uploads
+outside a flush are excluded). Use the same display and demo for comparisons.
+Timing scopes are diagnostic only; nested CPU scopes are not additive.
+Use `profile=detail` for the deliberately intrusive diagnostic run: per-frame
+object-class/priority/shadow call counts and transform/draw timings, and submitted
+sprite variants by asset ID/name/phase/mirror with candidate rectangle area and
+source coverage. Coverage is measured once per decoded atlas asset; estimated
+covered destination area uses the whole source density, not the clipped mask.
+Asset counts are logical submissions, not expanded multi-pass instances, and
+may include commands later discarded by a full clear. The detail ring retains
+2048 frames. Compare performance using `profile=1`, not detail mode.
+
 Opt in with `?renderer=rgb` in the browser or `FF_RENDERER=rgb` on desktop. The default indexed renderer is unchanged.
 
 RGB uses the same exact 16.16 scene projection and half-open coverage, nearest texel sampling (exact integer fast path or interpolated local UVs), and ten-layer indexed artwork atlas, but rasterizes instanced quads into an RGBA8 scene. The ten display palette variants are resolved in a shared sprite shader. Consecutive commands with compatible blending are submitted together: premultiplied alpha for ordinary artwork, transparency and tint; destination multiply-add for brightness masks. Strong brightness effects use additional instances in the same blend batch. Sampled particles locally brighten every covered destination pixel instead of sampling one index and broadcasting it. RGB commands carry effect parameters directly, without generating, publishing, validating or uploading indexed effect LUTs. On RGB opt-in, legacy Tool/Tsp tables are materialized only if an actual CPU/indexed consumer needs them, using the palette captured at configuration. The exhaustive closest-color table is skipped unless an indexed run or asset CRC dump requests it; direct indexed color selection remains exact. The RGB GPU path does not build tile lists. Presentation uses hardware nearest filtering. The neutral gamma curve only clamps channels to the legacy maximum (252); non-neutral gamma is applied once to a scene-sized RGBA8 target before enlargement. This target is allocated lazily and adds one presentation draw only when required. Non-integer sprite scaling uses interpolated UVs instead of the indexed renderer's 15-step integer division, so exact texel-boundary ties may differ.

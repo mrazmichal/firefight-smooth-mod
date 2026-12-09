@@ -543,6 +543,7 @@ void    VD_sdl::quit(int changemode)
 static void sync_rgb_palette()
 {
   if(!vd_gl_rgb_enabled()) return;
+  VdGlCpuScope profile(VdGlCpuPhase::palette);
   static unsigned char previous[sizeof(Video::vpalette)]{};
   static unsigned variants[10*256]{};
   static int previous_active=-1;
@@ -588,6 +589,7 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 
 Screen *VD_sdl::get_screen (int mode)
 {
+  VdGlCpuScope profile(VdGlCpuPhase::acquire);
   check_browser_gl_loss("get_screen");
   sync_rgb_palette();
   // Explicit strict integration path, not the default GL CPU presentation.

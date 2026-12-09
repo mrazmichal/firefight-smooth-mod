@@ -84,6 +84,22 @@ void vd_gl_profile_begin();
 void vd_gl_profile_render(double sim_ms);
 void vd_gl_profile_display(double prepare_ms,double display_ms);
 void vd_gl_profile_finish();
+// Coarse, optional CPU scopes; nested scopes (e.g. palette/acquire) are inclusive.
+enum class VdGlCpuPhase { acquire, palette, gather, terrain, objects, hud, rgbFlush, rgbPresent, count };
+double vd_gl_profile_cpu_begin();
+void vd_gl_profile_cpu_end(VdGlCpuPhase phase,double start);
+void vd_gl_profile_rle_size(bool hit,size_t bytes);
+bool vd_gl_profile_detail_active();
+void vd_gl_profile_object(const char* type,int priority,bool shadow,double transform_ms,double draw_ms);
+void vd_gl_profile_asset_name(uint64_t id,const char* name,int phase,int mirror);
+struct VdGlCpuScope {
+  VdGlCpuPhase phase;
+  double start;
+  explicit VdGlCpuScope(VdGlCpuPhase p):phase(p),start(vd_gl_profile_cpu_begin()) {}
+  ~VdGlCpuScope(){ if(start>=0) vd_gl_profile_cpu_end(phase,start); }
+  VdGlCpuScope(const VdGlCpuScope&)=delete;
+  VdGlCpuScope& operator=(const VdGlCpuScope&)=delete;
+};
 bool vd_gl_tiled_enabled();
 void vd_gl_scene_flush_tiles();
 // Only at the start of a complete gameplay redraw, after screen acquisition.

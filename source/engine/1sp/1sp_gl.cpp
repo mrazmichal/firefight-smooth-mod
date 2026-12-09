@@ -153,7 +153,9 @@ void tile_reset();
 void tile_invalidate(uint64_t first,uint64_t count);
 
 #ifdef __EMSCRIPTEN__
-EM_JS(int, profile_js_enabled, (), { return Module['ffProfiler'] ? 1 : 0; });
+EM_JS(int, profile_js_enabled, (), {
+  const p=Module['ffProfiler']; return p ? (p.detail ? 2 : 1) : 0;
+});
 EM_JS(void, profile_js_begin, (), { Module['ffProfiler'].begin(); });
 EM_JS(void, profile_js_render, (), { Module['ffProfiler'].render(); });
 EM_JS(void, profile_js_tile_begin, (int kind), { Module['ffProfiler'].tileBegin(kind); });
@@ -161,7 +163,8 @@ EM_JS(void, profile_js_tile_end, (), { Module['ffProfiler'].tileEnd(); });
 EM_JS(void, profile_js_abandon, (), { if(Module['ffProfiler']) Module['ffProfiler'].abandon(); });
 EM_JS(void, profile_js_finish, (const char* json), { Module['ffProfiler'].finish(JSON.parse(UTF8ToString(json))); });
 EM_JS(int, vd_gl_url_rgb_enabled, (), {
-  return new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
+  // Palette loading also calls this before video initialization in headless Node.
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('renderer') === 'rgb' ? 1 : 0;
 });
 EM_JS(int, vd_gl_url_tiled_enabled, (), {
   return new URLSearchParams(location.search).get('tiled') === '0' ? 0 : 1;
@@ -175,6 +178,8 @@ EM_JS(int, vd_gl_url_glcheck_enabled, (), {
 struct ProfileFrame {
   bool active=false;
   double sim=0,prepare=0,display=0,lists=0,upload=0,snapshot=0,submit=0;
+  double cpuPhases[static_cast<int>(VdGlCpuPhase::count)]{};
+  uint64_t rgbInstances=0,rgbInstanceBytes=0,rgbCoveredPixels=0,rleHits=0,rleMisses=0,rleScanBytes=0;
   unsigned maxTile=0,atlasResets=0,lutResets=0,modes[7]={};
   unsigned sampled=0,sampledDepthFlushes=0,copyDepthFlushes=0;
   unsigned tileCapacityFlushes=0,copyFallbacks=0,tileExternalCopies=0;
@@ -182,9 +187,68 @@ struct ProfileFrame {
   VdGlPerformance before{};
 };
 ProfileFrame profile_frame;
-bool profile_enabled=false;
+bool profile_enabled=false, profile_detail_enabled=false;
+// Detailed diagnostics are deliberately isolated from the normal benchmark.
+// Per-frame maps own their labels and never retain game-object pointers.
+struct ObjectProfile {
+  unsigned calls=0;
+  double transform=0,draw=0;
+};
+struct AssetProfile {
+  std::string name;
+  int phase=-1,mirror=0;
+  uint64_t calls=0,pixels=0,sourceTexels=0,sourceCovered=0;
+  double estimatedCovered=0;
+};
+std::unordered_map<std::string,ObjectProfile> profile_objects;
+std::unordered_map<uint64_t,AssetProfile> profile_assets;
+std::array<AssetProfile,4> profile_primitives; // glyph, external copy, rectangle, sampled effect
+void profile_asset_draw(AssetProfile& a,uint64_t pixels,uint64_t sourceTexels,uint64_t covered){
+  ++a.calls; a.pixels+=pixels; a.sourceTexels+=sourceTexels; a.sourceCovered+=covered;
+  a.estimatedCovered+=sourceTexels?double(pixels)*double(covered)/double(sourceTexels):double(pixels);
+}
+std::string profile_json_quote(const std::string& value) {
+  std::string out="\"";
+  for(unsigned char c:value) {
+    if(c=='"' || c=='\\') { out+='\\'; out+=char(c); }
+    else if(c<32 || c>=127) {
+      char escape[7]; snprintf(escape,sizeof(escape),"\\u%04x",unsigned(c)); out+=escape;
+    } else out+=char(c);
+  }
+  out+='"'; return out;
+}
+std::string profile_detail_json() {
+  std::string out=",\"objectTypes\":[";
+  bool comma=false;
+  for(const auto& item:profile_objects) {
+    if(comma) out+=','; comma=true;
+    char n[160];
+    snprintf(n,sizeof(n),",\"calls\":%u,\"transformMs\":%.5f,\"drawMs\":%.5f}",item.second.calls,item.second.transform,item.second.draw);
+    out+="{\"key\":"+profile_json_quote(item.first)+n;
+  }
+  out+="],\"assets\":[";
+  // Include all submitted asset variants in detail mode, so sums over the
+  // exported ring are exact (the covered estimate itself is approximate).
+  comma=false;
+  auto emit=[&](uint64_t id,const AssetProfile& a,const char* fallback){
+    if(!a.calls) return;
+    if(comma) out+=','; comma=true;
+    char n[320];
+    snprintf(n,sizeof(n),",\"phase\":%d,\"mirror\":%d,\"calls\":%llu,\"candidatePixels\":%llu,\"sourceTexels\":%llu,\"sourceCovered\":%llu,\"estimatedCovered\":%.1f}",a.phase,a.mirror,
+      (unsigned long long)a.calls,(unsigned long long)a.pixels,(unsigned long long)a.sourceTexels,(unsigned long long)a.sourceCovered,a.estimatedCovered);
+    out+="{\"id\":"+profile_json_quote(std::to_string(id))+",\"name\":"+profile_json_quote(a.name.empty()?fallback:a.name)+n;
+  };
+  for(const auto& item:profile_assets) emit(item.first,item.second,"unnamed sprite");
+  const char* names[]={"glyph","external copy","rectangle","sampled effect"};
+  for(size_t i=0;i<profile_primitives.size();++i) emit(0,profile_primitives[i],names[i]);
+  out+="]"; return out;
+}
 double profile_clock() {
+#ifdef __EMSCRIPTEN__
+  return emscripten_get_now();
+#else
   return double(SDL_GetPerformanceCounter())*1000.0/SDL_GetPerformanceFrequency();
+#endif
 }
 void profile_tile_begin(int kind) {
 #ifdef __EMSCRIPTEN__
@@ -470,10 +534,38 @@ int fail (const char *what)
 } // namespace
 
 bool vd_gl_profile_enabled() { return profile_enabled; }
+double vd_gl_profile_cpu_begin() {
+  return profile_frame.active?profile_clock():-1;
+}
+void vd_gl_profile_cpu_end(VdGlCpuPhase phase,double start) {
+  if(profile_frame.active && start>=0)
+    profile_frame.cpuPhases[static_cast<int>(phase)]+=profile_clock()-start;
+}
+void vd_gl_profile_rle_size(bool hit,size_t bytes) {
+  if(!profile_frame.active) return;
+  if(hit) ++profile_frame.rleHits;
+  else { ++profile_frame.rleMisses; profile_frame.rleScanBytes+=bytes; }
+}
+bool vd_gl_profile_detail_active() { return profile_detail_enabled && profile_frame.active; }
+void vd_gl_profile_object(const char* type,int priority,bool shadow,double transform_ms,double draw_ms){
+  if(!vd_gl_profile_detail_active()) return;
+  auto& a=profile_objects[std::string(type?type:"unknown")+"|"+std::to_string(priority)+(shadow?"|shadow":"|object")];
+  ++a.calls; a.transform+=transform_ms; a.draw+=draw_ms;
+}
+void vd_gl_profile_asset_name(uint64_t id,const char* name,int phase,int mirror){
+  if(!vd_gl_profile_detail_active()) return;
+  auto& a=profile_assets[id];
+  if(a.name.empty() && name) a.name=name;
+  a.phase=phase; a.mirror=mirror;
+}
 void vd_gl_profile_begin() {
 #ifdef __EMSCRIPTEN__
   if(!profile_enabled) return;
   profile_frame=ProfileFrame{};
+  if(profile_detail_enabled) {
+    profile_objects.clear(); profile_assets.clear();
+    profile_primitives={};
+  }
   profile_frame.active=true;
   profile_frame.before=performance;
   profile_js_begin();
@@ -497,14 +589,17 @@ void vd_gl_profile_finish() {
   profile_frame.active=false;
   const auto& p=profile_frame;
   const auto& b=p.before;
-  char json[2048];
+  char json[4096];
   snprintf(json,sizeof(json),
     "{\"simMs\":%.4f,\"prepareMs\":%.4f,\"displayMs\":%.4f,\"listMs\":%.4f,\"uploadMs\":%.4f,"
     "\"snapshotSubmitMs\":%.4f,\"drawSubmitMs\":%.4f,\"maxTileSprites\":%u,\"atlasResets\":%u,\"lutResets\":%u,\"atlasPageEvictions\":%llu,\"atlasEvictionFlushes\":%llu,\"atlasLateUploads\":%llu,"
     "\"tileModes\":[%u,%u,%u,%u,%u,%u,%u],\"tileSampled\":%u,\"sampledDepthFlushes\":%u,\"copyDepthFlushes\":%u,\"tileCapacityFlushes\":%u,\"copyFallbacks\":%u,\"tileExternalCopies\":%u,\"candidatePixels\":%llu,\"batchPixels\":%llu,"
     "\"draws\":%llu,\"presentDraws\":%llu,\"twoDrawCalls\":%s,\"batches\":%llu,\"sprites\":%llu,\"references\":%llu,\"dataBytes\":%llu,"
     "\"spriteUploads\":%llu,\"spriteBytes\":%llu,\"lutUploads\":%llu,\"lutBytes\":%llu,"
-    "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s}",
+    "\"scratchCopies\":%llu,\"scratchBytes\":%llu,\"width\":%d,\"height\":%d,\"tiled\":%s,"
+    "\"acquireMs\":%.5f,\"paletteMs\":%.5f,\"gatherMs\":%.5f,\"terrainMs\":%.5f,\"objectsMs\":%.5f,\"hudMs\":%.5f,"
+    "\"rgbFlushMs\":%.5f,\"rgbPresentMs\":%.5f,\"rgbInstances\":%llu,\"rgbInstanceBytes\":%llu,\"rgbCoveredPixels\":%llu,"
+    "\"rleSizeHits\":%llu,\"rleSizeMisses\":%llu,\"rleScanBytes\":%llu,\"renderer\":\"%s\"}",
     p.sim,p.prepare,p.display,p.lists,p.upload,p.snapshot,p.submit,p.maxTile,p.atlasResets,p.lutResets,
     (unsigned long long)(performance.atlas_page_evictions-b.atlas_page_evictions),
     (unsigned long long)(performance.atlas_eviction_flushes-b.atlas_eviction_flushes),
@@ -518,8 +613,17 @@ void vd_gl_profile_finish() {
     (unsigned long long)(performance.tile_data_bytes-b.tile_data_bytes),(unsigned long long)(performance.sprite_uploads-b.sprite_uploads),
     (unsigned long long)(performance.sprite_bytes-b.sprite_bytes),(unsigned long long)(performance.lut_uploads-b.lut_uploads),
     (unsigned long long)(performance.lut_uploaded_bytes-b.lut_uploaded_bytes),(unsigned long long)(performance.scratch_copies-b.scratch_copies),
-    (unsigned long long)(performance.scratch_bytes-b.scratch_bytes),scene_w,scene_h,vd_gl_tiled_enabled()?"true":"false");
-  profile_js_finish(json);
+    (unsigned long long)(performance.scratch_bytes-b.scratch_bytes),scene_w,scene_h,vd_gl_tiled_enabled()?"true":"false",
+    p.cpuPhases[0],p.cpuPhases[1],p.cpuPhases[2],p.cpuPhases[3],p.cpuPhases[4],p.cpuPhases[5],p.cpuPhases[6],p.cpuPhases[7],
+    (unsigned long long)p.rgbInstances,(unsigned long long)p.rgbInstanceBytes,(unsigned long long)p.rgbCoveredPixels,
+    (unsigned long long)p.rleHits,(unsigned long long)p.rleMisses,(unsigned long long)p.rleScanBytes,rgb_enabled?"rgb":"indexed");
+  if(profile_detail_enabled) {
+    std::string full(json);
+    if(!full.empty() && full.back()=='}') {
+      full.pop_back(); full+=profile_detail_json(); full+='}';
+      profile_js_finish(full.c_str());
+    } else profile_js_finish(json);
+  } else profile_js_finish(json);
 #endif
 }
 
@@ -573,7 +677,9 @@ int vd_gl_init (SDL_Window *window, const char **error)
 #ifdef __EMSCRIPTEN__
     rgb_enabled=vd_gl_rgb_requested();
     vd_gl_set_tiled(rgb_enabled || vd_gl_url_tiled_enabled()!=0);
-    profile_enabled=profile_js_enabled()!=0;
+    const int profiling=profile_js_enabled();
+    profile_enabled=profiling!=0;
+    profile_detail_enabled=profiling==2;
 #else
     const char* tiled=SDL_getenv("FF_TILED");
     rgb_enabled=vd_gl_rgb_requested();

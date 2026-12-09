@@ -456,9 +456,9 @@ void Game::main_loop(void)
       {
         if (KbdStat::poll_step((unsigned)last_sync(),true)!=1)
           break;
-        double step_t0=Smooth::now();
+        double step_t0=Smooth::timing_now();
         simulation_step();
-        const double elapsed=Smooth::now()-step_t0;
+        const double elapsed=Smooth::timing_now()-step_t0;
         Smooth::fps_step(elapsed);
 #ifdef __EMSCRIPTEN__
         if(profiling) sim_ms+=elapsed*1000;
@@ -522,18 +522,18 @@ static void prepare_visual_object(Visible *v) { v->prepare_visual(); }
 void Game::render_frame(int stepped)
 {
 #ifdef __EMSCRIPTEN__
-  const double prep_start=vd_gl_profile_enabled()?Smooth::now():0;
+  const double prep_start=vd_gl_profile_enabled()?Smooth::timing_now():0;
 #endif
   Video::EndRedraw end_redraw;
   Smooth::begin_frame(stepped);
   struct EndVisualFrame { ~EndVisualFrame() { Smooth::end_frame(); } } end_visual_frame;
   View::for_each(prepare_visual_object);
   Radar::prepare_visual();
-  double draw_t0=Smooth::now();
+  double draw_t0=Smooth::timing_now();
   Screen& picture=Display::screen();
   vd_gl_scene_begin_full_frame();
   display_service(picture);
-  double draw_t1=Smooth::now();
+  double draw_t1=Smooth::timing_now();
 #ifdef __EMSCRIPTEN__
   if(vd_gl_profile_enabled())
     vd_gl_profile_display((draw_t0-prep_start)*1000,(draw_t1-draw_t0)*1000);
@@ -857,6 +857,7 @@ void Game::display_service(Screen& screen)
   int display_nine=world_visible&&!fade_in_use;
   int display_pause=(paused&&!Menu::in_use()&&capt!=NODISPINFO);
   world->display(screen,display_nine);
+  VdGlCpuScope profile(VdGlCpuPhase::hud);
   if (display_nine)
   {
     Debuginfo::draw(screen);

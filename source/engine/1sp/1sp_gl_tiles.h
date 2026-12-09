@@ -11,7 +11,12 @@ struct TileCommand {
   int effect[4]; // mode, LUT base row, color, atlas page or dependency ID
 };
 static_assert(sizeof(TileCommand)==16*sizeof(int),"packed RGBA32I data");
-struct TileAsset { uint64_t revision; int x,y,w,h,page; };
+struct TileAsset { uint64_t revision; int x,y,w,h,page; uint32_t covered=0; };
+uint32_t profile_count_coverage(const unsigned char* pixels,int w,int h) {
+  uint32_t n=0;
+  for(size_t i=0;i<size_t(w)*h;++i) n+=pixels[2*i+1]!=0;
+  return n;
+}
 std::unordered_map<uint64_t,TileAsset> tile_assets;
 // Exact raw index/coverage key (dimensions included), sharing the existing atlas.
 std::unordered_map<std::string,TileAsset> tile_raw_assets;
@@ -544,7 +549,7 @@ void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
     if(pending[p].empty()) continue;
     buffer.assign(size_t(tile_atlas_size)*tile_atlas_size*2,0);
     for(const auto& item:pending[p]) {
-      const auto& s=sources[item.source]; const auto& a=item.asset;
+      const auto& s=sources[item.source]; auto a=item.asset;
       ff_gpu::IndexedSprite decoded;
       if(!ff_gpu::decode_sprite(s.bytes,s.size,s.w,s.h,size_t(tile_atlas_size)*tile_atlas_size,decoded)) {
         ++overflow; continue;
@@ -552,6 +557,8 @@ void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,size_t count) {
       for(int y=0;y<a.h;++y)
         std::copy_n(decoded.pixels.data()+size_t(y)*a.w*2,size_t(a.w)*2,
                     buffer.data()+(size_t(a.y+y)*tile_atlas_size+a.x)*2);
+      if(profile_detail_enabled && rgb_enabled)
+        a.covered=profile_count_coverage(decoded.pixels.data(),a.w,a.h);
       tile_assets.insert_or_assign(s.id,a);
       ++loaded;
     }
@@ -621,6 +628,8 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
     const unsigned char* pixels=raw?bytes:decoded.pixels.data();
     a.revision=revision;
     if(!tile_place(aw,ah,true,a)) return 0;
+    if(profile_detail_enabled && rgb_enabled)
+      a.covered=profile_count_coverage(pixels,aw,ah);
     tile_upload(a,pixels);
     ++performance.atlas_late_uploads;
     if(raw) tile_raw_assets.emplace(std::move(raw_key),a);
@@ -630,7 +639,15 @@ static int tile_sprite_impl(uint64_t id,uint64_t revision,const unsigned char* b
   const int row=required&&!rgb_enabled?tile_lut_row(lut,required):0;
   s.effect[0]=mode; s.effect[1]=row; s.effect[2]=mode==10?transparent:int(color); s.effect[3]=a.page;
   tile_last_use[a.page]=++tile_use_clock;
-  if(rgb_enabled) return rgb_enqueue(s,rgb);
+  if(rgb_enabled) {
+    const bool ok=rgb_enqueue(s,rgb);
+    if(ok && vd_gl_profile_detail_active()) {
+      auto& stats=raw?profile_primitives[mode==10?1:0]:profile_assets[id];
+      profile_asset_draw(stats,uint64_t(s.bounds[2]-s.bounds[0])*(s.bounds[3]-s.bounds[1]),
+                         uint64_t(aw)*ah,a.covered);
+    }
+    return ok;
+  }
   tile_queue.push_back(s); tile_refs+=refs;
   if(profile_frame.active) {
     if(mode<=6) ++profile_frame.modes[mode];
@@ -672,7 +689,9 @@ int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render:
     TileCommand s{};
     s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
     s.effect[0]=effect?3:1; s.effect[2]=int(color);
-    return rgb_enqueue(s,rgb);
+    const bool ok=rgb_enqueue(s,rgb);
+    if(ok && vd_gl_profile_detail_active()) profile_asset_draw(profile_primitives[2],uint64_t(w)*h,0,0);
+    return ok;
   }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*
                          ((y+h-1)/tile_size-y/tile_size+1);
@@ -702,7 +721,9 @@ int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
     TileCommand s{};
     s.bounds[0]=x; s.bounds[1]=y; s.bounds[2]=x+w; s.bounds[3]=y+h;
     s.effect[0]=3; // approximate sampled effect by local destination blending
-    return rgb_enqueue(s,rgb);
+    const bool ok=rgb_enqueue(s,rgb);
+    if(ok && vd_gl_profile_detail_active()) profile_asset_draw(profile_primitives[3],uint64_t(w)*h,0,0);
+    return ok;
   }
   const size_t refs=size_t((x+w-1)/tile_size-x/tile_size+1)*((y+h-1)/tile_size-y/tile_size+1);
   if(refs>tile_ref_limit) return 0;

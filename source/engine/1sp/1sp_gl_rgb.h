@@ -260,14 +260,31 @@ void rgb_group_disjoint_lights(){
   }
 }
 
+// Split GPU queries are enabled only by profile=split, never nested in
+// the whole-frame query. The guard closes on early returns as well.
+struct RgbProfileQuery {
+  explicit RgbProfileQuery(int kind){profile_tile_begin(kind);}
+  ~RgbProfileQuery(){profile_tile_end();}
+};
 void rgb_flush(){
   if(!context||!scene_active){
     rgb_discard();tile_queue.clear();tile_initial_index=-1;tile_refs=0;return;
   }
+  if(tile_initial_index<0 && rgb_instances.empty()) return;
+  VdGlCpuScope profile(VdGlCpuPhase::rgbFlush);
+  RgbProfileQuery query(2);
   if(tile_initial_index>=0) rgb_clear(unsigned(tile_initial_index));
   tile_initial_index=-1;
   if(rgb_instances.empty()){rgb_discard();tile_queue.clear();tile_refs=0;return;}
   rgb_group_disjoint_lights();
+  if(profile_frame.active) {
+    profile_frame.rgbInstances+=rgb_instances.size();
+    profile_frame.rgbInstanceBytes+=rgb_instances.size()*sizeof(RgbInstance);
+    for(const auto& instance:rgb_instances) {
+      const auto* b=instance.cmd.bounds;
+      profile_frame.rgbCoveredPixels+=uint64_t(b[2]-b[0])*(b[3]-b[1]);
+    }
+  }
   gl.Disable(GL_SCISSOR_TEST);
   gl.Enable(GL_BLEND);gl.BlendEquation(GL_FUNC_ADD);
   gl.UseProgram(rgb_program);
@@ -325,6 +342,8 @@ bool rgb_gamma_target(){
 int rgb_present(int out_w,int out_h,int x,int y,int w,int h){
   if(!context||!scene_fbo||scene_active||out_w<=0||out_h<=0||w<=0||h<=0) return 0;
   if(!rgb_init()) return 0;
+  VdGlCpuScope profile(VdGlCpuPhase::rgbPresent);
+  RgbProfileQuery query(3);
   gl.Disable(GL_BLEND);
   gl.Disable(GL_SCISSOR_TEST);
   gl.BindVertexArray(vao);

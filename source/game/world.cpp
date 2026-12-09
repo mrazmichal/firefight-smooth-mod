@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "1sp_gl.h"
 
 //KLASA WORLD
 World::World(char* _name,int _sub_level,int _dx,int _dy)
@@ -73,7 +74,7 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
   char planes_str[1024];
   int beg_plane=1;
   if (!SysSet::get(SysSet::DETAIL_LEVEL)) beg_plane=3;
-  View::run(screen,0);
+  { VdGlCpuScope profile(VdGlCpuPhase::objects); View::run(screen,0); }
   int plane;
   for (plane=beg_plane;plane<9;plane++)
   {
@@ -81,6 +82,8 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
     const int e=Video::wide_extra+extra_x;
     const int t=extra_y;
     int fx=0,fy=0;
+    {
+    VdGlCpuScope profile(VdGlCpuPhase::gather);
     if (Smooth::active())
     {
       // Mods: smooth scrolling. The builders see the simulation's camera; the drawing gathers
@@ -94,6 +97,9 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
       // Read-only gather; activation uses stock camera bounds in the tick.
       level.look_at(get_x(),get_y(),sx,sy,planes_str,0,1,e,0,t);  // was look_atnb(...)
     }
+    }
+    {
+    VdGlCpuScope profile(VdGlCpuPhase::terrain);
     int a=level.buf[1].orgx;
     int b=level.buf[1].orgy;
     // Remove gather-only margins; preserve stock-relative drawing coordinates.
@@ -127,10 +133,12 @@ void World::display(Screen& screen,int nine_plane,int extra_x,int extra_y)
   #endif
       }
     }
-    View::run(screen,plane);
+    }
+    { VdGlCpuScope profile(VdGlCpuPhase::objects); View::run(screen,plane); }
   }
   if (nine_plane)
   {
+    VdGlCpuScope profile(VdGlCpuPhase::objects);
     View::run(screen,plane);
   }
   screen.clear_fine();  // mods: smooth scrolling
