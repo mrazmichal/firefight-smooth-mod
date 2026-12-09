@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstdint>
 #include <algorithm>
+#include <cmath>
 
 // Same ABI as the legacy walker, linked from cwengine (not a reimplementation).
 struct RLE {
@@ -2190,6 +2191,77 @@ static int rgb_sparse_commands() {
   return 0;
 }
 
+// Compare the real RGB presentation against a CPU implementation of the
+// two-stage nearest-enlargement then bilinear fit, including gamma and bars.
+static int rgb_sharp_presentation() {
+  using ReadPixels=void (APIENTRY *)(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
+  using GetError=GLenum (APIENTRY *)(void);
+  auto read=reinterpret_cast<ReadPixels>(SDL_GL_GetProcAddress("glReadPixels"));
+  auto error=reinterpret_cast<GetError>(SDL_GL_GetProcAddress("glGetError"));
+  if(!read||!error) return 40;
+  constexpr int sw=2,sh=2,out=16,ox=2,oy=3;
+  unsigned variants[10*256]={};
+  const unsigned colors[]={0xff1040c0u,0xffd02030u,0xff408010u,0xffe0c080u};
+  for(int p=0;p<10;++p) for(int i=0;i<4;++i) variants[p*256+i]=colors[i];
+  vd_gl_rgb_palette(variants,0);
+  if(!vd_gl_scene_resize(sw,sh)||!vd_gl_scene_begin(0)) return 41;
+  for(int y=0;y<sh;++y) for(int x=0;x<sw;++x)
+    if(!vd_gl_tile_rectangle(x,y,1,1,unsigned(y*sw+x),{})) return 42;
+  vd_gl_scene_end();
+  const int sizes[][2]={{5,7},{6,6},{6,5},{2,2},{5,7}};
+  for(int gamma=0;gamma<2;++gamma){
+    char curve[64];
+    for(int i=0;i<64;++i) curve[i]=char(gamma ? i*i/63 : i);
+    vd_gl_rgb_gamma(curve);
+    unsigned source[sw*sh];
+    if(!vd_gl_rgb_capture(source,sw,sh)) return 43;
+    for(const auto& size:sizes){
+      const int w=size[0],h=size[1];
+      auto before=vd_gl_performance().present_draws;
+      if(!vd_gl_scene_present(out,out,ox,oy,w,h)) return 44;
+      if(vd_gl_performance().present_draws-before!=unsigned(1+gamma)) return 45;
+      unsigned char pixels[out*out*4];
+      read(0,0,out,out,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+      if(error()!=GL_NO_ERROR) return 46;
+      // The reference explicitly samples adjacent texels of the hypothetical
+      // integer-enlarged image; it does not duplicate the GLSL UV transform.
+      auto axis=[](int pos,int dst,int src,int& a,int& b,double& t){
+        if(dst<=src||dst%src==0){
+          a=b=std::min(src-1,int((pos+0.5)*src/dst)); t=0; return;
+        }
+        const int k=1+(dst-1)/src;
+        double q=(pos+0.5)*src*k/dst-0.5;
+        int j=int(std::floor(q));
+        t=q-j;
+        a=std::clamp(j,0,src*k-1)/k;
+        b=std::clamp(j+1,0,src*k-1)/k;
+      };
+      for(int y=0;y<out;++y) for(int x=0;x<out;++x){
+        const auto* actual=pixels+4*((out-1-y)*out+x);
+        for(int ch=0;ch<3;++ch){
+          double expected=0;
+          if(x>=ox&&x<ox+w&&y>=oy&&y<oy+h){
+            int a,b,c,d; double tx,ty;
+            axis(x-ox,w,sw,a,b,tx); axis(y-oy,h,sh,c,d,ty);
+            auto value=[&](int sx,int sy){return double((source[sy*sw+sx]>>(16-8*ch))&255u);};
+            expected=(value(a,c)*(1-tx)+value(b,c)*tx)*(1-ty)
+                    +(value(a,d)*(1-tx)+value(b,d)*tx)*ty;
+          }
+          // Permit the implementation's fixed-point hardware filter rounding.
+          if(std::abs(double(actual[ch])-expected)>2.0){
+            std::cerr<<"RGB sharp mismatch "<<x<<","<<y<<" channel "<<ch
+                     <<" expected "<<expected<<" got "<<int(actual[ch])<<"\n";
+            return 47;
+          }
+        }
+      }
+    }
+  }
+  char neutral[64]; for(int i=0;i<64;++i) neutral[i]=char(i);
+  vd_gl_rgb_gamma(neutral);
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
@@ -2229,6 +2301,7 @@ int main(int argc, char** argv)
     result=actual_es!=es ? 20 : (require_hardware && software ? 24 :
       (rgb ? rgb_immediate_payload_commands() : run(window)));
     if(rgb && !result) { result=rgb_sparse_commands(); if(result) std::cerr<<"rgb_sparse_commands failed: "<<result<<"\n"; }
+    if(rgb && !result) { result=rgb_sharp_presentation(); if(result) std::cerr<<"rgb_sharp_presentation failed: "<<result<<"\n"; }
     if(!rgb) {
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
     if (!result) { result=scene_target_commands(); if(result) std::cerr<<"scene_target_commands failed: "<<result<<"\n"; }
