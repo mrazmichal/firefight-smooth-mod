@@ -1,4 +1,5 @@
 #include "1sp_hdrs.h"
+#include "1sp_gl.h"
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -309,6 +310,39 @@ void Screen::capture (void)
 
   if (i<1000)
   {
+    if(vd_gl_rgb_enabled() && ff_render::ScopedRenderTarget::gpuOwns(render_view())) {
+      // The RGB scene cannot be reconstructed as a paletted BMP. Write a
+      // 24-bit BGR image with an explicit little-endian BMP header.
+      std::vector<unsigned> pixels(size_t(capture_w)*capture_h);
+      if(!vd_gl_rgb_capture(pixels.data(),capture_w,capture_h))
+        throw std::logic_error("RGB screenshot capture failed");
+      const size_t stride=(size_t(capture_w)*3+3)&~size_t(3);
+      if(stride*size_t(capture_h)>0xffffffffu-54u)
+        throw std::logic_error("RGB screenshot exceeds BMP size");
+      unsigned char header[54]={};
+      auto put32=[&](int at,unsigned v){
+        for(int j=0;j<4;++j) header[at+j]=static_cast<unsigned char>(v>>(8*j));
+      };
+      header[0]='B';header[1]='M';
+      put32(2,unsigned(54+stride*capture_h));put32(10,54);put32(14,40);
+      put32(18,unsigned(capture_w));put32(22,unsigned(capture_h));
+      header[26]=1;header[28]=24;put32(34,unsigned(stride*capture_h));
+      if((fh=fopen(name,"wb"))!=NULL) {
+        fwrite_all(fh,header,sizeof(header));
+        std::vector<unsigned char> row(stride,0);
+        for(int y=capture_h-1;y>=0;--y) {
+          for(int x=0;x<capture_w;++x) {
+            unsigned c=pixels[size_t(y)*capture_w+x];
+            row[3*x]=static_cast<unsigned char>(c);
+            row[3*x+1]=static_cast<unsigned char>(c>>8);
+            row[3*x+2]=static_cast<unsigned char>(c>>16);
+          }
+          fwrite_all(fh,row.data(),row.size());
+        }
+        fclose(fh);
+      }
+      return;
+    }
     const auto pixels=ff_render::ScopedRenderTarget::capture(render_view());
     if(pixels.size()!=size_t(capture_w)*capture_h) throw std::logic_error("screenshot capture size mismatch");
     const size_t row_size=(size_t(capture_w)+3)&~size_t(3);

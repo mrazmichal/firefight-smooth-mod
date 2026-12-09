@@ -8,6 +8,7 @@
 #include <SDL.h>
 #include <1ba.h>
 #include <1rg.h>
+#include <algorithm>
 
 //----- komunikaty -----------------------------------------------------------
 
@@ -539,9 +540,27 @@ void    VD_sdl::quit(int changemode)
   }
 }
 
+static void sync_rgb_palette()
+{
+  if(!vd_gl_rgb_enabled()) return;
+  unsigned variants[10*256];
+  for(int p=0;p<10;++p) for(int i=0;i<256;++i) {
+    if(i>=10 && i<246) {
+      Color& c=Video::vpalette[p][i];
+      variants[p*256+i]=::argb(c.rval()*4,c.gval()*4,c.bval()*4);
+    } else {
+      const auto* c=static_colors[i<10?i:i-236];
+      variants[p*256+i]=::argb(c[0],c[1],c[2]);
+    }
+  }
+  vd_gl_rgb_palette(variants,Video::vpalette_num);
+}
+
 // The palette holds 6-bit components; like the original, the output is component*4 (0..252).
 void    VD_sdl::update_palette (Color *palette, char *gamma)
 {
+  vd_gl_rgb_gamma(gamma);
+  sync_rgb_palette();
   for (int i=0; i<256; i++)
   {
     if((i>=10)&&(i<246))
@@ -560,6 +579,7 @@ void    VD_sdl::update_palette (Color *palette, char *gamma)
 Screen *VD_sdl::get_screen (int mode)
 {
   check_browser_gl_loss("get_screen");
+  sync_rgb_palette();
   // Explicit strict integration path, not the default GL CPU presentation.
   // Headless/Node keep their CPU-only device.
   if(scene_indexed()) {
@@ -816,8 +836,13 @@ void    VD_sdl::dump_frame (void)
   const int capture_w=scene_root.storage?scene_root.rect.w:width;
   const int capture_h=scene_root.storage?scene_root.rect.h:height;
   std::vector<uint8_t> captured;
+  std::vector<unsigned> rgb_capture;
   const unsigned char* frame=screen_buf;
-  if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
+  if(vd_gl_rgb_enabled() && ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
+    rgb_capture.resize(size_t(capture_w)*capture_h);
+    if(!vd_gl_rgb_capture(rgb_capture.data(),capture_w,capture_h))
+      throw std::logic_error("RGB frame capture failed");
+  } else if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
     captured=ff_render::ScopedRenderTarget::capture(last_screen.render_view());
     if(captured.size()!=size_t(capture_w)*capture_h)
       throw std::logic_error("GPU frame capture size mismatch");
@@ -830,10 +855,12 @@ void    VD_sdl::dump_frame (void)
     return;
   for (int y=0; y<sh; y++)
   {
-    const unsigned char *src=frame+(y*k)*capture_w;
     Uint32 *dst=(Uint32*)((char*)shot->pixels+y*shot->pitch);
-    for (int x=0; x<sw; x++)
-      dst[x]=argb[src[x*k]];
+    if(!rgb_capture.empty()) std::copy_n(rgb_capture.data()+size_t(y)*capture_w,sw,dst);
+    else {
+      const unsigned char *src=frame+(y*k)*capture_w;
+      for (int x=0; x<sw; x++) dst[x]=argb[src[x*k]];
+    }
   }
   char name[_MAX_PATH+32];
   if(Video::shot_every>0)
@@ -866,6 +893,7 @@ void    VD_sdl::clear_screen (HDC hdc)
 {
   (void)hdc;
   check_browser_gl_loss("clear_screen");
+  sync_rgb_palette();
   if(ff_render::ScopedRenderTarget::gpuOwns(last_screen.render_view())) {
     ff_render::Command clear(ff_render::Operation::clear,last_screen.render_view());
     ff_render::executeScreenCommand(clear);

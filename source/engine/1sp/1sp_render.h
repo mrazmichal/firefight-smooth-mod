@@ -140,8 +140,11 @@ struct Command {
   uint8_t color=0;
   CopyOrder copyOrder=CopyOrder::snapshot;
   std::vector<uint8_t> definition, lut; // anonymous/diagnostic and legacy CPU payload
+  // True-color effects are independent of indexed table storage/versioning.
+  RgbEffect rgbEffect{};
   LutHandle lutResource;
   std::size_t lutSize() const { return lutResource?lutResource->bytes.size():lut.size(); }
+  bool hasRgbEffect() const { return rgbEffect.kind!=RgbEffectKind::unknown; }
   const uint8_t* lutData() const {
     return lutResource?lutResource->bytes.data():(lut.empty()?nullptr:lut.data());
   }

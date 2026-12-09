@@ -63,7 +63,7 @@ inline bool project_sampled_effect(Command& c,const ff_gpu::RenderViewport& view
      !c.destination.storage || !c.source.aliases(c.destination) ||
      c.source.rect.x || c.source.rect.y ||
      c.source.rect.w!=viewport.w || c.source.rect.h!=viewport.h ||
-     c.lutSize()!=256) return false;
+     (c.lutSize()!=256 && !c.hasRgbEffect())) return false;
   c.source.validate();
   ff_gpu::ViewTransform view{};
   if(!viewport.transform(0,0,view)) return false;
@@ -206,7 +206,7 @@ inline bool project_legacy_command(const Command& logical,
     if(!contains({0,0,s.w,s.h},sa)) return false;
     if(logical.op==Operation::sampledEffect) {
       if(!logical.source.aliases(logical.destination)||sa.w!=1||sa.h!=1||
-         c.lutSize()!=256) return false;
+         (c.lutSize()!=256 && !c.hasRgbEffect())) return false;
       const auto sx=project_edge((int64_t(s.x)+sa.x)*65536+32768,picture_w,viewport.w);
       const auto sy=project_edge((int64_t(s.y)+sa.y)*65536+32768,picture_h,viewport.h);
       if(sx<0||sy<0||sx>=int64_t(viewport.w)*65536||sy>=int64_t(viewport.h)*65536)
@@ -303,7 +303,8 @@ class GpuBackend final : public Backend {
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
        (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
-       c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0))
+       (vd_gl_rgb_enabled() ? ((c.mode==2||c.mode==3||c.mode==5||c.mode==6) && !c.hasRgbEffect()) :
+        c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0)))
       throw std::logic_error("unsupported GPU sprite");
     if(!contains({0,0,d.rect.w,d.rect.h},c.clip))
       throw std::logic_error("GPU sprite clip outside view");
@@ -352,10 +353,12 @@ class GpuBackend final : public Backend {
     const auto slot=uint64_t(c.phase)*6+uint64_t(c.definitionMirror);
     if(c.asset>std::numeric_limits<uint64_t>::max()-slot)
       throw std::logic_error("GPU asset ID overflow");
-    const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
+    const auto tileLut=vd_gl_rgb_enabled()?LutHandle{}:
+      (c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize()));
     if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
-       cx,cy,c.clip.w,c.clip.h,tileLut)) return;
+       cx,cy,c.clip.w,c.clip.h,tileLut,c.rgbEffect)) return;
+    if(vd_gl_rgb_enabled()) throw std::logic_error("unsupported RGB sprite effect or atlas allocation");
     vd_gl_scene_flush_tiles();
     const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
                                            c.definition.size(),a.w/c.scale,c.rows);
@@ -470,6 +473,7 @@ public:
            x,y+(flip?h:0),w,flip?-h:h,1,int(c.color),
            scene?c.clip.x:d.rect.x+c.clip.x,scene?c.clip.y:d.rect.y+c.clip.y,
            c.clip.w,c.clip.h)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("RGB glyph atlas allocation failed");
         vd_gl_scene_flush_tiles();
         const bool cached=a.w/c.scale<=8 && a.h/c.scale<=8;
         const auto texture=cached
@@ -510,6 +514,7 @@ public:
         if(vd_gl_tile_pixels(pixels.data(),pixels.size(),b.w,b.h,
            float(double(c.x16)/65536.0),float(double(c.y16)/65536.0),float(c.drawW),float(c.drawH),10,c.transparent,
            c.clip.x,c.clip.y,c.clip.w,c.clip.h)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("RGB external copy atlas allocation failed");
         vd_gl_scene_flush_tiles();
         const bool cached=c.cacheCopySource&&pixels.size()<=8u*1024u*1024u;
         const unsigned texture=cached
@@ -538,16 +543,21 @@ public:
       } else if(c.op==Operation::sampledEffect) {
         const auto& s=c.source;
         const auto b=c.sourceArea;
-        if(c.lutSize()!=256 || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
+        if((vd_gl_rgb_enabled()?!c.hasRgbEffect():c.lutSize()!=256) || !s.aliases(root_) || b.w!=1 || b.h!=1 ||
            !contains({0,0,s.rect.w,s.rect.h},b))
           throw std::logic_error("invalid GPU sampled LUT command");
-        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
-        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut)) return;
+        const auto tileLut=vd_gl_rgb_enabled()?LutHandle{}:
+          (c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize()));
+        if(vd_gl_tile_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,tileLut,c.rgbEffect)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("unsupported RGB sampled effect");
         ok=vd_gl_scene_sampled_effect(x,y,a.w,a.h,s.rect.x+b.x,s.rect.y+b.y,c.lutData(),c.lutResource);
       } else if(c.op==Operation::effect) {
-        if(c.lutSize()!=256) throw std::logic_error("GPU rectangle LUT size");
-        const auto tileLut=c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize());
-        if(tileLut && vd_gl_tile_rectangle(x,y,a.w,a.h,0,tileLut)) return;
+        if(vd_gl_rgb_enabled()?!c.hasRgbEffect():c.lutSize()!=256)
+          throw std::logic_error("GPU rectangle effect payload");
+        const auto tileLut=vd_gl_rgb_enabled()?LutHandle{}:
+          (c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize()));
+        if((tileLut||c.hasRgbEffect()) && vd_gl_tile_rectangle(x,y,a.w,a.h,0,tileLut,c.rgbEffect)) return;
+        if(vd_gl_rgb_enabled()) throw std::logic_error("unsupported RGB rectangle effect");
         ok=vd_gl_scene_rectangle(x,y,a.w,a.h,0,c.lutData(),c.lutResource);
       } else {
         const auto& s=c.source;
@@ -582,6 +592,7 @@ public:
           }
           if(vd_gl_tile_pixels(pixels.data(),pixels.size(),a.w,a.h,x,y,a.w,a.h,10,c.transparent,
              x,y,a.w,a.h)) return;
+          if(vd_gl_rgb_enabled()) throw std::logic_error("RGB external copy atlas allocation failed");
           vd_gl_scene_flush_tiles();
           const bool cached=c.cacheCopySource && pixels.size()<=8u*1024u*1024u;
           unsigned texture=cached

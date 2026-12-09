@@ -47,6 +47,11 @@ int vd_gl_sprite_draw(unsigned texture, float x, float y, float w, float h,
 // drawable resolution, end the pass, then resolve the palette to the window.
 // All calls use the owning GL context; do not interleave legacy draws in a pass.
 void vd_gl_palette(const unsigned *argb);
+bool vd_gl_rgb_requested();
+bool vd_gl_rgb_enabled();
+void vd_gl_rgb_palette(const unsigned* variants,int active);
+void vd_gl_rgb_gamma(const char* curve);
+int vd_gl_rgb_capture(unsigned* argb,int w,int h);
 int vd_gl_scene_resize(int w, int h);
 void vd_gl_scene_free();
 // Changes whenever the indexed scene is destroyed (including context teardown).
@@ -95,7 +100,7 @@ bool vd_gl_atlas_available();
 void vd_gl_prepare_atlas(const VdGlAtlasSource* sources,std::size_t count);
 int vd_gl_tile_sprite(std::uint64_t id,std::uint64_t revision,const unsigned char* bytes,std::size_t size,
                        int aw,int ah,double x,double y,double w,double h,int mode,unsigned color,
-                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut);
+                       int cx,int cy,int cw,int ch,const ff_render::LutHandle& lut,const ff_render::RgbEffect& rgb={});
 
 // Anonymous LUTs are interned only for tiled submission; reference calls keep their original bytes.
 ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,std::size_t size);
@@ -104,7 +109,7 @@ ff_render::LutHandle vd_gl_tile_anonymous_lut(const unsigned char* bytes,std::si
 int vd_gl_tile_pixels(const unsigned char* bytes,std::size_t size,int aw,int ah,
                       double x,double y,double w,double h,int mode,int value,
                       int cx,int cy,int cw,int ch);
-int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut);
+int vd_gl_tile_rectangle(int x,int y,int w,int h,unsigned color,const ff_render::LutHandle& lut,const ff_render::RgbEffect& rgb={});
 
 // Scene copy with exact prefix or legacy row order. Unsupported overlap falls back.
 int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool snapshot);
@@ -112,7 +117,7 @@ int vd_gl_tile_copy(int sx,int sy,int x,int y,int w,int h,int transparent,bool s
 // Queue a sampled LUT rectangle with an exact source-pixel prefix replay.
 // Return 0 if the immediate reference path is required.
 int vd_gl_tile_sampled_effect(int x,int y,int w,int h,int sx,int sy,
-                              const ff_render::LutHandle& lut);
+                              const ff_render::LutHandle& lut,const ff_render::RgbEffect& rgb={});
 
 // Legacy modes 1 shape, 2 tool[src], 3 tool[dst], 5 tr70, 6 tr30.
 // LUT size is 0, 256 or 65536 respectively. Dependent modes snapshot the scene.

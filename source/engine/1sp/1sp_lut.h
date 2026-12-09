@@ -9,6 +9,12 @@
 #include <vector>
 
 namespace ff_render {
+// Backend-neutral true-color effect parameters; no indexed table required.
+enum class RgbEffectKind { unknown, brightness, tint, gradient, transparency };
+struct RgbEffect {
+  RgbEffectKind kind=RgbEffectKind::unknown;
+  float power=0, r=0, g=0, b=0, r2=0, g2=0, b2=0;
+};
 struct LutVersion {
   std::uint64_t id, revision;
   std::vector<std::uint8_t> bytes;
@@ -36,7 +42,7 @@ public:
   }
   void identify(std::uint64_t id) {
     if(!id || id>0xffffffffu) throw std::logic_error("invalid fixed LUT ID");
-    if(id_!=id) { id_=id; changed(); }
+    if(id_!=id) { id_=id; published_.reset(); }
   }
   void changed() { published_.reset(); }
   LutHandle view(const std::uint8_t* p,std::size_t n) const {
