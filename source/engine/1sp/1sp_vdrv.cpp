@@ -543,8 +543,17 @@ void    VD_sdl::quit(int changemode)
 static void sync_rgb_palette()
 {
   if(!vd_gl_rgb_enabled()) return;
-  unsigned variants[10*256];
-  for(int p=0;p<10;++p) for(int i=0;i<256;++i) {
+  static unsigned char previous[sizeof(Video::vpalette)]{};
+  static unsigned variants[10*256]{};
+  static int previous_active=-1;
+  static bool valid=false;
+  const bool changed=!valid || std::memcmp(previous,Video::vpalette,sizeof(previous))!=0;
+  if(!changed && previous_active==Video::vpalette_num) return;
+  if(changed) {
+    std::memcpy(previous,Video::vpalette,sizeof(previous));
+    valid=true;
+  }
+  if(changed) for(int p=0;p<10;++p) for(int i=0;i<256;++i) {
     if(i>=10 && i<246) {
       Color& c=Video::vpalette[p][i];
       variants[p*256+i]=::argb(c.rval()*4,c.gval()*4,c.bval()*4);
@@ -554,6 +563,7 @@ static void sync_rgb_palette()
     }
   }
   vd_gl_rgb_palette(variants,Video::vpalette_num);
+  previous_active=Video::vpalette_num;
 }
 
 // The palette holds 6-bit components; like the original, the output is component*4 (0..252).

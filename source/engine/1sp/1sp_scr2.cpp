@@ -223,8 +223,24 @@ oops:
           const int w=font==&font_hi?8:4,h=font==&font_hi?8:5;
           const int scale=Screen::k;
           ff_render::Command glyph(ff_render::Operation::glyph,render_view());
-          glyph.coverage.assign(size_t(w)*h,0);
-          _font_put_char(font,*c,glyph.coverage.data(),w,1);
+          if(vd_gl_rgb_enabled()) {
+            // The two built-in fonts are immutable. Cache coverage only,
+            // never ink, text, placement or atlas coordinates.
+            struct GlyphMask { unsigned char bytes[128]{}; bool ready=false; };
+            static GlyphMask masks[2][256];
+            auto& mask=masks[font==&font_hi?1:0][*c];
+            if(!mask.ready) {
+              unsigned char coverage[64]{};
+              _font_put_char(font,*c,coverage,w,1);
+              for(int i=0;i<w*h;++i) mask.bytes[2*i+1]=coverage[i]?1:0;
+              mask.ready=true;
+            }
+            glyph.packedGlyph=mask.bytes;
+            glyph.packedGlyphSize=size_t(w)*h*2;
+          } else {
+            glyph.coverage.assign(size_t(w)*h,0);
+            _font_put_char(font,*c,glyph.coverage.data(),w,1);
+          }
           glyph.scale=scale; glyph.color=(unsigned char)col;
           glyph.mirror=Video::upside_down?2:0;
           glyph.area={convert(x),Video::upside_down?real_sy-convert(y)-h*scale:convert(y),

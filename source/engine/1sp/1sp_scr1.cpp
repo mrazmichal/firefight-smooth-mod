@@ -143,19 +143,25 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
       c.legacyShadowDx=int64_t(src.rect.x)-dst.rect.x;
       c.legacyShadowDy=int64_t(src.rect.y)-dst.rect.y;
     }
-    const auto extent=s.definition_extent(scr.type,rle.def);
-    size_t n=0;
-    // Capture exact definition, including terminator. Bounds are allocation-relative.
-    while(n+2<=extent) {
-      unsigned len=unsigned(rle.def[n])|(unsigned(rle.def[n+1])<<8);
-      n+=2;
-      if(len==0xffff) {
-        c.definition.assign(rle.def,rle.def+n); break;
+    if(doit!=UPshcopy && vd_gl_rgb_enabled() &&
+       ff_render::ScopedRenderTarget::gpuOwns(scr.render_view())) {
+      c.borrowedDefinitionSize=s.rgb_definition_size(scr.type,rle.def,p,m&1);
+      c.borrowedDefinition=rle.def;
+    } else {
+      const auto extent=s.definition_extent(scr.type,rle.def);
+      size_t n=0;
+      // Preserve owned payloads for all CPU/indexed/diagnostic paths.
+      while(n+2<=extent) {
+        unsigned len=unsigned(rle.def[n])|(unsigned(rle.def[n+1])<<8);
+        n+=2;
+        if(len==0xffff) {
+          c.definition.assign(rle.def,rle.def+n); break;
+        }
+        if(len>=0x8000 || len>extent-n) break;
+        n+=len;
       }
-      if(len>=0x8000 || len>extent-n) break;
-      n+=len;
     }
-    if(c.definition.empty()) FAILURE("invalid render definition extent");
+    if(!c.definitionSize()) FAILURE("invalid render definition extent");
     if(doit==UPshape) c.color=*reinterpret_cast<const unsigned char*>(uses);
     if(doit==UPtool || doit==UPshtool || doit==UPtr70 || doit==UPtr30) {
       const bool large=doit==UPtr70 || doit==UPtr30;

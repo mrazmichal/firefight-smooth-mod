@@ -2045,17 +2045,96 @@ static int persistent_lut_commands()
   return 0;
 }
 
+// Exercise the actual RGB path, not merely the command representation.
+// The two copies of each artwork type must be identical. Palette changes
+// are ordering barriers and revision changes must not reuse stale texels.
+static int rgb_immediate_payload_commands()
+{
+  using namespace ff_render;
+  if(!vd_gl_rgb_enabled()) return 1;
+  unsigned variants[10*256];
+  for(int p=0;p<10;++p) for(int i=0;i<256;++i) {
+    const unsigned v=unsigned(std::min(252,i+64*p));
+    variants[p*256+i]=0xff000000u|v*0x010101u;
+  }
+  char gamma[64]; for(int i=0;i<64;++i) gamma[i]=char(i);
+  vd_gl_rgb_gamma(gamma);
+  vd_gl_rgb_palette(variants,0);
+  constexpr int w=12,h=8;
+  auto logical=std::make_shared<SurfaceStorage>(w,h,w,Role::cpu);
+  auto drawable=std::make_shared<SurfaceStorage>(w,h,w,Role::gpu);
+  const SurfaceView l(logical),d(drawable);
+  GpuBackend backend; backend.begin(d,11);
+  ff_gpu::RenderViewport viewport{};
+  if(!ff_gpu::viewport_from_world(w,h,0,0,w,h,w,h,viewport)) return 2;
+  unsigned char def[]={8,0,1,0,0,0,2,0,0,7,7,0,1,0,1,0,1,0,9,255,255};
+  Command sprite(Operation::sprite,l);
+  sprite.asset=0x6fff9000; sprite.revision=1; sprite.artworkType=0x100;
+  sprite.rows=2; sprite.area={1,1,2,2};
+  sprite.borrowedDefinition=def; sprite.borrowedDefinitionSize=sizeof(def);
+  Command out(Operation::rectangle,d);
+  if(!project_legacy_command(sprite,d,viewport,w,h,out) ||
+     out.definitionData()!=def || out.definitionSize()!=sizeof(def) || !out.definition.empty()) return 3;
+  backend.execute(out);
+  sprite.borrowedDefinition=nullptr; sprite.borrowedDefinitionSize=0;
+  sprite.definition.assign(def,def+sizeof(def));
+  sprite.area.x=4;
+  if(!project_legacy_command(sprite,d,viewport,w,h,out)) return 4;
+  backend.execute(out);
+  // Change palette with pending instances: queued draws must retain palette 0.
+  vd_gl_rgb_palette(variants,1);
+  // Change source bytes with a new revision. Both old and new artwork must
+  // survive until the pending GPU commands have consumed their atlas regions.
+  def[9]=19;
+  sprite.definition.clear();
+  sprite.borrowedDefinition=def; sprite.borrowedDefinitionSize=sizeof(def);
+  sprite.revision=2; sprite.area.x=7;
+  if(!project_legacy_command(sprite,d,viewport,w,h,out)) return 5;
+  backend.execute(out);
+  def[9]=33; // No queued command may retain this immediate-use memory.
+  const unsigned char glyphPixels[]={0,1,0,0,0,0,0,1};
+  Command glyph(Operation::glyph,l);
+  glyph.area={1,4,2,2}; glyph.color=22;
+  glyph.packedGlyph=glyphPixels; glyph.packedGlyphSize=sizeof(glyphPixels);
+  if(!project_legacy_command(glyph,d,viewport,w,h,out) ||
+     out.packedGlyph!=glyphPixels || !out.coverage.empty()) return 6;
+  backend.execute(out);
+  glyph.packedGlyph=nullptr; glyph.packedGlyphSize=0;
+  glyph.coverage={1,0,0,1}; glyph.area.x=4;
+  if(!project_legacy_command(glyph,d,viewport,w,h,out)) return 7;
+  backend.execute(out);
+  backend.end();
+  unsigned actual[w*h];
+  if(!vd_gl_rgb_capture(actual,w,h)) return 8;
+  unsigned expected[w*h]; std::fill(expected,expected+w*h,variants[11]);
+  for(int x:{1,4}) {
+    expected[w+x]=variants[0]; expected[w+x+1]=variants[7];
+    expected[2*w+x+1]=variants[9];
+    expected[4*w+x]=expected[5*w+x+1]=variants[256+22];
+  }
+  expected[w+7]=variants[256]; expected[w+8]=variants[256+19];
+  expected[2*w+8]=variants[256+9];
+  if(!std::equal(actual,actual+w*h,expected)) {
+    for(int i=0;i<w*h;++i) if(actual[i]!=expected[i])
+      std::cerr<<"RGB immediate pixel "<<i<<" expected "<<expected[i]<<" got "<<actual[i]<<"\n";
+    return 9;
+  }
+  return 0;
+}
+
 int main(int argc, char** argv)
 {
   SDL_SetMainReady();
   if (SDL_Init(SDL_INIT_VIDEO)!=0) { std::cerr<<SDL_GetError()<<"\n"; return 1; }
   vd_gl_attributes();
-  bool es=false, require_hardware=false;
+  bool es=false, require_hardware=false, rgb=false;
   for (int i=1;i<argc;++i) {
     if (std::strcmp(argv[i],"--gles")==0) es=true;
     else if (std::strcmp(argv[i],"--require-hardware")==0) require_hardware=true;
+    else if (std::strcmp(argv[i],"--rgb")==0) rgb=true;
     else { std::cerr<<"Unknown argument: "<<argv[i]<<"\n"; SDL_Quit(); return 23; }
   }
+  SDL_setenv("FF_RENDERER",rgb?"rgb":"indexed",1);
   // The final RGB oracle requires an 8-bit default framebuffer, not RGB565.
   SDL_GL_SetAttribute(SDL_GL_RED_SIZE,8);
   SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,8);
@@ -2079,7 +2158,9 @@ int main(int argc, char** argv)
     for (const char* name : {"llvmpipe","softpipe","swrast","swiftshader","software","basic render"})
       if (driver.find(name)!=std::string::npos) software=true;
     if (software) std::cerr<<"Software GL implementation; not drawable GPU verification\n";
-    result=actual_es!=es ? 20 : (require_hardware && software ? 24 : run(window));
+    result=actual_es!=es ? 20 : (require_hardware && software ? 24 :
+      (rgb ? rgb_immediate_payload_commands() : run(window)));
+    if(!rgb) {
     if (!result) { result=cache_eviction_commands(); if(result) std::cerr<<"cache_eviction_commands failed: "<<result<<"\n"; }
     if (!result) { result=scene_target_commands(); if(result) std::cerr<<"scene_target_commands failed: "<<result<<"\n"; }
     if (!result) { result=scene_sprite_commands(); if(result) std::cerr<<"scene_sprite_commands failed: "<<result<<"\n"; }
@@ -2114,6 +2195,7 @@ int main(int argc, char** argv)
     if (!result) { result=tiled_sampled_parity(); if(result) std::cerr<<"tiled_sampled_parity failed: "<<result<<"\n"; }
     if (!result) { result=universal_tile_frame(); if(result) std::cerr<<"universal_tile_frame failed: "<<result<<"\n"; }
     if (!result) { result=context_recreation(window); if(result) std::cerr<<"context_recreation failed: "<<result<<"\n"; }
+    }
     if (result) std::cerr<<vd_gl_scene_error()<<"\n";
     vd_gl_quit();
   } else std::cerr<<(reason?reason:SDL_GetError())<<"\n";

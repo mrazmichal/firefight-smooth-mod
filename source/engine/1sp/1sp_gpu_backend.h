@@ -311,13 +311,15 @@ class GpuBackend final : public Backend {
   // Legacy flags: hires=0x100; horizontal mirror is baked into the
   // definition, while bit 1 reverses row traversal at draw time.
   void sprite(const Command& c) {
+    if(c.borrowedDefinition && (!vd_gl_rgb_enabled() || c.mode==4 || !c.definition.empty()))
+      throw std::logic_error("invalid borrowed RGB sprite payload");
     const auto& d=c.destination;
     const auto a=c.area;
     if(c.artworkType!=0x100 || c.mode<0 || c.mode>6 ||
        c.scale<1 || c.rows<1 || a.w<=0 || a.h<=0 ||
        a.w%c.scale || a.h%c.scale || a.h/c.scale!=c.rows ||
        c.phase<0 || c.definitionMirror<0 || c.definitionMirror>1 ||
-       (c.mode!=4 && !c.asset) || c.definition.empty() || (c.mirror&~3) ||
+       (c.mode!=4 && !c.asset) || !c.definitionSize() || (c.mirror&~3) ||
        (vd_gl_rgb_enabled() ? ((c.mode==2||c.mode==3||c.mode==5||c.mode==6) && !c.hasRgbEffect()) :
         c.lutSize()!=size_t(c.mode==2 || c.mode==3?256:c.mode==5 || c.mode==6?65536:0)))
       throw std::logic_error("unsupported GPU sprite");
@@ -344,7 +346,7 @@ class GpuBackend final : public Backend {
       if(scene) {
         if(!c.source.aliases(root_) || c.source.rect.x || c.source.rect.y ||
            c.source.rect.w!=root_.rect.w || c.source.rect.h!=root_.rect.h ||
-           !vd_gl_scene_shcopy_spans(c.definition.data(),c.definition.size(),
+           !vd_gl_scene_shcopy_spans(c.definitionData(),c.definitionSize(),
              a.w/c.scale,c.rows,x,y,w,h,flip,cx,cy,c.clip.w,c.clip.h,
              c.shadowDx,c.shadowDy))
           throw std::logic_error("unsupported scene GPU shadow copy");
@@ -358,7 +360,7 @@ class GpuBackend final : public Backend {
          c.legacyShadowDy < -int64_t(root_.rect.h) || c.legacyShadowDy > root_.rect.h ||
          x<std::numeric_limits<int>::min() || x>std::numeric_limits<int>::max() ||
          y<std::numeric_limits<int>::min() || y>std::numeric_limits<int>::max() ||
-         !vd_gl_scene_shcopy_rle(c.definition.data(),c.definition.size(),
+         !vd_gl_scene_shcopy_rle(c.definitionData(),c.definitionSize(),
            a.w/c.scale,c.rows,int(x),int(y),c.scale,flip,
            cx,cy,c.clip.w,c.clip.h,
            c.legacyShadowDy*root_.storage->stride()+c.legacyShadowDx))
@@ -370,18 +372,18 @@ class GpuBackend final : public Backend {
       throw std::logic_error("GPU asset ID overflow");
     const auto tileLut=vd_gl_rgb_enabled()?LutHandle{}:
       (c.lutResource?c.lutResource:vd_gl_tile_anonymous_lut(c.lutData(),c.lutSize()));
-    if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definition.data(),c.definition.size(),
+    if(vd_gl_tile_sprite(c.asset+slot,c.revision,c.definitionData(),c.definitionSize(),
        a.w/c.scale,c.rows,x,y+(flip?h:0),w,flip?-h:h,c.mode,c.color,
        cx,cy,c.clip.w,c.clip.h,tileLut,c.rgbEffect)) return;
     if(vd_gl_rgb_enabled()) throw std::logic_error("unsupported RGB sprite effect or atlas allocation");
     vd_gl_scene_flush_tiles();
-    const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definition.data(),
-                                           c.definition.size(),a.w/c.scale,c.rows);
+    const auto texture=vd_gl_asset_texture(c.asset+slot,c.revision,c.definitionData(),
+                                           c.definitionSize(),a.w/c.scale,c.rows);
     if(!texture)
       throw std::logic_error("GPU sprite texture unavailable: asset="+std::to_string(c.asset)+
         " phase="+std::to_string(c.phase)+" revision="+std::to_string(c.revision)+
         " width="+std::to_string(a.w/c.scale)+" rows="+std::to_string(c.rows)+
-        " definition bytes="+std::to_string(c.definition.size())+" reason="+vd_gl_asset_error());
+        " definition bytes="+std::to_string(c.definitionSize())+" reason="+vd_gl_asset_error());
     if(!vd_gl_scene_effect_clipped(texture,x,
        y+(flip?h:0),w,flip?-h:h,
        c.mode,c.color,c.lutData(),unsigned(c.lutSize()),
@@ -470,8 +472,10 @@ public:
              c.drawW<=0||c.drawH<=0 ||
              c.drawW>std::numeric_limits<float>::max() ||
              c.drawH>std::numeric_limits<float>::max())) ||
-           c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
-           c.coverage.size()>std::numeric_limits<size_t>::max()/2)
+           (c.packedGlyph ?
+             (!vd_gl_rgb_enabled() || c.packedGlyphSize!=2*size_t(a.w/c.scale)*(a.h/c.scale)) :
+             (c.coverage.size()!=size_t(a.w/c.scale)*(a.h/c.scale) ||
+              c.coverage.size()>std::numeric_limits<size_t>::max()/2)))
           throw std::logic_error("invalid GPU glyph");
         const double x=scene?(double(c.x16)/65536.0):double(d.rect.x)+a.x;
         const double y=scene?(double(c.y16)/65536.0):double(d.rect.y)+a.y;
@@ -480,11 +484,15 @@ public:
           y>=double(c.clip.y)+c.clip.h||x+w<=c.clip.x||y+h<=c.clip.y)) return;
         if(!std::isfinite(float(x+w))||!std::isfinite(float(y+h)))
           throw std::logic_error("GPU glyph projected bounds overflow");
-        std::vector<uint8_t> pixels(c.coverage.size()*2);
-        for(size_t i=0;i<c.coverage.size();++i)
-          pixels[2*i+1]=c.coverage[i]?1:0;
+        std::vector<uint8_t> pixels;
+        if(!c.packedGlyph) {
+          pixels.resize(c.coverage.size()*2);
+          for(size_t i=0;i<c.coverage.size();++i)
+            pixels[2*i+1]=c.coverage[i]?1:0;
+        }
         const bool flip=(c.mirror&2)!=0;
-        if(vd_gl_tile_pixels(pixels.data(),pixels.size(),a.w/c.scale,a.h/c.scale,
+        if(vd_gl_tile_pixels(c.packedGlyph?c.packedGlyph:pixels.data(),
+           c.packedGlyph?c.packedGlyphSize:pixels.size(),a.w/c.scale,a.h/c.scale,
            x,y+(flip?h:0),w,flip?-h:h,1,int(c.color),
            scene?c.clip.x:d.rect.x+c.clip.x,scene?c.clip.y:d.rect.y+c.clip.y,
            c.clip.w,c.clip.h)) return;
@@ -672,7 +680,7 @@ public:
          <<" shadowDelta="<<c.legacyShadowDx<<","<<c.legacyShadowDy
          <<" aliases="<<c.source.aliases(c.destination)
          <<" transparent="<<c.transparent
-         <<" definitionBytes="<<c.definition.size()<<" lutBytes="<<c.lutSize();
+         <<" definitionBytes="<<c.definitionSize()<<" lutBytes="<<c.lutSize();
       rect("destination",c.destination.rect); rect("source",c.source.rect);
       rect("area",c.area); rect("sourceArea",c.sourceArea); rect("clip",c.clip);
       rect("logicalRoot",logical_.rect); rect("drawableRoot",drawable_.rect);
