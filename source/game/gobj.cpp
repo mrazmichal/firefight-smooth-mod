@@ -1,5 +1,4 @@
 #include "headers.h"
-#include "touch_thrust.h"
 
 //FUNKCJE
 int sign(int a)
@@ -808,27 +807,6 @@ void Move::strafe(int _angle)
   DBG_CHECK(_angle>=0&&_angle<Mp::TURNQUALITY);
   vx+=(strafe_speed*Posit::vxlut[_angle])/Mp::METRONQUALITY;
   vy+=(strafe_speed*Posit::vylut[_angle])/Mp::METRONQUALITY;
-  update_speed();
-}
-
-// Blend the original longitudinal and strafe impulses in ship space.
-// This is touch-only: the keyboard/mouse paths keep their exact arithmetic.
-void Move::touch_thrust(int target, bool turbo)
-{
-  const int relative=normalize_angle(target-angle);
-  const int forward=Posit::_shiftcos(relative);
-  const int side=Posit::_shiftsin(relative);
-  const int longitudinal=get_angle(forward<0?-Mp::HALFANGLE:0);
-  const int lateral=get_angle(side<0?-Mp::QUARTANGLE:Mp::QUARTANGLE);
-  const int accel=accel_pwr*KbdStat::time();
-  const int boost=turbo?2:1;
-  // Same full-strength impulses as faster() and strafe(), respectively.
-  const int fx=boost*((accel>>8)*(Posit::vxlut[longitudinal]>>8)/Mp::METRONQUALITY);
-  const int fy=boost*((accel>>8)*(Posit::vylut[longitudinal]>>8)/Mp::METRONQUALITY);
-  const int sx=(strafe_speed*Posit::vxlut[lateral])/Mp::METRONQUALITY;
-  const int sy=(strafe_speed*Posit::vylut[lateral])/Mp::METRONQUALITY;
-  vx+=ff_touch::mix_component(fx,sx,forward,side);
-  vy+=ff_touch::mix_component(fy,sy,forward,side);
   update_speed();
 }
 

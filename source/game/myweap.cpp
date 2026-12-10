@@ -1174,17 +1174,7 @@ void Weapon::update_sprite_range(void)
 int Weapon::preffered_angle(void)
 {
   int _angle=0;
-  bool assist=false;
-  if (KbdStat::steering_mode(id)==3)
-  {
-    // Search from the raw joystick heading every tick, never from a
-    // previously snapped angle. When released, keep the last aim and
-    // stop searching so the turret cannot acquire targets by itself.
-    const int aim=KbdStat::mouse_y(id);
-    assist=KbdStat::mouse_read(id)&&aim>=1&&aim<=Mp::TURNQUALITY;
-    _angle=assist ? aim-1 : last_angle;
-  }
-  else if (KbdStat::steering_mode(id)==1)
+  if (KbdStat::steering_mode(id)==1)
   {
     if (KbdStat::mouse_read(id))
     {
@@ -1199,14 +1189,8 @@ int Weapon::preffered_angle(void)
   }
   else
   {
+    // Keyboard and touch both aim from the actual hull heading.
     _angle=ship_angle;
-    assist=true;
-  }
-
-  // Shared original keyboard target selection, based on the hull or
-  // the active right touch stick. Mouse aiming remains unassisted.
-  if (assist)
-  {
     int alienship_angle=-1;
     int destroy_angle=-1;
     int min_alienship_angle=Op::WEAPONALIENANGLE;

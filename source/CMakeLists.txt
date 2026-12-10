@@ -266,11 +266,6 @@ target_include_directories(smooth_prediction_test PRIVATE game)
 ff_modern_options(smooth_prediction_test)
 add_test(NAME smooth_prediction COMMAND smooth_prediction_test)
 
-add_executable(touch_thrust_test ${CMAKE_SOURCE_DIR}/tests/touch_thrust_test.cpp)
-target_include_directories(touch_thrust_test PRIVATE game)
-ff_modern_options(touch_thrust_test)
-add_test(NAME touch_thrust COMMAND touch_thrust_test)
-
 # Read-only keyboard snapshot: no display server or game assets required.
 if(NOT EMSCRIPTEN)
   add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp

@@ -15,7 +15,6 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick.left { left:calc(var(--left) * 1.5); --accent:#d6b568; }
 .ff-stick.right { right:calc(var(--right) * 1.5); --accent:#c6a19b; }
 .ff-stick::before { content:''; position:absolute; inset:5%; border-radius:50%; border:1px solid #b4c0b9a8; background:#171d1930; pointer-events:none; }
-.ff-stick.active.left { --accent:#ffd05a; background:#d6a53c55; box-shadow:inset 0 0 0 8px #d6a53c44; }
 .ff-stick.active.right { --accent:#ff6d61; background:#d65d5455; box-shadow:inset 0 0 0 8px #d65d5444; }
 .ff-stick .knob { position:absolute; left:50%; top:50%; width:35%; height:35%; border:1px solid #d5dfd9; border-radius:50%; background:#899d92b0; transform:translate(-50%,-50%); pointer-events:none; display:grid; place-items:center; color:#fff; font-size:18px; }
 .ff-stick.active .knob { background:var(--accent); color:#171717; }
@@ -30,3 +29,8 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
 #ff-touch .ff-inventory-arrow { position:absolute; min-width:36px; min-height:36px; background:#101515bd; font-size:20px; }
 .ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }
+
+/* Fire starts at 75% of the right stick radius. Boost is a separate hold button. */
+.ff-stick.right::before { inset:12.5%; }
+#ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.25); bottom:calc(var(--bottom) + var(--stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
+#ff-touch .ff-boost.active { background:#9f7738; color:#fff; }

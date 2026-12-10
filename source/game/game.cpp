@@ -55,7 +55,10 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   if(worldMovement) {
     if(input[4]||input[5]) directions[0]=1+Turn::get_dangle(input[4],input[5]);
     if(input[1]||input[2]) directions[1]=1+Turn::get_dangle(input[1],input[2]);
-  } else {
+  }
+  // With the right stick active, use the original digital ship-relative
+  // actions. Without it, single-player uses the mouse-style travel heading.
+  if(!worldMovement || directions[1]) {
     if(bits&1) hold(RegData::ctl_MoveForward);
     if(bits&2) hold(RegData::ctl_MoveBack);
     if(bits&4) hold(RegData::ctl_StrafeLeft);

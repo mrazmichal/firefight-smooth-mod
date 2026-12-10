@@ -1048,32 +1048,19 @@ void Myship::steering_service(void)
       SEND_DEBUG_MESSAGE("turbo mode disabled");
     }
   }
-  if (KbdStat::steering_mode(id)==3)
+  const bool touch=KbdStat::steering_mode(id)==3;
+  const int move=touch?KbdStat::mouse_x(id):0;
+  const int aim=touch?KbdStat::mouse_y(id):0;
+  const bool combat=aim>=1&&aim<=Mp::TURNQUALITY;
+  const bool travel=touch&&!combat&&move>=1&&move<=Mp::TURNQUALITY;
+  if (touch)
   {
-    // Turn the hull gradually. Blend forward/back and strafing according
-    // to the remaining angle after turning. The other stick aims the turret.
-    const int move=KbdStat::mouse_x(id);
-    if (move>=1&&move<=Mp::TURNQUALITY)
-    {
-      turn_angle(move-1);
-      if (!accelerating&&mode==TURBO&&!auto_run)
-        play(Mysound::ship_turboon);
-      accelerating=1;
-      Move::touch_thrust(move-1,mode==TURBO);
-    }
-    else
-    {
-      if (accelerating)
-      {
-        accelerating=0;
-        if (mode==TURBO&&!auto_run) play(Mysound::ship_turbooff);
-      }
-      update_speed();
-      Move::auto_brake();
-    }
-    return;
+    // Right stick takes over hull rotation in combat. Otherwise follow
+    // the left stick just as the original mouse movement does.
+    if (combat) turn_angle(aim-1);
+    else if (travel) turn_angle(move-1);
   }
-  if (!KbdStat::left(id)||!KbdStat::right(id))
+  if (!touch&&(!KbdStat::left(id)||!KbdStat::right(id)))
   {
     if (KbdStat::left(id))
     {
@@ -1092,7 +1079,7 @@ void Myship::steering_service(void)
   {
     strafe_right();
   }
-  if (KbdStat::forward(id)||KbdStat::backward(id)||
+  if (travel||KbdStat::forward(id)||KbdStat::backward(id)||
      (KbdStat::steering_mode(id)==1&&KbdStat::mouse_goto(id)))
   {
     if (!accelerating)
@@ -1102,7 +1089,13 @@ void Myship::steering_service(void)
         play(Mysound::ship_turboon);
       }
     }
-    if (KbdStat::forward(id))
+    if (travel)
+    {
+      accelerating=1;
+      Move::faster(move-1);
+      if (mode==TURBO) Move::faster(move-1);
+    }
+    else if (KbdStat::forward(id))
     {
       accelerating=1;
       Move::faster();

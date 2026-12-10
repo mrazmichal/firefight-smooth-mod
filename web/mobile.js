@@ -1,7 +1,7 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), DEAD=.12, ON=.90, OFF=.80;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), DEAD=.12, ON=.75, OFF=.60;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
@@ -25,11 +25,11 @@
     if(!stick.moving) return 0;
     const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
     return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
-      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0) | (stick.active?TURBO:0);
+      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0) {
+  function sampleSticks(left,right,action=0,boost=false) {
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    return [movement(left)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
+    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
       component(left,'x'),component(left,'y')];
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
@@ -81,7 +81,7 @@
       function paint() {
         const radius=e.clientWidth/2;
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
-        e.classList.toggle('active',state.active);
+        e.classList.toggle('active',side==='right'&&state.active);
       }
       function update(event) {
         const rect=e.getBoundingClientRect(),r=rect.width/2;
@@ -104,7 +104,23 @@
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
       return {e,reset,get state(){return state;}};
     }
-    const left=stick('left','MOVE · TURBO','✥'),right=stick('right','AIM · FIRE','⊕');
+    const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
+    const boost=element('button','ff-boost',overlay);
+    boost.type='button';boost.textContent='BOOST';
+    boost.title='Hold for turbo';boost.setAttribute('aria-label','Hold for turbo');
+    let boostId=null;
+    function resetBoost(){
+      const old=boostId;boostId=null;boost.classList.remove('active');
+      if(old!==null&&boost.hasPointerCapture(old)){try{boost.releasePointerCapture(old);}catch(_){}}
+    }
+    boost.addEventListener('pointerdown',event=>{
+      if(!playing||boostId!==null||event.button!==0)return;
+      event.preventDefault();boostId=event.pointerId;
+      try{boost.setPointerCapture(boostId);}catch(_){resetBoost();return;}
+      boost.classList.add('active');canvas.focus({preventScroll:true});
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])
+      boost.addEventListener(type,event=>{if(event.pointerId===boostId)resetBoost();});
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     button(sl,'☰','Game menu / back',()=>menu(1));
     button(sl,'◎','Mission objective',()=>menu(60));
@@ -120,7 +136,7 @@
     const next=button(overlay,'›','Next inventory item',()=>action(8),'ff-inventory-arrow');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
-    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;}
+    function reset(){left.reset();right.reset();resetBoost();menuQueue.length=0;actions.length=0;}
     function layoutHud(){
       if(!geometry||!playing||!started)return;
       const rect=canvas.getBoundingClientRect(),g=geometry,sx=rect.width/g.w,sy=rect.height/g.h;
@@ -142,7 +158,7 @@
       rotate.hidden=w>=h;layoutHud();
     }
     function visibility(){
-      overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=!playing;
+      overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=boost.hidden=!playing;
       nl.hidden=nr.hidden=playing;
       for(const e of hud)e.hidden=!playing||!geometry;
       layoutHud();
@@ -161,7 +177,7 @@
     function end(){reset();started=false;playing=false;visibility();}
     function sample(){
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
-      return sampleSticks(left.state,right.state,actions.shift()||0);
+      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(enabled&&started&&!playing&&event.pointerType==='touch'){
