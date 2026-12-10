@@ -38,6 +38,3 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick.right::after { content:''; position:absolute; top:50%; left:50%; width:var(--aim-dead-diameter,15%); aspect-ratio:1; box-sizing:border-box; transform:translate(-50%,-50%); border:2px dashed #f3e5b6; border-radius:50%; z-index:1; pointer-events:none; }
 #ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--right-stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
 #ff-touch .ff-boost.active { background:#9f7738; color:#fff; }
-
-#ff-touch .ff-turbo-lock { font-size:10px; font-weight:bold; }
-#ff-touch .ff-turbo-lock[aria-pressed="true"] { background:#9f7738; color:#fff; }

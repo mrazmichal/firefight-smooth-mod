@@ -24,9 +24,6 @@ EM_JS(void, ff_mobile_hud, (int w,int h,int wx,int wy,int ww,int wh,int step,
                             int ix,int iy,int iw,int ih), {
   const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.setHud(w,h,wx,wy,ww,wh,step,ix,iy,iw,ih);
 });
-EM_JS(void, ff_mobile_turbo_locked, (int value), {
-  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.setTurboLocked(!!value);
-});
 static bool mobile_gameplay()
 {
   return !Menu::in_use() && !Game::get_paused() && !NetMsg::in_use() &&
@@ -37,12 +34,13 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
 {
   const bool active=mobile_gameplay();
   ff_mobile_scene(active);
-  ff_mobile_turbo_locked(SysSet::get(SysSet::AUTORUN));
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
   // Mode 3 preserves absolute right-stick aiming in single-player.
   // Multiplayer uses the original digital turning for older peers.
   const bool absoluteAim=!NoNet::is_network_mode();
+  // Clear the inherited keyboard Turbo Lock bit (0x04) for touch input.
+  // Only the held BOOST action below can activate turbo; do not change SysSet.
   *flags = (*flags & ~7) | (absoluteAim ? 3 : 0);
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
@@ -86,7 +84,6 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     case 7: pulse(RegData::ctl_PrevInvent); break;
     case 8: pulse(RegData::ctl_NextInvent); break;
     case 9: pulse(RegData::ctl_UseInvent); break;
-    case 10: pulse(RegData::ctl_TurboLock); break;
   }
 }
 struct MobileMissionScope {

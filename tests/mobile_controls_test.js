@@ -39,6 +39,11 @@ assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.COMBAT,1000,0,5,0,0]
 assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.COMBAT,1000,0,5,0,0]);
 assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
+// BOOST is a held action, never latched across samples or other commands.
+for(const held of [false,true,true,false,false,true,false]){
+  assert.equal(t.sampleSticks(outer,right,9,held)[0]&t.TURBO,held?t.TURBO:0);
+}
+assert.equal(t.sampleSticks(outer,right)[0]&t.TURBO,0);
 assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.COMBAT,500,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle),[0,0,0,0,0,0]);
 for(const v of [.12,.2,.599,.60]) {
