@@ -1,7 +1,7 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.12, ON=.75, OFF=.60;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).

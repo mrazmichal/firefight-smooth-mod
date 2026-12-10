@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-let r=t.radial(0,-.12,false);assert.equal(r.moving,false);
+let r=t.radial(0,-.25,false);assert.equal(r.moving,false);
 r=t.radial(0,-.5,false);assert.equal(t.movement(r),t.FWD);assert.equal(r.active,false);
 r=t.radial(0,-.749,false);assert.equal(r.active,false);
 r=t.radial(0,-.75,false);assert.equal(r.active,true);assert.equal(t.movement(r),t.FWD);
@@ -47,12 +47,13 @@ for(const v of [.12,.2,.599,.60]) {
   assert.deepEqual(t.sampleSticks(left,aim),[t.COMBAT,500,0,0,0,0]);
 }
 assert.equal(t.leftRadial(0,-.601).moving,true);
-assert.equal(t.radial(0,-.121,false).moving,true);
+assert.equal(t.radial(0,-.249,false).moving,false);
+assert.equal(t.radial(0,-.251,false).moving,true);
 assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,-601]);
 // A held right stick selects digital combat movement even at its center.
 // Moving back into the dead zone stops turning/firing, not combat mode.
 const strafe=t.leftRadial(1,0);
-for(const v of [0,.05,.12]) {
+for(const v of [0,.05,.12,.249,.25]) {
   const centered=t.radial(v,0,true);
   assert.deepEqual(t.sampleSticks(strafe,centered,0,false,true),[t.RIGHT|t.COMBAT,0,0,0,1000,0]);
 }
