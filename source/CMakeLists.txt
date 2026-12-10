@@ -226,23 +226,11 @@ if(FF_BROWSER)
 
   # The page, with the version, the data package's size and the track list.
   list(JOIN FF_WEB_TRACKS ", " FF_WEB_TRACKS)
-  # Content-address the control assets, including the filenames rather than only
-  # their query strings, to avoid stale combinations of page, CSS and JS.
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/web/mobile.js" "${CMAKE_SOURCE_DIR}/web/mobile.css")
-  file(SHA256 "${CMAKE_SOURCE_DIR}/web/mobile.js" FF_MOBILE_JS_HASH)
-  file(SHA256 "${CMAKE_SOURCE_DIR}/web/mobile.css" FF_MOBILE_CSS_HASH)
-  string(SUBSTRING "${FF_MOBILE_JS_HASH}" 0 16 FF_MOBILE_JS_HASH)
-  string(SUBSTRING "${FF_MOBILE_CSS_HASH}" 0 16 FF_MOBILE_CSS_HASH)
   configure_file("${CMAKE_SOURCE_DIR}/web/index.html" "${CMAKE_CURRENT_BINARY_DIR}/index.html" @ONLY)
   file(GENERATE OUTPUT "${FF_WEB_DIR}/index.html" INPUT "${CMAKE_CURRENT_BINARY_DIR}/index.html")
-  # A fresh entry URL for clients with an older cached index.
-  file(GENERATE OUTPUT "${FF_WEB_DIR}/play-dual-stick.html" INPUT "${CMAKE_CURRENT_BINARY_DIR}/index.html")
   file(GENERATE OUTPUT "${FF_WEB_DIR}/audio-worklet.js" INPUT "${CMAKE_SOURCE_DIR}/web/audio-worklet.js")
   file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile.js" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.js")
   file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile.css" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.css")
-  file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile-${FF_MOBILE_JS_HASH}.js" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.js")
-  file(GENERATE OUTPUT "${FF_WEB_DIR}/mobile-${FF_MOBILE_CSS_HASH}.css" INPUT "${CMAKE_SOURCE_DIR}/web/mobile.css")
   return()
 endif()
 

@@ -28,7 +28,7 @@ Prioritize getting the requested changes to GitHub Pages quickly. Do not wait fo
 - Fallback tracking: `https://github.com/mrazmichal/firefight-smooth-mod/actions?query=branch%3A<branch>` (URL-encode query value).
 - main: `https://mrazmichal.github.io/firefight-smooth-mod/`
 - Other branches: `https://mrazmichal.github.io/firefight-smooth-mod/branches/<branch>/` (encode individual path segments, preserve slashes).
-- For mobile testing append `?touch=touch&v=<short-sha>` where supported by that revision. If the current build generates `play-dual-stick.html`, it may be used for a fresh entry point. Do not assume it exists in older revisions. The version query is a cache-busting hint, not proof of deployed revision.
+- Mobile preview: always use the single stable URL `https://mrazmichal.github.io/firefight-smooth-mod/branches/feature/mobile-controls/`. Do not create or suggest build-specific URLs, version parameters, or alternative play pages. Keep build metadata for diagnostics only.
 
 ## Safety and output
 

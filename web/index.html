@@ -75,7 +75,7 @@
     display: none !important;
   }
 </style>
-<link rel="stylesheet" href="mobile-@FF_MOBILE_CSS_HASH@.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
@@ -88,9 +88,9 @@
     <button id="play-fullscreen" type="button">Play full screen</button>
     <label>Controls <select id="ff-touch-mode"><option value="auto" selected>Auto</option><option value="touch">Touch</option><option value="desktop">Desktop</option></select></label>
   </div>
-  <p id="note">Chaos Works, 1996. Port @PROJECT_VERSION@. Dual-stick controls.</p>
+  <p id="note">Chaos Works, 1996. Port @PROJECT_VERSION@.</p>
 </div>
-<script src="mobile-@FF_MOBILE_JS_HASH@.js"></script>
+<script src="mobile.js"></script>
 <script>
 'use strict';
 
@@ -159,12 +159,8 @@ document.getElementById('play').addEventListener('click', () => start(false));
 document.getElementById('play-fullscreen').addEventListener('click', () => start(true));
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-// The immutable preview path and its own metadata identify the actual asset set.
+// Display the published build revision for troubleshooting only.
 fetch('build-info.json', {cache: 'no-store'}).then((r) => r.json()).then((info) => {
-  const match = location.pathname.match(/\/build-([0-9a-f]{40})\//);
-  if (match && match[1] !== info.sha) {
-    throw new Error('Preview revision mismatch: ' + match[1] + ' != ' + info.sha);
-  }
   const text = 'Build ' + String(info.sha).slice(0, 7) + ', ' + info.built_at;
   document.getElementById('note').textContent += ' ' + text + '.';
   console.log('Fire Fight web ' + text);
