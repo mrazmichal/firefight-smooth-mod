@@ -32,9 +32,18 @@
     return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
       component(left,'x'),component(left,'y')];
   }
+  // Three non-overlapping touch areas on the original inventory panel.
+  function inventoryHitAreas(x,y,w,h) {
+    const side=w/3;
+    return [
+      {x,y,w:side,h},
+      {x:x+side,y,w:w-2*side,h},
+      {x:x+w-side,y,w:side,h}
+    ];
+  }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -132,8 +141,8 @@
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
     const weapons=Array.from({length:6},(_,i)=>button(overlay,'','Select weapon '+(i+1),()=>action(i+1),'ff-hud-hit'));
     const inventory=button(overlay,'','Use inventory item',()=>action(9),'ff-hud-hit');
-    const prev=button(overlay,'‹','Previous inventory item',()=>action(7),'ff-inventory-arrow');
-    const next=button(overlay,'›','Next inventory item',()=>action(8),'ff-inventory-arrow');
+    const prev=button(overlay,'','Previous inventory item',()=>action(7),'ff-hud-hit');
+    const next=button(overlay,'','Next inventory item',()=>action(8),'ff-hud-hit');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
     function reset(){left.reset();right.reset();resetBoost();menuQueue.length=0;actions.length=0;}
@@ -147,9 +156,10 @@
         place(weapons[i],x-(step-g.ww*sx)/2,Math.max(0,top-(hitH-g.wh*sy)/2),step,hitH);
       }
       const x=rect.left+g.ix*sx,y=rect.top+g.iy*sy,w=g.iw*sx,h=Math.max(44,g.ih*sy);
-      place(inventory,x,Math.max(0,y-(h-g.ih*sy)/2),w,h);
-      const ay=Math.max(y+g.ih*sy+4,Math.max(0,y-(h-g.ih*sy)/2)+h);
-      place(prev,x,ay,44,44);place(next,x+w-44,ay,44,44);
+      const areas=inventoryHitAreas(x,Math.max(0,y-(h-g.ih*sy)/2),w,h);
+      [prev,inventory,next].forEach((e,i)=>{
+        const a=areas[i];place(e,a.x,a.y,a.w,a.h);
+      });
     }
     function layout(){
       if(!enabled)return;

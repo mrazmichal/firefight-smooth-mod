@@ -27,7 +27,6 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-menu-nav.right { right:var(--right); grid-template-columns:58px; }
 #ff-touch .ff-hud-hit { position:absolute; min-width:0; min-height:0; border:none; border-radius:0; background:transparent; padding:0; }
 #ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
-#ff-touch .ff-inventory-arrow { position:absolute; min-width:36px; min-height:36px; background:#101515bd; font-size:20px; }
 .ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }
 
 /* Fire starts at 75% of the right stick radius. Boost is a separate hold button. */
