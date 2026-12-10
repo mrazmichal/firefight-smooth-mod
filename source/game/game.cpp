@@ -23,6 +23,9 @@ EM_JS(void, ff_mobile_hud, (int w,int h,int wx,int wy,int ww,int wh,int step,
                             int ix,int iy,int iw,int ih), {
   const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.setHud(w,h,wx,wy,ww,wh,step,ix,iy,iw,ih);
 });
+EM_JS(void, ff_mobile_turbo_locked, (int value), {
+  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.setTurboLocked(!!value);
+});
 static bool mobile_gameplay()
 {
   return !Menu::in_use() && !Game::get_paused() && !NetMsg::in_use() &&
@@ -33,11 +36,12 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
 {
   const bool active=mobile_gameplay();
   ff_mobile_scene(active);
+  ff_mobile_turbo_locked(SysSet::get(SysSet::AUTORUN));
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
   // Both sticks now map to original keyboard actions, including rotation.
   // Mode zero also keeps new mobile demos/network packets compatible.
-  *flags &= ~7;
+  *flags &= ~3;
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -51,7 +55,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // Left stick is always the original digital ship-relative movement.
+  // Left stick moves forward/back and turns; right stick strafes and fires.
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);
@@ -71,6 +75,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     case 7: pulse(RegData::ctl_PrevInvent); break;
     case 8: pulse(RegData::ctl_NextInvent); break;
     case 9: pulse(RegData::ctl_UseInvent); break;
+    case 10: pulse(RegData::ctl_TurboLock); break;
   }
 }
 struct MobileMissionScope {

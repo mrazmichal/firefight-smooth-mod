@@ -23,17 +23,17 @@
   function movement(stick) {
     if(!stick.moving) return 0;
     const ax=Math.abs(stick.x),ay=Math.abs(stick.y);
-    const longitudinal=stick.y<0?FWD:BACK, lateral=stick.x<0?LEFT:RIGHT;
+    const longitudinal=stick.y<0?FWD:BACK, lateral=stick.x<0?TURN_LEFT:TURN_RIGHT;
     if(ax<=ay*Math.tan(Math.PI/6))return longitudinal;
     if(ay<=ax*Math.tan(Math.PI/8))return lateral;
     return longitudinal|lateral;
   }
   function rightPad(x,y) {
     x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));
-    return {x,y,active:y<-PAD_EDGE,turn:x<-PAD_EDGE?TURN_LEFT:x>PAD_EDGE?TURN_RIGHT:0};
+    return {x,y,active:y<-PAD_EDGE,strafe:x<-PAD_EDGE?LEFT:x>PAD_EDGE?RIGHT:0};
   }
   function sampleSticks(left,right,action=0,boost=false) {
-    return [movement(left)|right.turn|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
+    return [movement(left)|right.strafe|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
   }
   function stickGuides() {
     const radius=50*LEFT_DEAD;
@@ -87,7 +87,7 @@
     const params=new URLSearchParams(root.location.search);
     // Always start on Auto unless the URL explicitly requests an override.
     selector.value=initialMode(params.get('touch'));
-    let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
+    let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0,turboLocked=false,pendingTurboLock=false;
     const menuQueue=[],actions=[],menuTouches=[];
     let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
     function clearMenuTouch(){menuTouches.length=0;gesture=null;netTarget=netLast=null;}
@@ -147,6 +147,9 @@
         for(const [x1,y1,x2,y2] of guide.edges)shape('line',{x1,y1,x2,y2},'sector');
         const ring={cx:50,cy:50,r:guide.radius};
         shape('circle',ring,'dead-outline');shape('circle',ring,'dead-ring');
+        for(const [name,label] of [['forward','↑'],['back','↓'],['rotate-left','↶'],['rotate-right','↷']]){
+          const hint=element('span','move-hint '+name,e);hint.textContent=label;
+        }
       }else{
         const g=padGuides();
         svg.setAttribute('preserveAspectRatio','none');
@@ -155,7 +158,7 @@
           shape('line',{x1:x,y1:0,x2:x,y2:100},'dead-ring');
         }
         shape('line',{x1:0,y1:g.fire,x2:100,y2:g.fire},'fire-ring');
-        for(const [name,label] of [['fire','FIRE'],['turn-left','↶'],['turn-right','↷']]){
+        for(const [name,label] of [['fire','FIRE'],['strafe-left','←'],['strafe-right','→']]){
           const hint=element('span','pad-hint '+name,e);hint.textContent=label;
         }
       }
@@ -167,8 +170,8 @@
         const rx=e.clientWidth/2,ry=e.clientHeight/2;
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*rx)+'px,'+(state.y*ry)+'px)';
         if(side==='right'){
-          e.classList.toggle('turning-left',state.turn===TURN_LEFT);
-          e.classList.toggle('turning-right',state.turn===TURN_RIGHT);
+          e.classList.toggle('strafing-left',state.strafe===LEFT);
+          e.classList.toggle('strafing-right',state.strafe===RIGHT);
         }
         e.classList.toggle('active',side==='right'&&state.active);
       }
@@ -193,10 +196,10 @@
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
       return {e,reset,get state(){return state;}};
     }
-    const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
+    const left=stick('left','MOVE · TURN','✥'),right=stick('right','STRAFE · FIRE','⊕');
     const boost=element('button','ff-boost',overlay);
     boost.type='button';boost.textContent='BOOST';
-    boost.title='Hold for turbo';boost.setAttribute('aria-label','Hold for turbo');
+    boost.title='Hold to invert turbo lock';boost.setAttribute('aria-label','Hold to invert turbo lock');
     let boostId=null;
     function resetBoost(){
       const old=boostId;boostId=null;boost.classList.remove('active');
@@ -219,6 +222,9 @@
     element('span','',nl);button(nl,'↑','Menu up',()=>menu(200));element('span','',nl);
     button(nl,'←','Menu left',()=>menu(203));button(nl,'↓','Menu down',()=>menu(208));button(nl,'→','Menu right',()=>menu(205));
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
+    const lock=button(nr,'TURBO: OFF','Toggle turbo lock on return to mission',()=>{pendingTurboLock=!pendingTurboLock;paintLock();},'ff-turbo-lock');
+    function paintLock(){const on=turboLocked!==pendingTurboLock;lock.textContent='TURBO: '+(on?'ON':'OFF');lock.setAttribute('aria-pressed',String(on));boost.textContent=turboLocked?'NORMAL':'BOOST';}
+    function setTurboLocked(value){turboLocked=!!value;paintLock();}
     const weapons=Array.from({length:6},(_,i)=>button(overlay,'','Select weapon '+(i+1),()=>action(i+1),'ff-hud-hit'));
     const inventory=button(overlay,'','Use inventory item',()=>action(9),'ff-hud-hit');
     const prev=button(overlay,'','Previous inventory item',()=>action(7),'ff-hud-hit');
@@ -250,6 +256,7 @@
     function visibility(){
       overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=boost.hidden=!playing;
       nl.hidden=nr.hidden=playing;
+      lock.hidden=playing||!geometry;
       for(const e of hud)e.hidden=!playing||!geometry;
       layoutHud();
     }
@@ -264,10 +271,12 @@
       lockedWidth=pictureWidthFor(root.innerWidth,root.innerHeight);layout();return lockedWidth;
     }
     function begin(){started=true;visibility();}
-    function end(){reset();started=false;playing=false;visibility();}
+    function end(){reset();pendingTurboLock=false;turboLocked=false;geometry=null;paintLock();started=false;playing=false;visibility();}
     function sample(){
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
-      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null);
+      const command=pendingTurboLock?10:actions.shift()||0;
+      pendingTurboLock=false;
+      return sampleSticks(left.state,right.state,command,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
@@ -294,7 +303,7 @@
     doc.addEventListener('fullscreenchange',()=>{reset();layout();});
     overlay.addEventListener('contextmenu',event=>event.preventDefault());
     return {get enabled(){return enabled;},configure,preparePicture,begin,end,scene,setHud,sample,
-      menuScan,menuTouch,setMenuOpen,setMissionList,setNetworkList,fullscreen,reset};
+      menuScan,menuTouch,setMenuOpen,setMissionList,setNetworkList,setTurboLocked,fullscreen,reset};
   }
   root.FFTouch=Object.assign(api,{create});
 })(typeof window!=='undefined'?window:null);

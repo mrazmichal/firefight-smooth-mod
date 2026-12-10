@@ -19,9 +19,9 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick.right .knob { width:23%; height:35%; }
 .ff-stick.right .pad-hint { position:absolute; pointer-events:none; font-size:24px; color:#f3e5b6; z-index:1; text-shadow:0 1px 3px #000; transform:translate(-50%,-50%); }
 .ff-stick.right .pad-hint.fire { left:50%; top:16.667%; font-size:13px; font-weight:bold; }
-.ff-stick.right .pad-hint.turn-left { left:16.667%; top:66.667%; }
-.ff-stick.right .pad-hint.turn-right { left:83.333%; top:66.667%; }
-.ff-stick.right.active .pad-hint.fire,.ff-stick.right.turning-left .pad-hint.turn-left,.ff-stick.right.turning-right .pad-hint.turn-right { color:#ff826f; }
+.ff-stick.right .pad-hint.strafe-left { left:16.667%; top:66.667%; }
+.ff-stick.right .pad-hint.strafe-right { left:83.333%; top:66.667%; }
+.ff-stick.right.active .pad-hint.fire,.ff-stick.right.strafing-left .pad-hint.strafe-left,.ff-stick.right.strafing-right .pad-hint.strafe-right { color:#ff826f; }
 .ff-stick .knob { position:absolute; left:50%; top:50%; width:35%; height:35%; border:1px solid #d5dfd9; border-radius:50%; background:#899d92b0; transform:translate(-50%,-50%); pointer-events:none; display:grid; place-items:center; color:#fff; font-size:18px; }
 .ff-stick.active .knob { background:var(--accent); color:#171717; }
 .ff-stick .legend { position:absolute; left:0; right:0; top:-19px; text-align:center; font-size:10px; font-weight:bold; color:var(--accent); pointer-events:none; white-space:nowrap; text-shadow:0 1px 3px #000; }
@@ -45,3 +45,11 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick .ff-stick-guides .dead-ring { stroke:#fff4ce; stroke-width:2px; stroke-dasharray:4px 3px; }
 #ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
 #ff-touch .ff-boost.active { background:#9f7738; color:#fff; }
+
+.ff-stick.left .move-hint { position:absolute; pointer-events:none; font-size:clamp(12px,4dvh,21px); color:#f3e5b6; z-index:1; text-shadow:0 1px 3px #000; transform:translate(-50%,-50%); }
+.ff-stick.left .move-hint.forward { left:50%; top:10%; }
+.ff-stick.left .move-hint.back { left:50%; top:90%; }
+.ff-stick.left .move-hint.rotate-left { left:10%; top:50%; }
+.ff-stick.left .move-hint.rotate-right { left:90%; top:50%; }
+#ff-touch .ff-turbo-lock { font-size:10px; font-weight:bold; }
+#ff-touch .ff-turbo-lock[aria-pressed="true"] { background:#9f7738; color:#fff; }

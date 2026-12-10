@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.RIGHT],[1,0,t.RIGHT],[1,1,t.BACK|t.RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.LEFT],[-1,0,t.LEFT],[-1,-1,t.FWD|t.LEFT]]) {
+for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.TURN_RIGHT],[1,0,t.TURN_RIGHT],[1,1,t.BACK|t.TURN_RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.TURN_LEFT],[-1,0,t.TURN_LEFT],[-1,-1,t.FWD|t.TURN_LEFT]]) {
   assert.equal(t.movement(t.leftRadial(x,y)),bits);
   assert.equal(t.movement(t.leftRadial(x*.2,y*.2)),0);
 }
@@ -28,14 +28,15 @@ for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
 const up=t.leftRadial(0,-.7),idle=t.rightPad(0,0);
 assert.deepEqual(t.sampleSticks(up,idle),[t.FWD,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(up,t.rightPad(1,-1),5,true),[t.FWD|t.TURN_RIGHT|t.FIRE|t.TURBO,0,0,5,0,0]);
-for(const [x,y,bits] of [[0,0,0],[-1,0,t.TURN_LEFT],[1,0,t.TURN_RIGHT],[0,-1,t.FIRE],[-1,-1,t.TURN_LEFT|t.FIRE],[1,-1,t.TURN_RIGHT|t.FIRE],[0,1,0],[-1,1,t.TURN_LEFT],[1,1,t.TURN_RIGHT],[1/3,-1/3,0],[-.334,-.334,t.TURN_LEFT|t.FIRE]]){
-  assert.deepEqual(t.sampleSticks(t.leftRadial(1,0),t.rightPad(x,y)),[t.RIGHT|bits,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(up,t.rightPad(1,-1),5,true),[t.FWD|t.RIGHT|t.FIRE|t.TURBO,0,0,5,0,0]);
+for(const [x,y,bits] of [[0,0,0],[-1,0,t.LEFT],[1,0,t.RIGHT],[0,-1,t.FIRE],[-1,-1,t.LEFT|t.FIRE],[1,-1,t.RIGHT|t.FIRE],[0,1,0],[-1,1,t.LEFT],[1,1,t.RIGHT],[1/3,-1/3,0],[-.334,-.334,t.LEFT|t.FIRE]]){
+  assert.deepEqual(t.sampleSticks(t.leftRadial(1,0),t.rightPad(x,y)),[t.TURN_RIGHT|bits,0,0,0,0,0]);
 }
 const lg=t.stickGuides(),pg=t.padGuides();
 assert.equal(lg.radius,30);assert.equal(lg.edges.length,8);
 near(pg.left,100/3);near(pg.right,200/3);near(pg.fire,100/3);
-const dirs=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
+const dirs=[t.FWD,t.FWD|t.TURN_RIGHT,t.TURN_RIGHT,t.BACK|t.TURN_RIGHT,t.BACK,t.BACK|t.TURN_LEFT,t.TURN_LEFT,t.FWD|t.TURN_LEFT];
+assert.deepEqual(t.sampleSticks(t.leftRadial(-1,-1),t.rightPad(1,-1),10,true),[t.FWD|t.TURN_LEFT|t.RIGHT|t.FIRE|t.TURBO,0,0,10,0,0]);
 for(let i=0;i<8;i++){
   const [x1,y1,x2,y2]=lg.edges[i];
   near(Math.hypot(x1-50,y1-50),30);near(Math.hypot(x2-50,y2-50),50);
