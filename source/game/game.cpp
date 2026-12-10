@@ -5,8 +5,8 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// Touch movement is ship-relative; the right stick supplies the aim heading.
-// Keep the packet layout and old recorded mode-3 travel playback unchanged.
+// All live touch movement and turning use the original digital keyboard actions.
+// Keep the packet layout and old recorded mode-3 playback unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
 });
@@ -40,10 +40,8 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   ff_mobile_turbo_locked(SysSet::get(SysSet::AUTORUN));
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Mode 3 preserves absolute right-stick aiming in single-player.
-  // Multiplayer uses the original digital turning for older peers.
-  const bool absoluteAim=!NoNet::is_network_mode();
-  *flags = (*flags & ~7) | (absoluteAim ? 3 : 0);
+  // Use original keyboard steering in both single-player and multiplayer.
+  *flags &= ~7;
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -57,25 +55,16 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // Left-stick movement never depends on the right stick or the screen heading.
-  // Ignore any legacy travel vector from cached JavaScript.
-  directions[0]=0;
-  if(absoluteAim && (input[1]||input[2]))
-    directions[1]=1+Turn::get_dangle(input[1],input[2]);
+  // Do not interpret stale screen-space aim or travel vectors as headings.
+  directions[0]=directions[1]=0;
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);
   if(bits&8) hold(RegData::ctl_StrafeRight);
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(!absoluteAim && (input[1]||input[2])) {
-    const int target=Turn::get_dangle(input[1],input[2]);
-    const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
-    // Keep the original rotation rate; tolerate a small angular error to
-    // prevent toggling left/right around the target with discrete turning.
-    if(delta>4) hold(RegData::ctl_MoveRight);
-    else if(delta<-4) hold(RegData::ctl_MoveLeft);
-  }
+  if(bits&128) hold(RegData::ctl_MoveLeft);
+  if(bits&256) hold(RegData::ctl_MoveRight);
   switch(input[3]) {
     case 1: pulse(RegData::ctl_Weapon1); break;
     case 2: pulse(RegData::ctl_Weapon2); break;

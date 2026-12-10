@@ -2,7 +2,9 @@
 (function(root) {
   'use strict';
   const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, TURN_LEFT=128, TURN_RIGHT=256;
+  // Bit 64 belonged to the old combat-mode flag; do not reuse it.
+  const TURN_LIMIT=Math.sin(Math.PI/8);
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -28,12 +30,23 @@
     return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
       (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
-    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    // Always use ship-relative digital movement. Keep the legacy combat bit
-    // for cached older WASM clients, but never transmit a left travel heading.
-    const move=movement(left);
-    return [move|(boost?TURBO:0)|(right.active?FIRE:0)|((move||rightHeld)?COMBAT:0),component(right,'x'),component(right,'y'),action,0,0];
+  // Eight angular sectors: the vertical pair does not turn; the three
+  // sectors on each side hold the original relative turn action.
+  function turning(stick) {
+    if(!stick.moving) return 0;
+    const limit=Math.hypot(stick.x,stick.y)*TURN_LIMIT;
+    return stick.x < -limit?TURN_LEFT:stick.x > limit?TURN_RIGHT:0;
+  }
+  function sampleSticks(left,right,action=0,boost=false) {
+    // All actions are digital; neither stick sends a screen-space heading.
+    return [movement(left)|turning(right)|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
+  }
+  function turnGuides() {
+    return [22.5,157.5,202.5,337.5].map(deg=>{
+      const a=deg*Math.PI/180;
+      return [50+50*RIGHT_DEAD*Math.sin(a),50-50*RIGHT_DEAD*Math.cos(a),
+        50+50*Math.sin(a),50-50*Math.cos(a)];
+    });
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -54,7 +67,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,turning,turnGuides,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -123,6 +136,24 @@
       const e=element('div','ff-stick '+side,overlay);
       if(side==='right') e.style.setProperty('--aim-dead-diameter',(RIGHT_DEAD*100)+'%');
       const knob=element('div','knob',e);knob.textContent=centerText;
+      let turnLabels=[];
+      if(side==='right'){
+        const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
+        svg.setAttribute('class','ff-turn-guides');
+        svg.setAttribute('viewBox','0 0 100 100');
+        svg.setAttribute('aria-hidden','true');
+        function shape(tag,attrs){
+          const n=doc.createElementNS(ns,tag);
+          for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
+          svg.appendChild(n);return n;
+        }
+        for(const [x1,y1,x2,y2] of turnGuides())shape('line',{x1,y1,x2,y2});
+        turnLabels=[['↶',20,50,TURN_LEFT],['↷',80,50,TURN_RIGHT],['⊕',50,20,0],['⊕',50,80,0]].map(([symbol,x,y,bits])=>{
+          const n=shape('text',{x,y,'text-anchor':'middle','dominant-baseline':'central'});
+          n.textContent=symbol;return {n,bits};
+        });
+        e.appendChild(svg);
+      }
       const label=element('div','legend',e);label.textContent=legend;
       const read=side==='left'?leftRadial:radial;
       let id=null,state=read(0,0,false);
@@ -130,6 +161,10 @@
         const radius=e.clientWidth/2;
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
         e.classList.toggle('active',side==='right'&&state.active);
+        if(side==='right'){
+          const turn=turning(state);
+          for(const {n,bits} of turnLabels)n.classList.toggle('selected',bits?turn===bits:state.active&&!turn);
+        }
       }
       function update(event) {
         const rect=e.getBoundingClientRect(),r=rect.width/2;
@@ -232,7 +267,7 @@
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
       const command=pendingTurboLock?10:actions.shift()||0;
       pendingTurboLock=false;
-      return sampleSticks(left.state,right.state,command,boostId!==null,right.held);
+      return sampleSticks(left.state,right.state,command,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;

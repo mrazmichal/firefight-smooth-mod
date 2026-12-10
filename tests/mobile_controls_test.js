@@ -35,37 +35,53 @@ for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
 const idle=t.radial(0,0,false),outer=t.leftRadial(0,-1),aim=t.radial(.5,0,false);
 const up=t.leftRadial(0,-.7),right=t.radial(1,0,false);
-assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.COMBAT,1000,0,5,0,0]);
-assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.COMBAT,1000,0,5,0,0]);
-assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.TURN_RIGHT,0,0,5,0,0]);
+assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.TURN_RIGHT,0,0,5,0,0]);
+assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.COMBAT,500,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.TURN_RIGHT,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle),[0,0,0,0,0,0]);
 for(const v of [.12,.2,.599,.60]) {
   const left=t.leftRadial(0,-v);
   assert.equal(left.moving,false);
-  assert.deepEqual(t.sampleSticks(left,aim),[t.COMBAT,500,0,0,0,0]);
+  assert.deepEqual(t.sampleSticks(left,aim),[t.TURN_RIGHT,0,0,0,0,0]);
 }
 assert.equal(t.leftRadial(0,-.601).moving,true);
 assert.equal(t.radial(0,-.249,false).moving,false);
 assert.equal(t.radial(0,-.251,false).moving,true);
-assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
-// Every left sector remains ship-relative through right-stick press, aim,
-// fire and release, with and without boost. No travel heading may be sent.
+assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,0]);
+// Check all eight directions at the inner dead zone, turning-only ring,
+// outer firing ring and hysteresis ring. Vertical sectors never turn.
 const expected=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
+const turns=[0,t.TURN_RIGHT,t.TURN_RIGHT,t.TURN_RIGHT,0,t.TURN_LEFT,t.TURN_LEFT,t.TURN_LEFT];
 for(let i=0;i<8;i++){
   const a=i*Math.PI/4,left=t.leftRadial(Math.sin(a),-Math.cos(a));
-  for(const [rs,held] of [[idle,false],[idle,true],[aim,true],[right,true],[idle,false]])
-    for(const boost of [false,true]){
-      const packet=t.sampleSticks(left,rs,0,boost,held);
-      assert.equal(packet[0]&15,expected[i]);
-      assert.equal(packet[0]&t.COMBAT,t.COMBAT);
-      assert.equal(packet[0]&t.FIRE,rs.active?t.FIRE:0);
-      assert.equal(packet[0]&t.TURBO,boost?t.TURBO:0);
-      assert.deepEqual(packet.slice(1),[rs.moving?Math.round(rs.x*1000):0,rs.moving?Math.round(rs.y*1000):0,0,0,0]);
-    }
+  for(let j=0;j<8;j++){
+    const b=j*Math.PI/4;
+    for(const [radius,was,turn,fire] of [[.24,false,0,0],[.5,false,turns[j],0],[.8,false,turns[j],t.FIRE],[.65,true,turns[j],t.FIRE],[.59,true,turns[j],0]])
+      for(const boost of [false,true]){
+        const rs=t.radial(radius*Math.sin(b),-radius*Math.cos(b),was);
+        assert.deepEqual(t.sampleSticks(left,rs,10,boost),[expected[i]|turn|fire|(boost?t.TURBO:0),0,0,10,0,0]);
+      }
+  }
+  assert.deepEqual(t.sampleSticks(left,idle),[expected[i],0,0,0,0,0]);
 }
-assert.deepEqual(t.sampleSticks(idle,idle,0,false,true),[t.COMBAT,0,0,0,0,0]);
+for(const v of [-1,1]){
+  assert.deepEqual(t.sampleSticks(idle,t.radial(0,v,false)),[t.FIRE,0,0,0,0,0]);
+  assert.equal(t.turning(t.radial(v*.25,0,false)),0);
+  assert.equal(t.turning(t.radial(v*.251,0,false)),v<0?t.TURN_LEFT:t.TURN_RIGHT);
+}
+const guides=t.turnGuides();
+for(let i=0;i<4;i++){
+  const a=[22.5,157.5,202.5,337.5][i]*Math.PI/180;
+  const [x1,y1,x2,y2]=guides[i];
+  near(Math.hypot(x1-50,y1-50),12.5);
+  near(x2,50+50*Math.sin(a));near(y2,50-50*Math.cos(a));
+  const before=t.turning(t.radial(Math.sin(a-.001),-Math.cos(a-.001),false));
+  const after=t.turning(t.radial(Math.sin(a+.001),-Math.cos(a+.001),false));
+  assert.equal(before,[0,t.TURN_RIGHT,0,t.TURN_LEFT][i]);
+  assert.equal(after,[t.TURN_RIGHT,0,t.TURN_LEFT,0][i]);
+}
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);
 const inv=t.inventoryHitAreas(100,10,120,44);
 assert.deepEqual(inv,[{x:100,y:10,w:40,h:44},{x:140,y:10,w:40,h:44},{x:180,y:10,w:40,h:44}]);

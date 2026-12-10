@@ -41,3 +41,10 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 
 #ff-touch .ff-turbo-lock { font-size:10px; font-weight:bold; }
 #ff-touch .ff-turbo-lock[aria-pressed="true"] { background:#9f7738; color:#fff; }
+
+/* Angular guides for relative turning; the existing radial fire and dead-zone
+   rings are unchanged. Vertical sectors are fire-only when fully extended. */
+.ff-stick .ff-turn-guides { position:absolute; inset:-2px; width:calc(100% + 4px); height:calc(100% + 4px); pointer-events:none; z-index:2; }
+.ff-turn-guides line { stroke:#f3e5b6; stroke-width:1; stroke-dasharray:3 2; opacity:.7; vector-effect:non-scaling-stroke; }
+.ff-turn-guides text { fill:#f3e5b6; stroke:#171b17; stroke-width:.6; paint-order:stroke fill; font:bold 13px Arial,sans-serif; }
+.ff-turn-guides text.selected { fill:#fff; stroke:#333; }
