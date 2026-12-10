@@ -75,7 +75,7 @@
     display: none !important;
   }
 </style>
-<link rel="stylesheet" href="mobile.css?v=dual-stick-4">
+<link rel="stylesheet" href="mobile-@FF_MOBILE_CSS_HASH@.css">
 </head>
 <body>
 <canvas id="canvas" tabindex="-1"></canvas>
@@ -88,9 +88,9 @@
     <button id="play-fullscreen" type="button">Play full screen</button>
     <label>Controls <select id="ff-touch-mode"><option value="auto" selected>Auto</option><option value="touch">Touch</option><option value="desktop">Desktop</option></select></label>
   </div>
-  <p id="note">Chaos Works, 1996. Port @PROJECT_VERSION@.</p>
+  <p id="note">Chaos Works, 1996. Port @PROJECT_VERSION@. Dual-stick controls.</p>
 </div>
-<script src="mobile.js?v=dual-stick-4"></script>
+<script src="mobile-@FF_MOBILE_JS_HASH@.js"></script>
 <script>
 'use strict';
 
@@ -112,7 +112,7 @@ function show(text, withButtons) {
 // Options from the URL become command-line arguments (source/game/main.cpp lists them):
 // ?demo=level1&fast gives --demo level1 --fast. ?asyncify is the page's own: it picks the
 // Asyncify build even where JSPI works.
-const pageOptions = ['asyncify', 'legacy_audio', 'touch'];
+const pageOptions = ['asyncify', 'legacy_audio', 'touch', 'v'];
 
 function argumentsFromUrl(mobileWidth) {
   const options = new URLSearchParams(location.search);
