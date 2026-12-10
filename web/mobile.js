@@ -21,6 +21,9 @@
     return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>DEAD,
       active:r>=ON||(wasActive&&r>=OFF)};
   }
+  function floatingRadial(origin,x,y,radius,wasActive) {
+    return radius>0?radial((x-origin.x)/radius,(y-origin.y)/radius,wasActive):radial(0,0,false);
+  }
   function movement(stick) {
     if(!stick.moving) return 0;
     const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
@@ -50,7 +53,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -77,7 +80,7 @@
     const menuQueue=[],actions=[],menuTouches=[];
     let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
     function clearMenuTouch(){menuTouches.length=0;gesture=null;netTarget=netLast=null;}
-    function setMenuOpen(open){menuOpen=!!open;clearMenuTouch();}
+    function setMenuOpen(open){open=!!open;if(open!==menuOpen){left.reset();right.reset();}menuOpen=open;clearMenuTouch();visibility();}
     function setMissionList(open){missionList=!!open;clearMenuTouch();}
     function setNetworkList(list){if(!list||!networkList)clearMenuTouch();networkList=list;}
     function menuTouch(){return enabled&&started?menuTouches.shift()||[0,0,0,0]:[0,0,0,0];}
@@ -115,38 +118,44 @@
     const queue=(list,value)=>{if(list.length<16) list.push(value);};
     const menu=code=>queue(menuQueue,code);
     const action=code=>{if(playing)queue(actions,code);};
-    function stick(side,legend,centerText) {
-      const e=element('div','ff-stick '+side,overlay);
+    // Separate hit layers sit behind all HUD and system buttons. A finger
+    // stays assigned to its initial half even if it crosses the midpoint.
+    const leftZone=element('div','ff-stick-zone left',overlay);
+    const rightZone=element('div','ff-stick-zone right',overlay);
+    function stick(side,legend,centerText,zone) {
+      const e=element('div','ff-stick '+side,overlay);e.hidden=true;
       const knob=element('div','knob',e);knob.textContent=centerText;
       const label=element('div','legend',e);label.textContent=legend;
-      let id=null,state=radial(0,0,false);
+      let id=null,origin=null,radius=0,state=radial(0,0,false);
       function paint() {
-        const radius=e.clientWidth/2;
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
         e.classList.toggle('active',state.active);
       }
       function update(event) {
-        const rect=e.getBoundingClientRect(),r=rect.width/2;
-        if(!r)return;
-        state=radial((event.clientX-rect.left-r)/r,(event.clientY-rect.top-r)/r,state.active);paint();
+        state=floatingRadial(origin,event.clientX,event.clientY,radius,state.active);paint();
       }
       function reset() {
-        const old=id;id=null;state=radial(0,0,false);
-        if(old!==null&&e.hasPointerCapture(old)) {try{e.releasePointerCapture(old);}catch(_){}}
-        paint();
+        const old=id;id=null;origin=null;radius=0;state=radial(0,0,false);
+        e.hidden=true;paint();
+        if(old!==null&&zone.hasPointerCapture(old)) {try{zone.releasePointerCapture(old);}catch(_){}}
       }
-      e.addEventListener('pointerdown',event=>{
-        if(!playing||id!==null||event.button!==0)return;
+      zone.addEventListener('pointerdown',event=>{
+        if(!enabled||!started||!playing||menuOpen||id!==null||event.button!==0)return;
         event.preventDefault();id=event.pointerId;
-        try{e.setPointerCapture(id);}catch(_){reset();return;}
+        // Exact touch point is the neutral origin, even near a screen edge.
+        origin={x:event.clientX,y:event.clientY};
+        e.style.left=origin.x+'px';e.style.top=origin.y+'px';e.hidden=false;
+        radius=e.getBoundingClientRect().width/2;
+        if(!radius){reset();return;}
+        try{zone.setPointerCapture(id);}catch(_){reset();return;}
         update(event);canvas.focus({preventScroll:true});
       });
-      e.addEventListener('pointermove',event=>{if(event.pointerId===id){event.preventDefault();update(event);}});
+      zone.addEventListener('pointermove',event=>{if(event.pointerId===id){event.preventDefault();update(event);}});
       for(const type of ['pointerup','pointercancel','lostpointercapture'])
-        e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
+        zone.addEventListener(type,event=>{if(event.pointerId===id)reset();});
       return {e,reset,get state(){return state;}};
     }
-    const left=stick('left','MOVE / BOOST','✥'),right=stick('right','TURN / FIRE','⊕');
+    const left=stick('left','MOVE / BOOST','✥',leftZone),right=stick('right','TURN / FIRE','⊕',rightZone);
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     button(sl,'☰','Game menu / back',()=>menu(1));
     button(sl,'◎','Mission objective',()=>menu(60));
@@ -185,7 +194,7 @@
       rotate.hidden=w>=h;layoutHud();
     }
     function visibility(){
-      overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=!playing;
+      overlay.hidden=!enabled||!started;leftZone.hidden=rightZone.hidden=!playing||menuOpen;
       nl.hidden=nr.hidden=playing;
       for(const e of hud)e.hidden=!playing||!geometry;
       layoutHud();
@@ -195,7 +204,7 @@
     function configure(){
       enabled=selector.value==='touch'||(selector.value==='auto'&&autoTouch(root.navigator.maxTouchPoints,
         root.matchMedia('(pointer: coarse)').matches,root.matchMedia('(hover: hover)').matches));
-      doc.body.classList.toggle('ff-touch',enabled);if(enabled)layout();return enabled;
+      doc.body.classList.toggle('ff-touch',enabled);if(enabled)layout();else reset();visibility();return enabled;
     }
     function preparePicture(){
       lockedWidth=pictureWidthFor(root.innerWidth,root.innerHeight);layout();return lockedWidth;
@@ -203,7 +212,7 @@
     function begin(){started=true;visibility();}
     function end(){reset();geometry=null;started=false;playing=false;visibility();}
     function sample(){
-      if(!enabled||!playing||!started)return [0,0,0,0,0,0];
+      if(!enabled||!playing||!started||menuOpen)return [0,0,0,0,0,0];
       const command=actions.shift()||0;
       return sampleSticks(left.state,right.state,command);
     }

@@ -66,4 +66,19 @@ assert.deepEqual(t.menuGesture({x:400,y:200},{x:400,y:200},rect),[1,5000,5000,0]
 assert.deepEqual(t.menuGesture({x:400,y:250},{x:400,y:100},rect),[2,5000,1667,-5000]);
 assert.deepEqual(t.menuGesture({x:300,y:200},{x:450,y:200},rect),[3,5833,5000,0]);
 assert.equal(t.menuGesture({x:0,y:0},{x:0,y:0},{width:0,height:0}),null);
+// Floating origins start neutral, keep screen-space direction across the
+// center seam, and preserve the original radial activation thresholds.
+for(const origin of [{x:2,y:3},{x:350,y:180},{x:799,y:355}]){
+  for(const radius of [45.6,72,96]){
+    assert.deepEqual(t.floatingRadial(origin,origin.x,origin.y,radius,false),t.radial(0,0,false));
+    for(const [x,y,was] of [[.5,0,false],[0,-.95,false],[-.85,0,true],[.79,0,true],[0,2,false]]){
+      const f=t.floatingRadial(origin,origin.x+x*radius,origin.y+y*radius,radius,was);
+      const expected=t.radial(x,y,was);
+      near(f.x,expected.x);near(f.y,expected.y);
+      assert.equal(f.moving,expected.moving);assert.equal(f.active,expected.active);
+      assert.equal(t.movement(f),t.movement(expected));
+    }
+  }
+}
+assert.deepEqual(t.floatingRadial({x:1,y:1},2,3,0,false),t.radial(0,0,false));
 console.log('mobile controls math: OK');
