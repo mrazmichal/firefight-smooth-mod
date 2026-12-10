@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// The touch D-pad uses ship-relative movement; the right stick supplies a world-space aim heading.
+// Classic touch controls: ship-relative thrust/strafe and absolute aim via original turn keys.
 // Keep the packet layout and old recorded mode-3 playback unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
@@ -36,11 +36,9 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   ff_mobile_scene(active);
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Mode 3 carries the desired heading in single-player.
-  // Multiplayer uses ordinary turn keys to remain compatible with older peers.
-  const bool absoluteAim=!NoNet::is_network_mode();
-  // Clear the inherited keyboard Turbo Lock bit (0x04).
-  *flags = (*flags & ~7) | (absoluteAim ? 3 : 0);
+  // Original keyboard steering and momentary turbo for the local touch player.
+  // Keep the saved physical-device preferences untouched.
+  *flags &= ~7;
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -54,17 +52,15 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // Movement is always ship-relative; only the right stick supplies a heading.
+  // Preserve the newer callback signature for old mode-3 demo playback.
   directions[0]=directions[1]=0;
-  if(absoluteAim && (input[1]||input[2]))
-    directions[1]=1+Turn::get_dangle(input[1],input[2]);
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);
   if(bits&8) hold(RegData::ctl_StrafeRight);
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(!absoluteAim && (input[1]||input[2])) {
+  if(input[1]||input[2]) {
     const int target=Turn::get_dangle(input[1],input[2]);
     const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
     // Keep the original rotation rate, with the old small error tolerance.
