@@ -2,7 +2,7 @@
 (function(root) {
   'use strict';
   const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -28,10 +28,21 @@
     return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
       (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
+  function sampleSticks(left,right,action=0,boost=false) {
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0)|(rightHeld?COMBAT:0),component(right,'x'),component(right,'y'),action,
-      component(left,'x'),component(left,'y')];
+    // Keep the six-int browser ABI; the last two travel coordinates are unused.
+    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,0,0];
+  }
+  // Draw in normalized stick coordinates: the outer radius is 50.
+  // Eight sector edges match movement()'s 22.5-degree boundaries.
+  function stickGuides(side) {
+    const radius=50*(side==='left'?LEFT_DEAD:RIGHT_DEAD);
+    const edges=side==='left'?Array.from({length:8},(_,i)=>{
+      const a=(i+.5)*Math.PI/4;
+      return [50+radius*Math.sin(a),50-radius*Math.cos(a),
+              50+50*Math.sin(a),50-50*Math.cos(a)];
+    }):[];
+    return {radius,edges,fireRadius:side==='right'?50*ON:0};
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -44,7 +55,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,stickGuides,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -85,8 +96,26 @@
     const action=code=>{if(playing)queue(actions,code);};
     function stick(side,legend,centerText) {
       const e=element('div','ff-stick '+side,overlay);
-      if(side==='right') e.style.setProperty('--aim-dead-diameter',(RIGHT_DEAD*100)+'%');
       const knob=element('div','knob',e);knob.textContent=centerText;
+      const ns='http://www.w3.org/2000/svg';
+      const svg=doc.createElementNS(ns,'svg');
+      svg.setAttribute('class','ff-stick-guides');
+      svg.setAttribute('viewBox','0 0 100 100');
+      svg.setAttribute('aria-hidden','true');
+      function shape(tag,attrs,kind) {
+        const node=doc.createElementNS(ns,tag);
+        for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
+        node.setAttribute('class',kind);svg.appendChild(node);
+      }
+      const guide=stickGuides(side);
+      for(const [x1,y1,x2,y2] of guide.edges)shape('line',{x1,y1,x2,y2},'sector');
+      if(guide.fireRadius)shape('circle',{cx:50,cy:50,r:guide.fireRadius},'fire-ring');
+      // Both layers sit above the moving knob. The dark solid outline
+      // ensures the light dashed line stays readable on bright scenery.
+      const ring={cx:50,cy:50,r:guide.radius};
+      shape('circle',ring,'dead-outline');
+      shape('circle',ring,'dead-ring');
+      e.appendChild(svg);
       const label=element('div','legend',e);label.textContent=legend;
       const read=side==='left'?leftRadial:radial;
       let id=null,state=read(0,0,false);
@@ -114,7 +143,7 @@
       e.addEventListener('pointermove',event=>{if(event.pointerId===id){event.preventDefault();update(event);}});
       for(const type of ['pointerup','pointercancel','lostpointercapture'])
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
-      return {e,reset,get state(){return state;},get held(){return id!==null;}};
+      return {e,reset,get state(){return state;}};
     }
     const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
     const boost=element('button','ff-boost',overlay);
@@ -190,7 +219,7 @@
     function end(){reset();started=false;playing=false;visibility();}
     function sample(){
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
-      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null,right.held);
+      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(enabled&&started&&!playing&&event.pointerType==='touch'){
