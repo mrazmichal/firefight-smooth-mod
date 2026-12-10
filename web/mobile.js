@@ -1,8 +1,8 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.15, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, TURN_LEFT=128, TURN_RIGHT=256;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), RIGHT_DEAD=.15, ON=.75, OFF=.60;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -21,28 +21,24 @@
     return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>dead,
       active:r>=ON||(wasActive&&r>=OFF)};
   }
-  function leftRadial(x,y) {return radial(x,y,false,LEFT_DEAD);}
-  function movement(stick) {
-    if(!stick.moving) return 0;
-    // Forward/back sectors span 60 degrees (±30 from vertical).
-    // Pure strafe retains 45 degrees (±22.5 from horizontal).
-    // The four intervening diagonal sectors each span 37.5 degrees.
-    const r=Math.hypot(stick.x,stick.y);
-    const longitudinalLimit=r*Math.sin(Math.PI/8),strafeLimit=r*.5;
-    return (stick.y < -longitudinalLimit?FWD:stick.y > longitudinalLimit?BACK:0) |
-      (stick.x < -strafeLimit?LEFT:stick.x > strafeLimit?RIGHT:0);
+  // Each finger holds one button. Cancel opposing directions, while
+  // permitting simultaneous longitudinal and strafe input.
+  function dpadBits(held) {
+    let bits=0;
+    for(const bit of held) bits|=bit;
+    if((bits&(FWD|BACK))===(FWD|BACK)) bits&=~(FWD|BACK);
+    if((bits&(LEFT|RIGHT))===(LEFT|RIGHT)) bits&=~(LEFT|RIGHT);
+    return bits&(FWD|BACK|LEFT|RIGHT);
   }
-  function turning(stick) {
-    if(!stick.moving) return 0;
-    // 60-degree neutral sector centered on up; the two remaining
-    // 150-degree sectors hold the original relative turn actions.
-    // The exact downward dividing ray belongs to the right sector.
-    const r=Math.hypot(stick.x,stick.y);
-    if(stick.y<0 && Math.abs(stick.x)<=r*.5) return 0;
-    return stick.x<0?TURN_LEFT:TURN_RIGHT;
+  function dpadHit(x,y,buttons) {
+    for(const {bit,rect} of buttons)
+      if(x>=rect.left&&x<rect.right&&y>=rect.top&&y<rect.bottom) return bit;
+    return 0;
   }
-  function sampleSticks(left,right,action=0,boost=false) {
-    return [movement(left)|turning(right)|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
+  function sampleSticks(move,right,action=0,boost=false) {
+    const component=key=>right.moving?Math.round(right[key]*1000):0;
+    // Keep the legacy packet shape; the left travel vector is always zero.
+    return [move|(boost?TURBO:0)|(right.active?FIRE:0)|((move||right.moving)?COMBAT:0),component('x'),component('y'),action,0,0];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -63,7 +59,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,turning,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
+  const api={pictureWidthFor,pictureHeight,radial,dpadBits,dpadHit,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -133,7 +129,7 @@
       if(side==='right') e.style.setProperty('--aim-dead-diameter',(RIGHT_DEAD*100)+'%');
       const knob=element('div','knob',e);knob.textContent=centerText;
       const label=element('div','legend',e);label.textContent=legend;
-      const read=side==='left'?leftRadial:radial;
+      const read=radial;
       let id=null,state=read(0,0,false);
       function paint() {
         const radius=e.clientWidth/2;
@@ -161,7 +157,49 @@
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
       return {e,reset,get state(){return state;},get held(){return id!==null;}};
     }
-    const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
+    function dpad() {
+      const e=element('div','ff-dpad',overlay);
+      e.setAttribute('role','group');e.setAttribute('aria-label','Ship-relative movement');
+      const buttons=[
+        [FWD,'↑','Move forward','up'],
+        [LEFT,'←','Strafe left','left'],
+        [RIGHT,'→','Strafe right','right'],
+        [BACK,'↓','Move backward','down']
+      ].map(([bit,label,title,side])=>{
+        const node=element('button','ff-dpad-'+side,e);
+        node.type='button';node.textContent=label;node.title=title;
+        node.setAttribute('aria-label',title);
+        return {bit,node};
+      });
+      const held=new Map();
+      const hit=event=>dpadHit(event.clientX,event.clientY,
+        buttons.map(({bit,node})=>({bit,rect:node.getBoundingClientRect()})));
+      function paint(){
+        const bits=dpadBits(held.values());
+        for(const {bit,node} of buttons)node.classList.toggle('active',!!(bits&bit));
+      }
+      function release(id){
+        if(!held.delete(id))return;
+        if(e.hasPointerCapture(id)){try{e.releasePointerCapture(id);}catch(_){}}
+        paint();
+      }
+      function reset(){for(const id of [...held.keys()])release(id);paint();}
+      e.addEventListener('pointerdown',event=>{
+        if(!playing||event.button!==0||held.has(event.pointerId))return;
+        const bit=hit(event);if(!bit)return;
+        event.preventDefault();held.set(event.pointerId,bit);
+        try{e.setPointerCapture(event.pointerId);}catch(_){release(event.pointerId);return;}
+        paint();canvas.focus({preventScroll:true});
+      });
+      e.addEventListener('pointermove',event=>{
+        if(!held.has(event.pointerId))return;
+        event.preventDefault();held.set(event.pointerId,hit(event));paint();
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])
+        e.addEventListener(type,event=>release(event.pointerId));
+      return {e,reset,get state(){return dpadBits(held.values());}};
+    }
+    const left=dpad(),right=stick('right','TURN · FIRE','⊕');
     const boost=element('button','ff-boost',overlay);
     boost.type='button';boost.textContent='BOOST';
     boost.title='Hold for turbo';boost.setAttribute('aria-label','Hold for turbo');
