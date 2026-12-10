@@ -199,7 +199,7 @@
         e.addEventListener(type,event=>release(event.pointerId));
       return {e,reset,get state(){return dpadBits(held.values());}};
     }
-    const left=dpad(),right=stick('right','TURN · FIRE','⊕');
+    const left=dpad(),right=stick('right','TURN / FIRE','⊕');
     const boost=element('button','ff-boost',overlay);
     boost.type='button';boost.textContent='BOOST';
     boost.title='Hold for turbo';boost.setAttribute('aria-label','Hold for turbo');
