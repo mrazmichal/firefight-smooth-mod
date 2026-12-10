@@ -32,8 +32,9 @@
     return [movement(left)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
       component(left,'x'),component(left,'y')];
   }
+  function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -53,11 +54,9 @@
     } catch(_) {return Promise.resolve();}
   }
   function create(canvas,selector) {
-    const key='ff-touch-mode',params=new URLSearchParams(root.location.search);
-    let saved=null; try {saved=root.localStorage.getItem(key);}catch(_){}
-    const choice=params.get('touch')||saved;
-    selector.value=choice==='touch'||choice==='desktop'?choice:'auto';
-    selector.addEventListener('change',()=>{try{root.localStorage.setItem(key,selector.value);}catch(_){}});
+    const params=new URLSearchParams(root.location.search);
+    // Always start on Auto unless the URL explicitly requests an override.
+    selector.value=initialMode(params.get('touch'));
     let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
     const menuQueue=[],actions=[];
     const overlay=doc.createElement('div'); overlay.id='ff-touch'; overlay.hidden=true; doc.body.appendChild(overlay);

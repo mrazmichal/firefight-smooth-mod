@@ -17,6 +17,8 @@ for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
 }
 assert.equal(t.autoTouch(5,true,false),true);assert.equal(t.autoTouch(10,false,true),false);
 assert.equal(t.autoTouch(0,true,false),false);
+for(const choice of [null,'','auto','invalid']) assert.equal(t.initialMode(choice),'auto');
+assert.equal(t.initialMode('touch'),'touch');assert.equal(t.initialMode('desktop'),'desktop');
 assert.equal(t.pictureWidthFor(2400,1080),708);
 assert.equal(t.pictureWidthFor(1920,1080),708);
 assert.equal(t.pictureWidthFor(2560,1080),708);
