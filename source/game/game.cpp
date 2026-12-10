@@ -52,13 +52,16 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
+  // The held bit is independent of the right stick's aiming dead zone.
+  // An aim vector also implies combat (including older cached web clients).
+  const bool combat=(bits&64)||input[1]||input[2];
   if(worldMovement) {
-    if(input[4]||input[5]) directions[0]=1+Turn::get_dangle(input[4],input[5]);
+    // Encode only travel headings outside combat. In combat, digital
+    // movement is recorded directly, including when there is no aim heading.
+    if(!combat&&(input[4]||input[5])) directions[0]=1+Turn::get_dangle(input[4],input[5]);
     if(input[1]||input[2]) directions[1]=1+Turn::get_dangle(input[1],input[2]);
   }
-  // With the right stick active, use the original digital ship-relative
-  // actions. Without it, single-player uses the mouse-style travel heading.
-  if(!worldMovement || directions[1]) {
+  if(!worldMovement || combat) {
     if(bits&1) hold(RegData::ctl_MoveForward);
     if(bits&2) hold(RegData::ctl_MoveBack);
     if(bits&4) hold(RegData::ctl_StrafeLeft);

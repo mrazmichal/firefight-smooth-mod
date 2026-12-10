@@ -2,7 +2,7 @@
 (function(root) {
   'use strict';
   const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.12, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -28,9 +28,9 @@
     return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
       (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0,boost=false) {
+  function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
+    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0)|(rightHeld?COMBAT:0),component(right,'x'),component(right,'y'),action,
       component(left,'x'),component(left,'y')];
   }
   // Three non-overlapping touch areas on the original inventory panel.
@@ -44,7 +44,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -113,7 +113,7 @@
       e.addEventListener('pointermove',event=>{if(event.pointerId===id){event.preventDefault();update(event);}});
       for(const type of ['pointerup','pointercancel','lostpointercapture'])
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
-      return {e,reset,get state(){return state;}};
+      return {e,reset,get state(){return state;},get held(){return id!==null;}};
     }
     const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
     const boost=element('button','ff-boost',overlay);
@@ -189,7 +189,7 @@
     function end(){reset();started=false;playing=false;visibility();}
     function sample(){
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
-      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null);
+      return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null,right.held);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(enabled&&started&&!playing&&event.pointerType==='touch'){
