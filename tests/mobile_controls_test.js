@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-let r=t.radial(0,-.25,false);assert.equal(r.moving,false);
+let r=t.radial(0,-.15,false);assert.equal(r.moving,false);
 r=t.radial(0,-.5,false);assert.equal(t.movement(r),t.FWD);assert.equal(r.active,false);
 r=t.radial(0,-.749,false);assert.equal(r.active,false);
 r=t.radial(0,-.75,false);assert.equal(r.active,true);assert.equal(t.movement(r),t.FWD);
@@ -47,8 +47,34 @@ for(const v of [.12,.2,.599,.60]) {
   assert.deepEqual(t.sampleSticks(left,aim),[t.COMBAT,500,0,0,0,0]);
 }
 assert.equal(t.leftRadial(0,-.601).moving,true);
-assert.equal(t.radial(0,-.249,false).moving,false);
-assert.equal(t.radial(0,-.251,false).moving,true);
+assert.equal(t.radial(0,-.149,false).moving,false);
+assert.equal(t.radial(0,-.150,false).moving,false);
+assert.equal(t.radial(0,-.151,false).moving,true);
+assert.deepEqual(t.sampleSticks(idle,t.radial(.149,0,false)),[0,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(idle,t.radial(.151,0,false)),[t.COMBAT,151,0,0,0,0]);
+// Verify all eight angular transitions at three radii, plus the full circle.
+const bounds=[30,67.5,112.5,150,210,247.5,292.5,330];
+const sectors=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT,t.FWD];
+function at(deg,radius){const a=deg*Math.PI/180;return t.leftRadial(radius*Math.sin(a),-radius*Math.cos(a));}
+for(const radius of [.601,.8,1]){
+  for(let i=0;i<bounds.length;i++){
+    assert.equal(t.movement(at(bounds[i]-.001,radius)),sectors[i]);
+    assert.equal(t.movement(at(bounds[i]+.001,radius)),sectors[i+1]);
+  }
+  for(let deg=.125;deg<360;deg+=.25){
+    const i=bounds.findIndex(b=>deg<b);
+    assert.equal(t.movement(at(deg,radius)),sectors[i<0?8:i]);
+  }
+}
+for(let deg=0;deg<360;deg+=5){
+  assert.equal(t.movement(at(deg,.599)),0);
+  const a=deg*Math.PI/180;
+  const inner=t.radial(.149*Math.sin(a),-.149*Math.cos(a),false);
+  const outer=t.radial(.151*Math.sin(a),-.151*Math.cos(a),false);
+  assert.equal(inner.moving,false);
+  assert.equal(outer.moving,true);
+  assert.equal(outer.active,false);
+}
 assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
 // Every left sector remains ship-relative through right-stick press, aim,
 // fire and release, with and without boost. No travel heading may be sent.

@@ -1,7 +1,7 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.15, ON=.75, OFF=.60;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
@@ -24,9 +24,13 @@
   function leftRadial(x,y) {return radial(x,y,false,LEFT_DEAD);}
   function movement(stick) {
     if(!stick.moving) return 0;
-    const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
-    return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
-      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
+    // Forward/back sectors span 60 degrees (±30 from vertical).
+    // Pure strafe retains 45 degrees (±22.5 from horizontal).
+    // The four intervening diagonal sectors each span 37.5 degrees.
+    const r=Math.hypot(stick.x,stick.y);
+    const longitudinalLimit=r*Math.sin(Math.PI/8),strafeLimit=r*.5;
+    return (stick.y < -longitudinalLimit?FWD:stick.y > longitudinalLimit?BACK:0) |
+      (stick.x < -strafeLimit?LEFT:stick.x > strafeLimit?RIGHT:0);
   }
   function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
