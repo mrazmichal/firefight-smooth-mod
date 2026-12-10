@@ -9,8 +9,9 @@ r=t.radial(0,-.65,r.active);assert.equal(r.active,true);
 r=t.radial(0,-.60,r.active);assert.equal(r.active,true);
 r=t.radial(0,-.599,r.active);assert.equal(r.active,false);
 for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.RIGHT],[1,0,t.RIGHT],[1,1,t.BACK|t.RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.LEFT],[-1,0,t.LEFT],[-1,-1,t.FWD|t.LEFT]]) {
-  assert.equal(t.movement(t.radial(x,y,false)),bits);
-  assert.equal(t.movement(t.radial(x*.2,y*.2,false)),bits);
+  assert.equal(t.movement(t.leftRadial(x,y)),bits);
+  assert.equal(t.movement(t.leftRadial(x*.2,y*.2)),0);
+  assert.equal(t.movement(t.leftRadial(x*.61,y*.61)),bits);
 }
 r=t.radial(3,4,false);near(Math.hypot(r.x,r.y),1);assert.equal(r.active,true);
 r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(t.movement(r),0);
@@ -32,14 +33,22 @@ assert.equal(t.pictureWidthFor(660,400),660);
 assert.equal(t.pictureWidthFor(700,400),700);
 for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
-const up=t.radial(0,-.7,false),right=t.radial(1,0,false);
+const up=t.leftRadial(0,-.7),right=t.radial(1,0,false);
 assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE,1000,0,5,0,-700]);
 assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO,1000,0,5,0,-700]);
-const idle=t.radial(0,0,false),outer=t.radial(0,-1,false),aim=t.radial(.5,0,false);
+const idle=t.radial(0,0,false),outer=t.leftRadial(0,-1),aim=t.radial(.5,0,false);
 assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD,0,0,0,0,-1000]);
 assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD,500,0,0,0,-1000]);
 assert.deepEqual(t.sampleSticks(t.radial(0,0,true),t.radial(0,0,true)),[0,0,0,0,0,0]);
+for(const v of [.12,.2,.599,.60]) {
+  const left=t.leftRadial(0,-v);
+  assert.equal(left.moving,false);
+  assert.deepEqual(t.sampleSticks(left,aim),[0,500,0,0,0,0]);
+}
+assert.equal(t.leftRadial(0,-.601).moving,true);
+assert.equal(t.radial(0,-.121,false).moving,true);
+assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,-601]);
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);
 const inv=t.inventoryHitAreas(100,10,120,44);
 assert.deepEqual(inv,[{x:100,y:10,w:40,h:44},{x:140,y:10,w:40,h:44},{x:180,y:10,w:40,h:44}]);

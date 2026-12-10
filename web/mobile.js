@@ -1,7 +1,7 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), DEAD=.12, ON=.75, OFF=.60;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.12, ON=.75, OFF=.60;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
@@ -16,11 +16,12 @@
     const w=pictureWidth*s,h=pictureHeight*s;
     return {x:(width-w)/2,y:(height-h)/2,w,h};
   }
-  function radial(x,y,wasActive) {
+  function radial(x,y,wasActive,dead=RIGHT_DEAD) {
     const r=Math.hypot(x,y), scale=Math.max(1,r);
-    return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>DEAD,
+    return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>dead,
       active:r>=ON||(wasActive&&r>=OFF)};
   }
+  function leftRadial(x,y) {return radial(x,y,false,LEFT_DEAD);}
   function movement(stick) {
     if(!stick.moving) return 0;
     const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
@@ -43,7 +44,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -86,7 +87,8 @@
       const e=element('div','ff-stick '+side,overlay);
       const knob=element('div','knob',e);knob.textContent=centerText;
       const label=element('div','legend',e);label.textContent=legend;
-      let id=null,state=radial(0,0,false);
+      const read=side==='left'?leftRadial:radial;
+      let id=null,state=read(0,0,false);
       function paint() {
         const radius=e.clientWidth/2;
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
@@ -95,10 +97,10 @@
       function update(event) {
         const rect=e.getBoundingClientRect(),r=rect.width/2;
         if(!r)return;
-        state=radial((event.clientX-rect.left-r)/r,(event.clientY-rect.top-r)/r,state.active);paint();
+        state=read((event.clientX-rect.left-r)/r,(event.clientY-rect.top-r)/r,state.active);paint();
       }
       function reset() {
-        const old=id;id=null;state=radial(0,0,false);
+        const old=id;id=null;state=read(0,0,false);
         if(old!==null&&e.hasPointerCapture(old)) {try{e.releasePointerCapture(old);}catch(_){}}
         paint();
       }
