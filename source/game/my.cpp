@@ -1050,13 +1050,13 @@ void Myship::steering_service(void)
   }
   if (KbdStat::steering_mode(id)==3)
   {
-    // Both headings are already in world/screen coordinates. Keep the
-    // original acceleration, turbo, braking, collision and turn rate.
-    const int aim=KbdStat::mouse_y(id);
+    // As with mouse movement, turn the hull gradually towards the
+    // requested movement direction but accelerate in that direction
+    // immediately. Weapon::preffered_angle handles the other stick.
     const int move=KbdStat::mouse_x(id);
-    if (aim>=1&&aim<=Mp::TURNQUALITY) turn_angle(aim-1);
     if (move>=1&&move<=Mp::TURNQUALITY)
     {
+      turn_angle(move-1);
       if (!accelerating&&mode==TURBO&&!auto_run)
         play(Mysound::ship_turboon);
       accelerating=1;

@@ -1174,7 +1174,15 @@ void Weapon::update_sprite_range(void)
 int Weapon::preffered_angle(void)
 {
   int _angle=0;
-  if (KbdStat::steering_mode(id)==1)
+  if (KbdStat::steering_mode(id)==3)
+  {
+    // The right touch stick supplies an absolute world heading. Keep
+    // the last aim when released, independently of the hull direction.
+    const int aim=KbdStat::mouse_y(id);
+    _angle=(KbdStat::mouse_read(id)&&aim>=1&&aim<=Mp::TURNQUALITY)
+      ? aim-1 : last_angle;
+  }
+  else if (KbdStat::steering_mode(id)==1)
   {
     if (KbdStat::mouse_read(id))
     {
