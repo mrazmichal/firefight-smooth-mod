@@ -1,13 +1,17 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.TURN_RIGHT],[1,0,t.TURN_RIGHT],[1,1,t.BACK|t.TURN_RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.TURN_LEFT],[-1,0,t.TURN_LEFT],[-1,-1,t.FWD|t.TURN_LEFT]]) {
-  assert.equal(t.movement(t.leftRadial(x,y)),bits);
-  assert.equal(t.movement(t.leftRadial(x*.2,y*.2)),0);
+const leftDirs=[t.FWD,t.FWD|t.TURN_RIGHT,t.TURN_RIGHT,t.BACK|t.TURN_RIGHT,t.BACK,t.BACK|t.TURN_LEFT,t.TURN_LEFT,t.FWD|t.TURN_LEFT,0];
+const rightDirs=[t.FIRE,t.FIRE|t.RIGHT,t.RIGHT,t.TURBO|t.RIGHT,t.TURBO,t.TURBO|t.LEFT,t.LEFT,t.FIRE|t.LEFT,0];
+const dir=(i,r=1)=>i===8?t.radial(0,0):t.radial(r*Math.sin(i*Math.PI/4),-r*Math.cos(i*Math.PI/4));
+for(let i=0;i<8;i++){
+  assert.equal(dir(i).zone,i);
+  assert.equal(dir(i,.499).zone,-1);
+  assert.equal(dir(i,.501).zone,i);
 }
-assert.equal(t.leftRadial(0,-.60).moving,false);
-assert.equal(t.leftRadial(0,-.601).moving,true);
-near(Math.hypot(t.leftRadial(3,4).x,t.leftRadial(3,4).y),1);
+assert.equal(t.radial(0,-.5).zone,-1);
+assert.equal(t.radial(0,-.500001).zone,0);
+near(Math.hypot(t.radial(3,4).x,t.radial(3,4).y),1);
 for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
   const f=t.fitPicture(w,h);near(f.w/f.h,t.pictureWidthFor(w,h)/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
   assert.ok(f.w<=w+1e-8&&f.h<=h+1e-8);
@@ -26,24 +30,27 @@ assert.equal(t.pictureWidthFor(660,400),660);
 assert.equal(t.pictureWidthFor(700,400),700);
 for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
-const up=t.leftRadial(0,-.7),idle=t.rightPad(0,0);
-assert.deepEqual(t.sampleSticks(up,idle),[t.FWD,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(up,t.rightPad(1,-1),5,true),[t.FWD|t.RIGHT|t.FIRE|t.TURBO,0,0,5,0,0]);
-for(const [x,y,bits] of [[0,0,0],[-1,0,t.LEFT],[1,0,t.RIGHT],[0,-1,t.FIRE],[-1,-1,t.LEFT|t.FIRE],[1,-1,t.RIGHT|t.FIRE],[0,1,0],[-1,1,t.LEFT],[1,1,t.RIGHT],[1/3,-1/3,0],[-.334,-.334,t.LEFT|t.FIRE]]){
-  assert.deepEqual(t.sampleSticks(t.leftRadial(1,0),t.rightPad(x,y)),[t.TURN_RIGHT|bits,0,0,0,0,0]);
+// Exhaustively test all 81 pairs of zones, including neutral and both diagonals.
+for(let l=0;l<9;l++)for(let r=0;r<9;r++){
+  const result=t.sampleSticks(dir(l),dir(r),10);
+  assert.deepEqual(result,[leftDirs[l]|rightDirs[r],0,0,10,0,0]);
+  assert.ok(!(result[0]&t.FIRE)||!(result[0]&t.TURBO));
 }
-const lg=t.stickGuides(),pg=t.padGuides();
-assert.equal(lg.radius,30);assert.equal(lg.edges.length,8);
-near(pg.left,100/3);near(pg.right,200/3);near(pg.fire,100/3);
-const dirs=[t.FWD,t.FWD|t.TURN_RIGHT,t.TURN_RIGHT,t.BACK|t.TURN_RIGHT,t.BACK,t.BACK|t.TURN_LEFT,t.TURN_LEFT,t.FWD|t.TURN_LEFT];
-assert.deepEqual(t.sampleSticks(t.leftRadial(-1,-1),t.rightPad(1,-1),10,true),[t.FWD|t.TURN_LEFT|t.RIGHT|t.FIRE|t.TURBO,0,0,10,0,0]);
+assert.deepEqual(t.sampleSticks(dir(8),dir(8)),[0,0,0,0,0,0]);
+const g=t.stickGuides();
+assert.equal(g.radius,25);assert.equal(g.edges.length,8);assert.equal(g.zones.length,8);
 for(let i=0;i<8;i++){
-  const [x1,y1,x2,y2]=lg.edges[i];
-  near(Math.hypot(x1-50,y1-50),30);near(Math.hypot(x2-50,y2-50),50);
-  const a=[30,67.5,112.5,150,210,247.5,292.5,330][i]*Math.PI/180;
+  const [x1,y1,x2,y2]=g.edges[i],a=(i+.5)*Math.PI/4;
+  near(Math.hypot(x1-50,y1-50),25);near(Math.hypot(x2-50,y2-50),50);
   near(x2,50+50*Math.sin(a));near(y2,50-50*Math.cos(a));
-  for(const [offset,expected] of [[-.001,dirs[i]],[.001,dirs[(i+1)%8]]])
-    assert.equal(t.movement(t.leftRadial(Math.sin(a+offset),-Math.cos(a+offset))),expected);
+  near(g.zones[i].x,50+37.5*Math.sin(i*Math.PI/4));
+  near(g.zones[i].y,50-37.5*Math.cos(i*Math.PI/4));
+  for(const [offset,expected] of [[-.001,i],[.001,(i+1)%8]]){
+    const state=t.radial(Math.sin(a+offset),-Math.cos(a+offset));
+    assert.equal(state.zone,expected);
+    assert.equal(t.stickBits('left',state),leftDirs[expected]);
+    assert.equal(t.stickBits('right',state),rightDirs[expected]);
+  }
 }
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);
 const inv=t.inventoryHitAreas(100,10,120,44);

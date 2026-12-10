@@ -55,7 +55,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // Left stick moves forward/back and turns; right stick strafes and fires.
+  // Left stick moves forward/back and turns; right stick strafes, fires or shifts turbo.
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);
