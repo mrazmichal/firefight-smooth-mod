@@ -2,9 +2,21 @@
 
 ![Fire Fight title screen](docs/screenshots/title.png)
 
-Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](https://github.com/tosiabunio/firefight-port) of the 1996 top-down shooter by Chaos Works.
+## About the mod
+
+Fire Fight – Smooth Mod is a modified version of the modern [Fire Fight port](https://github.com/tosiabunio/firefight-port), based on the original 1996 top-down shooter by Chaos Works.
+
+The main goal is to make the game feel smoother on modern hardware and displays, with a focus on smoother scrolling, rendering, frame pacing and responsiveness, while preserving the original gameplay, visual identity and simulation timing.
+
+## Play in your browser
+
+[Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/)
+
+Smooth scrolling is enabled by default. Choose **Play full screen** to play in full screen.
 
 ## What the mod adds
+
+<img src="docs/slimak.gif" alt="Slimak" title="Slimak" width="105" align="right">
 
 - **High FPS rendering.** Gameplay runs at the display's refresh rate while preserving the original simulation timing.
 - **Smooth movement.** Smoother scrolling, camera and object movement, shadows, weather, particles and mission transitions.
@@ -17,9 +29,8 @@ Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](ht
 
 The mod preserves the original gameplay, mission rules and simulation timing, with automated replay tests to check gameplay consistency.
 
-## Running
+## Running on desktop
 
-- **Web:** [Play Fire Fight – Smooth Mod](https://mrazmichal.github.io/firefight-smooth-mod/) (click to start).
 - **Desktop:** build it (below) and run `firefight`. It finds `data/` and `music/` in the repository. Other options: `--data <dir>`, `--music <dir>`, `--pref <dir>`.
 
 ## Building
@@ -78,15 +89,18 @@ In a browser, use `?host=2&relay=relay.example.com` or `?join=K7M3QX&relay=relay
 
 ## Credits
 
-- The Smooth Mod: Michal Mráz.
-- The original widescreen implementation: Ma77i7yahu ([fire-fight-port-mods](https://github.com/Ma77i7yahu/fire-fight-port-mods)).
-- The port: Maciej Miąsik ([tosiabunio/firefight-port](https://github.com/tosiabunio/firefight-port)).
-- The game: Chaos Works, Electronic Arts and Epic MegaGames (1996). Full credits are in the upstream README.
+- **Michal Mráz** – Smooth Mod development and improvements.
+- **Ma77i7yahu** – original [widescreen implementation](https://github.com/Ma77i7yahu/fire-fight-port-mods), incorporated into Smooth Mod.
+- **Maciej Miąsik** – modern [Fire Fight port](https://github.com/tosiabunio/firefight-port).
+- **Chaos Works** – original Fire Fight game (1996).
 
 ## License
 
-- **The code written for the port and the mod** is under the [0BSD license](LICENSE).
-- **The original Fire Fight** (the 1996 source code, data and soundtrack) is © 1996 Chaos Works, Electronic Arts and Epic MegaGames. It comes with **no license**: it is here to preserve the game, and will be taken down if a rights holder asks.
+Original contributions and modifications made by Michal Mráz for Fire Fight – Smooth Mod are released under the **Zero-Clause BSD (0BSD)** license, consistent with the licenses of the modern port and widescreen mod.
+
+The original Fire Fight (1996) source code, game assets and soundtrack are excluded from this license. The original Fire Fight comes with **no license**: it is here to preserve the game, and will be taken down if a rights holder asks.
+
+See [LICENSE](LICENSE) for details.
 
 The original documentation is preserved below for reference. Its download links, status information and build instructions refer to the upstream project and may differ from this mod.
 
