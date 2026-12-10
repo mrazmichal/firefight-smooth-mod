@@ -1050,9 +1050,8 @@ void Myship::steering_service(void)
   }
   if (KbdStat::steering_mode(id)==3)
   {
-    // As with mouse movement, turn the hull gradually towards the
-    // requested movement direction but accelerate in that direction
-    // immediately. Weapon::preffered_angle handles the other stick.
+    // Turn the hull gradually. Blend forward/back and strafing according
+    // to the remaining angle after turning. The other stick aims the turret.
     const int move=KbdStat::mouse_x(id);
     if (move>=1&&move<=Mp::TURNQUALITY)
     {
@@ -1060,8 +1059,7 @@ void Myship::steering_service(void)
       if (!accelerating&&mode==TURBO&&!auto_run)
         play(Mysound::ship_turboon);
       accelerating=1;
-      Move::faster(move-1);
-      if (mode==TURBO) Move::faster(move-1);
+      Move::touch_thrust(move-1,mode==TURBO);
     }
     else
     {

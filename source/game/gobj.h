@@ -294,6 +294,7 @@ class Move : public Turn
    void auto_brake(void);
    void stop(void){vx=0;vy=0;}
    void strafe(int _angle);
+   void touch_thrust(int target, bool turbo);
    void strafe_left(void) {strafe(get_angle(-Mp::QUARTANGLE));}
    void strafe_right(void) {strafe(get_angle(Mp::QUARTANGLE));}
    void set_max_speed(int _max_speed);
