@@ -2,7 +2,7 @@
 (function(root) {
   'use strict';
   const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.15, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, TURN_LEFT=128, TURN_RIGHT=256;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -32,12 +32,17 @@
     return (stick.y < -longitudinalLimit?FWD:stick.y > longitudinalLimit?BACK:0) |
       (stick.x < -strafeLimit?LEFT:stick.x > strafeLimit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
-    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    // Always use ship-relative digital movement. Keep the legacy combat bit
-    // for cached older WASM clients, but never transmit a left travel heading.
-    const move=movement(left);
-    return [move|(boost?TURBO:0)|(right.active?FIRE:0)|((move||rightHeld)?COMBAT:0),component(right,'x'),component(right,'y'),action,0,0];
+  function turning(stick) {
+    if(!stick.moving) return 0;
+    // 60-degree neutral sector centered on up; the two remaining
+    // 150-degree sectors hold the original relative turn actions.
+    // The exact downward dividing ray belongs to the right sector.
+    const r=Math.hypot(stick.x,stick.y);
+    if(stick.y<0 && Math.abs(stick.x)<=r*.5) return 0;
+    return stick.x<0?TURN_LEFT:TURN_RIGHT;
+  }
+  function sampleSticks(left,right,action=0,boost=false) {
+    return [movement(left)|turning(right)|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -58,7 +63,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,turning,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -231,7 +236,7 @@
     function sample(){
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
       const command=actions.shift()||0;
-      return sampleSticks(left.state,right.state,command,boostId!==null,right.held);
+      return sampleSticks(left.state,right.state,command,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;

@@ -35,28 +35,28 @@ for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
 const idle=t.radial(0,0,false),outer=t.leftRadial(0,-1),aim=t.radial(.5,0,false);
 const up=t.leftRadial(0,-.7),right=t.radial(1,0,false);
-assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.COMBAT,1000,0,5,0,0]);
-assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.COMBAT,1000,0,5,0,0]);
-assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.TURN_RIGHT,0,0,5,0,0]);
+assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.TURN_RIGHT,0,0,5,0,0]);
+assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
 // BOOST is a held action, never latched across samples or other commands.
 for(const held of [false,true,true,false,false,true,false]){
   assert.equal(t.sampleSticks(outer,right,9,held)[0]&t.TURBO,held?t.TURBO:0);
 }
 assert.equal(t.sampleSticks(outer,right)[0]&t.TURBO,0);
-assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.COMBAT,500,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.TURN_RIGHT,0,0,0,0,0]);
 assert.deepEqual(t.sampleSticks(idle,idle),[0,0,0,0,0,0]);
 for(const v of [.12,.2,.599,.60]) {
   const left=t.leftRadial(0,-v);
   assert.equal(left.moving,false);
-  assert.deepEqual(t.sampleSticks(left,aim),[t.COMBAT,500,0,0,0,0]);
+  assert.deepEqual(t.sampleSticks(left,aim),[t.TURN_RIGHT,0,0,0,0,0]);
 }
 assert.equal(t.leftRadial(0,-.601).moving,true);
 assert.equal(t.radial(0,-.149,false).moving,false);
 assert.equal(t.radial(0,-.150,false).moving,false);
 assert.equal(t.radial(0,-.151,false).moving,true);
 assert.deepEqual(t.sampleSticks(idle,t.radial(.149,0,false)),[0,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(idle,t.radial(.151,0,false)),[t.COMBAT,151,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(idle,t.radial(.151,0,false)),[t.TURN_RIGHT,0,0,0,0,0]);
 // Verify all eight angular transitions at three radii, plus the full circle.
 const bounds=[30,67.5,112.5,150,210,247.5,292.5,330];
 const sectors=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT,t.FWD];
@@ -80,23 +80,41 @@ for(let deg=0;deg<360;deg+=5){
   assert.equal(outer.moving,true);
   assert.equal(outer.active,false);
 }
-assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD|t.COMBAT,0,0,0,0,0]);
-// Every left sector remains ship-relative through right-stick press, aim,
-// fire and release, with and without boost. No travel heading may be sent.
+assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,0]);
+// Sweep the entire right stick at several radii and verify fire hysteresis
+// separately from stateless turning. Up is neutral; down splits left/right.
+function rightAt(deg,radius,was=false){
+  const a=deg*Math.PI/180;
+  return t.radial(radius*Math.sin(a),-radius*Math.cos(a),was);
+}
+for(const [radius,was,fire] of [[.149,false,0],[.151,false,0],[.5,false,0],[.75,false,t.FIRE],[.65,true,t.FIRE],[.59,true,0],[1,false,t.FIRE]]){
+  for(let deg=.125;deg<360;deg+=.25){
+    const turn=radius<=.15||deg<30||deg>330?0:deg<180?t.TURN_RIGHT:t.TURN_LEFT;
+    const rs=rightAt(deg,radius,was);
+    // Use the axis-aligned checks above for the exact .75 threshold;
+    // floating-point polar conversion can move it by one ULP.
+    const expectedFire=radius===.75?(rs.active?t.FIRE:0):fire;
+    assert.equal(t.turning(rs),turn);
+    assert.deepEqual(t.sampleSticks(idle,rs),[turn|expectedFire,0,0,0,0,0]);
+  }
+}
+for(const [deg,turn] of [[29.999,0],[30.001,t.TURN_RIGHT],[179.999,t.TURN_RIGHT],[180.001,t.TURN_LEFT],[329.999,t.TURN_LEFT],[330.001,0]])
+  assert.equal(t.turning(rightAt(deg,.5)),turn);
+assert.equal(t.turning(t.radial(0,1,false)),t.TURN_RIGHT);
+assert.equal(t.turning(t.radial(0,-1,false)),0);
+assert.deepEqual(t.sampleSticks(idle,t.radial(0,-1,false)),[t.FIRE,0,0,0,0,0]);
+// Verify immediate direction reversal, without turn hysteresis.
+for(const deg of [179.999,180.001,179.999,180.001])
+  assert.equal(t.turning(rightAt(deg,.5)),deg<180?t.TURN_RIGHT:t.TURN_LEFT);
+// All movement/turn/fire/boost combinations preserve independent actions.
 const expected=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
 for(let i=0;i<8;i++){
   const a=i*Math.PI/4,left=t.leftRadial(Math.sin(a),-Math.cos(a));
-  for(const [rs,held] of [[idle,false],[idle,true],[aim,true],[right,true],[idle,false]])
+  for(const [rs,turn] of [[idle,0],[rightAt(0,1),0],[rightAt(90,.5),t.TURN_RIGHT],[rightAt(270,1),t.TURN_LEFT],[rightAt(135,1),t.TURN_RIGHT],[idle,0]])
     for(const boost of [false,true]){
-      const packet=t.sampleSticks(left,rs,0,boost,held);
-      assert.equal(packet[0]&15,expected[i]);
-      assert.equal(packet[0]&t.COMBAT,t.COMBAT);
-      assert.equal(packet[0]&t.FIRE,rs.active?t.FIRE:0);
-      assert.equal(packet[0]&t.TURBO,boost?t.TURBO:0);
-      assert.deepEqual(packet.slice(1),[rs.moving?Math.round(rs.x*1000):0,rs.moving?Math.round(rs.y*1000):0,0,0,0]);
+      assert.deepEqual(t.sampleSticks(left,rs,9,boost),[expected[i]|turn|(rs.active?t.FIRE:0)|(boost?t.TURBO:0),0,0,9,0,0]);
     }
 }
-assert.deepEqual(t.sampleSticks(idle,idle,0,false,true),[t.COMBAT,0,0,0,0,0]);
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);
 const inv=t.inventoryHitAreas(100,10,120,44);
 assert.deepEqual(inv,[{x:100,y:10,w:40,h:44},{x:140,y:10,w:40,h:44},{x:180,y:10,w:40,h:44}]);
