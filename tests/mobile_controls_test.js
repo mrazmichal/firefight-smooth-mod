@@ -12,9 +12,19 @@ r=t.radial(-.7,.7,false);assert.equal(t.movement(r),t.BACK|t.LEFT|t.TURBO);
 r=t.radial(3,4,false);near(Math.hypot(r.x,r.y),1);assert.equal(r.active,true);
 r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(t.movement(r),0);
 for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
-  const f=t.fitPicture(w,h);near(f.w/f.h,712/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
+  const f=t.fitPicture(w,h);near(f.w/f.h,t.pictureWidthFor(w,h)/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
   assert.ok(f.w<=w+1e-8&&f.h<=h+1e-8);
 }
 assert.equal(t.autoTouch(5,true,false),true);assert.equal(t.autoTouch(10,false,true),false);
 assert.equal(t.autoTouch(0,true,false),false);
+assert.equal(t.pictureWidthFor(2400,1080),888);
+assert.equal(t.pictureWidthFor(1920,1080),712);
+assert.equal(t.pictureWidthFor(2560,1080),948);
+assert.equal(t.pictureWidthFor(1080,2400),888);
+assert.equal(t.pictureWidthFor(480,360),640);
+assert.equal(t.pictureWidthFor(4000,400),1200);
+const up=t.radial(0,-.7,false),right=t.radial(1,0,false);
+assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE,1000,0,5,0,-700]);
+assert.deepEqual(t.sampleSticks(t.radial(0,0,true),t.radial(0,0,true)),[0,0,0,0,0,0]);
+const locked=t.fitPicture(800,400,888); near(locked.w/locked.h,888/400);
 console.log('mobile controls math: OK');

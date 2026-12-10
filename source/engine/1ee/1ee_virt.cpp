@@ -5,7 +5,7 @@ Bitflag Vkey::status(0);
 Array<Vkey::Item> *Vkey::array;
 int Vkey::quantity(0);
 #ifdef FF_BROWSER
-void (*Vkey::browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*)=nullptr;
+void (*Vkey::browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*,int*)=nullptr;
 #endif
 
 //----------------------------------------------------------------------------
@@ -205,8 +205,17 @@ void Vkey::complete (void)
       }
     }
 #ifdef FF_BROWSER
-  if (browser_touch_complete)
-    browser_touch_complete(stv->arr_state,stv->arr_struck,stv->arr_release,&Eem::get_new()->user_flags);
+  if (browser_touch_complete) {
+    int directions[2]={0,0};
+    browser_touch_complete(stv->arr_state,stv->arr_struck,stv->arr_release,
+                           &Eem::get_new()->user_flags,directions);
+    // In steering mode 3, the existing signed mouse fields carry two
+    // independent heading codes. 0 = idle; 1..256 = heading + 1.
+    if ((Eem::get_new()->user_flags & 3)==3) {
+      stm->x=(short)directions[0];
+      stm->y=(short)directions[1];
+    }
+  }
 #endif
 }                                                                                                    
 //---------------------------------------------------------------------------                                                                              

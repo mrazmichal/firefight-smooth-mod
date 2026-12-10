@@ -1,9 +1,16 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureWidth=712, pictureHeight=400, DEAD=.12, ON=.90, OFF=.80;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=1200, DEAD=.12, ON=.90, OFF=.80;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
-  function fitPicture(width,height) {
+  // Video::choose_wide requires a multiple of four picture pixels and
+  // limits the world margin. If started in portrait, prepare for landscape.
+  function pictureWidthFor(width,height) {
+    if(!(width>0&&height>0)) return MIN_WIDTH;
+    const aspect=Math.max(width,height)/Math.min(width,height);
+    return Math.max(MIN_WIDTH,Math.min(MAX_WIDTH,4*Math.round(pictureHeight*aspect/4)));
+  }
+  function fitPicture(width,height,pictureWidth=pictureWidthFor(width,height)) {
     const s=Math.min(width/pictureWidth,height/pictureHeight);
     const w=pictureWidth*s,h=pictureHeight*s;
     return {x:(width-w)/2,y:(height-h)/2,w,h};
@@ -19,8 +26,13 @@
     return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
       (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0) | (stick.active?TURBO:0);
   }
+  function sampleSticks(left,right,action=0) {
+    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
+    return [movement(left)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,
+      component(left,'x'),component(left,'y')];
+  }
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidth,pictureHeight,radial,movement,fitPicture,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,movement,fitPicture,sampleSticks,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -33,7 +45,7 @@
     const el=doc.documentElement, request=el.requestFullscreen||el.webkitRequestFullscreen;
     if(!request) return Promise.resolve();
     try {
-      return Promise.resolve(request.call(el)).then(()=>{
+      return Promise.resolve(el.requestFullscreen ? request.call(el,{navigationUI:'hide'}) : request.call(el)).then(()=>{
         if(root.screen.orientation&&root.screen.orientation.lock)
           return root.screen.orientation.lock('landscape').catch(()=>{});
       }).catch(()=>{});
@@ -45,7 +57,7 @@
     const choice=params.get('touch')||saved;
     selector.value=choice==='touch'||choice==='desktop'?choice:'auto';
     selector.addEventListener('change',()=>{try{root.localStorage.setItem(key,selector.value);}catch(_){}});
-    let enabled=false,started=false,playing=false,geometry=null;
+    let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
     const menuQueue=[],actions=[];
     const overlay=doc.createElement('div'); overlay.id='ff-touch'; overlay.hidden=true; doc.body.appendChild(overlay);
     function element(tag,classes,parent) {
@@ -125,7 +137,7 @@
     }
     function layout(){
       if(!enabled)return;
-      const w=root.innerWidth,h=root.innerHeight,f=fitPicture(w,h);
+      const w=root.innerWidth,h=root.innerHeight,f=fitPicture(w,h,lockedWidth||pictureWidthFor(w,h));
       doc.body.style.setProperty('--ff-w',f.w+'px');doc.body.style.setProperty('--ff-h',f.h+'px');
       rotate.hidden=w>=h;layoutHud();
     }
@@ -142,13 +154,14 @@
         root.matchMedia('(pointer: coarse)').matches,root.matchMedia('(hover: hover)').matches));
       doc.body.classList.toggle('ff-touch',enabled);if(enabled)layout();return enabled;
     }
+    function preparePicture(){
+      lockedWidth=pictureWidthFor(root.innerWidth,root.innerHeight);layout();return lockedWidth;
+    }
     function begin(){started=true;visibility();}
     function end(){reset();started=false;playing=false;visibility();}
     function sample(){
-      if(!enabled||!playing||!started)return [0,0,0,0];
-      const aim=right.state;
-      return [movement(left.state)|(aim.active?FIRE:0),aim.moving?Math.round(aim.x*1000):0,
-        aim.moving?Math.round(aim.y*1000):0,actions.shift()||0];
+      if(!enabled||!playing||!started)return [0,0,0,0,0,0];
+      return sampleSticks(left.state,right.state,actions.shift()||0);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(enabled&&started&&!playing&&event.pointerType==='touch'){
@@ -160,7 +173,7 @@
     root.addEventListener('resize',()=>{reset();layout();});
     doc.addEventListener('fullscreenchange',()=>{reset();layout();});
     overlay.addEventListener('contextmenu',event=>event.preventDefault());
-    return {get enabled(){return enabled;},configure,begin,end,scene,setHud,sample,
+    return {get enabled(){return enabled;},configure,preparePicture,begin,end,scene,setHud,sample,
       menuScan:()=>enabled&&started?(menuQueue.shift()||0):0,fullscreen,reset};
   }
   root.FFTouch=Object.assign(api,{create});

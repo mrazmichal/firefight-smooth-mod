@@ -1048,6 +1048,33 @@ void Myship::steering_service(void)
       SEND_DEBUG_MESSAGE("turbo mode disabled");
     }
   }
+  if (KbdStat::steering_mode(id)==3)
+  {
+    // Both headings are already in world/screen coordinates. Keep the
+    // original acceleration, turbo, braking, collision and turn rate.
+    const int aim=KbdStat::mouse_y(id);
+    const int move=KbdStat::mouse_x(id);
+    if (aim>=1&&aim<=Mp::TURNQUALITY) turn_angle(aim-1);
+    if (move>=1&&move<=Mp::TURNQUALITY)
+    {
+      if (!accelerating&&mode==TURBO&&!auto_run)
+        play(Mysound::ship_turboon);
+      accelerating=1;
+      Move::faster(move-1);
+      if (mode==TURBO) Move::faster(move-1);
+    }
+    else
+    {
+      if (accelerating)
+      {
+        accelerating=0;
+        if (mode==TURBO&&!auto_run) play(Mysound::ship_turbooff);
+      }
+      update_speed();
+      Move::auto_brake();
+    }
+    return;
+  }
   if (!KbdStat::left(id)||!KbdStat::right(id))
   {
     if (KbdStat::left(id))

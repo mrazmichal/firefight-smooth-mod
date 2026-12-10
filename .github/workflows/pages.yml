@@ -34,6 +34,9 @@ jobs:
         if: github.ref_name != 'experimental/rgb-renderer'
         run: node --test tests/web_audio_test.cjs
 
+      - name: Test mobile control math
+        run: node tests/mobile_controls_test.js
+
       - name: Prepare SDK directory
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" "$EMSDK"
 

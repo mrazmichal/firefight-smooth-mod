@@ -255,6 +255,17 @@ void KbdStat::fill_keys(int id)
       pack[id].MOUSE_GOTO=Vkey::is(GotoMouse);
       pack[id].MOUSE_READ=1;
     }
+    else if (pack[id].STEERING_MODE==3)
+    {
+      // Recorded screen-relative move and aim headings, independent of
+      // the ship's current rotation. Validate before using the LUT.
+      int move=0,aim=0;
+      Mouse::get_xy(&move,&aim);
+      pack[id].MOUSE_X=(move>=1&&move<=Mp::TURNQUALITY)?move:0;
+      pack[id].MOUSE_Y=(aim>=1&&aim<=Mp::TURNQUALITY)?aim:0;
+      pack[id].MOUSE_GOTO=pack[id].MOUSE_X!=0;
+      pack[id].MOUSE_READ=1;
+    }
     pack[id].LEFT=Vkey::is(MoveLeft)&&!Vkey::is(StrafeShift);
     pack[id].RIGHT=Vkey::is(MoveRight)&&!Vkey::is(StrafeShift);
     pack[id].STRAFE_LEFT=(Vkey::is(MoveLeft)&&Vkey::is(StrafeShift))||(Vkey::is(StrafeLeft)&&!Vkey::is(StrafeShift));
@@ -282,12 +293,13 @@ void KbdStat::fill_keys(int id)
                     pack[id].STRAFE_LEFT||
                     pack[id].STRAFE_RIGHT||
                     pack[id].FIRE||
-                   (pack[id].STEERING_MODE==1&&pack[id].MOUSE_GOTO));
+                   (pack[id].STEERING_MODE==1&&pack[id].MOUSE_GOTO)||
+                   (pack[id].STEERING_MODE==3&&(pack[id].MOUSE_X||pack[id].MOUSE_Y)));
     pack[id].ABORT_BEAMING=(pack[id].FORWARD||
                             pack[id].BACKWARD||
                             pack[id].STRAFE_LEFT||
                             pack[id].STRAFE_RIGHT||
-                           (pack[id].STEERING_MODE==1&&pack[id].MOUSE_GOTO));
+                           ((pack[id].STEERING_MODE==1||pack[id].STEERING_MODE==3)&&pack[id].MOUSE_GOTO));
   }
 
   pack[id].MENU_ON=Kbd::struck(Kbd::esc);

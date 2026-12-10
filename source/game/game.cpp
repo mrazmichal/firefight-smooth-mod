@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// No changes to the simulation or to the replay/network packet layout.
+// Touch steering has two screen-space headings; the packet layout stays unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
 });
@@ -13,7 +13,7 @@ EM_JS(int, ff_mobile_sample, (int *out), {
   const ui=Module['ffTouch'];
   if (!ui || !ui.enabled) return 0;
   const v=ui.sample();
-  for(let i=0;i<4;++i) HEAP32[(out>>2)+i]=v[i];
+  for(let i=0;i<6;++i) HEAP32[(out>>2)+i]=v[i];
   return 1;
 });
 EM_JS(void, ff_mobile_scene, (int active), {
@@ -29,15 +29,16 @@ static bool mobile_gameplay()
          KbdStat::is_demo()!=KbdStat::PLAY_DEMO;
 }
 static void mobile_complete(unsigned char *state,unsigned char *struck,
-                            unsigned char *released,unsigned char *flags)
+                            unsigned char *released,unsigned char *flags,int *directions)
 {
   const bool active=mobile_gameplay();
   ff_mobile_scene(active);
-  int input[4]={};
+  int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Keyboard-style steering and momentary turbo for the local touch player.
-  // Leave the saved physical-device preferences untouched.
-  *flags &= ~7;
+  // Use the reserved steering mode 3 only in single-player. Older network
+  // peers do not understand it, so multiplayer retains the previous controls.
+  const bool worldMovement=!NoNet::is_network_mode();
+  *flags = (*flags & ~7) | (worldMovement ? 3 : 0);
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -51,13 +52,18 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  if(bits&1) hold(RegData::ctl_MoveForward);
-  if(bits&2) hold(RegData::ctl_MoveBack);
-  if(bits&4) hold(RegData::ctl_StrafeLeft);
-  if(bits&8) hold(RegData::ctl_StrafeRight);
+  if(worldMovement) {
+    if(input[4]||input[5]) directions[0]=1+Turn::get_dangle(input[4],input[5]);
+    if(input[1]||input[2]) directions[1]=1+Turn::get_dangle(input[1],input[2]);
+  } else {
+    if(bits&1) hold(RegData::ctl_MoveForward);
+    if(bits&2) hold(RegData::ctl_MoveBack);
+    if(bits&4) hold(RegData::ctl_StrafeLeft);
+    if(bits&8) hold(RegData::ctl_StrafeRight);
+  }
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(input[1]||input[2]) {
+  if(!worldMovement && (input[1]||input[2])) {
     const int target=Turn::get_dangle(input[1],input[2]);
     const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
     // Keep the original rotation rate; tolerate a small angular error to

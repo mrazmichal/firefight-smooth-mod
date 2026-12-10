@@ -433,7 +433,7 @@ public:
   static int live_is(int code);
 #ifdef FF_BROWSER
   // Local touch adapter, called before the input state is sent/recorded.
-  static void (*browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*);
+  static void (*browser_touch_complete)(unsigned char*,unsigned char*,unsigned char*,unsigned char*,int*);
 #endif
   static int  struck (int code);
   static int  press  (int code);
