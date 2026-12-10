@@ -6,12 +6,16 @@ Smooth Mod adds a widescreen view and a GPU renderer to the [Fire Fight port](ht
 
 ## What the mod adds
 
-- **Wider view.** Missions show more of the world on either side at a logical picture height of 400 pixels. The picture fills the window or screen using integer enlargement followed by a sharp bilinear fit.
-- **GPU scene rendering.** OpenGL 3.3 on desktop and WebGL 2 in the browser draw sprites, text, shadows and the original palette effects. If GL initialization fails, the game falls back to CPU drawing with SDL. During a mission, the browser build can rebuild its graphics resources after WebGL restores a lost context.
-- **Steadier scrolling.** The terrain, world objects and radar use the same camera rounding so they stay aligned as the view moves. By default, missions draw one frame per simulation step, about 30.3 FPS.
-- **Full-screen startup and skippable intro.** The desktop game opens in full screen. Press any key to skip the intro.
+- **High FPS rendering.** Gameplay runs at the display's refresh rate while preserving the original simulation timing.
+- **Smooth movement.** Smoother scrolling, camera and object movement, shadows, weather, particles and mission transitions.
+- **Widescreen support.** Extended field of view that adapts to modern screen aspect ratios.
+- **GPU-accelerated rendering.** Optimized RGB renderer with efficient sprite batching, texture caching and reduced CPU and GPU workload. Indexed rendering and CPU fallback remain available.
+- **Sharp pixel art.** Sharp bilinear scaling keeps the original graphics crisp at different screen resolutions.
+- **Improved browser experience.** AudioWorklet-based audio and more responsive mission loading.
+- **Full-screen startup and skippable intro.** Full-screen desktop startup with the option to skip the introduction.
+- **Performance diagnostics.** Built-in FPS counter and CPU/GPU profiling tools.
 
-The mod keeps the original mission rules and simulation pace. Replay tests check that recorded demos stay in sync, including with the wider view. The browser port, keyboard, mouse and controller support, and LAN and relay multiplayer come from the upstream port.
+The mod preserves the original gameplay, mission rules and simulation timing, with automated replay tests to check gameplay consistency.
 
 ## Running
 
