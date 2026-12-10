@@ -30,8 +30,10 @@
   }
   function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0)|(rightHeld?COMBAT:0),component(right,'x'),component(right,'y'),action,
-      component(left,'x'),component(left,'y')];
+    // Always use ship-relative digital movement. Keep the legacy combat bit
+    // for cached older WASM clients, but never transmit a left travel heading.
+    const move=movement(left);
+    return [move|(boost?TURBO:0)|(right.active?FIRE:0)|((move||rightHeld)?COMBAT:0),component(right,'x'),component(right,'y'),action,0,0];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {

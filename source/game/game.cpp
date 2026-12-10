@@ -5,7 +5,8 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// Touch steering has two screen-space headings; the packet layout stays unchanged.
+// Touch movement is ship-relative; the right stick supplies the aim heading.
+// Keep the packet layout and old recorded mode-3 travel playback unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
 });
@@ -39,10 +40,10 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   ff_mobile_turbo_locked(SysSet::get(SysSet::AUTORUN));
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Use the reserved steering mode 3 only in single-player. Older network
-  // peers do not understand it, so multiplayer retains the previous controls.
-  const bool worldMovement=!NoNet::is_network_mode();
-  *flags = (*flags & ~7) | (worldMovement ? 3 : 0);
+  // Mode 3 preserves absolute right-stick aiming in single-player.
+  // Multiplayer uses the original digital turning for older peers.
+  const bool absoluteAim=!NoNet::is_network_mode();
+  *flags = (*flags & ~7) | (absoluteAim ? 3 : 0);
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -56,24 +57,18 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // The held bit is independent of the right stick's aiming dead zone.
-  // An aim vector also implies combat (including older cached web clients).
-  const bool combat=(bits&64)||input[1]||input[2];
-  if(worldMovement) {
-    // Encode only travel headings outside combat. In combat, digital
-    // movement is recorded directly, including when there is no aim heading.
-    if(!combat&&(input[4]||input[5])) directions[0]=1+Turn::get_dangle(input[4],input[5]);
-    if(input[1]||input[2]) directions[1]=1+Turn::get_dangle(input[1],input[2]);
-  }
-  if(!worldMovement || combat) {
-    if(bits&1) hold(RegData::ctl_MoveForward);
-    if(bits&2) hold(RegData::ctl_MoveBack);
-    if(bits&4) hold(RegData::ctl_StrafeLeft);
-    if(bits&8) hold(RegData::ctl_StrafeRight);
-  }
+  // Left-stick movement never depends on the right stick or the screen heading.
+  // Ignore any legacy travel vector from cached JavaScript.
+  directions[0]=0;
+  if(absoluteAim && (input[1]||input[2]))
+    directions[1]=1+Turn::get_dangle(input[1],input[2]);
+  if(bits&1) hold(RegData::ctl_MoveForward);
+  if(bits&2) hold(RegData::ctl_MoveBack);
+  if(bits&4) hold(RegData::ctl_StrafeLeft);
+  if(bits&8) hold(RegData::ctl_StrafeRight);
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(!worldMovement && (input[1]||input[2])) {
+  if(!absoluteAim && (input[1]||input[2])) {
     const int target=Turn::get_dangle(input[1],input[2]);
     const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
     // Keep the original rotation rate; tolerate a small angular error to
