@@ -1,17 +1,20 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-const leftDirs=[t.FWD,t.FWD|t.TURN_RIGHT,t.TURN_RIGHT,t.BACK|t.TURN_RIGHT,t.BACK,t.BACK|t.TURN_LEFT,t.TURN_LEFT,t.FWD|t.TURN_LEFT,0];
-const rightDirs=[t.FIRE,t.FIRE|t.RIGHT,t.RIGHT,t.TURBO|t.RIGHT,t.TURBO,t.TURBO|t.LEFT,t.LEFT,t.FIRE|t.LEFT,0];
-const dir=(i,r=1)=>i===8?t.radial(0,0):t.radial(r*Math.sin(i*Math.PI/4),-r*Math.cos(i*Math.PI/4));
-for(let i=0;i<8;i++){
-  assert.equal(dir(i).zone,i);
-  assert.equal(dir(i,.499).zone,-1);
-  assert.equal(dir(i,.501).zone,i);
+let r=t.radial(0,-.25,false);assert.equal(r.moving,false);
+r=t.radial(0,-.5,false);assert.equal(t.movement(r),t.FWD);assert.equal(r.active,false);
+r=t.radial(0,-.749,false);assert.equal(r.active,false);
+r=t.radial(0,-.75,false);assert.equal(r.active,true);assert.equal(t.movement(r),t.FWD);
+r=t.radial(0,-.65,r.active);assert.equal(r.active,true);
+r=t.radial(0,-.60,r.active);assert.equal(r.active,true);
+r=t.radial(0,-.599,r.active);assert.equal(r.active,false);
+for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.RIGHT],[1,0,t.RIGHT],[1,1,t.BACK|t.RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.LEFT],[-1,0,t.LEFT],[-1,-1,t.FWD|t.LEFT]]) {
+  assert.equal(t.movement(t.leftRadial(x,y)),bits);
+  assert.equal(t.movement(t.leftRadial(x*.2,y*.2)),0);
+  assert.equal(t.movement(t.leftRadial(x*.61,y*.61)),bits);
 }
-assert.equal(t.radial(0,-.5).zone,-1);
-assert.equal(t.radial(0,-.500001).zone,0);
-near(Math.hypot(t.radial(3,4).x,t.radial(3,4).y),1);
+r=t.radial(3,4,false);near(Math.hypot(r.x,r.y),1);assert.equal(r.active,true);
+r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(t.movement(r),0);
 for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
   const f=t.fitPicture(w,h);near(f.w/f.h,t.pictureWidthFor(w,h)/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
   assert.ok(f.w<=w+1e-8&&f.h<=h+1e-8);
@@ -30,28 +33,33 @@ assert.equal(t.pictureWidthFor(660,400),660);
 assert.equal(t.pictureWidthFor(700,400),700);
 for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
-// Exhaustively test all 81 pairs of zones, including neutral and both diagonals.
-for(let l=0;l<9;l++)for(let r=0;r<9;r++){
-  const result=t.sampleSticks(dir(l),dir(r),10);
-  assert.deepEqual(result,[leftDirs[l]|rightDirs[r],0,0,10,0,0]);
-  assert.ok(!(result[0]&t.FIRE)||!(result[0]&t.TURBO));
+const up=t.leftRadial(0,-.7),right=t.radial(1,0,false);
+assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE|t.COMBAT,1000,0,5,0,-700]);
+assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO|t.COMBAT,1000,0,5,0,-700]);
+const idle=t.radial(0,0,false),outer=t.leftRadial(0,-1),aim=t.radial(.5,0,false);
+assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD,0,0,0,0,-1000]);
+assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD|t.COMBAT,500,0,0,0,-1000]);
+assert.deepEqual(t.sampleSticks(t.radial(0,0,true),t.radial(0,0,true)),[0,0,0,0,0,0]);
+for(const v of [.12,.2,.599,.60]) {
+  const left=t.leftRadial(0,-v);
+  assert.equal(left.moving,false);
+  assert.deepEqual(t.sampleSticks(left,aim),[t.COMBAT,500,0,0,0,0]);
 }
-assert.deepEqual(t.sampleSticks(dir(8),dir(8)),[0,0,0,0,0,0]);
-const g=t.stickGuides();
-assert.equal(g.radius,25);assert.equal(g.edges.length,8);assert.equal(g.zones.length,8);
-for(let i=0;i<8;i++){
-  const [x1,y1,x2,y2]=g.edges[i],a=(i+.5)*Math.PI/4;
-  near(Math.hypot(x1-50,y1-50),25);near(Math.hypot(x2-50,y2-50),50);
-  near(x2,50+50*Math.sin(a));near(y2,50-50*Math.cos(a));
-  near(g.zones[i].x,50+37.5*Math.sin(i*Math.PI/4));
-  near(g.zones[i].y,50-37.5*Math.cos(i*Math.PI/4));
-  for(const [offset,expected] of [[-.001,i],[.001,(i+1)%8]]){
-    const state=t.radial(Math.sin(a+offset),-Math.cos(a+offset));
-    assert.equal(state.zone,expected);
-    assert.equal(t.stickBits('left',state),leftDirs[expected]);
-    assert.equal(t.stickBits('right',state),rightDirs[expected]);
-  }
+assert.equal(t.leftRadial(0,-.601).moving,true);
+assert.equal(t.radial(0,-.249,false).moving,false);
+assert.equal(t.radial(0,-.251,false).moving,true);
+assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,-601]);
+// A held right stick selects digital combat movement even at its center.
+// Moving back into the dead zone stops turning/firing, not combat mode.
+const strafe=t.leftRadial(1,0);
+for(const v of [0,.05,.12,.249,.25]) {
+  const centered=t.radial(v,0,true);
+  assert.deepEqual(t.sampleSticks(strafe,centered,0,false,true),[t.RIGHT|t.COMBAT,0,0,0,1000,0]);
 }
+assert.deepEqual(t.sampleSticks(strafe,idle,0,true,true),[t.RIGHT|t.TURBO|t.COMBAT,0,0,0,1000,0]);
+assert.deepEqual(t.sampleSticks(idle,idle,0,false,true),[t.COMBAT,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(strafe,idle,0,false,false),[t.RIGHT,0,0,0,1000,0]);
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);
 const inv=t.inventoryHitAreas(100,10,120,44);
 assert.deepEqual(inv,[{x:100,y:10,w:40,h:44},{x:140,y:10,w:40,h:44},{x:180,y:10,w:40,h:44}]);

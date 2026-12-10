@@ -5,7 +5,8 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #screen { z-index:3; }
 #ff-touch-mode { padding:8px; background:#201808; color:#eee; font:inherit; }
 #ff-touch { position:fixed; inset:0; z-index:2; pointer-events:none; user-select:none; -webkit-user-select:none; touch-action:none;
-  --stick:clamp(91.2px,min(44.004vh,43.2vw),192px); --stick:clamp(91.2px,min(44.004dvh,43.2vw),192px);
+  --stick:clamp(76px,min(36.67vh,36vw),160px); --stick:clamp(76px,min(36.67dvh,36vw),160px);
+  --right-stick:calc(var(--stick) * 1.5);
   --left:max(24px,calc(env(safe-area-inset-left,0px) + 10px)); --right:max(24px,calc(env(safe-area-inset-right,0px) + 10px));
   --bottom:max(clamp(12px,10vh,36px),calc(env(safe-area-inset-bottom,0px) + 8px)); }
 #ff-touch button,.ff-stick { pointer-events:auto; touch-action:none; }
@@ -13,9 +14,11 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch button:active { background:#8a743cbb; }
 .ff-stick { position:absolute; width:var(--stick); height:var(--stick); bottom:var(--bottom); border-radius:50%; box-sizing:border-box; background:#121b1855; border:2px solid var(--accent); }
 .ff-stick.left { left:calc(var(--left) * 1.5); --accent:#d6b568; }
-.ff-stick.right { right:calc(var(--right) * 1.5); --accent:#c6a19b; }
+.ff-stick.right { right:calc(var(--right) * 1.5); width:var(--right-stick); height:var(--right-stick); --accent:#c6a19b; }
+.ff-stick::before { content:''; position:absolute; inset:5%; border-radius:50%; border:1px solid #b4c0b9a8; background:#171d1930; pointer-events:none; }
+.ff-stick.active.right { --accent:#ff6d61; background:#d65d5455; box-shadow:inset 0 0 0 8px #d65d5444; }
 .ff-stick .knob { position:absolute; left:50%; top:50%; width:35%; height:35%; border:1px solid #d5dfd9; border-radius:50%; background:#899d92b0; transform:translate(-50%,-50%); pointer-events:none; display:grid; place-items:center; color:#fff; font-size:18px; }
-.ff-stick.active .knob { background:#899d92b0; color:#fff; }
+.ff-stick.active .knob { background:var(--accent); color:#171717; }
 .ff-stick .legend { position:absolute; left:0; right:0; top:-19px; text-align:center; font-size:10px; font-weight:bold; color:var(--accent); pointer-events:none; white-space:nowrap; text-shadow:0 1px 3px #000; }
 .ff-system { position:absolute; top:max(10px,env(safe-area-inset-top,0px)); display:grid; gap:8px; }
 .ff-system.left { left:max(8px,env(safe-area-inset-left,0px)); }
@@ -27,22 +30,14 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
 .ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }
 
-/* Fixed guide layer above the knob, aligned to the outer stick border.
-   Geometry comes directly from the input thresholds in mobile.js. */
-.ff-stick .ff-stick-guides { position:absolute; left:-2px; top:-2px; width:calc(100% + 4px); height:calc(100% + 4px); z-index:2; pointer-events:none; overflow:visible; fill:none; }
-.ff-stick .ff-stick-guides * { vector-effect:non-scaling-stroke; }
-.ff-stick .ff-stick-guides .sector { stroke:#f5db93; stroke-width:1.5px; opacity:.9; }
-.ff-stick .ff-stick-guides .dead-outline { stroke:#171b17; stroke-width:3.5px; stroke-dasharray:4px 3px; }
-.ff-stick .ff-stick-guides .dead-ring { stroke:#fff4ce; stroke-width:2px; stroke-dasharray:4px 3px; }
-.ff-stick .ff-stick-guides .zone { fill:#c8d8bc0b; }
-.ff-stick .ff-stick-guides .zone.fire { fill:#d66e6033; }
-.ff-stick .ff-stick-guides .zone.turbo { fill:#d9b35933; }
-.ff-stick .ff-stick-guides .zone.selected { fill:#d6e5c95c; }
-.ff-stick .ff-stick-guides .zone.fire.selected { fill:#d66e6088; }
-.ff-stick .ff-stick-guides .zone.turbo.selected { fill:#d9b35988; }
-.ff-stick .ff-stick-guides .zone-symbol { fill:#f3e5b6; stroke:#171b17; stroke-width:.8px; paint-order:stroke fill; font-family:Arial,'DejaVu Sans',sans-serif; font-weight:bold; }
-.ff-stick .ff-stick-guides .zone-symbol.fire { fill:#ffad9a; }
-.ff-stick .ff-stick-guides .zone-symbol.turbo { fill:#efd078; }
-.ff-stick .ff-stick-guides .zone-symbol.selected { fill:#fff; }
+/* Fire starts at 75% of the right stick radius. Boost is a separate hold button. */
+.ff-stick.left::before { inset:20%; } /* 60% movement dead zone */
+.ff-stick.right::before { inset:12.5%; }
+/* Aiming dead zone: keep its ring visible even over the centered knob.
+   The percentage is supplied by the same JS constant as the input threshold. */
+.ff-stick.right::after { content:''; position:absolute; top:50%; left:50%; width:var(--aim-dead-diameter,25%); aspect-ratio:1; box-sizing:border-box; transform:translate(-50%,-50%); border:2px dashed #f3e5b6; border-radius:50%; z-index:1; pointer-events:none; }
+#ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--right-stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
+#ff-touch .ff-boost.active { background:#9f7738; color:#fff; }
+
 #ff-touch .ff-turbo-lock { font-size:10px; font-weight:bold; }
 #ff-touch .ff-turbo-lock[aria-pressed="true"] { background:#9f7738; color:#fff; }

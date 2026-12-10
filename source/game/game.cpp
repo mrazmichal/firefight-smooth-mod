@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// All touch input uses the original digital actions; packet layout stays unchanged.
+// Touch steering has two screen-space headings; the packet layout stays unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
 });
@@ -39,9 +39,10 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   ff_mobile_turbo_locked(SysSet::get(SysSet::AUTORUN));
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Both sticks now map to original keyboard actions, including rotation.
-  // Mode zero also keeps new mobile demos/network packets compatible.
-  *flags &= ~3;
+  // Use the reserved steering mode 3 only in single-player. Older network
+  // peers do not understand it, so multiplayer retains the previous controls.
+  const bool worldMovement=!NoNet::is_network_mode();
+  *flags = (*flags & ~7) | (worldMovement ? 3 : 0);
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -55,16 +56,31 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   const int bits=input[0];
-  // Left stick moves forward/back and turns; right stick strafes, fires or shifts turbo.
-  if(bits&1) hold(RegData::ctl_MoveForward);
-  if(bits&2) hold(RegData::ctl_MoveBack);
-  if(bits&4) hold(RegData::ctl_StrafeLeft);
-  if(bits&8) hold(RegData::ctl_StrafeRight);
-  (void)directions;
+  // The held bit is independent of the right stick's aiming dead zone.
+  // An aim vector also implies combat (including older cached web clients).
+  const bool combat=(bits&64)||input[1]||input[2];
+  if(worldMovement) {
+    // Encode only travel headings outside combat. In combat, digital
+    // movement is recorded directly, including when there is no aim heading.
+    if(!combat&&(input[4]||input[5])) directions[0]=1+Turn::get_dangle(input[4],input[5]);
+    if(input[1]||input[2]) directions[1]=1+Turn::get_dangle(input[1],input[2]);
+  }
+  if(!worldMovement || combat) {
+    if(bits&1) hold(RegData::ctl_MoveForward);
+    if(bits&2) hold(RegData::ctl_MoveBack);
+    if(bits&4) hold(RegData::ctl_StrafeLeft);
+    if(bits&8) hold(RegData::ctl_StrafeRight);
+  }
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(bits&64) hold(RegData::ctl_MoveLeft);
-  if(bits&128) hold(RegData::ctl_MoveRight);
+  if(!worldMovement && (input[1]||input[2])) {
+    const int target=Turn::get_dangle(input[1],input[2]);
+    const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
+    // Keep the original rotation rate; tolerate a small angular error to
+    // prevent toggling left/right around the target with discrete turning.
+    if(delta>4) hold(RegData::ctl_MoveRight);
+    else if(delta<-4) hold(RegData::ctl_MoveLeft);
+  }
   switch(input[3]) {
     case 1: pulse(RegData::ctl_Weapon1); break;
     case 2: pulse(RegData::ctl_Weapon2); break;

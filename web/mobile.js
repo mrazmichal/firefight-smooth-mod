@@ -1,8 +1,8 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), STICK_DEAD=.50;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, TURN_LEFT=64, TURN_RIGHT=128;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, COMBAT=64;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -16,32 +16,22 @@
     const w=pictureWidth*s,h=pictureHeight*s;
     return {x:(width-w)/2,y:(height-h)/2,w,h};
   }
-  // Clockwise from up. The eight sectors share geometry; only the actions differ.
-  const LEFT_BITS=[FWD,FWD|TURN_RIGHT,TURN_RIGHT,BACK|TURN_RIGHT,BACK,BACK|TURN_LEFT,TURN_LEFT,FWD|TURN_LEFT];
-  const RIGHT_BITS=[FIRE,FIRE|RIGHT,RIGHT,TURBO|RIGHT,TURBO,TURBO|LEFT,LEFT,FIRE|LEFT];
-  const LEFT_SYMBOLS=['↑','↑ ↷','↷','↓ ↷','↓','↓ ↶','↶','↑ ↶'];
-  const RIGHT_SYMBOLS=['⊕','⊕ →','→','ϟ →','ϟ','← ϟ','←','← ⊕'];
-  function radial(x,y) {
-    const r=Math.hypot(x,y),scale=Math.max(1,r);
-    const zone=r<=STICK_DEAD?-1:(Math.round(Math.atan2(x,-y)/(Math.PI/4))+8)%8;
-    return {x:x/scale,y:y/scale,zone};
+  function radial(x,y,wasActive,dead=RIGHT_DEAD) {
+    const r=Math.hypot(x,y), scale=Math.max(1,r);
+    return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>dead,
+      active:r>=ON||(wasActive&&r>=OFF)};
   }
-  function stickBits(side,stick) {
-    return stick.zone<0?0:(side==='left'?LEFT_BITS:RIGHT_BITS)[stick.zone];
+  function leftRadial(x,y) {return radial(x,y,false,LEFT_DEAD);}
+  function movement(stick) {
+    if(!stick.moving) return 0;
+    const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
+    return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
+      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
   }
-  function sampleSticks(left,right,action=0) {
-    return [stickBits('left',left)|stickBits('right',right),0,0,action,0,0];
-  }
-  function stickGuides() {
-    const radius=50*STICK_DEAD;
-    const point=(r,a)=>[50+r*Math.sin(a),50-r*Math.cos(a)];
-    const zones=Array.from({length:8},(_,i)=>{
-      const a=i*Math.PI/4,start=a-Math.PI/8,end=a+Math.PI/8;
-      const p=point(radius,start),q=point(50,start),r=point(50,end),s=point(radius,end);
-      const [x,y]=point((50+radius)/2,a);
-      return {x,y,edge:[...s,...r],path:'M'+p.join(' ')+' L'+q.join(' ')+' A50 50 0 0 1 '+r.join(' ')+' L'+s.join(' ')+' A'+radius+' '+radius+' 0 0 0 '+p.join(' ')+' Z'};
-    });
-    return {radius,zones,edges:zones.map(z=>z.edge)};
+  function sampleSticks(left,right,action=0,boost=false,rightHeld=right.moving) {
+    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
+    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0)|(rightHeld?COMBAT:0),component(right,'x'),component(right,'y'),action,
+      component(left,'x'),component(left,'y')];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -62,7 +52,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,stickBits,fitPicture,sampleSticks,stickGuides,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
+  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,COMBAT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -129,49 +119,23 @@
     const action=code=>{if(playing)queue(actions,code);};
     function stick(side,legend,centerText) {
       const e=element('div','ff-stick '+side,overlay);
+      if(side==='right') e.style.setProperty('--aim-dead-diameter',(RIGHT_DEAD*100)+'%');
       const knob=element('div','knob',e);knob.textContent=centerText;
-      const ns='http://www.w3.org/2000/svg';
-      const svg=doc.createElementNS(ns,'svg');
-      svg.setAttribute('class','ff-stick-guides');
-      svg.setAttribute('viewBox','0 0 100 100');
-      svg.setAttribute('aria-hidden','true');
-      function shape(tag,attrs,kind) {
-        const node=doc.createElementNS(ns,tag);
-        for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
-        node.setAttribute('class',kind);svg.appendChild(node);return node;
-      }
-      const guide=stickGuides(),symbols=side==='left'?LEFT_SYMBOLS:RIGHT_SYMBOLS;
-      const sectorNodes=guide.zones.map((z,i)=>{
-        const bits=stickBits(side,{zone:i});
-        const kind=bits&FIRE?'fire':bits&TURBO?'turbo':'normal';
-        return shape('path',{d:z.path},'zone '+kind);
-      });
-      for(const [x1,y1,x2,y2] of guide.edges)shape('line',{x1,y1,x2,y2},'sector');
-      const ring={cx:50,cy:50,r:guide.radius};
-      shape('circle',ring,'dead-outline');shape('circle',ring,'dead-ring');
-      const symbolNodes=guide.zones.map((z,i)=>{
-        const bits=stickBits(side,{zone:i});
-        const kind=bits&FIRE?'fire':bits&TURBO?'turbo':'normal';
-        const node=shape('text',{x:z.x,y:z.y,'text-anchor':'middle','dominant-baseline':'central','font-size':symbols[i].length===1?13:9},'zone-symbol '+kind);
-        node.textContent=symbols[i];return node;
-      });
-      e.appendChild(svg);
       const label=element('div','legend',e);label.textContent=legend;
-      let id=null,state=radial(0,0);
+      const read=side==='left'?leftRadial:radial;
+      let id=null,state=read(0,0,false);
       function paint() {
-        const rx=e.offsetWidth/2,ry=e.offsetHeight/2;
-        knob.style.transform='translate(-50%,-50%) translate('+(state.x*rx)+'px,'+(state.y*ry)+'px)';
-        sectorNodes.forEach((node,i)=>node.classList.toggle('selected',i===state.zone));
-        symbolNodes.forEach((node,i)=>node.classList.toggle('selected',i===state.zone));
-        e.classList.toggle('active',state.zone>=0);
+        const radius=e.clientWidth/2;
+        knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
+        e.classList.toggle('active',side==='right'&&state.active);
       }
       function update(event) {
-        const rect=e.getBoundingClientRect(),rx=rect.width/2,ry=rect.height/2;
-        if(!rx||!ry)return;
-        state=radial((event.clientX-rect.left-rx)/rx,(event.clientY-rect.top-ry)/ry);paint();
+        const rect=e.getBoundingClientRect(),r=rect.width/2;
+        if(!r)return;
+        state=read((event.clientX-rect.left-r)/r,(event.clientY-rect.top-r)/r,state.active);paint();
       }
       function reset() {
-        const old=id;id=null;state=radial(0,0);
+        const old=id;id=null;state=read(0,0,false);
         if(old!==null&&e.hasPointerCapture(old)) {try{e.releasePointerCapture(old);}catch(_){}}
         paint();
       }
@@ -184,9 +148,25 @@
       e.addEventListener('pointermove',event=>{if(event.pointerId===id){event.preventDefault();update(event);}});
       for(const type of ['pointerup','pointercancel','lostpointercapture'])
         e.addEventListener(type,event=>{if(event.pointerId===id)reset();});
-      return {e,reset,label,get state(){return state;}};
+      return {e,reset,get state(){return state;},get held(){return id!==null;}};
     }
-    const left=stick('left','MOVE · TURN','✥'),right=stick('right','STRAFE · FIRE · BOOST','⊕');
+    const left=stick('left','MOVE','✥'),right=stick('right','TURN · FIRE','⊕');
+    const boost=element('button','ff-boost',overlay);
+    boost.type='button';boost.textContent='BOOST';
+    boost.title='Hold for turbo';boost.setAttribute('aria-label','Hold for turbo');
+    let boostId=null;
+    function resetBoost(){
+      const old=boostId;boostId=null;boost.classList.remove('active');
+      if(old!==null&&boost.hasPointerCapture(old)){try{boost.releasePointerCapture(old);}catch(_){}}
+    }
+    boost.addEventListener('pointerdown',event=>{
+      if(!playing||boostId!==null||event.button!==0)return;
+      event.preventDefault();boostId=event.pointerId;
+      try{boost.setPointerCapture(boostId);}catch(_){resetBoost();return;}
+      boost.classList.add('active');canvas.focus({preventScroll:true});
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])
+      boost.addEventListener(type,event=>{if(event.pointerId===boostId)resetBoost();});
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     button(sl,'☰','Game menu / back',()=>menu(1));
     button(sl,'◎','Mission objective',()=>menu(60));
@@ -197,7 +177,7 @@
     button(nl,'←','Menu left',()=>menu(203));button(nl,'↓','Menu down',()=>menu(208));button(nl,'→','Menu right',()=>menu(205));
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
     const lock=button(nr,'TURBO: OFF','Toggle turbo lock on return to mission',()=>{pendingTurboLock=!pendingTurboLock;paintLock();},'ff-turbo-lock');
-    function paintLock(){const on=turboLocked!==pendingTurboLock;lock.textContent='TURBO: '+(on?'ON':'OFF');lock.setAttribute('aria-pressed',String(on));const legend=turboLocked?'STRAFE · FIRE · NORMAL':'STRAFE · FIRE · BOOST';if(right.label.textContent!==legend)right.label.textContent=legend;}
+    function paintLock(){const on=turboLocked!==pendingTurboLock;lock.textContent='TURBO: '+(on?'ON':'OFF');lock.setAttribute('aria-pressed',String(on));boost.textContent=turboLocked?'NORMAL':'BOOST';}
     function setTurboLocked(value){if(turboLocked===!!value)return;turboLocked=!!value;paintLock();}
     const weapons=Array.from({length:6},(_,i)=>button(overlay,'','Select weapon '+(i+1),()=>action(i+1),'ff-hud-hit'));
     const inventory=button(overlay,'','Use inventory item',()=>action(9),'ff-hud-hit');
@@ -205,7 +185,7 @@
     const next=button(overlay,'','Next inventory item',()=>action(8),'ff-hud-hit');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
-    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;clearMenuTouch();}
+    function reset(){left.reset();right.reset();resetBoost();menuQueue.length=0;actions.length=0;clearMenuTouch();}
     function layoutHud(){
       if(!geometry||!playing||!started)return;
       const rect=canvas.getBoundingClientRect(),g=geometry,sx=rect.width/g.w,sy=rect.height/g.h;
@@ -228,7 +208,7 @@
       rotate.hidden=w>=h;layoutHud();
     }
     function visibility(){
-      overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=!playing;
+      overlay.hidden=!enabled||!started;left.e.hidden=right.e.hidden=boost.hidden=!playing;
       nl.hidden=nr.hidden=playing;
       lock.hidden=playing||!geometry;
       for(const e of hud)e.hidden=!playing||!geometry;
@@ -250,7 +230,7 @@
       if(!enabled||!playing||!started)return [0,0,0,0,0,0];
       const command=pendingTurboLock?10:actions.shift()||0;
       pendingTurboLock=false;
-      return sampleSticks(left.state,right.state,command);
+      return sampleSticks(left.state,right.state,command,boostId!==null,right.held);
     }
     canvas.addEventListener('pointerdown',event=>{
       if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
