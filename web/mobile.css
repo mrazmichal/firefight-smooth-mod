@@ -33,5 +33,8 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 /* Fire starts at 75% of the right stick radius. Boost is a separate hold button. */
 .ff-stick.left::before { inset:20%; } /* 60% movement dead zone */
 .ff-stick.right::before { inset:12.5%; }
+/* Aiming dead zone: keep its ring visible even over the centered knob.
+   The percentage is supplied by the same JS constant as the input threshold. */
+.ff-stick.right::after { content:''; position:absolute; top:50%; left:50%; width:var(--aim-dead-diameter,25%); aspect-ratio:1; box-sizing:border-box; transform:translate(-50%,-50%); border:2px dashed #f3e5b6; border-radius:50%; z-index:1; pointer-events:none; }
 #ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--right-stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
 #ff-touch .ff-boost.active { background:#9f7738; color:#fff; }

@@ -85,6 +85,7 @@
     const action=code=>{if(playing)queue(actions,code);};
     function stick(side,legend,centerText) {
       const e=element('div','ff-stick '+side,overlay);
+      if(side==='right') e.style.setProperty('--aim-dead-diameter',(RIGHT_DEAD*100)+'%');
       const knob=element('div','knob',e);knob.textContent=centerText;
       const label=element('div','legend',e);label.textContent=legend;
       const read=side==='left'?leftRadial:radial;
