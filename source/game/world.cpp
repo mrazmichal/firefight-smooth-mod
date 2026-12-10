@@ -1,5 +1,6 @@
 #include "headers.h"
 #include "1sp_gl.h"
+#include "touch_menu.h"
 
 //KLASA WORLD
 World::World(char* _name,int _sub_level,int _dx,int _dy)
@@ -544,6 +545,9 @@ void Statistics::put_netback(void)
 
 void Statistics::Net(void)
 {
+#ifdef FF_BROWSER
+  TouchNetworkScope touch_scope;
+#endif
   DBG_CHECK(!Mp::BUILDSPRITESMODE);
   DBG_CHECK(NoNet::is_network_mode());
   memset(posit,0,sizeof(posit));
@@ -593,6 +597,9 @@ void Statistics::Net(void)
         if (KbdStat::chat_request(-1)&&NoNet::is_network_mode())
         {
           DBG_CHECK(NoNet::is_network_mode());
+#ifdef FF_BROWSER
+          touch_network_list(0,0,0,0,-1,0,false);
+#endif
           Chat::talk(0,KbdStat::chat_request(-1));
         }
         else if (KbdStat::menu_on()&&!Menu::in_use())
@@ -747,6 +754,11 @@ void Statistics::drawNet(Screen& screen,Tool& tool)
 
 
     int dd=Print::get_dy(Print::TSPRITE,"*LEVEL")+5;
+#ifdef FF_BROWSER
+    touch_network_list(Layout::netpanel[2].x+Layout::netpanel[2].mrw,
+      Layout::netpanel[2].mr1+3,Layout::netpanel[2].w-2*Layout::netpanel[2].mrw,
+      dd,levels_numb,our_num,selected[NoNet::get_this_id()]!=0);
+#endif
     int cnsty=4;
     int j;
     for(j=0;j<levels_numb;j++)
@@ -887,6 +899,9 @@ const int __MINUSONE__=10000000;
 
 int Statistics::Single(void)
 {
+#ifdef FF_BROWSER
+  TouchMissionScope touch_scope;
+#endif
   DBG_CHECK(!NoNet::is_network_mode());
   Display::clear_vga(9);
   ptr=(void*)Heap::alloc(Screen::mem_required(Mp::SX,Mp::SY,Spr::hires),"statistics screen");
@@ -1001,7 +1016,31 @@ int Statistics::Single(void)
         if (!Menu::in_use()&&!first_time)
         {
           runSingle();
-
+          bool touch_accept=false;
+#ifdef FF_BROWSER
+          TouchMenuEvent hit;
+          if(touch_menu_read(hit)){
+            if(hit.kind==2){
+              int steps=(abs(hit.dy)+onesize/2)/onesize;
+              if(steps<1)steps=1;
+              const int delta=hit.dy<0?steps:-steps;
+              posit[myposit]=(posit[myposit]+delta%MAX_SINGLELEVEL+MAX_SINGLELEVEL)%MAX_SINGLELEVEL;
+              Sound::st_play(&Mysound::options_updown);demo_time=0;
+            }else if(hit.kind==1){
+              const int bx=Layout::SINGLEBRICKX;
+              if(hit.x>=bx-6&&hit.x<=bx+sizew+6&&Y!=__MINUSONE__){
+                const int top=Layout::SINGLEBRICKY+Mysprites::missions_pics_nor[0].u;
+                const int relative=((hit.y-top-Y)%size+size)%size;
+                const int target=relative/onesize;
+                if(target==posit[myposit])touch_accept=true;
+                else{posit[myposit]=target;Sound::st_play(&Mysound::options_updown);}
+                demo_time=0;
+              }else if(hit.x>=Layout::panel[0].x&&hit.x<Layout::panel[0].x+Layout::panel[0].w&&
+                       hit.y>=Layout::panel[0].y&&hit.y<Layout::panel[0].y+Layout::panel[0].h)
+                touch_accept=true;
+            }
+          }
+#endif
           demo_time+=KbdStat::time();
           if (demo_time>60*Mp::METRONQUALITY)
           {
@@ -1038,7 +1077,7 @@ int Statistics::Single(void)
             if ((++posit[myposit])>=MAX_SINGLELEVEL) posit[myposit]=0;
             demo_time=0;
           }
-          else if (KbdStat::menu_accept())
+          else if (touch_accept||KbdStat::menu_accept())
           {
             if (posit[myposit]<GameManager::level_descript.size("Missions_order"))
             {

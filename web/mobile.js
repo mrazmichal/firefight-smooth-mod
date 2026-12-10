@@ -54,9 +54,17 @@
       {x:x+w-side,y,w:side,h}
     ];
   }
+  function menuGesture(start,end,rect) {
+    if(!rect.width||!rect.height)return null;
+    const dx=end.x-start.x,dy=end.y-start.y;
+    const threshold=Math.max(12,rect.height*.035);
+    const kind=Math.hypot(dx,dy)<=threshold?1:Math.abs(dy)>Math.abs(dx)?2:3;
+    const norm=(value,origin,size)=>Math.round(Math.max(0,Math.min(1,(value-origin)/size))*10000);
+    return [kind,norm(end.x,rect.left,rect.width),norm(end.y,rect.top,rect.height),Math.round(dy/rect.height*10000)];
+  }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,leftRadial,rightPad,movement,fitPicture,sampleSticks,stickGuides,padGuides,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
+  const api={pictureWidthFor,pictureHeight,leftRadial,rightPad,movement,fitPicture,sampleSticks,stickGuides,padGuides,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -80,7 +88,33 @@
     // Always start on Auto unless the URL explicitly requests an override.
     selector.value=initialMode(params.get('touch'));
     let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
-    const menuQueue=[],actions=[];
+    const menuQueue=[],actions=[],menuTouches=[];
+    let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
+    function clearMenuTouch(){menuTouches.length=0;gesture=null;netTarget=netLast=null;}
+    function setMenuOpen(open){menuOpen=!!open;clearMenuTouch();}
+    function setMissionList(open){missionList=!!open;clearMenuTouch();}
+    function setNetworkList(list){if(!list||!networkList)clearMenuTouch();networkList=list;}
+    function menuTouch(){return enabled&&started?menuTouches.shift()||[0,0,0,0]:[0,0,0,0];}
+    function networkTap(event){
+      const g=networkList;
+      const x=event[1]*g.fullW/10000-g.offset,y=event[2]*g.h/10000;
+      if(event[0]!==1||x<g.x||x>g.x+g.w||y<g.y)return;
+      let row=Math.floor((y-g.y)/g.rowH);
+      if(row===g.count+1)row=g.count;
+      else if(row>=g.count)return;
+      if(row===g.current){netTarget=netLast=null;menu(g.ready?205:28);}
+      else{netTarget=row;netLast=null;}
+    }
+    function menuScan(){
+      if(!enabled||!started)return 0;
+      if(menuQueue.length)return menuQueue.shift();
+      if(!menuOpen&&networkList&&netTarget!==null){
+        const curr=networkList.current;
+        if(curr===netTarget){netTarget=netLast=null;}
+        else if(curr!==netLast){netLast=curr;return netTarget>curr?208:200;}
+      }
+      return 0;
+    }
     const overlay=doc.createElement('div'); overlay.id='ff-touch'; overlay.hidden=true; doc.body.appendChild(overlay);
     function element(tag,classes,parent) {
       const e=doc.createElement(tag); e.className=classes; parent.appendChild(e); return e;
@@ -191,7 +225,7 @@
     const next=button(overlay,'','Next inventory item',()=>action(8),'ff-hud-hit');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
-    function reset(){left.reset();right.reset();resetBoost();menuQueue.length=0;actions.length=0;}
+    function reset(){left.reset();right.reset();resetBoost();menuQueue.length=0;actions.length=0;clearMenuTouch();}
     function layoutHud(){
       if(!geometry||!playing||!started)return;
       const rect=canvas.getBoundingClientRect(),g=geometry,sx=rect.width/g.w,sy=rect.height/g.h;
@@ -236,17 +270,31 @@
       return sampleSticks(left.state,right.state,actions.shift()||0,boostId!==null);
     }
     canvas.addEventListener('pointerdown',event=>{
-      if(enabled&&started&&!playing&&event.pointerType==='touch'){
-        event.preventDefault();menu(28);canvas.focus({preventScroll:true});
-      }
+      if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
+      event.preventDefault();canvas.focus({preventScroll:true});
+      gesture={id:event.pointerId,x:event.clientX,y:event.clientY};
+      try{canvas.setPointerCapture(event.pointerId);}catch(_){gesture=null;}
     });
+    canvas.addEventListener('pointerup',event=>{
+      if(!gesture||gesture.id!==event.pointerId)return;
+      event.preventDefault();
+      const start=gesture;gesture=null;
+      const hit=menuGesture(start,{x:event.clientX,y:event.clientY},canvas.getBoundingClientRect());
+      if(!hit)return;
+      if(menuOpen||missionList)queue(menuTouches,hit);
+      else if(networkList)networkTap(hit);
+      else if(hit[0]===1)menu(28);
+      canvas.focus({preventScroll:true});
+    });
+    for(const type of ['pointercancel','lostpointercapture'])
+      canvas.addEventListener(type,event=>{if(gesture&&gesture.id===event.pointerId)gesture=null;});
     root.addEventListener('blur',reset);
     doc.addEventListener('visibilitychange',()=>{if(doc.hidden)reset();});
     root.addEventListener('resize',()=>{reset();layout();});
     doc.addEventListener('fullscreenchange',()=>{reset();layout();});
     overlay.addEventListener('contextmenu',event=>event.preventDefault());
     return {get enabled(){return enabled;},configure,preparePicture,begin,end,scene,setHud,sample,
-      menuScan:()=>enabled&&started?(menuQueue.shift()||0):0,fullscreen,reset};
+      menuScan,menuTouch,setMenuOpen,setMissionList,setNetworkList,fullscreen,reset};
   }
   root.FFTouch=Object.assign(api,{create});
 })(typeof window!=='undefined'?window:null);

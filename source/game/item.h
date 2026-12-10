@@ -18,6 +18,9 @@ class Item : public Heap_object
    virtual int set_status(int _status);
    virtual int get_dy()=0;
    virtual int get_dx()=0;
+   virtual int touch_width(){return get_dx();}
+   virtual int touch_slider(){return 0;}
+   virtual void touch_leave(){}
 };
 //KLASA TEXTITEM
 //Klasa ta jest reprezentacja tekstu wypisywanego na ekranie
@@ -77,6 +80,7 @@ class RButtItem : public Item
   public:
    RButtItem(char* description,Text& descript_text);
    virtual ~RButtItem(void);
+   virtual void touch_leave(){item_left=1;potential=status;}
    virtual void draw(Screen &screen,int x,int y,int active);
    virtual int set_status(int _status);
    virtual int run(Menu &menu);
@@ -99,6 +103,8 @@ class ZippItem : public Item
   public:
    ZippItem(char* description,Text& descript_text);
    virtual ~ZippItem(void);
+   virtual int touch_slider(){return 1;}
+   virtual int touch_width(){return zipper_item_width>get_dx()?zipper_item_width:get_dx();}
    virtual void draw(Screen &screen,int x,int y,int active);
    virtual int run(Menu &menu);
    virtual int set_status(int _status);

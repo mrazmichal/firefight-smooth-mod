@@ -80,6 +80,7 @@ class Menu : public Heap_object
    } menuinfo[Menu::max_items];
    int title_phase;
    int freezed_keys;
+   int touch_kind,touch_x,touch_y;
   private:
    Menu(char *_label_name,MenuType _menutype);
    virtual ~Menu(void);

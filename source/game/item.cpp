@@ -89,7 +89,7 @@ void SubItem::draw(Screen& screen,int x,int y,int active)
 int SubItem::run(Menu &menu)
 {
   (void)menu;
-  return KbdStat::menu_accept();
+  return menu.touch_kind==1||KbdStat::menu_accept();
 }
 
 int SubItem::get_dx(void)
@@ -152,8 +152,7 @@ void ButtItem::draw(Screen& screen,int x,int y,int active)
 
 int ButtItem::run(Menu &menu)
 {
-  (void)menu;
-  if (KbdStat::menu_set_option())
+  if (menu.touch_kind==1||KbdStat::menu_set_option())
   {
     status=!status;
     Sound::st_play(&Mysound::options_switch);
@@ -268,6 +267,17 @@ int RButtItem::run(Menu &menu)
     item_left=0;
     ignore_keyboard=1;
     menu.freeze_keys();
+  }
+  if (menu.touch_kind==1)
+  {
+    int py=0;
+    for(int i=0;i<size;i++){
+      const int h=Print::get_dy(Print::TSPRITE,text[i])+space_y;
+      if(menu.touch_y<py+h||i==size-1){status=potential=i;break;}
+      py+=h;
+    }
+    Sound::st_play(&Mysound::options_switch);
+    return status;
   }
   if (KbdStat::menu_up()&&!ignore_keyboard)
   {
@@ -424,8 +434,20 @@ void ZippItem::draw(Screen& screen,int x,int y,int active)
 
 int ZippItem::run(Menu &menu)
 {
-  (void)menu;
   DBG_CHECK(status>=down_range&&status<=up_range);
+  if(menu.touch_kind)
+  {
+    const int width=zipper_length*Print::get_dx(Print::TSPRITE,"\xcc");
+    const int left=zipper_item_width-width;
+    const int len=width-Print::get_dx(Print::TSPRITE,"\xcd");
+    if(len>0&&zipper_states>1&&menu.touch_x>=left-3){
+      int pos=menu.touch_x-left;
+      if(pos<0)pos=0;if(pos>len)pos=len;
+      state=(pos*(zipper_states-1)+len/2)/len;
+      status=down_range+state*(up_range-down_range)/(zipper_states-1);
+    }
+    return status;
+  }
   if (KbdStat::menu_right())
   {
     if (state<zipper_states-1)

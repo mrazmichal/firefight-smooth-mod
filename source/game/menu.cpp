@@ -1,4 +1,26 @@
 #include "headers.h"
+#include "touch_menu.h"
+#ifdef FF_BROWSER
+#include <emscripten.h>
+EM_JS(void, ff_touch_menu_open, (int open), {const ui=Module['ffTouch'];if(ui&&ui.enabled)ui.setMenuOpen(!!open);});
+EM_JS(void, ff_touch_mission_list, (int open), {const ui=Module['ffTouch'];if(ui&&ui.enabled)ui.setMissionList(!!open);});
+EM_JS(void, ff_touch_net_list, (int fullW,int h,int offset,int x,int y,int w,int rowH,int count,int current,int ready), {
+  const ui=Module['ffTouch'];if(ui&&ui.enabled)ui.setNetworkList(count<0?null:{fullW,h,offset,x,y,w,rowH,count,current,ready:!!ready});
+});
+EM_JS(int, ff_touch_read, (int *out), {
+  const ui=Module['ffTouch'];if(!ui||!ui.enabled)return 0;
+  const v=ui.menuTouch();for(let i=0;i<4;i++)HEAP32[(out>>2)+i]=v[i];return v[0];
+});
+bool touch_menu_read(TouchMenuEvent &e) {
+  int v[4]={};if(!ff_touch_read(v))return false;
+  e.kind=v[0];e.x=v[1]*(Mp::SX+2*Video::wide_extra)/10000-Video::wide_extra;
+  e.y=v[2]*Mp::SY/10000;e.dy=v[3]*Mp::SY/10000;return true;
+}
+void touch_mission_list(bool open){ff_touch_mission_list(open);}
+void touch_network_list(int x,int y,int w,int rowH,int count,int current,bool ready){
+  ff_touch_net_list(Mp::SX+2*Video::wide_extra,Mp::SY,Video::wide_extra,x,y,w,rowH,count,current,ready);
+}
+#endif
 
 //KLASA MENU
 Text Menu::descript_text;
@@ -140,6 +162,9 @@ void Menu::push_menu(Menu *menu)
   DBG_CHECK(initialized);
   DBG_CHECK(recurse_cursor>=-1&&recurse_cursor<recurse_depth-1);
   recurse_buf[(++recurse_cursor)]=menu;
+#ifdef FF_BROWSER
+  ff_touch_menu_open(1);
+#endif
 }
 
 void Menu::pop_menu(void)
@@ -159,6 +184,9 @@ void Menu::pop_menu(void)
     Display::clear_vga(vpalette_beforeregister);
   }
   delete recurse_buf[recurse_cursor--];
+#ifdef FF_BROWSER
+  ff_touch_menu_open(recurse_cursor>=0);
+#endif
 }
 
 Menu *Menu::top_menu(void)
@@ -178,6 +206,7 @@ Menu::Menu(char *_label_name,MenuType _menutype)
   title_phase=descript_text.value("title_phase");
   first_time=1;
   freezed_keys=0;
+  touch_kind=touch_x=touch_y=0;
 #if HI_DEBUG
   if (size<=0||size>=Menu::max_items)
   {
@@ -379,8 +408,46 @@ void Menu::draw(Screen& screen,int display_active)
 
 char Menu::run(void)
 {
+  touch_kind=0;
   if (!first_time)
   {
+#ifdef FF_BROWSER
+    TouchMenuEvent hit;
+    if(touch_menu_read(hit))
+    {
+      if(menutype==HELP) {if(hit.kind==1)return 0;}
+      else if(menutype==REGISTER)
+      {
+#ifdef SHAREWARE
+        if(hit.kind==1) {
+          if(hit.x<Mp::SX/3) register_phase=(register_phase+Mysprites::ordering.phases-1)%Mysprites::ordering.phases;
+          else if(hit.x>2*Mp::SX/3) register_phase=(register_phase+1)%Mysprites::ordering.phases;
+          else return 0;
+        }
+#endif
+      }
+      else if(hit.kind==1||hit.kind==3)
+      {
+        int best=-1,best_dist=100000;
+        for(int i=0;i<size;i++) {
+          if(!items[i]->selectable()||(hit.kind==3&&!items[i]->touch_slider()))continue;
+          const int tx=x+menuinfo[i].x,ty=y+menuinfo[i].y;
+          const int w=items[i]->touch_width(),h=items[i]->get_dy();
+          if(hit.x<tx-12||hit.x>tx+w+6||hit.y<ty-3||hit.y>=ty+h+3)continue;
+          const int d=abs(2*(hit.y-ty)-h);
+          if(d<best_dist){best=i;best_dist=d;}
+        }
+        if(best>=0){
+          if(best!=active){
+            items[active]->touch_leave();unfreeze_keys();set_active(best);
+            Sound::st_play(&Mysound::options_updown);
+          }
+          touch_kind=hit.kind;touch_x=hit.x-x-menuinfo[best].x;touch_y=hit.y-y-menuinfo[best].y;
+          return get_active_letter();
+        }
+      }
+    }
+#endif
     if (!freezed_keys)
     {
       if (KbdStat::menu_quit())
