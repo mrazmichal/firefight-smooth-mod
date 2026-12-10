@@ -1,8 +1,8 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, RIGHT_DEAD=.25, ON=.75, OFF=.60;
-  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), LEFT_DEAD=.60, PAD_EDGE=1/3;
+  const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32, TURN_LEFT=64, TURN_RIGHT=128;
   // Video::choose_wide requires a multiple of four picture pixels and
   // cap the mobile picture at 16:9 (round the maximum down, not up).
   // If started in portrait, prepare for landscape.
@@ -16,34 +16,35 @@
     const w=pictureWidth*s,h=pictureHeight*s;
     return {x:(width-w)/2,y:(height-h)/2,w,h};
   }
-  function radial(x,y,wasActive,dead=RIGHT_DEAD) {
+  function leftRadial(x,y) {
     const r=Math.hypot(x,y), scale=Math.max(1,r);
-    return {x:x/scale,y:y/scale,r:Math.min(1,r),moving:r>dead,
-      active:r>=ON||(wasActive&&r>=OFF)};
+    return {x:x/scale,y:y/scale,moving:r>LEFT_DEAD};
   }
-  function leftRadial(x,y) {return radial(x,y,false,LEFT_DEAD);}
   function movement(stick) {
     if(!stick.moving) return 0;
-    const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
-    return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
-      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0);
+    const ax=Math.abs(stick.x),ay=Math.abs(stick.y);
+    const longitudinal=stick.y<0?FWD:BACK, lateral=stick.x<0?LEFT:RIGHT;
+    if(ax<=ay*Math.tan(Math.PI/6))return longitudinal;
+    if(ay<=ax*Math.tan(Math.PI/8))return lateral;
+    return longitudinal|lateral;
+  }
+  function rightPad(x,y) {
+    x=Math.max(-1,Math.min(1,x));y=Math.max(-1,Math.min(1,y));
+    return {x,y,active:y<-PAD_EDGE,turn:x<-PAD_EDGE?TURN_LEFT:x>PAD_EDGE?TURN_RIGHT:0};
   }
   function sampleSticks(left,right,action=0,boost=false) {
-    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
-    // Keep the six-int browser ABI; the last two travel coordinates are unused.
-    return [movement(left)|(boost?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,0,0];
+    return [movement(left)|right.turn|(boost?TURBO:0)|(right.active?FIRE:0),0,0,action,0,0];
   }
-  // Draw in normalized stick coordinates: the outer radius is 50.
-  // Eight sector edges match movement()'s 22.5-degree boundaries.
-  function stickGuides(side) {
-    const radius=50*(side==='left'?LEFT_DEAD:RIGHT_DEAD);
-    const edges=side==='left'?Array.from({length:8},(_,i)=>{
-      const a=(i+.5)*Math.PI/4;
+  function stickGuides() {
+    const radius=50*LEFT_DEAD;
+    const edges=[30,67.5,112.5,150,210,247.5,292.5,330].map(deg=>{
+      const a=deg*Math.PI/180;
       return [50+radius*Math.sin(a),50-radius*Math.cos(a),
               50+50*Math.sin(a),50-50*Math.cos(a)];
-    }):[];
-    return {radius,edges,fireRadius:side==='right'?50*ON:0};
+    });
+    return {radius,edges};
   }
+  function padGuides(){return {left:50*(1-PAD_EDGE),right:50*(1+PAD_EDGE),fire:50*(1-PAD_EDGE)};}
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
     const side=w/3;
@@ -55,7 +56,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,leftRadial,movement,fitPicture,sampleSticks,stickGuides,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,leftRadial,rightPad,movement,fitPicture,sampleSticks,stickGuides,padGuides,inventoryHitAreas,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE,TURN_LEFT,TURN_RIGHT};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -107,27 +108,40 @@
         for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
         node.setAttribute('class',kind);svg.appendChild(node);
       }
-      const guide=stickGuides(side);
-      for(const [x1,y1,x2,y2] of guide.edges)shape('line',{x1,y1,x2,y2},'sector');
-      if(guide.fireRadius)shape('circle',{cx:50,cy:50,r:guide.fireRadius},'fire-ring');
-      // Both layers sit above the moving knob. The dark solid outline
-      // ensures the light dashed line stays readable on bright scenery.
-      const ring={cx:50,cy:50,r:guide.radius};
-      shape('circle',ring,'dead-outline');
-      shape('circle',ring,'dead-ring');
+      if(side==='left'){
+        const guide=stickGuides();
+        for(const [x1,y1,x2,y2] of guide.edges)shape('line',{x1,y1,x2,y2},'sector');
+        const ring={cx:50,cy:50,r:guide.radius};
+        shape('circle',ring,'dead-outline');shape('circle',ring,'dead-ring');
+      }else{
+        const g=padGuides();
+        svg.setAttribute('preserveAspectRatio','none');
+        for(const x of [g.left,g.right]){
+          shape('line',{x1:x,y1:0,x2:x,y2:100},'dead-outline');
+          shape('line',{x1:x,y1:0,x2:x,y2:100},'dead-ring');
+        }
+        shape('line',{x1:0,y1:g.fire,x2:100,y2:g.fire},'fire-ring');
+        for(const [name,label] of [['fire','FIRE'],['turn-left','↶'],['turn-right','↷']]){
+          const hint=element('span','pad-hint '+name,e);hint.textContent=label;
+        }
+      }
       e.appendChild(svg);
       const label=element('div','legend',e);label.textContent=legend;
-      const read=side==='left'?leftRadial:radial;
+      const read=side==='left'?leftRadial:rightPad;
       let id=null,state=read(0,0,false);
       function paint() {
-        const radius=e.clientWidth/2;
-        knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
+        const rx=e.clientWidth/2,ry=e.clientHeight/2;
+        knob.style.transform='translate(-50%,-50%) translate('+(state.x*rx)+'px,'+(state.y*ry)+'px)';
+        if(side==='right'){
+          e.classList.toggle('turning-left',state.turn===TURN_LEFT);
+          e.classList.toggle('turning-right',state.turn===TURN_RIGHT);
+        }
         e.classList.toggle('active',side==='right'&&state.active);
       }
       function update(event) {
-        const rect=e.getBoundingClientRect(),r=rect.width/2;
-        if(!r)return;
-        state=read((event.clientX-rect.left-r)/r,(event.clientY-rect.top-r)/r,state.active);paint();
+        const rect=e.getBoundingClientRect(),rx=rect.width/2,ry=rect.height/2;
+        if(!rx||!ry)return;
+        state=read((event.clientX-rect.left-rx)/rx,(event.clientY-rect.top-ry)/ry);paint();
       }
       function reset() {
         const old=id;id=null;state=read(0,0,false);

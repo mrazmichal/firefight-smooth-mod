@@ -1,20 +1,13 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-let r=t.radial(0,-.25,false);assert.equal(r.moving,false);
-r=t.radial(0,-.5,false);assert.equal(t.movement(r),t.FWD);assert.equal(r.active,false);
-r=t.radial(0,-.749,false);assert.equal(r.active,false);
-r=t.radial(0,-.75,false);assert.equal(r.active,true);assert.equal(t.movement(r),t.FWD);
-r=t.radial(0,-.65,r.active);assert.equal(r.active,true);
-r=t.radial(0,-.60,r.active);assert.equal(r.active,true);
-r=t.radial(0,-.599,r.active);assert.equal(r.active,false);
 for(const [x,y,bits] of [[0,-1,t.FWD],[1,-1,t.FWD|t.RIGHT],[1,0,t.RIGHT],[1,1,t.BACK|t.RIGHT],[0,1,t.BACK],[-1,1,t.BACK|t.LEFT],[-1,0,t.LEFT],[-1,-1,t.FWD|t.LEFT]]) {
   assert.equal(t.movement(t.leftRadial(x,y)),bits);
   assert.equal(t.movement(t.leftRadial(x*.2,y*.2)),0);
-  assert.equal(t.movement(t.leftRadial(x*.61,y*.61)),bits);
 }
-r=t.radial(3,4,false);near(Math.hypot(r.x,r.y),1);assert.equal(r.active,true);
-r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(t.movement(r),0);
+assert.equal(t.leftRadial(0,-.60).moving,false);
+assert.equal(t.leftRadial(0,-.601).moving,true);
+near(Math.hypot(t.leftRadial(3,4).x,t.leftRadial(3,4).y),1);
 for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
   const f=t.fitPicture(w,h);near(f.w/f.h,t.pictureWidthFor(w,h)/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
   assert.ok(f.w<=w+1e-8&&f.h<=h+1e-8);
@@ -33,46 +26,22 @@ assert.equal(t.pictureWidthFor(660,400),660);
 assert.equal(t.pictureWidthFor(700,400),700);
 for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
-const up=t.leftRadial(0,-.7),right=t.radial(1,0,false);
-assert.deepEqual(t.sampleSticks(up,right,5),[t.FWD|t.FIRE,1000,0,5,0,0]);
-assert.deepEqual(t.sampleSticks(up,right,5,true),[t.FWD|t.FIRE|t.TURBO,1000,0,5,0,0]);
-const idle=t.radial(0,0,false),outer=t.leftRadial(0,-1),aim=t.radial(.5,0,false);
-assert.deepEqual(t.sampleSticks(outer,idle),[t.FWD,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(idle,idle,0,true),[t.TURBO,0,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(outer,aim),[t.FWD,500,0,0,0,0]);
-assert.deepEqual(t.sampleSticks(idle,idle),[0,0,0,0,0,0]);
-for(const v of [.12,.2,.599,.60]) {
-  const left=t.leftRadial(0,-v);
-  assert.equal(left.moving,false);
-  assert.deepEqual(t.sampleSticks(left,aim),[0,500,0,0,0,0]);
+const up=t.leftRadial(0,-.7),idle=t.rightPad(0,0);
+assert.deepEqual(t.sampleSticks(up,idle),[t.FWD,0,0,0,0,0]);
+assert.deepEqual(t.sampleSticks(up,t.rightPad(1,-1),5,true),[t.FWD|t.TURN_RIGHT|t.FIRE|t.TURBO,0,0,5,0,0]);
+for(const [x,y,bits] of [[0,0,0],[-1,0,t.TURN_LEFT],[1,0,t.TURN_RIGHT],[0,-1,t.FIRE],[-1,-1,t.TURN_LEFT|t.FIRE],[1,-1,t.TURN_RIGHT|t.FIRE],[0,1,0],[-1,1,t.TURN_LEFT],[1,1,t.TURN_RIGHT],[1/3,-1/3,0],[-.334,-.334,t.TURN_LEFT|t.FIRE]]){
+  assert.deepEqual(t.sampleSticks(t.leftRadial(1,0),t.rightPad(x,y)),[t.RIGHT|bits,0,0,0,0,0]);
 }
-assert.equal(t.leftRadial(0,-.601).moving,true);
-assert.equal(t.radial(0,-.249,false).moving,false);
-assert.equal(t.radial(0,-.251,false).moving,true);
-assert.deepEqual(t.sampleSticks(t.leftRadial(0,-.601),idle),[t.FWD,0,0,0,0,0]);
-// All eight movement directions stay digital and independent of right aim.
-const directions=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
-for(let i=0;i<8;i++){
-  const a=i*Math.PI/4,left=t.leftRadial(Math.sin(a),-Math.cos(a));
-  for(const r of [idle,t.radial(.25,0,true),aim,right]){
-    const sample=t.sampleSticks(left,r);
-    assert.equal(sample[0]&15,directions[i]);
-    assert.deepEqual(sample.slice(4),[0,0]);
-  }
-}
-const strafe=t.leftRadial(1,0);
-for(const v of [0,.05,.249,.25])
-  assert.deepEqual(t.sampleSticks(strafe,t.radial(v,0,true)),[t.RIGHT,0,0,0,0,0]);
-const lg=t.stickGuides('left'),rg=t.stickGuides('right');
+const lg=t.stickGuides(),pg=t.padGuides();
 assert.equal(lg.radius,30);assert.equal(lg.edges.length,8);
-assert.equal(rg.radius,12.5);assert.equal(rg.fireRadius,37.5);assert.equal(rg.edges.length,0);
+near(pg.left,100/3);near(pg.right,200/3);near(pg.fire,100/3);
+const dirs=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
 for(let i=0;i<8;i++){
   const [x1,y1,x2,y2]=lg.edges[i];
   near(Math.hypot(x1-50,y1-50),30);near(Math.hypot(x2-50,y2-50),50);
-  const a=(i+.5)*Math.PI/4;
+  const a=[30,67.5,112.5,150,210,247.5,292.5,330][i]*Math.PI/180;
   near(x2,50+50*Math.sin(a));near(y2,50-50*Math.cos(a));
-  // Check either side of every drawn boundary against the movement zones.
-  for(const [offset,expected] of [[-.001,directions[i]],[.001,directions[(i+1)%8]]])
+  for(const [offset,expected] of [[-.001,dirs[i]],[.001,dirs[(i+1)%8]]])
     assert.equal(t.movement(t.leftRadial(Math.sin(a+offset),-Math.cos(a+offset))),expected);
 }
 const locked=t.fitPicture(800,400,708); near(locked.w/locked.h,708/400);

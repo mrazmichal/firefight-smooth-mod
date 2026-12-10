@@ -14,8 +14,14 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch button:active { background:#8a743cbb; }
 .ff-stick { position:absolute; width:var(--stick); height:var(--stick); bottom:var(--bottom); border-radius:50%; box-sizing:border-box; background:#121b1855; border:2px solid var(--accent); }
 .ff-stick.left { left:calc(var(--left) * 1.5); --accent:#d6b568; }
-.ff-stick.right { right:calc(var(--right) * 1.5); width:var(--right-stick); height:var(--right-stick); --accent:#c6a19b; }
-.ff-stick.active.right { --accent:#ff6d61; background:#d65d5455; box-shadow:inset 0 0 0 8px #d65d5444; }
+.ff-stick.right { right:calc(var(--right) * 1.5); width:var(--right-stick); height:var(--stick); border-radius:18px; --accent:#c6a19b; background:linear-gradient(to bottom,#bd615b55 0 33.333%,#121b1855 33.333% 100%); }
+.ff-stick.active.right { --accent:#ff6d61; background:linear-gradient(to bottom,#d65d5499 0 33.333%,#121b1855 33.333% 100%); }
+.ff-stick.right .knob { width:23%; height:35%; }
+.ff-stick.right .pad-hint { position:absolute; pointer-events:none; font-size:24px; color:#f3e5b6; z-index:1; text-shadow:0 1px 3px #000; transform:translate(-50%,-50%); }
+.ff-stick.right .pad-hint.fire { left:50%; top:16.667%; font-size:13px; font-weight:bold; }
+.ff-stick.right .pad-hint.turn-left { left:16.667%; top:66.667%; }
+.ff-stick.right .pad-hint.turn-right { left:83.333%; top:66.667%; }
+.ff-stick.right.active .pad-hint.fire,.ff-stick.right.turning-left .pad-hint.turn-left,.ff-stick.right.turning-right .pad-hint.turn-right { color:#ff826f; }
 .ff-stick .knob { position:absolute; left:50%; top:50%; width:35%; height:35%; border:1px solid #d5dfd9; border-radius:50%; background:#899d92b0; transform:translate(-50%,-50%); pointer-events:none; display:grid; place-items:center; color:#fff; font-size:18px; }
 .ff-stick.active .knob { background:var(--accent); color:#171717; }
 .ff-stick .legend { position:absolute; left:0; right:0; top:-19px; text-align:center; font-size:10px; font-weight:bold; color:var(--accent); pointer-events:none; white-space:nowrap; text-shadow:0 1px 3px #000; }
@@ -37,5 +43,5 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick .ff-stick-guides .fire-ring { stroke:#ffb6a8; stroke-width:1.5px; }
 .ff-stick .ff-stick-guides .dead-outline { stroke:#171b17; stroke-width:3.5px; stroke-dasharray:4px 3px; }
 .ff-stick .ff-stick-guides .dead-ring { stroke:#fff4ce; stroke-width:2px; stroke-dasharray:4px 3px; }
-#ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--right-stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
+#ff-touch .ff-boost { position:absolute; right:calc(var(--right)*1.5 + var(--stick)*.5); bottom:calc(var(--bottom) + var(--stick) + 24px); width:calc(var(--stick)*.5); height:44px; font-size:12px; font-weight:bold; color:#f1ce75; border-color:#d6b568; }
 #ff-touch .ff-boost.active { background:#9f7738; color:#fff; }

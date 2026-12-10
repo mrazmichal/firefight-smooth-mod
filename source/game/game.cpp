@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// Touch steering records a screen-space hull heading; the packet layout stays unchanged.
+// All touch input uses the original digital actions; packet layout stays unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
 });
@@ -35,10 +35,9 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   ff_mobile_scene(active);
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
-  // Use the reserved steering mode 3 only in single-player. Older network
-  // peers do not understand it, so multiplayer retains the previous controls.
-  const bool absoluteTurn=!NoNet::is_network_mode();
-  *flags = (*flags & ~7) | (absoluteTurn ? 3 : 0);
+  // Both sticks now map to original keyboard actions, including rotation.
+  // Mode zero also keeps new mobile demos/network packets compatible.
+  *flags &= ~7;
   memset(state,0,VKEY_ARRAY_SIZE);
   memset(struck,0,VKEY_ARRAY_SIZE);
   memset(released,0,VKEY_ARRAY_SIZE);
@@ -57,18 +56,11 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);
   if(bits&8) hold(RegData::ctl_StrafeRight);
-  if(absoluteTurn && (input[1]||input[2]))
-    directions[1]=1+Turn::get_dangle(input[1],input[2]);
+  (void)directions;
   if(bits&16) hold(RegData::ctl_TurboShift);
   if(bits&32) hold(RegData::ctl_Fire1);
-  if(!absoluteTurn && (input[1]||input[2])) {
-    const int target=Turn::get_dangle(input[1],input[2]);
-    const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
-    // Keep the original rotation rate; tolerate a small angular error to
-    // prevent toggling left/right around the target with discrete turning.
-    if(delta>4) hold(RegData::ctl_MoveRight);
-    else if(delta<-4) hold(RegData::ctl_MoveLeft);
-  }
+  if(bits&64) hold(RegData::ctl_MoveLeft);
+  if(bits&128) hold(RegData::ctl_MoveRight);
   switch(input[3]) {
     case 1: pulse(RegData::ctl_Weapon1); break;
     case 2: pulse(RegData::ctl_Weapon2); break;
