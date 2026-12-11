@@ -161,8 +161,18 @@ inline bool project_legacy_command(const Command& logical,
       return false;
     q=mappedQuad(x+ox,y+oy,w,h);
     if(logical.groundLock) {
-      q.x+=snap_correction([&](int64_t e){return mappedQuad(e,0,0,0).x;},x+ox,logical.groundLock->first);
-      q.y+=snap_correction([&](int64_t e){return mappedQuad(0,e,0,0).y;},y+oy,logical.groundLock->second);
+      const auto px=[&](int64_t e){return mappedQuad(e,0,0,0).x;};
+      const auto py=[&](int64_t e){return mappedQuad(0,e,0,0).y;};
+      const bool halfArt=logical.op==Operation::sprite && logical.scale>0 &&
+        int64_t(viewport.w)*2*logical.scale==picture_w &&
+        int64_t(viewport.h)*2*logical.scale==picture_h;
+      if(halfArt) {
+        q.x=snap_cropped_origin(px,x+ox,logical.groundLock->first,int64_t(logical.spriteCropX)*65536);
+        q.y=snap_cropped_origin(py,y+oy,logical.groundLock->second,int64_t(logical.spriteCropY)*65536);
+      } else {
+        q.x+=snap_correction(px,x+ox,logical.groundLock->first);
+        q.y+=snap_correction(py,y+oy,logical.groundLock->second);
+      }
     }
     return true;
   };
@@ -275,6 +285,7 @@ inline bool project_legacy_command(const Command& logical,
     c.exactX16=c.exactY16=0;
   } else return false;
   c.groundLock.reset();
+  c.spriteCropX=c.spriteCropY=0;
   out=std::move(c);
   return true;
 }

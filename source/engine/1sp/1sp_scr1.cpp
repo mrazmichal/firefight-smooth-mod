@@ -127,7 +127,11 @@ inline void uniput (Screen &scr, int doit, intptr_t uses, int x, int y, Sprite &
     if(exact) {
       c.exactOrigin=true;
       c.exactX16=x16; c.exactY16=y16;
-      if(scr.ground_lock && !Video::upside_down) c.groundLock=std::pair{scr.ground_x16,scr.ground_y16};
+      if(scr.ground_lock && !Video::upside_down) {
+        c.groundLock=std::pair{scr.ground_x16,scr.ground_y16};
+        c.spriteCropX=t->real_l*k;
+        c.spriteCropY=t->real_u*k;
+      }
     }
     c.mode=doit; c.mirror=rle.mirror; c.scale=k; c.rows=t->real_d-t->real_u;
     c.asset=s.render_asset(); c.revision=s.render_revision();

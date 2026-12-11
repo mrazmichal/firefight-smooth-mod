@@ -124,6 +124,9 @@ struct Command {
   // once each, so everything drawn with the same camera moves in whole drawable pixels.
   std::optional<std::pair<int64_t,int64_t>> groundLock;
   int64_t exactX16=0,exactY16=0;
+  // Trimmed sprite origin relative to its untrimmed world anchor, in picture pixels.
+  // At half-art resolution this may project to a half scene pixel.
+  int spriteCropX=0,spriteCropY=0;
   uint64_t asset=0, revision=0;
   int mode=0, mirror=0, scale=1, transparent=-1;
   int rows=0, phase=0, artworkType=0, definitionMirror=0;

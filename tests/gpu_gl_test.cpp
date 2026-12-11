@@ -874,6 +874,25 @@ static int logical_sprite_origin_projection()
   sprite.op=Operation::effect; sprite.exactOrigin=true;
   if(project_legacy_command(sprite,SurfaceView(drawable),viewport,10,8,projected))
     return 170;
+  // A low-resolution ship and its independently trimmed attachment must
+  // project to a stable relative position, even across a half-pixel tie.
+  auto half=std::make_shared<SurfaceStorage>(5,4,5,Role::gpu);
+  if(!ff_gpu::viewport_from_world(5,4,0,0,5,4,5,4,viewport)) return 170;
+  Command hull(Operation::sprite,SurfaceView(logical));
+  hull.area={0,0,4,4}; hull.exactOrigin=true;
+  Command weapon=hull; weapon.spriteCropX=1; weapon.spriteCropY=-1;
+  Command bodyOut(Operation::rectangle,SurfaceView(half)), weaponOut=bodyOut;
+  for(int camera=-131072;camera<=131072;camera+=16384)
+    for(int position=-131072;position<=131072;position+=8192) {
+      hull.exactX16=position-camera; hull.exactY16=position+camera;
+      hull.groundLock=std::pair<int64_t,int64_t>{camera,-camera};
+      weapon.exactX16=hull.exactX16+65536; weapon.exactY16=hull.exactY16-65536;
+      weapon.groundLock=hull.groundLock;
+      if(!project_legacy_command(hull,SurfaceView(half),viewport,10,8,bodyOut)||
+         !project_legacy_command(weapon,SurfaceView(half),viewport,10,8,weaponOut)||
+         weaponOut.x16-bodyOut.x16!=32768||weaponOut.y16-bodyOut.y16!=-32768)
+        return 170;
+    }
   return 0;
 }
 

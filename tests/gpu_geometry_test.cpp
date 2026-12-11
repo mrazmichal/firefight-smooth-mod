@@ -529,6 +529,20 @@ int main()
         if(actual!=expected) return 222;
       }
     }
+  // Half-art grid: even and odd trimmed offsets must share the same
+  // world anchor at every camera/object fraction, including signed ties.
+  // Integer world attachment offsets remain exact as well.
+  for(int k : {1,2,3,4}) for(int cam=-131072;cam<=131072;cam+=8192)
+    for(int motion=-131072;motion<=131072;motion+=4096) {
+      const auto proj=[&](int64_t e){return ff_render::project_edge(e,712*k,356);};
+      const int64_t camera=int64_t(cam)*2*k,anchor=int64_t(motion-cam)*2*k;
+      const int64_t body=ff_render::snap_cropped_origin(proj,anchor,camera,0);
+      for(int crop : {-11,-4,-1,0,1,6,9}) {
+        const int64_t offset=int64_t(crop)*k*65536;
+        const int64_t weapon=ff_render::snap_cropped_origin(proj,anchor+offset+2*k*65536,camera,offset);
+        if(weapon-body!=65536+int64_t(crop)*32768) return 245;
+      }
+    }
   // Donor's explicit legacy dither pattern, independent of partition coverage.
   const int night_columns[]={0,1,2,3,4,3,2,1,2,3,4,3,2};
   for(int i=0;i<13;++i) if(ff_render::night_edge_column(i)!=night_columns[i]) return 244;

@@ -84,6 +84,15 @@ template<class P> inline int64_t snap_correction(P proj,int64_t rel16,int64_t ca
   const int64_t camPx=snap_edge_pixel(proj(cam16));
   return (absPx-camPx)*65536-proj(rel16);
 }
+// When downsampling hires art to one pixel per world unit, snap its world
+// anchor, not its trimmed rectangle. Odd crop offsets must retain their
+// half-pixel sampling phase; rounding them separately makes attachments
+// (ship weapons, exhaust, etc.) jump by a pixel relative to the body.
+template<class P> inline int64_t snap_cropped_origin(P proj,int64_t rel16,int64_t cam16,int64_t crop16) {
+  const int64_t absPx=snap_edge_pixel(proj(rel16-crop16+cam16));
+  const int64_t camPx=snap_edge_pixel(proj(cam16));
+  return (absPx-camPx)*65536+proj(crop16);
+}
 struct SceneQuad { int64_t x,y,w,h; };
 inline SceneQuad project_quad(int64_t x,int64_t y,int64_t w,int64_t h,
                                int pw,int ph,int nw,int nh) {
