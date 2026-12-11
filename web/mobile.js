@@ -177,8 +177,11 @@
     const left=stick('left',leftZone,'✥'),right=stick('right',rightZone,'⊕');
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     iconButton(sl,'Game menu / back',()=>menu(1),'M4 6H20 M4 12H20 M4 18H20');
-    const objectiveButton=iconButton(sl,'Mission objective',()=>menu(60),'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6');
-    const sizeButton=iconButton(sl,'Joystick size',openSizeDialog,'M3 12H21 M8 7L3 12L8 17 M16 7L21 12L16 17','ff-size-button');
+    // Visible only at single-player mission selection; does not displace OK / Back.
+    const resetButton=iconButton(sl,'Reset campaign progress',openResetDialog,'M10 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M2 21V18Q2 12 10 13 M15 14L21 20 M21 14L15 20','ff-reset-progress');
+    resetButton.setAttribute('aria-haspopup','dialog');
+    const objectiveButton=iconButton(sl,'Mission objective',()=>menu(60),'M4 3V20H21 M8 16V12 M13 16V8 M18 16V4');
+    const sizeButton=iconButton(sl,'Joystick size',openSizeDialog,'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6','ff-size-button');
     sizeButton.setAttribute('aria-haspopup','dialog');
     // Fullscreen never moves: it is always the first, top-right system button.
     iconButton(sr,'Full screen',fullscreen,'M9 4H4V9 M15 4H20V9 M20 15V20H15 M9 20H4V15');
@@ -187,8 +190,6 @@
     element('span','',nl);button(nl,'↑','Menu up',()=>menu(200));element('span','',nl);
     button(nl,'←','Menu left',()=>menu(203));button(nl,'↓','Menu down',()=>menu(208));button(nl,'→','Menu right',()=>menu(205));
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
-    // The old turbo-lock slot in the touch navigation, not a legacy menu item.
-    const resetButton=button(nr,'RESET PROGRESS','Reset campaign progress',openResetDialog,'ff-reset-progress');
     const resetDialog=element('div','ff-dialog ff-reset-dialog',overlay);resetDialog.hidden=true;
     const resetPanel=element('div','ff-dialog-panel ff-reset-panel',resetDialog);
     resetPanel.setAttribute('role','dialog');resetPanel.setAttribute('aria-modal','true');

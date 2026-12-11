@@ -16,7 +16,7 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-stick-zone[hidden],.ff-stick[hidden] { display:none; }
 #ff-touch button { display:grid; place-items:center; box-sizing:border-box; padding:0; min-width:44px; min-height:44px; font:19px/1 system-ui,sans-serif; text-align:center; background:var(--ui-bg); color:var(--ui-text); border:1px solid var(--ui-border); border-radius:var(--ui-radius); -webkit-tap-highlight-color:transparent; }
 #ff-touch button:active { background:var(--ui-active); }
-#ff-touch button svg { display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+#ff-touch button svg { display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
 #ff-touch[hidden],#ff-touch [hidden] { display:none!important; }
 .ff-stick { position:absolute; width:var(--stick); height:var(--stick); transform:translate(-50%,-50%); pointer-events:none; box-sizing:border-box; }
 .ff-stick.left { --accent:#d6b568; }
@@ -36,9 +36,6 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch .ff-hud-hit { position:absolute; min-width:0; min-height:0; border:none; border-radius:0; background:transparent; padding:0; }
 #ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
 .ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }
-
-/* Campaign reset occupies the former turbo-lock slot in touch navigation. */
-#ff-touch .ff-reset-progress { justify-self:end; width:max-content; max-width:180px; padding:0 10px; font-size:12px; font-weight:600; }
 
 /* Shared modal surfaces use the same palette, typography and shape as touch buttons. */
 .ff-dialog { position:absolute; inset:0; z-index:6; display:grid; place-items:center; background:#0009; pointer-events:auto; }
