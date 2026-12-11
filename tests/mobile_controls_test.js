@@ -84,4 +84,18 @@ for(let mask=0;mask<32;mask++){
   const flags=Array.from({length:5},(_,i)=>!!(mask&(1<<i)));
   assert.equal(t.canResetProgress(...flags),mask===7);
 }
-console.log('mobile controls math and reset visibility: OK');
+// The new default is exactly 90% of the previous control and knob size.
+for(const value of [null,undefined,'','bad',NaN,Infinity]) assert.equal(t.stickSizePercent(value),100);
+for(const [value,expected] of [[0,50],[49,50],[52,50],[53,55],['125',125],[151,150]]) assert.equal(t.stickSizePercent(value),expected);
+for(let percent=50;percent<=150;percent+=5){
+  const scale=t.stickScale(percent);near(scale,.9*percent/100);
+  for(const oldDiameter of [159.6,277.2252,336]){
+    const radius=oldDiameter*scale/2;
+    const origin={x:100,y:100};
+    assert.equal(t.floatingRadial(origin,100+.049*radius,100,radius,false).moving,false);
+    assert.equal(t.floatingRadial(origin,100+.051*radius,100,radius,false).moving,true);
+    assert.equal(t.floatingRadial(origin,100+.901*radius,100,radius,false).active,true);
+    near((oldDiameter*scale*.2275+.39*scale)/(oldDiameter*.2275+.39),scale);
+  }
+}
+console.log('mobile controls math, joystick sizing and reset visibility: OK');

@@ -50,9 +50,16 @@
   function canResetProgress(enabled,started,missionList,playing,menuOpen) {
     return enabled&&started&&missionList&&!playing&&!menuOpen;
   }
+  const SIZE_KEY='firefight.touch.stick-size.v1';
+  function stickSizePercent(value) {
+    if(value===null||value===undefined||String(value).trim()==='')return 100;
+    const n=Number(value);
+    return Number.isFinite(n)?Math.max(50,Math.min(150,Math.round(n/5)*5)):100;
+  }
+  function stickScale(value) {return .9*stickSizePercent(value)/100;}
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,stickSizePercent,stickScale,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -78,9 +85,10 @@
     let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
     const menuQueue=[],actions=[],menuTouches=[];
     let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
-    let resetDialogOpen=false,resetPending=false;
+    let resetDialogOpen=false,resetPending=false,sizeDialogOpen=false,stickSize=100;
+    try{stickSize=stickSizePercent(root.localStorage.getItem(SIZE_KEY));}catch(_){}
     function clearMenuTouch(){menuTouches.length=0;gesture=null;netTarget=netLast=null;}
-    function setMenuOpen(open){open=!!open;if(open!==menuOpen){left.reset();right.reset();}menuOpen=open;if(open)closeResetDialog();clearMenuTouch();visibility();}
+    function setMenuOpen(open){open=!!open;if(open!==menuOpen){left.reset();right.reset();}menuOpen=open;if(open){closeResetDialog();closeSizeDialog();}clearMenuTouch();visibility();}
     function setMissionList(open){missionList=!!open;clearMenuTouch();if(!missionList)closeResetDialog();visibility();}
     function setNetworkList(list){if(!list||!networkList)clearMenuTouch();networkList=list;}
     function menuTouch(){return enabled&&started?menuTouches.shift()||[0,0,0,0]:[0,0,0,0];}
@@ -95,7 +103,7 @@
       else{netTarget=row;netLast=null;}
     }
     function menuScan(){
-      if(!enabled||!started||resetDialogOpen)return 0;
+      if(!enabled||!started||resetDialogOpen||sizeDialogOpen)return 0;
       if(menuQueue.length)return menuQueue.shift();
       if(!menuOpen&&networkList&&netTarget!==null){
         const curr=networkList.current;
@@ -117,13 +125,14 @@
     }
     const queue=(list,value)=>{if(list.length<16) list.push(value);};
     const menu=code=>queue(menuQueue,code);
-    const action=code=>{if(playing)queue(actions,code);};
+    const action=code=>{if(playing&&!sizeDialogOpen)queue(actions,code);};
     // Separate hit layers sit behind all HUD and system buttons. A finger
     // stays assigned to its initial half even if it crosses the midpoint.
     const leftZone=element('div','ff-stick-zone left',overlay);
     const rightZone=element('div','ff-stick-zone right',overlay);
     function stick(side,zone,centerText) {
       const e=element('div','ff-stick '+side,overlay);e.hidden=true;
+      const center=element('div','ff-stick-center',e);center.setAttribute('aria-hidden','true');
       const knob=element('div','knob',e);knob.textContent=centerText;
       let id=null,origin=null,radius=0,state=radial(0,0,false);
       function paint() {
@@ -139,7 +148,7 @@
         if(old!==null&&zone.hasPointerCapture(old)) {try{zone.releasePointerCapture(old);}catch(_){}}
       }
       zone.addEventListener('pointerdown',event=>{
-        if(!enabled||!started||!playing||menuOpen||id!==null||event.button!==0)return;
+        if(!enabled||!started||!playing||menuOpen||sizeDialogOpen||id!==null||event.button!==0)return;
         event.preventDefault();id=event.pointerId;
         // Exact touch point is the neutral origin, even near a screen edge.
         origin={x:event.clientX,y:event.clientY};
@@ -158,6 +167,8 @@
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     button(sl,'☰','Game menu / back',()=>menu(1));
     button(sl,'◎','Mission objective',()=>menu(60));
+    const sizeButton=button(sl,'↔','Joystick size',openSizeDialog,'ff-size-button');
+    sizeButton.setAttribute('aria-haspopup','dialog');
     button(sr,'Ⅱ','Pause / resume',()=>menu(69));
     button(sr,'⛶','Full screen',fullscreen);
     const nl=element('div','ff-menu-nav left',overlay),nr=element('div','ff-menu-nav right',overlay);
@@ -205,13 +216,44 @@
         visibility();
       }
     }
+    const sizeDialog=element('div','ff-size-dialog',overlay);sizeDialog.hidden=true;
+    const sizePanel=element('div','ff-size-panel',sizeDialog);
+    sizePanel.setAttribute('role','dialog');sizePanel.setAttribute('aria-modal','true');
+    const sizeTitle=element('h2','',sizePanel);sizeTitle.id='ff-size-title';sizeTitle.textContent='Joystick size';
+    sizePanel.setAttribute('aria-labelledby',sizeTitle.id);
+    const sizeRow=element('div','ff-size-value',sizePanel);
+    const sizeLabel=element('label','',sizeRow);sizeLabel.textContent='Size';sizeLabel.htmlFor='ff-size-range';
+    const sizeValue=element('output','',sizeRow);sizeValue.htmlFor='ff-size-range';
+    const sizeRange=element('input','ff-size-range',sizePanel);sizeRange.type='range';sizeRange.id='ff-size-range';sizeRange.min='50';sizeRange.max='150';sizeRange.step='5';
+    const sizeMarks=element('div','ff-size-marks',sizePanel);
+    element('span','',sizeMarks).textContent='50%';element('span','',sizeMarks).textContent='150%';
+    const sizeActions=element('div','ff-size-actions',sizePanel);
+    button(sizeActions,'DEFAULT','Reset joystick size to default',()=>applyStickSize(100,true));
+    button(sizeActions,'OK','Close joystick size',()=>{closeSizeDialog();visibility();});
+    function applyStickSize(value,save=false){
+      stickSize=stickSizePercent(value);
+      overlay.style.setProperty('--stick-scale',String(stickScale(stickSize)));
+      sizeRange.value=String(stickSize);sizeValue.textContent=stickSize+'%';
+      if(save){try{root.localStorage.setItem(SIZE_KEY,String(stickSize));}catch(_){}}
+    }
+    function openSizeDialog(){
+      if(!enabled||!started||!playing||menuOpen||resetDialogOpen||sizeDialogOpen)return;
+      left.reset();right.reset();actions.length=menuQueue.length=0;clearMenuTouch();
+      sizeDialogOpen=true;visibility();sizeRange.focus({preventScroll:true});
+    }
+    function closeSizeDialog(){sizeDialogOpen=false;sizeDialog.hidden=true;}
+    sizeRange.addEventListener('input',()=>applyStickSize(sizeRange.value,true));
+    sizeDialog.addEventListener('keydown',event=>{
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeSizeDialog();visibility();canvas.focus({preventScroll:true});}
+    });
+    applyStickSize(stickSize);
     const weapons=Array.from({length:6},(_,i)=>button(overlay,'','Select weapon '+(i+1),()=>action(i+1),'ff-hud-hit'));
     const inventory=button(overlay,'','Use inventory item',()=>action(9),'ff-hud-hit');
     const prev=button(overlay,'','Previous inventory item',()=>action(7),'ff-hud-hit');
     const next=button(overlay,'','Next inventory item',()=>action(8),'ff-hud-hit');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
-    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;clearMenuTouch();closeResetDialog();}
+    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;clearMenuTouch();closeResetDialog();closeSizeDialog();}
     function layoutHud(){
       if(!geometry||!playing||!started)return;
       const rect=canvas.getBoundingClientRect(),g=geometry,sx=rect.width/g.w,sy=rect.height/g.h;
@@ -234,10 +276,12 @@
       rotate.hidden=w>=h;layoutHud();
     }
     function visibility(){
-      overlay.hidden=!enabled||!started;leftZone.hidden=rightZone.hidden=!playing||menuOpen;
+      overlay.hidden=!enabled||!started;leftZone.hidden=rightZone.hidden=!playing||menuOpen||sizeDialogOpen;
       nl.hidden=nr.hidden=playing;
       resetButton.hidden=!resetAvailable();resetDialog.hidden=!resetDialogOpen;
-      for(const e of hud)e.hidden=!playing||!geometry;
+      sizeButton.hidden=!playing||menuOpen||sizeDialogOpen;
+      sizeDialog.hidden=!sizeDialogOpen;
+      for(const e of hud)e.hidden=!playing||!geometry||sizeDialogOpen;
       layoutHud();
     }
     function scene(active){active=!!active;if(active===playing)return;reset();playing=active;visibility();}
@@ -253,12 +297,12 @@
     function begin(){started=true;visibility();}
     function end(){reset();geometry=null;started=false;playing=false;visibility();}
     function sample(){
-      if(!enabled||!playing||!started||menuOpen)return [0,0,0,0,0,0];
+      if(!enabled||!playing||!started||menuOpen||sizeDialogOpen)return [0,0,0,0,0,0];
       const command=actions.shift()||0;
       return sampleSticks(left.state,right.state,command);
     }
     canvas.addEventListener('pointerdown',event=>{
-      if(!enabled||!started||resetDialogOpen||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
+      if(!enabled||!started||resetDialogOpen||sizeDialogOpen||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
       event.preventDefault();canvas.focus({preventScroll:true});
       gesture={id:event.pointerId,x:event.clientX,y:event.clientY};
       try{canvas.setPointerCapture(event.pointerId);}catch(_){gesture=null;}
