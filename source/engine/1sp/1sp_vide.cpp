@@ -5,7 +5,6 @@
 #include <1rg.h>
 
 int screen_sx=320;  // mods: was enum, 320
-bool Video::half_render_resolution=false;
 
 // Mods: widescreen. The picture matches the desktop's aspect at a height of 400. Display only: the
 // simulation keeps the stock 320x200 view, so demos and network games stay in sync. Off for headless

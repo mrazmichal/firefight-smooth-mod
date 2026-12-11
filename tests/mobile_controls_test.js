@@ -84,7 +84,16 @@ for(let mask=0;mask<32;mask++){
   const flags=Array.from({length:5},(_,i)=>!!(mask&(1<<i)));
   assert.equal(t.canResetProgress(...flags),mask===7);
 }
-// The new default is exactly 90% of the previous control and knob size.
+// The default travel diameter remains exactly 90% of the previous control size.
+// The visual knob and origin marker do not depend on the user-selected travel scale.
+const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/mobile.css'),'utf8');
+const knobRule=css.match(/\.ff-stick \.knob\s*\{([^}]+)\}/)[1];
+const centerRule=css.match(/\.ff-stick-center\s*\{([^}]+)\}/)[1];
+assert.ok(!/var\(--stick(?:-scale)?\)/.test(knobRule));
+assert.ok(knobRule.includes('width:calc(var(--stick-base) * .20475 + .351px)'));
+assert.ok(knobRule.includes('height:calc(var(--stick-base) * .20475 + .351px)'));
+assert.ok(knobRule.includes('font-size:16.2px'));
+assert.ok(centerRule.includes('width:10px; height:10px'));
 for(const value of [null,undefined,'','bad',NaN,Infinity]) assert.equal(t.stickSizePercent(value),100);
 for(const [value,expected] of [[0,50],[49,50],[52,50],[53,55],['125',125],[151,150]]) assert.equal(t.stickSizePercent(value),expected);
 for(let percent=50;percent<=150;percent+=5){
@@ -95,7 +104,8 @@ for(let percent=50;percent<=150;percent+=5){
     assert.equal(t.floatingRadial(origin,100+.049*radius,100,radius,false).moving,false);
     assert.equal(t.floatingRadial(origin,100+.051*radius,100,radius,false).moving,true);
     assert.equal(t.floatingRadial(origin,100+.901*radius,100,radius,false).active,true);
-    near((oldDiameter*scale*.2275+.39*scale)/(oldDiameter*.2275+.39),scale);
+    // At 100%, keep exactly the previous visual diameter on every viewport.
+    near(oldDiameter*.20475+.351,(oldDiameter*.2275+.39)*.9);
   }
 }
 // Pause remains reachable when steering is disabled by a paused mission.

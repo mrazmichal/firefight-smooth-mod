@@ -86,7 +86,7 @@ static bool scene_indexed() { return gpu_scene; }
 static bool scene_low_resolution()
 {
   static const bool enabled=Cmd_line::get_int("render_low",1)==1;
-  return enabled||Video::half_render_resolution;
+  return enabled;
 }
 static int           gl_on;          // the window has a GL context and the shader
 static int           window_wanted;  // create_window was called (not headless); opened on first use
@@ -340,8 +340,7 @@ static bool refresh_scene_target(int picture_w,int picture_h)
   if(dw<=0||dh<=0) return false;
   layout(picture_w,picture_h,dw,dh,&dst,&sharp);
   const bool low=scene_low_resolution();
-  const int scale=Video::half_render_resolution?1:2;
-  const int rw=low?screen_sx*scale:dst.w, rh=low?screen_sy*scale:dst.h;
+  const int rw=low?screen_sx*2:dst.w, rh=low?screen_sy*2:dst.h;
   ff_gpu::RenderViewport viewport{};
   // The internal viewport is independent of the window in low-res mode.
   if(!ff_gpu::viewport_from_world(low?rw:dw,low?rh:dh,low?0:dst.x,low?0:dst.y,
