@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
-let r=t.radial(0,-.12,false);assert.equal(r.moving,false);
+let r=t.radial(0,-.05,false);assert.equal(r.moving,false);
 r=t.radial(0,-.5,false);assert.equal(r.moving,true);assert.equal(r.active,false);
 r=t.radial(0,-.899,false);assert.equal(r.active,false);
 r=t.radial(0,-.90,false);assert.equal(r.active,true);
@@ -35,11 +35,11 @@ function at(deg,radius,was=false){
   return t.radial(radius*Math.sin(a),-radius*Math.cos(a),was);
 }
 for(let deg=.125;deg<360;deg+=.5){
-  for(const [radius,was,active] of [[.119,false,false],[.121,false,false],[.5,false,false],[.899,false,false],[.901,false,true],[.85,true,true],[.799,true,false],[1,false,true]]){
+  for(const [radius,was,active] of [[.049,false,false],[.051,false,false],[.5,false,false],[.899,false,false],[.901,false,true],[.85,true,true],[.799,true,false],[1,false,true]]){
     const s=at(deg,radius,was);
-    assert.equal(s.moving,radius>.12);
+    assert.equal(s.moving,radius>.05);
     assert.equal(s.active,active);
-    const x=radius>.12?Math.round(s.x*1000):0,y=radius>.12?Math.round(s.y*1000):0;
+    const x=radius>.05?Math.round(s.x*1000):0,y=radius>.05?Math.round(s.y*1000):0;
     assert.deepEqual(t.sampleSticks(s,idle,9),[active?t.TURBO:0,0,0,9,x,y]);
     assert.deepEqual(t.sampleSticks(idle,s,9),[active?t.FIRE:0,x,y,9,0,0]);
   }
