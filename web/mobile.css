@@ -5,7 +5,7 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #screen { z-index:3; }
 #ff-touch-mode { padding:8px; background:#201808; color:#eee; font:inherit; }
 #ff-touch { position:fixed; inset:0; z-index:2; pointer-events:none; user-select:none; -webkit-user-select:none; touch-action:none;
-  --stick:clamp(91.2px,min(44.004vh,43.2vw),192px); --stick:clamp(91.2px,min(44.004dvh,43.2vw),192px);
+  --stick:clamp(106.4px,min(51.338vh,50.4vw),224px); --stick:clamp(106.4px,min(51.338dvh,50.4vw),224px);
   --left:max(24px,calc(env(safe-area-inset-left,0px) + 10px)); --right:max(24px,calc(env(safe-area-inset-right,0px) + 10px));
   --bottom:max(clamp(12px,10vh,36px),calc(env(safe-area-inset-bottom,0px) + 8px)); }
 #ff-touch button,.ff-stick-zone { pointer-events:auto; touch-action:none; }
