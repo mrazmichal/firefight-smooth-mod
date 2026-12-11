@@ -118,9 +118,9 @@
     // stays assigned to its initial half even if it crosses the midpoint.
     const leftZone=element('div','ff-stick-zone left',overlay);
     const rightZone=element('div','ff-stick-zone right',overlay);
-    function stick(side,zone) {
+    function stick(side,zone,centerText) {
       const e=element('div','ff-stick '+side,overlay);e.hidden=true;
-      const knob=element('div','knob',e);
+      const knob=element('div','knob',e);knob.textContent=centerText;
       let id=null,origin=null,radius=0,state=radial(0,0,false);
       function paint() {
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
@@ -150,7 +150,7 @@
         zone.addEventListener(type,event=>{if(event.pointerId===id)reset();});
       return {e,reset,get state(){return state;}};
     }
-    const left=stick('left',leftZone),right=stick('right',rightZone);
+    const left=stick('left',leftZone,'✥'),right=stick('right',rightZone,'⊕');
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
     button(sl,'☰','Game menu / back',()=>menu(1));
     button(sl,'◎','Mission objective',()=>menu(60));
