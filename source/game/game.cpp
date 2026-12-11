@@ -17,8 +17,8 @@ EM_JS(int, ff_mobile_sample, (int *out), {
   for(let i=0;i<6;++i) HEAP32[(out>>2)+i]=v[i];
   return 1;
 });
-EM_JS(void, ff_mobile_scene, (int active), {
-  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.scene(!!active);
+EM_JS(void, ff_mobile_scene, (int active,int pause_available,int objective_available), {
+  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.scene(!!active,!!pause_available,!!objective_available);
 });
 EM_JS(void, ff_mobile_hud, (int w,int h,int wx,int wy,int ww,int wh,int step,
                             int ix,int iy,int iw,int ih), {
@@ -28,6 +28,14 @@ static bool mobile_gameplay()
 {
   return !Menu::in_use() && !Game::get_paused() && !NetMsg::in_use() &&
          KbdStat::is_demo()!=KbdStat::PLAY_DEMO;
+}
+static void mobile_scene_update(bool active)
+{
+  // Paused missions are not active steering scenes, but must retain Resume.
+  const bool pause_available=!Menu::in_use() && !NetMsg::in_use() &&
+                             KbdStat::is_demo()!=KbdStat::PLAY_DEMO &&
+                             (active || Game::get_paused());
+  ff_mobile_scene(active,pause_available,active&&!NoNet::is_network_mode());
 }
 // The engine's angles increase clockwise, with zero pointing up.
 // Round the relative heading to the nearest 45-degree motor combination.
@@ -54,7 +62,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
                             unsigned char *released,unsigned char *flags,int *directions)
 {
   const bool active=mobile_gameplay();
-  ff_mobile_scene(active);
+  mobile_scene_update(active);
   int input[6]={};
   if (!ff_mobile_sample(input)) return;
   // Original keyboard steering and momentary turbo for the local touch player.
@@ -127,10 +135,10 @@ struct MobileMissionScope {
       x+Op::DISPINFOWEAPX,y+Op::DISPINFOWEAPY,
       Op::DISPINFOWEAPSX,Op::DISPINFOWEAPSY,Op::DISPINFOWEAPSX+Op::DISPINFOWEAPSPACEX,
       x+Op::DISPINFOINVX,y+Op::DISPINFOINVY,Op::DISPINFOINVSX,Op::DISPINFOINVSY);
-    ff_mobile_scene(mobile_gameplay());
+    mobile_scene_update(mobile_gameplay());
   }
   ~MobileMissionScope() {
-    if(enabled) {Vkey::browser_touch_complete=nullptr;ff_mobile_scene(0);}
+    if(enabled) {Vkey::browser_touch_complete=nullptr;ff_mobile_scene(0,0,0);}
   }
 };
 #endif

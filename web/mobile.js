@@ -50,6 +50,10 @@
   function canResetProgress(enabled,started,missionList,playing,menuOpen) {
     return enabled&&started&&missionList&&!playing&&!menuOpen;
   }
+  function systemVisibility(playing,menuOpen,dialogOpen,pauseAvailable,objectiveAvailable) {
+    const clear=!menuOpen&&!dialogOpen;
+    return {pause:clear&&pauseAvailable,objective:clear&&playing&&objectiveAvailable,size:clear&&playing};
+  }
   const SIZE_KEY='firefight.touch.stick-size.v1';
   function stickSizePercent(value) {
     if(value===null||value===undefined||String(value).trim()==='')return 100;
@@ -59,7 +63,7 @@
   function stickScale(value) {return .9*stickSizePercent(value)/100;}
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,stickSizePercent,stickScale,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,systemVisibility,stickSizePercent,stickScale,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -82,7 +86,7 @@
     const params=new URLSearchParams(root.location.search);
     // Always start on Auto unless the URL explicitly requests an override.
     selector.value=initialMode(params.get('touch'));
-    let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
+    let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0,pauseAvailable=false,objectiveAvailable=false;
     const menuQueue=[],actions=[],menuTouches=[];
     let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
     let resetDialogOpen=false,resetPending=false,sizeDialogOpen=false,stickSize=100;
@@ -121,6 +125,13 @@
       e.title=title;e.setAttribute('aria-label',title);
       e.addEventListener('pointerdown',event=>{event.preventDefault();canvas.focus({preventScroll:true});});
       e.addEventListener('click',event=>{event.preventDefault();action();canvas.focus({preventScroll:true});});
+      return e;
+    }
+    function iconButton(parent,title,action,path,classes='') {
+      const e=button(parent,'',title,action,classes);
+      const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
+      svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+      const line=doc.createElementNS(ns,'path');line.setAttribute('d',path);svg.appendChild(line);e.appendChild(svg);
       return e;
     }
     const queue=(list,value)=>{if(list.length<16) list.push(value);};
@@ -165,25 +176,26 @@
     }
     const left=stick('left',leftZone,'✥'),right=stick('right',rightZone,'⊕');
     const sl=element('div','ff-system left',overlay),sr=element('div','ff-system right',overlay);
-    button(sl,'☰','Game menu / back',()=>menu(1));
-    button(sl,'◎','Mission objective',()=>menu(60));
-    const sizeButton=button(sl,'↔','Joystick size',openSizeDialog,'ff-size-button');
+    iconButton(sl,'Game menu / back',()=>menu(1),'M4 6H20 M4 12H20 M4 18H20');
+    const objectiveButton=iconButton(sl,'Mission objective',()=>menu(60),'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6');
+    const sizeButton=iconButton(sl,'Joystick size',openSizeDialog,'M3 12H21 M8 7L3 12L8 17 M16 7L21 12L16 17','ff-size-button');
     sizeButton.setAttribute('aria-haspopup','dialog');
-    button(sr,'Ⅱ','Pause / resume',()=>menu(69));
-    button(sr,'⛶','Full screen',fullscreen);
+    // Fullscreen never moves: it is always the first, top-right system button.
+    iconButton(sr,'Full screen',fullscreen,'M9 4H4V9 M15 4H20V9 M20 15V20H15 M9 20H4V15');
+    const pauseButton=iconButton(sr,'Pause / resume',()=>menu(69),'M9 5V19 M15 5V19');
     const nl=element('div','ff-menu-nav left',overlay),nr=element('div','ff-menu-nav right',overlay);
     element('span','',nl);button(nl,'↑','Menu up',()=>menu(200));element('span','',nl);
     button(nl,'←','Menu left',()=>menu(203));button(nl,'↓','Menu down',()=>menu(208));button(nl,'→','Menu right',()=>menu(205));
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
     // The old turbo-lock slot in the touch navigation, not a legacy menu item.
     const resetButton=button(nr,'RESET PROGRESS','Reset campaign progress',openResetDialog,'ff-reset-progress');
-    const resetDialog=element('div','ff-reset-dialog',overlay);resetDialog.hidden=true;
-    const resetPanel=element('div','ff-reset-panel',resetDialog);
+    const resetDialog=element('div','ff-dialog ff-reset-dialog',overlay);resetDialog.hidden=true;
+    const resetPanel=element('div','ff-dialog-panel ff-reset-panel',resetDialog);
     resetPanel.setAttribute('role','dialog');resetPanel.setAttribute('aria-modal','true');
-    const resetTitle=element('h2','',resetPanel);resetTitle.id='ff-reset-title';resetTitle.textContent='Reset Progress';
+    const resetTitle=element('h2','',resetPanel);resetTitle.id='ff-reset-title';resetTitle.textContent='RESET PROGRESS';
     resetPanel.setAttribute('aria-labelledby',resetTitle.id);
     const resetMessage=element('p','',resetPanel);
-    const resetButtons=element('div','ff-reset-actions',resetPanel);
+    const resetButtons=element('div','ff-dialog-actions ff-reset-actions',resetPanel);
     const cancelReset=button(resetButtons,'CANCEL','Cancel progress reset',closeResetDialog);
     const confirmReset=button(resetButtons,'RESET','Confirm progress reset',()=>{
       if(resetDialogOpen&&!resetPending&&resetAvailable()){
@@ -216,18 +228,18 @@
         visibility();
       }
     }
-    const sizeDialog=element('div','ff-size-dialog',overlay);sizeDialog.hidden=true;
-    const sizePanel=element('div','ff-size-panel',sizeDialog);
+    const sizeDialog=element('div','ff-dialog ff-size-dialog',overlay);sizeDialog.hidden=true;
+    const sizePanel=element('div','ff-dialog-panel ff-size-panel',sizeDialog);
     sizePanel.setAttribute('role','dialog');sizePanel.setAttribute('aria-modal','true');
-    const sizeTitle=element('h2','',sizePanel);sizeTitle.id='ff-size-title';sizeTitle.textContent='Joystick size';
+    const sizeTitle=element('h2','',sizePanel);sizeTitle.id='ff-size-title';sizeTitle.textContent='JOYSTICK SIZE';
     sizePanel.setAttribute('aria-labelledby',sizeTitle.id);
     const sizeRow=element('div','ff-size-value',sizePanel);
-    const sizeLabel=element('label','',sizeRow);sizeLabel.textContent='Size';sizeLabel.htmlFor='ff-size-range';
+    const sizeLabel=element('label','ff-visually-hidden',sizeRow);sizeLabel.textContent='Size';sizeLabel.htmlFor='ff-size-range';
     const sizeValue=element('output','',sizeRow);sizeValue.htmlFor='ff-size-range';
     const sizeRange=element('input','ff-size-range',sizePanel);sizeRange.type='range';sizeRange.id='ff-size-range';sizeRange.min='50';sizeRange.max='150';sizeRange.step='5';
     const sizeMarks=element('div','ff-size-marks',sizePanel);
     element('span','',sizeMarks).textContent='50%';element('span','',sizeMarks).textContent='150%';
-    const sizeActions=element('div','ff-size-actions',sizePanel);
+    const sizeActions=element('div','ff-dialog-actions ff-size-actions',sizePanel);
     button(sizeActions,'DEFAULT','Reset joystick size to default',()=>applyStickSize(100,true));
     button(sizeActions,'OK','Close joystick size',()=>{closeSizeDialog();visibility();});
     function applyStickSize(value,save=false){
@@ -279,12 +291,18 @@
       overlay.hidden=!enabled||!started;leftZone.hidden=rightZone.hidden=!playing||menuOpen||sizeDialogOpen;
       nl.hidden=nr.hidden=playing;
       resetButton.hidden=!resetAvailable();resetDialog.hidden=!resetDialogOpen;
-      sizeButton.hidden=!playing||menuOpen||sizeDialogOpen;
+      const visible=systemVisibility(playing,menuOpen,resetDialogOpen||sizeDialogOpen,pauseAvailable,objectiveAvailable);
+      pauseButton.hidden=!visible.pause;objectiveButton.hidden=!visible.objective;sizeButton.hidden=!visible.size;
       sizeDialog.hidden=!sizeDialogOpen;
-      for(const e of hud)e.hidden=!playing||!geometry||sizeDialogOpen;
+      for(const e of hud)e.hidden=!playing||!geometry||menuOpen||sizeDialogOpen;
       layoutHud();
     }
-    function scene(active){active=!!active;if(active===playing)return;reset();playing=active;visibility();}
+    function scene(active,canPause=active,canObjective=active){
+      active=!!active;canPause=!!canPause;canObjective=!!canObjective;
+      if(active===playing&&canPause===pauseAvailable&&canObjective===objectiveAvailable)return;
+      if(active!==playing)reset();
+      playing=active;pauseAvailable=canPause;objectiveAvailable=canObjective;visibility();
+    }
     function setHud(w,h,wx,wy,ww,wh,step,ix,iy,iw,ih){geometry={w,h,wx,wy,ww,wh,step,ix,iy,iw,ih};visibility();}
     function configure(){
       enabled=selector.value==='touch'||(selector.value==='auto'&&autoTouch(root.navigator.maxTouchPoints,
@@ -295,7 +313,7 @@
       lockedWidth=pictureWidthFor(root.innerWidth,root.innerHeight);layout();return lockedWidth;
     }
     function begin(){started=true;visibility();}
-    function end(){reset();geometry=null;started=false;playing=false;visibility();}
+    function end(){reset();geometry=null;started=false;playing=pauseAvailable=objectiveAvailable=false;visibility();}
     function sample(){
       if(!enabled||!playing||!started||menuOpen||sizeDialogOpen)return [0,0,0,0,0,0];
       const command=actions.shift()||0;

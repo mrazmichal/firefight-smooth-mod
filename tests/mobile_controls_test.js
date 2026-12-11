@@ -98,4 +98,16 @@ for(let percent=50;percent<=150;percent+=5){
     near((oldDiameter*scale*.2275+.39*scale)/(oldDiameter*.2275+.39),scale);
   }
 }
-console.log('mobile controls math, joystick sizing and reset visibility: OK');
+// Pause remains reachable when steering is disabled by a paused mission.
+assert.deepEqual(t.systemVisibility(false,false,false,true,false),{pause:true,objective:false,size:false});
+assert.deepEqual(t.systemVisibility(false,false,false,false,false),{pause:false,objective:false,size:false});
+assert.deepEqual(t.systemVisibility(true,false,false,true,true),{pause:true,objective:true,size:true});
+assert.deepEqual(t.systemVisibility(true,false,false,true,false),{pause:true,objective:false,size:true});
+for(let mask=0;mask<32;mask++){
+  const [playing,menu,dialog,pause,objective]=Array.from({length:5},(_,i)=>!!(mask&(1<<i)));
+  const v=t.systemVisibility(playing,menu,dialog,pause,objective);
+  assert.equal(v.pause,!menu&&!dialog&&pause);
+  assert.equal(v.objective,!menu&&!dialog&&playing&&objective);
+  assert.equal(v.size,!menu&&!dialog&&playing);
+}
+console.log('mobile controls math, joystick sizing and contextual button visibility: OK');
