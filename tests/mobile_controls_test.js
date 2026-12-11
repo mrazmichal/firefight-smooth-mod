@@ -120,4 +120,15 @@ for(let mask=0;mask<32;mask++){
   assert.equal(v.objective,!menu&&!dialog&&playing&&objective);
   assert.equal(v.size,!menu&&!dialog&&playing);
 }
-console.log('mobile controls math, joystick sizing and contextual button visibility: OK');
+// The preview shares the real stick's dimensions and unscaled knob, and
+// is contained in the size modal instead of entering gameplay input state.
+const script=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/mobile.js'),'utf8');
+assert.ok(script.includes("element('div','ff-size-preview',sizeDialog)"));
+assert.ok(script.includes("stickVisual(sizePreview,'left','✥',true)"));
+assert.ok(script.includes("stickVisual(sizePreview,'right','⊕',true)"));
+assert.ok(script.includes('function closeSizeDialog(){sizeDialogOpen=false;sizeDialog.hidden=true;}'));
+assert.ok(css.includes('.ff-stick { position:absolute; width:var(--stick); height:var(--stick);'));
+assert.ok(css.includes('.ff-stick-preview-ring { position:absolute; inset:0;'));
+assert.ok(css.includes('border:2px dashed'));
+assert.ok(css.includes('#ff-touch button.ff-danger { background:#a52d2d;'));
+console.log('mobile controls math, joystick sizing, preview and contextual button visibility: OK');

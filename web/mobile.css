@@ -45,7 +45,17 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
 #ff-touch .ff-dialog-actions button { padding:0 8px; font-size:14px; min-height:44px; }
 #ff-touch .ff-dialog-actions button:disabled { opacity:.5; }
-#ff-touch .ff-reset-actions button:last-child { color:#ffb6a8; }
+#ff-touch button.ff-danger { background:#a52d2d; border-color:#e66a63; color:#fff; }
+#ff-touch button.ff-danger:active { background:#7f2020; }
+/* Only the size dialog contains these non-interactive preview sticks. Their
+   circles are the true travel diameter, not a separately scaled illustration. */
+.ff-size-preview { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.ff-size-preview .ff-stick-preview { top:60%; }
+.ff-stick-preview.left { left:min(25%,max(12px,calc((100% - min(340px,85vw)) / 2 - 24px))); }
+.ff-stick-preview.right { right:min(25%,max(12px,calc((100% - min(340px,85vw)) / 2 - 24px))); left:auto; transform:translate(50%,-50%); }
+.ff-stick-preview-ring { position:absolute; inset:0; box-sizing:border-box; border:2px dashed #e2e8e0b0; border-radius:50%; pointer-events:none; }
+.ff-stick-preview .knob { top:12.5%; }
+.ff-size-panel { position:relative; z-index:1; }
 .ff-size-value { display:grid; place-items:center; }
 .ff-size-value output { font-size:26px; font-weight:600; color:var(--ui-accent); }
 .ff-size-marks { display:flex; justify-content:space-between; font-size:12px; color:#bbc7bf; }

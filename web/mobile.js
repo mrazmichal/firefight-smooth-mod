@@ -141,10 +141,15 @@
     // stays assigned to its initial half even if it crosses the midpoint.
     const leftZone=element('div','ff-stick-zone left',overlay);
     const rightZone=element('div','ff-stick-zone right',overlay);
-    function stick(side,zone,centerText) {
-      const e=element('div','ff-stick '+side,overlay);e.hidden=true;
+    function stickVisual(parent,side,centerText,preview=false) {
+      const e=element('div','ff-stick '+side+(preview?' ff-stick-preview':''),parent);
+      if(preview)element('div','ff-stick-preview-ring',e);
       const center=element('div','ff-stick-center',e);center.setAttribute('aria-hidden','true');
       const knob=element('div','knob',e);knob.textContent=centerText;
+      return {e,knob};
+    }
+    function stick(side,zone,centerText) {
+      const {e,knob}=stickVisual(overlay,side,centerText);e.hidden=true;
       let id=null,origin=null,radius=0,state=radial(0,0,false);
       function paint() {
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
@@ -203,7 +208,7 @@
         resetPending=true;confirmReset.disabled=true;cancelReset.disabled=true;
         resetMessage.textContent='Saving reset…';
       }
-    });
+    },'ff-danger');
     function resetAvailable(){return canResetProgress(enabled,started,missionList,playing,menuOpen);}
     function openResetDialog(){
       if(!resetAvailable()||resetDialogOpen)return;
@@ -230,6 +235,12 @@
       }
     }
     const sizeDialog=element('div','ff-dialog ff-size-dialog',overlay);sizeDialog.hidden=true;
+    // Preview only: children of the hidden modal share the live stick CSS size
+    // without pointer handlers or simulation state. Keep them behind its panel.
+    const sizePreview=element('div','ff-size-preview',sizeDialog);
+    sizePreview.setAttribute('aria-hidden','true');
+    stickVisual(sizePreview,'left','✥',true);
+    stickVisual(sizePreview,'right','⊕',true);
     const sizePanel=element('div','ff-dialog-panel ff-size-panel',sizeDialog);
     sizePanel.setAttribute('role','dialog');sizePanel.setAttribute('aria-modal','true');
     const sizeTitle=element('h2','',sizePanel);sizeTitle.id='ff-size-title';sizeTitle.textContent='JOYSTICK SIZE';
