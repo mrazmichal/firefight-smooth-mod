@@ -58,6 +58,7 @@ class Pilot
   public:
    static void init(int _no_pilot=0);
    static void quit(void);
+   static void checkpoint(void);
    static int  get_level(void);
    static void set_level(int num);
    static int  get_skill(void);

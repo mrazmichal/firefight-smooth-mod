@@ -234,7 +234,7 @@ void save_settings()
   else
   {
     dirty = false;
-    browser_pref_written();
+    browser_pref_written(path.c_str());
   }
 }
 

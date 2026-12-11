@@ -25,7 +25,7 @@ void browser_message(const char *text);
 
 // A file in the preferences directory changed. The page copies the directory to IndexedDB, which
 // keeps it across visits (shortly afterwards, once for several writes).
-void browser_pref_written();
+void browser_pref_written(const char *path=nullptr);
 
 // Sticky until the renderer rebuilds; false on native/Node builds.
 bool browser_gl_context_lost();

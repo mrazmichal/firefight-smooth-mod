@@ -197,7 +197,8 @@ void SysSet::action(SysSet::SetType type)
                                    break;
                          }
                          break;
-        case RESOLUTION: Video::set_mode((data[type]&&Mp::HIRESAVAIL)?Spr::hires:Spr::lores);
+        case RESOLUTION: Video::half_render_resolution=!data[type];
+                         Video::set_mode((data[type]&&Mp::HIRESAVAIL)?Spr::hires:Spr::lores);
                          Statistics::reinit();
                          break;
              case GAMMA: Video::update_palette(data[type]);

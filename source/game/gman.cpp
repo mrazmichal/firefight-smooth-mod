@@ -969,6 +969,7 @@ void GameManager::next_level(void)
   if (curr_level<levels_numb-1)
   {
     Pilot::set_level(curr_level+1);
+    Pilot::checkpoint();
   }
   else
   {

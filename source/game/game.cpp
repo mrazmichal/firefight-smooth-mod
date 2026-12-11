@@ -330,6 +330,7 @@ void Game::keyboard_service(void)
     if (SysSet::get(SysSet::RESOLUTION)) MSGTXT(GAMETXT("HIRES_OFF"),NoNet::get_this_id());
     else MSGTXT(GAMETXT("HIRES_ON"),NoNet::get_this_id());
     SysSet::set(SysSet::RESOLUTION,!SysSet::get(SysSet::RESOLUTION));
+    Pilot::checkpoint();
   }
   else if (KbdStat::gamma_minus()&&!Menu::in_use()&&!paused)
   {

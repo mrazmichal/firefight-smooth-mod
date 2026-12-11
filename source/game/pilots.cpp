@@ -96,6 +96,14 @@ void Pilot::quit(void)
   initialized=0;
 }
 
+void Pilot::checkpoint(void)
+{
+#ifdef FF_BROWSER
+  if(initialized&&!no_pilot&&!freezed&&!Mp::BUILDSPRITESMODE)
+    dump_to_registry(data);
+#endif
+}
+
 void Pilot::dump_to_registry(Data& d)
 {
   DBG_CHECK(initialized);
@@ -107,12 +115,26 @@ void Pilot::dump_to_registry(Data& d)
   to_code.csum=count_csum(to_code);
   code(to_code);
   std::string name = pilot_file(reg_section, reg_key);
+#ifdef FF_BROWSER
+  // Commit a complete record before notifying browser persistence.
+  const std::string temp=name+".new";
+  FILE *file=fopen(temp.c_str(),"wb");
+  bool ok=false;
+  if(file) {
+    ok=fwrite(&to_code,sizeof(Data),1,file)==1;
+    if(fclose(file)!=0) ok=false;
+  }
+  if(ok) ok=rename(temp.c_str(),name.c_str())==0;
+  if(!ok) WARNING("cannot write pilot file %s", (char*)name.c_str());
+  remove(temp.c_str());
+  if(ok) browser_pref_written(name.c_str());
+#else
   FILE *file = fopen(name.c_str(), "wb");
   if ((file == NULL) || (fwrite(&to_code, sizeof(Data), 1, file) != 1))
     WARNING("cannot write pilot file %s", (char*)name.c_str());
   if (file != NULL)
     fclose(file);
-  browser_pref_written();
+#endif
 }
 
 int Pilot::try_registry(void)

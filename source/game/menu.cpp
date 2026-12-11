@@ -186,6 +186,7 @@ void Menu::pop_menu(void)
   delete recurse_buf[recurse_cursor--];
 #ifdef FF_BROWSER
   ff_touch_menu_open(recurse_cursor>=0);
+  if(recurse_cursor<0&&!flushing) Pilot::checkpoint();
 #endif
 }
 
@@ -1065,6 +1066,7 @@ void Menu::resolution_adjust(Menu& menu)
   if (new_resolution!=SysSet::get(SysSet::RESOLUTION))
   {
     SysSet::set(SysSet::RESOLUTION,new_resolution);
+    Pilot::checkpoint();
   }
 }
 

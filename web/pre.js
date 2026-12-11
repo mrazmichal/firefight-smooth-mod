@@ -10,7 +10,9 @@ Module.preRun = [].concat(Module.preRun || [], () => {
   FS.mount(IDBFS, {}, '/libsdl');
   addRunDependency('ff-pref');
   FS.syncfs(true, (error) => {
+    ffPrefLoaded = !error;
     if (error) console.warn('Fire Fight: the saved settings do not load', error);
+    if (ffPrefRestore() && ffPrefLoaded) ffPrefWritten();
     removeRunDependency('ff-pref');
   });
   // The soundtrack downloads in the background after the data. Until a track has arrived its
@@ -45,33 +47,87 @@ Module.postRun = [].concat(Module.postRun || [], async () => {
 var ffPrefTimer = null;
 var ffPrefSaving = false;
 var ffPrefAgain = false;
-
-function ffPrefWritten() {
-  clearTimeout(ffPrefTimer);
-  ffPrefTimer = setTimeout(ffPrefSave, 500);
+var ffPrefLoaded = false;
+const ffPrefPrefix = 'firefight.pref.pending.v1:';
+// Same origin as the existing IDBFS saves; no account or server required.
+function ffPrefPath(path) {
+  return typeof path === 'string' && /^\/libsdl\/(?:[^/]+\/)*(?:pilot-[^/]+\.dat|settings\.ini)$/.test(path)
+    && !path.split('/').some(p => p === '.' || p === '..');
 }
-
+function ffPrefJournal(path) {
+  if (!ffPrefPath(path)) return;
+  try {
+    const bytes=FS.readFile(path);
+    if(bytes.length>262144) return;
+    let binary='';
+    for(const byte of bytes) binary+=String.fromCharCode(byte);
+    localStorage.setItem(ffPrefPrefix+path, JSON.stringify({
+      mtime:FS.stat(path).mtime.getTime(), bytes:btoa(binary)
+    }));
+  } catch(error) {
+    console.warn('Fire Fight: immediate preference backup unavailable',error);
+  }
+}
+function ffPrefEntries() {
+  const entries=[];
+  try {
+    for(let i=0;i<localStorage.length;i++) {
+      const key=localStorage.key(i);
+      if(key && key.startsWith(ffPrefPrefix) && ffPrefPath(key.slice(ffPrefPrefix.length)))
+        entries.push([key,localStorage.getItem(key)]);
+    }
+  } catch(error) { console.warn('Fire Fight: preference backup unavailable',error); }
+  return entries;
+}
+function ffPrefRestore() {
+  let restored=false;
+  for(const [key,value] of ffPrefEntries()) {
+    try {
+      const path=key.slice(ffPrefPrefix.length), data=JSON.parse(value);
+      if(!data || !Number.isFinite(data.mtime) || typeof data.bytes!=='string' || data.bytes.length>350000) continue;
+      const existing=FS.analyzePath(path).exists;
+      // Do not replace a newer file loaded from IndexedDB.
+      if(existing && FS.stat(path).mtime.getTime()>data.mtime) continue;
+      const binary=atob(data.bytes);
+      if(path.endsWith('.dat') && binary.length!==3388) continue;
+      FS.mkdirTree(path.slice(0,path.lastIndexOf('/')));
+      FS.writeFile(path,Uint8Array.from(binary,c=>c.charCodeAt(0)));
+      FS.utime(path,data.mtime,data.mtime);
+      restored=true;
+    } catch(error) { console.warn('Fire Fight: preference recovery failed',error); }
+  }
+  return restored;
+}
+function ffPrefWritten(path) {
+  ffPrefJournal(path);
+  if(!ffPrefLoaded) return;
+  clearTimeout(ffPrefTimer);
+  ffPrefTimer=setTimeout(ffPrefSave,path && path.endsWith('.dat')?0:500);
+}
 function ffPrefSave() {
   clearTimeout(ffPrefTimer);
-  ffPrefTimer = null;
-  if (ffPrefSaving) {
-    ffPrefAgain = true;
-    return;
-  }
-  ffPrefSaving = true;
-  FS.syncfs(false, (error) => {
-    if (error) console.warn('Fire Fight: the settings are not saved', error);
-    ffPrefSaving = false;
-    if (ffPrefAgain) {
-      ffPrefAgain = false;
-      ffPrefSave();
+  ffPrefTimer=null;
+  if(!ffPrefLoaded) return;
+  if(ffPrefSaving) { ffPrefAgain=true; return; }
+  ffPrefSaving=true;
+  const pending=ffPrefEntries();
+  FS.syncfs(false,error=>{
+    if(error) console.warn('Fire Fight: the settings are not saved',error);
+    else {
+      try {
+        for(const [key,value] of pending)
+          if(localStorage.getItem(key)===value) localStorage.removeItem(key);
+      } catch(error) { console.warn('Fire Fight: backup cleanup failed',error); }
     }
+    ffPrefSaving=false;
+    if(ffPrefAgain) { ffPrefAgain=false; ffPrefSave(); }
   });
 }
-
-addEventListener('visibilitychange', () => {
-  if (document.hidden && ffPrefTimer !== null)
-    ffPrefSave();
+addEventListener('visibilitychange',()=>{
+  if(document.hidden && ffPrefTimer!==null) ffPrefSave();
+});
+addEventListener('pagehide',()=>{
+  if(ffPrefTimer!==null) ffPrefSave();
 });
 
 // Record context loss even if the browser restores it before C++ resumes.

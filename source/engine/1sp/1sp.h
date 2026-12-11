@@ -473,6 +473,8 @@ public:
   static Screen *get_screen (void);
   static void release_screen (void);
   static void set_mode (int mode_flag);
+  // GPU scene resolution; keep the logical hires artwork and input geometry.
+  static bool half_render_resolution;
   static void show_screen (void);
   static void clear_screen();
   //----- metody tylko dla bibliotek

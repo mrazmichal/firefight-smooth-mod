@@ -37,8 +37,8 @@ EM_JS(void, set_message, (const char *text), {
 });
 
 // ffPrefWritten is in web/pre.js.
-EM_JS(void, pref_written, (), {
-  ffPrefWritten();
+EM_JS(void, pref_written, (const char *path), {
+  ffPrefWritten(path ? UTF8ToString(path) : null);
 });
 
 EM_JS(int, gl_context_lost, (), {
@@ -146,9 +146,9 @@ void browser_status(const char *text)
   wait_for_frame();
 }
 
-void browser_pref_written()
+void browser_pref_written(const char *path)
 {
-  pref_written();
+  pref_written(path);
 }
 
 void browser_message(const char *text)
@@ -205,7 +205,7 @@ void browser_status(const char *)
 {
 }
 
-void browser_pref_written()
+void browser_pref_written(const char *)
 {
 }
 
