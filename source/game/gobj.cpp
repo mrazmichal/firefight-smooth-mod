@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "mobile_motor_mix.h"
 
 //FUNKCJE
 int sign(int a)
@@ -808,6 +809,50 @@ void Move::strafe(int _angle)
   vx+=(strafe_speed*Posit::vxlut[_angle])/Mp::METRONQUALITY;
   vy+=(strafe_speed*Posit::vylut[_angle])/Mp::METRONQUALITY;
   update_speed();
+}
+
+// Only the new recorded analog-input mode calls this function. The original
+// keyboard/mouse/joystick paths and legacy replay behavior remain unchanged.
+int Move::analog_thrust(int heading,bool turbo)
+{
+  const int relative=normalize_angle(heading-angle);
+  const int longitudinal=Posit::_shiftcos(relative);
+  const int lateral=Posit::_shiftsin(relative);
+  const int forward_angle=longitudinal>=0?angle:get_angle(-Mp::HALFANGLE);
+  const int side_angle=lateral>=0?get_angle(Mp::QUARTANGLE):get_angle(-Mp::QUARTANGLE);
+  // Preserve the original pure motor endpoints exactly, including the
+  // two individual speed clamps in turbo and the pure strafe auto-brake.
+  if(relative==0||relative==Mp::HALFANGLE) {
+    faster(forward_angle);
+    if(turbo) faster(forward_angle);
+    return longitudinal>=0?1:-1;
+  }
+  if(relative==Mp::QUARTANGLE||relative==3*Mp::QUARTANGLE) {
+    strafe(side_angle);
+    auto_brake();
+    return 0;
+  }
+  const int accel=(accel_pwr*KbdStat::time())>>8;
+  const int repeats=turbo?2:1;
+  const int forward=accel*256/Mp::METRONQUALITY*repeats;
+  const int side=strafe_speed*65536/Mp::METRONQUALITY;
+  const auto mix=FFMobile::motor_mix(longitudinal,lateral,forward,side);
+  // Use the original projected per-motor impulse formulas, scaled by duty.
+  // Sum before capping so the resultant does not bend toward the last motor.
+  const int fx=accel*(Posit::vxlut[forward_angle]>>8)/Mp::METRONQUALITY*repeats;
+  const int fy=accel*(Posit::vylut[forward_angle]>>8)/Mp::METRONQUALITY*repeats;
+  const int sx=strafe_speed*Posit::vxlut[side_angle]/Mp::METRONQUALITY;
+  const int sy=strafe_speed*Posit::vylut[side_angle]/Mp::METRONQUALITY;
+  vx+=FFMobile::scaled(fx,mix.forward)+FFMobile::scaled(sx,mix.side);
+  vy+=FFMobile::scaled(fy,mix.forward)+FFMobile::scaled(sy,mix.side);
+  update_speed();
+  // Blend the original automatic brake continuously, rather than switching
+  // abruptly when the longitudinal motor reaches zero.
+  const int brake=FFMobile::scaled(auto_pwr*KbdStat::time(),FFMobile::one-mix.forward);
+  vx-=((vx*brake)>>16);
+  vy-=((vy*brake)>>16);
+  if(abs(vx)<Mp::MINVX&&abs(vy)<Mp::MINVY) {vx=0;vy=0;}
+  return mix.forward?(longitudinal>=0?1:-1):0;
 }
 
 void Move::set_max_speed(int _max_speed)

@@ -292,6 +292,7 @@ class Move : public Turn
    void rear_faster(void) {faster(get_angle(-Mp::HALFANGLE));}
    void brake(void);
    void auto_brake(void);
+   int analog_thrust(int heading,bool turbo);
    void stop(void){vx=0;vy=0;}
    void strafe(int _angle);
    void strafe_left(void) {strafe(get_angle(-Mp::QUARTANGLE));}

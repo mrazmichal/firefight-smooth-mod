@@ -258,10 +258,11 @@ void KbdStat::fill_keys(int id)
     else if (pack[id].STEERING_MODE==3)
     {
       // Recorded screen-relative move and aim headings, independent of
-      // the ship's current rotation. Validate before using the LUT.
+      // the ship's current rotation. The second heading range denotes analog thrust.
+      // Validate before using the LUT.
       int move=0,aim=0;
       Mouse::get_xy(&move,&aim);
-      pack[id].MOUSE_X=(move>=1&&move<=Mp::TURNQUALITY)?move:0;
+      pack[id].MOUSE_X=(move>=1&&move<=2*Mp::TURNQUALITY)?move:0;
       pack[id].MOUSE_Y=(aim>=1&&aim<=Mp::TURNQUALITY)?aim:0;
       pack[id].MOUSE_GOTO=pack[id].MOUSE_X!=0;
       pack[id].MOUSE_READ=1;

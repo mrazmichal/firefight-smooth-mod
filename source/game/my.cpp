@@ -1051,18 +1051,19 @@ void Myship::steering_service(void)
   const bool touch=KbdStat::steering_mode(id)==3;
   const int move=touch?KbdStat::mouse_x(id):0;
   const int aim=touch?KbdStat::mouse_y(id):0;
+  const bool analog=touch&&move>Mp::TURNQUALITY&&move<=2*Mp::TURNQUALITY;
   const bool aiming=aim>=1&&aim<=Mp::TURNQUALITY;
   // A travel heading is only sent when the right stick is not held.
   // With no heading, the original digital movement below still works.
   const bool travel=touch&&!aiming&&move>=1&&move<=Mp::TURNQUALITY;
-  if (touch)
+  if (touch&&!analog)
   {
     // Right stick takes over hull rotation in combat. Otherwise follow
     // the left stick just as the original mouse movement does.
     if (aiming) turn_angle(aim-1);
     else if (travel) turn_angle(move-1);
   }
-  if (!touch&&(!KbdStat::left(id)||!KbdStat::right(id)))
+  if ((!touch||analog)&&(!KbdStat::left(id)||!KbdStat::right(id)))
   {
     if (KbdStat::left(id))
     {
@@ -1072,6 +1073,18 @@ void Myship::steering_service(void)
     {
       Turn::turn_right();
     }
+  }
+  if (analog)
+  {
+    // Use the hull heading after turning this tick, not its previous heading.
+    const int longitudinal=Move::analog_thrust(move-Mp::TURNQUALITY-1,mode==TURBO);
+    const int next_accel=longitudinal>0?1:longitudinal<0?2:0;
+    if (!accelerating&&next_accel&&mode==TURBO&&!auto_run)
+      play(Mysound::ship_turboon);
+    if (accelerating&&!next_accel&&mode==TURBO&&!auto_run)
+      play(Mysound::ship_turbooff);
+    accelerating=next_accel;
+    return;
   }
   if (KbdStat::strafe_left(id))
   {

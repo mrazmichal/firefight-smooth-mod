@@ -210,7 +210,8 @@ void Vkey::complete (void)
     browser_touch_complete(stv->arr_state,stv->arr_struck,stv->arr_release,
                            &Eem::get_new()->user_flags,directions);
     // In steering mode 3, the existing signed mouse fields carry two
-    // independent heading codes. 0 = idle; 1..256 = heading + 1.
+    // independent heading codes. 0 = idle; 1..256 = legacy heading + 1.
+    // Move codes 257..512 select analog motor mixing in new recordings.
     if ((Eem::get_new()->user_flags & 3)==3) {
       stm->x=(short)directions[0];
       stm->y=(short)directions[1];

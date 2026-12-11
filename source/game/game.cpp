@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// Screen-relative movement and aim translated into original keyboard actions.
+// Screen-relative aim and travel; analog motor mixing in single player.
 // Keep the packet layout and old recorded mode-3 playback unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
@@ -79,8 +79,17 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   // Keep the old low-nibble actions as a fallback for older cached JS.
   if(input[4]||input[5]) {
     const int target=Turn::get_dangle(input[4],input[5]);
-    const int hull=NoNet::get_ship()->get_angle();
-    bits=(bits&~15)|mobile_movement_bits(hull,target);
+    if(!NoNet::is_network_mode()) {
+      // Mode 3 codes 1..256 retain their old travel semantics.
+      // Codes 257..512 identify the new independent analog motor mix.
+      *flags=(*flags&~3)|3;
+      directions[0]=Mp::TURNQUALITY+1+target;
+      bits&=~15;
+    } else {
+      // Older multiplayer peers must still simulate ordinary digital keys.
+      const int hull=NoNet::get_ship()->get_angle();
+      bits=(bits&~15)|mobile_movement_bits(hull,target);
+    }
   }
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);

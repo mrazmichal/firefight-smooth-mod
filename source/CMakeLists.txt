@@ -266,6 +266,11 @@ target_include_directories(smooth_prediction_test PRIVATE game)
 ff_modern_options(smooth_prediction_test)
 add_test(NAME smooth_prediction COMMAND smooth_prediction_test)
 
+add_executable(mobile_motor_mix_test ${CMAKE_SOURCE_DIR}/tests/mobile_motor_mix_test.cpp)
+target_include_directories(mobile_motor_mix_test PRIVATE game)
+ff_modern_options(mobile_motor_mix_test)
+add_test(NAME mobile_motor_mix COMMAND mobile_motor_mix_test)
+
 # Read-only keyboard snapshot: no display server or game assets required.
 if(NOT EMSCRIPTEN)
   add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp
