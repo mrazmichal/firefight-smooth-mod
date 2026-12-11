@@ -53,12 +53,14 @@ class Pilot
    static void code(Data& d);
    static int  uncode(Data& d);
    static int  count_csum(Data& d);
-   static void dump_to_registry(Data& d);
+   static bool dump_to_registry(Data& d);
    static void store_user_data(void);
   public:
    static void init(int _no_pilot=0);
    static void quit(void);
    static void checkpoint(void);
+   static bool can_reset_progress(void);
+   static bool reset_progress(void);
    static int  get_level(void);
    static void set_level(int num);
    static int  get_skill(void);

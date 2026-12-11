@@ -271,6 +271,11 @@ target_include_directories(mobile_motor_mix_test PRIVATE game)
 ff_modern_options(mobile_motor_mix_test)
 add_test(NAME mobile_motor_mix COMMAND mobile_motor_mix_test)
 
+add_executable(pilot_progress_test ${CMAKE_SOURCE_DIR}/tests/pilot_progress_test.cpp)
+target_include_directories(pilot_progress_test PRIVATE game)
+ff_modern_options(pilot_progress_test)
+add_test(NAME pilot_progress COMMAND pilot_progress_test)
+
 # Read-only keyboard snapshot: no display server or game assets required.
 if(NOT EMSCRIPTEN)
   add_executable(keyboard_live_test ${CMAKE_SOURCE_DIR}/tests/keyboard_live_test.cpp

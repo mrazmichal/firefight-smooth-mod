@@ -31,6 +31,7 @@ class Menu : public Heap_object
      HELP,
      REGISTER,
      GAME,
+     RESETPROGRESS,
    };
    static int initialized;
    static int flushing;
@@ -59,6 +60,7 @@ class Menu : public Heap_object
    static int delay_time;
    static int time_fx;
    static int enable_game_menus;
+   static bool progress_reset;
    static int register_phase;
    static int vpalette_beforeregister;
    static void draw_help(Screen &screen);
@@ -82,7 +84,7 @@ class Menu : public Heap_object
    int freezed_keys;
    int touch_kind,touch_x,touch_y;
   private:
-   Menu(char *_label_name,MenuType _menutype);
+   Menu(char *_label_name,MenuType _menutype,bool campaign=false);
    virtual ~Menu(void);
    char run(void);
    MenuType type(void);
@@ -125,6 +127,7 @@ class Menu : public Heap_object
    static void serve_help(Menu& menu,char letter);
    static void serve_register(Menu& menu,char letter);
    static void serve_game(Menu& menu,char letter);
+   static void serve_reset_progress(Menu& menu,char letter);
    static void display_string(Screen& screen,int x,int y,char *text,int col=Color::white);
    static char key_table[2*MAX_KEYS][MAX_KEYS_LEN];
   public:
@@ -134,7 +137,8 @@ class Menu : public Heap_object
    static void display(Screen &screen);
    static void flush(void);
    static int  in_use(void);
-   static void options(int enable=0);
+   static void options(int enable=0,bool campaign=false);
+   static bool take_progress_reset(void);
    static void display(void);
    static void sound(void);
    static void controls(void);

@@ -1103,7 +1103,7 @@ int Statistics::Single(void)
         }
         if (KbdStat::menu_on()&&!Menu::in_use())
         {
-          Menu::options();
+          Menu::options(0,true);
           demo_time=0;
         }
         else if (KbdStat::quit())
@@ -1178,6 +1178,17 @@ int Statistics::Single(void)
         }
         first_time=0;
         Menu::serve();
+        if(Menu::take_progress_reset()) {
+          // Single() caches the mission unlock limit and total statistics.
+          // Refresh before the next input tick can launch a mission.
+          available=0;
+          posit[myposit]=0;
+          Y=__MINUSONE__;
+          t_time=0;
+          t_secret=t_kill=100; // same as a fresh profile (no totals yet)
+          time=secret=kill=-1;
+          demo_time=0;
+        }
       }
       else
       {

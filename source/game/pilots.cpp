@@ -1,6 +1,7 @@
 // Before headers.h: it defines _INC_MATH, which keeps MSVC's <math.h> out of <string>.
 #include <string>
 #include "headers.h"
+#include "pilot_progress.h"
 
 // Port: the pilot record keeps its original layout and scrambling, but lives in its own file in
 // the preferences directory (was a registry value: section "Player:<name>", key easy/hard/ntrk).
@@ -104,7 +105,24 @@ void Pilot::checkpoint(void)
 #endif
 }
 
-void Pilot::dump_to_registry(Data& d)
+bool Pilot::can_reset_progress(void)
+{
+  return initialized&&!no_pilot&&!freezed&&!Mp::BUILDSPRITESMODE&&!NoNet::is_network_mode();
+}
+
+bool Pilot::reset_progress(void)
+{
+  if(!can_reset_progress()) return false;
+  Data fresh=data;
+  FFProgress::reset(fresh,Op::weaponary_begin,WEAP0,weap_num);
+  // Overwrite the existing record through the normal checksum, scrambling
+  // and browser journal path. Never delete unrelated profiles or settings.
+  if(!dump_to_registry(fresh)) return false;
+  data=fresh;
+  return true;
+}
+
+bool Pilot::dump_to_registry(Data& d)
 {
   DBG_CHECK(initialized);
   DBG_CHECK(!freezed);
@@ -128,12 +146,16 @@ void Pilot::dump_to_registry(Data& d)
   if(!ok) WARNING("cannot write pilot file %s", (char*)name.c_str());
   remove(temp.c_str());
   if(ok) browser_pref_written(name.c_str());
+  return ok;
 #else
   FILE *file = fopen(name.c_str(), "wb");
-  if ((file == NULL) || (fwrite(&to_code, sizeof(Data), 1, file) != 1))
-    WARNING("cannot write pilot file %s", (char*)name.c_str());
-  if (file != NULL)
-    fclose(file);
+  bool ok=false;
+  if(file) {
+    ok=fwrite(&to_code,sizeof(Data),1,file)==1;
+    if(fclose(file)!=0) ok=false;
+  }
+  if(!ok) WARNING("cannot write pilot file %s", (char*)name.c_str());
+  return ok;
 #endif
 }
 
