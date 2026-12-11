@@ -1,10 +1,10 @@
 /* Touch controls for Fire Fight; pure math is shared with the Node test. */
 (function(root) {
   'use strict';
-  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.floor(pictureHeight*(16/9)/4), DEAD=.05, ON=.90, OFF=.80;
+  const pictureHeight=400, MIN_WIDTH=640, MAX_WIDTH=4*Math.round(pictureHeight*(16/9)/4), DEAD=.05, ON=.90, OFF=.80;
   const FWD=1, BACK=2, LEFT=4, RIGHT=8, TURBO=16, FIRE=32;
   // Video::choose_wide requires a multiple of four picture pixels and
-  // cap the mobile picture at 16:9 (round the maximum down, not up).
+  // cap the mobile picture at the nearest aligned 16:9 width (same as PC).
   // If started in portrait, prepare for landscape.
   function pictureWidthFor(width,height) {
     if(!(width>0&&height>0)) return MIN_WIDTH;
