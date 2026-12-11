@@ -79,4 +79,9 @@ for(const origin of [{x:2,y:3},{x:350,y:180},{x:799,y:355}]){
   }
 }
 assert.deepEqual(t.floatingRadial({x:1,y:1},2,3,0,false),t.radial(0,0,false));
-console.log('mobile controls math: OK');
+// Reset is available only in the touch single-player mission list, outside native menus.
+for(let mask=0;mask<32;mask++){
+  const flags=Array.from({length:5},(_,i)=>!!(mask&(1<<i)));
+  assert.equal(t.canResetProgress(...flags),mask===7);
+}
+console.log('mobile controls math and reset visibility: OK');

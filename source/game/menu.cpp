@@ -16,6 +16,12 @@ bool touch_menu_read(TouchMenuEvent &e) {
   e.kind=v[0];e.x=v[1]*(Mp::SX+2*Video::wide_extra)/10000-Video::wide_extra;
   e.y=v[2]*Mp::SY/10000;e.dy=v[3]*Mp::SY/10000;return true;
 }
+EM_JS(int, touch_reset_progress_state, (), {
+  const ui=Module['ffTouch'];return ui&&ui.enabled?ui.resetProgressState():0;
+});
+EM_JS(void, touch_reset_progress_result, (int ok), {
+  const ui=Module['ffTouch'];if(ui&&ui.enabled)ui.resetProgressResult(!!ok);
+});
 void touch_mission_list(bool open){ff_touch_mission_list(open);}
 void touch_network_list(int x,int y,int w,int rowH,int count,int current,bool ready){
   ff_touch_net_list(Mp::SX+2*Video::wide_extra,Mp::SY,Video::wide_extra,x,y,w,rowH,count,current,ready);
@@ -49,7 +55,6 @@ int Menu::time_fx=0;
 int Menu::register_phase=0;
 int Menu::vpalette_beforeregister=0;
 int Menu::enable_game_menus=0;
-bool Menu::progress_reset=false;
 
 // Port: the launcher is gone, so "EXIT TO LOADER" (title.tdf, which stays as shipped) now says
 // what the item does: QUIT GAME, and CONFIRM QUIT on the confirmation screen (game_quit). On
@@ -79,7 +84,6 @@ void Menu::init(char *_descript,char *_titles_in,char *_titles_out)
   register_phase=0;
   vpalette_beforeregister=0;
   enable_game_menus=0;
-  progress_reset=false;
   titles_sprite_in.load(_titles_in);
   titles_sprite_out.load(_titles_out);
   descript_text.load(_descript);
@@ -199,15 +203,13 @@ Menu *Menu::top_menu(void)
   return recurse_buf[recurse_cursor];
 }
 
-Menu::Menu(char *_label_name,MenuType _menutype,bool campaign)
+Menu::Menu(char *_label_name,MenuType _menutype)
 {
   DBG_CHECK(initialized);
   menutype=_menutype;
   label_name=_label_name;
   descript_text.area(label_name);
   size=descript_text.size("definition")/2;
-  if(campaign) ++size;
-  if(menutype==RESETPROGRESS) size=4;
   title_phase=descript_text.value("title_phase");
   first_time=1;
   freezed_keys=0;
@@ -223,23 +225,8 @@ Menu::Menu(char *_label_name,MenuType _menutype,bool campaign)
   int i;
   for (i=0;i<size;i++)
   {
-    // Inject port-only entries without altering the shipped title assets.
-    const bool reset_dialog=menutype==RESETPROGRESS;
-    const bool reset_entry=campaign&&i==size-2;
-    const int source_index=campaign&&i==size-1?i-1:i;
-    char *definition;
-    char *label;
-    if(reset_dialog) {
-      static const char *defs[]={"t,i,n,0,-1","t,j,n,0,-1","s,y,y,0,-1","s,n,n,0,-1"};
-      static const char *labels[]={"^DELETE MISSIONS, STATS AND ITEMS?","^GAME SETTINGS WILL BE KEPT.","^CONFIRM RESET","^- CANCEL -"};
-      definition=(char*)defs[i]; label=(char*)labels[i];
-    } else if(reset_entry) {
-      definition=(char*)"s,p,p,0,-1"; label=(char*)"RESET PROGRESS";
-    } else {
-      definition=descript_text.string("definition",2*source_index);
-      label=port_label(label_name,descript_text.string("definition",2*source_index+1));
-    }
-    sscanf(definition,"%c,%c,%c,%d,%d",&type,&menuinfo[i].this_letter,&menuinfo[i].next_letter,&menuinfo[i].x,&menuinfo[i].y);
+    sscanf(descript_text.string("definition",2*i),"%c,%c,%c,%d,%d",&type,&menuinfo[i].this_letter,&menuinfo[i].next_letter,&menuinfo[i].x,&menuinfo[i].y);
+    char *label=port_label(label_name,descript_text.string("definition",2*i+1));  // port
     switch (type)
     {
       case 't': items[i]=NEW(TextItem(label,descript_text),item_mbn);
@@ -293,7 +280,7 @@ Menu::Menu(char *_label_name,MenuType _menutype,bool campaign)
       FAILURE("Item %d in \"%s\" area in descript_text has invalid return letter.",i,label_name);
     }
   }
-  char temp=menutype==RESETPROGRESS?'n':*(descript_text.string("default"));
+  char temp=*(descript_text.string("default"));
   int exist(0);
   for (int j=0;j<size&&!exist;j++)
   {
@@ -318,7 +305,7 @@ Menu::Menu(char *_label_name,MenuType _menutype,bool campaign)
     FAILURE("Default letter in \"%s\" area in descript_text is invalid.",label_name);
   }
 #else
-  set_active(menutype==RESETPROGRESS?'n':*((char*)descript_text.string("default")));
+  set_active(*((char*)descript_text.string("default")));
 #endif
   descript_text.endarea();
   Sound::st_play(&Mysound::options_init);
@@ -600,9 +587,6 @@ void Menu::serve(void)
                       break;
            case GAME: serve_game(*menu,result);
                       break;
-  case RESETPROGRESS: menu->first_time=0;
-                      serve_reset_progress(*menu,result);
-                      return; // confirmation may have destroyed the menu
              default: DBG_CHECK(0);
                       break;
       }
@@ -674,13 +658,6 @@ void Menu::serve_options(Menu &menu,char letter)
     case 'e': if (menu.run_item())
               {
                 Menu::quit();
-              }
-              break;
-    case 'p': if (menu.run_item()&&Pilot::can_reset_progress())
-              {
-                // Reuse the original confirmation screen's title artwork.
-                Menu &confirm=*NEW(Menu("game_quit",Menu::RESETPROGRESS),menu_mbn);
-                push_menu(&confirm);
               }
               break;
     case 'r': if (menu.run_item())
@@ -934,28 +911,7 @@ void Menu::serve_game(Menu &menu,char letter)
   }
 }
 
-void Menu::serve_reset_progress(Menu &menu,char letter)
-{
-  if(!menu.run_item()) return;
-  if(letter=='n') {pop_menu();return;}
-  if(letter=='y') {
-    if(Pilot::reset_progress()) {
-      progress_reset=true;
-      flush();
-    } else {
-      Sound::st_play(&Mysound::options_na);
-    }
-  }
-}
-
-bool Menu::take_progress_reset(void)
-{
-  const bool result=progress_reset;
-  progress_reset=false;
-  return result;
-}
-
-void Menu::options(int enable,bool campaign)
+void Menu::options(int enable)
 {
   enable_game_menus=enable;
   char *label=NULL;
@@ -967,7 +923,7 @@ void Menu::options(int enable,bool campaign)
   {
     label="options_short";
   }
-  Menu &menu=*NEW(Menu(label,Menu::OPTIONS,campaign&&!enable&&Pilot::can_reset_progress()),menu_mbn);
+  Menu &menu=*NEW(Menu(label,Menu::OPTIONS),menu_mbn);
   push_menu(&menu);
 }
 

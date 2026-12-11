@@ -1011,6 +1011,29 @@ int Statistics::Single(void)
   {
     while (KbdStat::run(KbdStat::local_frame()))
     {
+#ifdef FF_BROWSER
+      // Only the single-player mission list can consume this touch command.
+      // Suspend menu navigation and attract demos while confirmation is open.
+      if(!Menu::in_use()) {
+        const int reset_state=touch_reset_progress_state();
+        if(reset_state) {
+          demo_time=0;
+          if(reset_state==2) {
+            const bool ok=Pilot::reset_progress();
+            if(ok) {
+              available=0;
+              posit[myposit]=0;
+              Y=__MINUSONE__;
+              t_time=0;
+              t_secret=t_kill=100;
+              time=secret=kill=-1;
+            }
+            touch_reset_progress_result(ok);
+          }
+          continue;
+        }
+      }
+#endif
       if (!demo_status||!Mp::DEBUG)
       {
         if (!Menu::in_use()&&!first_time)
@@ -1103,7 +1126,7 @@ int Statistics::Single(void)
         }
         if (KbdStat::menu_on()&&!Menu::in_use())
         {
-          Menu::options(0,true);
+          Menu::options();
           demo_time=0;
         }
         else if (KbdStat::quit())
@@ -1178,17 +1201,7 @@ int Statistics::Single(void)
         }
         first_time=0;
         Menu::serve();
-        if(Menu::take_progress_reset()) {
-          // Single() caches the mission unlock limit and total statistics.
-          // Refresh before the next input tick can launch a mission.
-          available=0;
-          posit[myposit]=0;
-          Y=__MINUSONE__;
-          t_time=0;
-          t_secret=t_kill=100; // same as a fresh profile (no totals yet)
-          time=secret=kill=-1;
-          demo_time=0;
-        }
+
       }
       else
       {

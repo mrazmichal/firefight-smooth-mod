@@ -31,3 +31,15 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 #ff-touch .ff-hud-hit { position:absolute; min-width:0; min-height:0; border:none; border-radius:0; background:transparent; padding:0; }
 #ff-touch .ff-hud-hit:active { outline:2px solid #ffd05a; background:#ffd05a22; }
 .ff-rotate { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 15px; background:#000c; border-radius:8px; text-align:center; color:#eee; font-size:14px; pointer-events:none; }
+
+/* Campaign reset occupies the former turbo-lock slot in touch navigation. */
+#ff-touch .ff-reset-progress { justify-self:end; width:max-content; max-width:180px; padding:0 10px; font-size:12px; font-weight:600; }
+#ff-touch .ff-reset-progress[hidden],#ff-touch .ff-reset-dialog[hidden] { display:none; }
+.ff-reset-dialog { position:absolute; inset:0; z-index:5; display:grid; place-items:center; background:#0009; pointer-events:auto; }
+.ff-reset-panel { width:min(340px,85vw); box-sizing:border-box; background:#18211e; color:#eee; border:1px solid #aeb8b388; border-radius:12px; padding:16px; font:16px/1.35 system-ui,sans-serif; text-align:center; }
+.ff-reset-panel h2 { font-size:20px; margin:0 0 8px; }
+.ff-reset-panel p { margin:0 0 16px; }
+.ff-reset-actions { display:flex; gap:12px; justify-content:center; }
+#ff-touch .ff-reset-actions button { padding:0 16px; font-size:14px; }
+#ff-touch .ff-reset-actions button:last-child { color:#ffb6a8; border-color:#ff6d61; }
+#ff-touch .ff-reset-actions button:disabled { opacity:.5; }

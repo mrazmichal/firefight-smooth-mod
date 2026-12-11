@@ -47,9 +47,12 @@
     const norm=(value,origin,size)=>Math.round(Math.max(0,Math.min(1,(value-origin)/size))*10000);
     return [kind,norm(end.x,rect.left,rect.width),norm(end.y,rect.top,rect.height),Math.round(dy/rect.height*10000)];
   }
+  function canResetProgress(enabled,started,missionList,playing,menuOpen) {
+    return enabled&&started&&missionList&&!playing&&!menuOpen;
+  }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
@@ -75,9 +78,10 @@
     let enabled=false,started=false,playing=false,geometry=null,lockedWidth=0;
     const menuQueue=[],actions=[],menuTouches=[];
     let menuOpen=false,missionList=false,networkList=null,netTarget=null,netLast=null,gesture=null;
+    let resetDialogOpen=false,resetPending=false;
     function clearMenuTouch(){menuTouches.length=0;gesture=null;netTarget=netLast=null;}
-    function setMenuOpen(open){open=!!open;if(open!==menuOpen){left.reset();right.reset();}menuOpen=open;clearMenuTouch();visibility();}
-    function setMissionList(open){missionList=!!open;clearMenuTouch();}
+    function setMenuOpen(open){open=!!open;if(open!==menuOpen){left.reset();right.reset();}menuOpen=open;if(open)closeResetDialog();clearMenuTouch();visibility();}
+    function setMissionList(open){missionList=!!open;clearMenuTouch();if(!missionList)closeResetDialog();visibility();}
     function setNetworkList(list){if(!list||!networkList)clearMenuTouch();networkList=list;}
     function menuTouch(){return enabled&&started?menuTouches.shift()||[0,0,0,0]:[0,0,0,0];}
     function networkTap(event){
@@ -91,7 +95,7 @@
       else{netTarget=row;netLast=null;}
     }
     function menuScan(){
-      if(!enabled||!started)return 0;
+      if(!enabled||!started||resetDialogOpen)return 0;
       if(menuQueue.length)return menuQueue.shift();
       if(!menuOpen&&networkList&&netTarget!==null){
         const curr=networkList.current;
@@ -160,13 +164,54 @@
     element('span','',nl);button(nl,'↑','Menu up',()=>menu(200));element('span','',nl);
     button(nl,'←','Menu left',()=>menu(203));button(nl,'↓','Menu down',()=>menu(208));button(nl,'→','Menu right',()=>menu(205));
     button(nr,'OK','Confirm / skip intro',()=>menu(28));button(nr,'↩','Back',()=>menu(1));
+    // The old turbo-lock slot in the touch navigation, not a legacy menu item.
+    const resetButton=button(nr,'RESET PROGRESS','Reset campaign progress',openResetDialog,'ff-reset-progress');
+    const resetDialog=element('div','ff-reset-dialog',overlay);resetDialog.hidden=true;
+    const resetPanel=element('div','ff-reset-panel',resetDialog);
+    resetPanel.setAttribute('role','dialog');resetPanel.setAttribute('aria-modal','true');
+    const resetTitle=element('h2','',resetPanel);resetTitle.id='ff-reset-title';resetTitle.textContent='Reset Progress';
+    resetPanel.setAttribute('aria-labelledby',resetTitle.id);
+    const resetMessage=element('p','',resetPanel);
+    const resetButtons=element('div','ff-reset-actions',resetPanel);
+    const cancelReset=button(resetButtons,'CANCEL','Cancel progress reset',closeResetDialog);
+    const confirmReset=button(resetButtons,'RESET','Confirm progress reset',()=>{
+      if(resetDialogOpen&&!resetPending&&resetAvailable()){
+        resetPending=true;confirmReset.disabled=true;cancelReset.disabled=true;
+        resetMessage.textContent='Saving reset…';
+      }
+    });
+    function resetAvailable(){return canResetProgress(enabled,started,missionList,playing,menuOpen);}
+    function openResetDialog(){
+      if(!resetAvailable()||resetDialogOpen)return;
+      menuQueue.length=0;clearMenuTouch();
+      resetDialogOpen=true;resetPending=false;
+      resetMessage.textContent='Delete completed missions, statistics and collected items? Game settings will be kept.';
+      confirmReset.disabled=cancelReset.disabled=false;visibility();
+      cancelReset.focus({preventScroll:true});
+    }
+    function closeResetDialog(){
+      resetDialogOpen=false;resetPending=false;resetDialog.hidden=true;
+      menuQueue.length=0;clearMenuTouch();
+    }
+    function resetProgressState(){
+      if(!resetAvailable()){if(resetDialogOpen)closeResetDialog();return 0;}
+      return resetPending?2:resetDialogOpen?1:0;
+    }
+    function resetProgressResult(ok){
+      if(ok){closeResetDialog();visibility();}
+      else{
+        resetPending=false;confirmReset.disabled=cancelReset.disabled=false;
+        resetMessage.textContent='Could not save the reset. Try again or cancel.';
+        visibility();
+      }
+    }
     const weapons=Array.from({length:6},(_,i)=>button(overlay,'','Select weapon '+(i+1),()=>action(i+1),'ff-hud-hit'));
     const inventory=button(overlay,'','Use inventory item',()=>action(9),'ff-hud-hit');
     const prev=button(overlay,'','Previous inventory item',()=>action(7),'ff-hud-hit');
     const next=button(overlay,'','Next inventory item',()=>action(8),'ff-hud-hit');
     const rotate=element('div','ff-rotate',overlay);rotate.textContent='Rotate your device to landscape';
     const hud=weapons.concat(inventory,prev,next);
-    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;clearMenuTouch();}
+    function reset(){left.reset();right.reset();menuQueue.length=0;actions.length=0;clearMenuTouch();closeResetDialog();}
     function layoutHud(){
       if(!geometry||!playing||!started)return;
       const rect=canvas.getBoundingClientRect(),g=geometry,sx=rect.width/g.w,sy=rect.height/g.h;
@@ -191,6 +236,7 @@
     function visibility(){
       overlay.hidden=!enabled||!started;leftZone.hidden=rightZone.hidden=!playing||menuOpen;
       nl.hidden=nr.hidden=playing;
+      resetButton.hidden=!resetAvailable();resetDialog.hidden=!resetDialogOpen;
       for(const e of hud)e.hidden=!playing||!geometry;
       layoutHud();
     }
@@ -212,7 +258,7 @@
       return sampleSticks(left.state,right.state,command);
     }
     canvas.addEventListener('pointerdown',event=>{
-      if(!enabled||!started||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
+      if(!enabled||!started||resetDialogOpen||(playing&&!menuOpen)||event.pointerType!=='touch'||gesture)return;
       event.preventDefault();canvas.focus({preventScroll:true});
       gesture={id:event.pointerId,x:event.clientX,y:event.clientY};
       try{canvas.setPointerCapture(event.pointerId);}catch(_){gesture=null;}
@@ -236,7 +282,7 @@
     doc.addEventListener('fullscreenchange',()=>{reset();layout();});
     overlay.addEventListener('contextmenu',event=>event.preventDefault());
     return {get enabled(){return enabled;},configure,preparePicture,begin,end,scene,setHud,sample,
-      menuScan,menuTouch,setMenuOpen,setMissionList,setNetworkList,fullscreen,reset};
+      menuScan,menuTouch,setMenuOpen,setMissionList,setNetworkList,resetProgressState,resetProgressResult,fullscreen,reset};
   }
   root.FFTouch=Object.assign(api,{create});
 })(typeof window!=='undefined'?window:null);
