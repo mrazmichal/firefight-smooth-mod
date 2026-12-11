@@ -16,12 +16,14 @@ bool touch_menu_read(TouchMenuEvent &e) {
   e.kind=v[0];e.x=v[1]*(Mp::SX+2*Video::wide_extra)/10000-Video::wide_extra;
   e.y=v[2]*Mp::SY/10000;e.dy=v[3]*Mp::SY/10000;return true;
 }
-EM_JS(int, touch_reset_progress_state, (), {
+EM_JS(int, ff_touch_reset_progress_state, (), {
   const ui=Module['ffTouch'];return ui&&ui.enabled?ui.resetProgressState():0;
 });
-EM_JS(void, touch_reset_progress_result, (int ok), {
+EM_JS(void, ff_touch_reset_progress_result, (int ok), {
   const ui=Module['ffTouch'];if(ui&&ui.enabled)ui.resetProgressResult(!!ok);
 });
+int touch_reset_progress_state(){return ff_touch_reset_progress_state();}
+void touch_reset_progress_result(int ok){ff_touch_reset_progress_result(ok);}
 void touch_mission_list(bool open){ff_touch_mission_list(open);}
 void touch_network_list(int x,int y,int w,int rowH,int count,int current,bool ready){
   ff_touch_net_list(Mp::SX+2*Video::wide_extra,Mp::SY,Video::wide_extra,x,y,w,rowH,count,current,ready);
