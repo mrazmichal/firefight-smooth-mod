@@ -5,7 +5,7 @@
 #ifdef FF_BROWSER
 #include <emscripten.h>
 // Inject ordinary virtual actions before Eem records or transmits Player_state.
-// Classic touch controls: ship-relative thrust/strafe and absolute aim via original turn keys.
+// Screen-relative movement and aim translated into original keyboard actions.
 // Keep the packet layout and old recorded mode-3 playback unchanged.
 EM_JS(int, ff_mobile_enabled, (), {
   const ui=Module['ffTouch']; return ui && ui.enabled ? 1 : 0;
@@ -29,6 +29,27 @@ static bool mobile_gameplay()
   return !Menu::in_use() && !Game::get_paused() && !NetMsg::in_use() &&
          KbdStat::is_demo()!=KbdStat::PLAY_DEMO;
 }
+// The engine's angles increase clockwise, with zero pointing up.
+// Round the relative heading to the nearest 45-degree motor combination.
+// Both axes may be active, but opposing motors never are.
+static constexpr int mobile_movement_bits(int hull,int target)
+{
+  const int sector=((target-hull+Mp::TURNQUALITY+Mp::TURNQUALITY/16)/
+                    (Mp::TURNQUALITY/8))%8;
+  return sector==0?1:sector==1?1|8:sector==2?8:sector==3?2|8:
+         sector==4?2:sector==5?2|4:sector==6?4:1|4;
+}
+static_assert(mobile_movement_bits(0,0)==1,"forward");
+static_assert(mobile_movement_bits(0,Mp::EIGHTANGLE)==(1|8),"forward + right");
+static_assert(mobile_movement_bits(0,Mp::QUARTANGLE)==8,"strafe right");
+static_assert(mobile_movement_bits(0,3*Mp::EIGHTANGLE)==(2|8),"back + right");
+static_assert(mobile_movement_bits(0,Mp::HALFANGLE)==2,"back");
+static_assert(mobile_movement_bits(0,5*Mp::EIGHTANGLE)==(2|4),"back + left");
+static_assert(mobile_movement_bits(0,6*Mp::EIGHTANGLE)==4,"strafe left");
+static_assert(mobile_movement_bits(0,7*Mp::EIGHTANGLE)==(1|4),"forward + left");
+static_assert(mobile_movement_bits(Mp::QUARTANGLE,3*Mp::EIGHTANGLE)==(1|8),"world southeast, hull east");
+static_assert(mobile_movement_bits(Mp::HALFANGLE,3*Mp::EIGHTANGLE)==(1|4),"world southeast, hull south");
+static_assert(mobile_movement_bits(7*Mp::EIGHTANGLE,0)==(1|8),"angle wrap");
 static void mobile_complete(unsigned char *state,unsigned char *struck,
                             unsigned char *released,unsigned char *flags,int *directions)
 {
@@ -51,9 +72,16 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     const int code=RegData::Controls.VKeys[action];
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
-  const int bits=input[0];
+  int bits=input[0];
   // Preserve the newer callback signature for old mode-3 demo playback.
   directions[0]=directions[1]=0;
+  // Only live joystick packets carry the desired screen movement vector.
+  // Keep the old low-nibble actions as a fallback for older cached JS.
+  if(input[4]||input[5]) {
+    const int target=Turn::get_dangle(input[4],input[5]);
+    const int hull=NoNet::get_ship()->get_angle();
+    bits=(bits&~15)|mobile_movement_bits(hull,target);
+  }
   if(bits&1) hold(RegData::ctl_MoveForward);
   if(bits&2) hold(RegData::ctl_MoveBack);
   if(bits&4) hold(RegData::ctl_StrafeLeft);

@@ -2,15 +2,15 @@ const assert=require('node:assert/strict');
 const t=require('../web/mobile.js');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
 let r=t.radial(0,-.12,false);assert.equal(r.moving,false);
-r=t.radial(0,-.5,false);assert.equal(t.movement(r),t.FWD);assert.equal(r.active,false);
+r=t.radial(0,-.5,false);assert.equal(r.moving,true);assert.equal(r.active,false);
 r=t.radial(0,-.899,false);assert.equal(r.active,false);
-r=t.radial(0,-.90,false);assert.equal(t.movement(r),t.FWD|t.TURBO);
+r=t.radial(0,-.90,false);assert.equal(r.active,true);
 r=t.radial(0,-.85,r.active);assert.equal(r.active,true);
 r=t.radial(0,-.80,r.active);assert.equal(r.active,true);
 r=t.radial(0,-.799,r.active);assert.equal(r.active,false);
-r=t.radial(-.7,.7,false);assert.equal(t.movement(r),t.BACK|t.LEFT|t.TURBO);
+r=t.radial(-.7,.7,false);assert.equal(r.active,true);
 r=t.radial(3,4,false);near(Math.hypot(r.x,r.y),1);assert.equal(r.active,true);
-r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(t.movement(r),0);
+r=t.radial(0,0,true);assert.equal(r.active,false);assert.equal(r.moving,false);
 for(const [w,h] of [[800,360],[640,360],[480,360],[360,800]]){
   const f=t.fitPicture(w,h);near(f.w/f.h,t.pictureWidthFor(w,h)/400);near(f.x*2+f.w,w);near(f.y*2+f.h,h);
   assert.ok(f.w<=w+1e-8&&f.h<=h+1e-8);
@@ -30,26 +30,24 @@ assert.equal(t.pictureWidthFor(700,400),700);
 for(let w=400;w<=4000;w++) assert.ok(t.pictureWidthFor(w,400)/400<=16/9);
 const phone=t.fitPicture(2400,1080);near(phone.h,1080);near(phone.x,244.2);near(phone.w,1911.6);
 const idle=t.radial(0,0,false);
-const directions=[t.FWD,t.FWD|t.RIGHT,t.RIGHT,t.BACK|t.RIGHT,t.BACK,t.BACK|t.LEFT,t.LEFT,t.FWD|t.LEFT];
 function at(deg,radius,was=false){
   const a=deg*Math.PI/180;
   return t.radial(radius*Math.sin(a),-radius*Math.cos(a),was);
 }
 for(let deg=.125;deg<360;deg+=.5){
-  const direction=directions[Math.floor((deg+22.5)/45)%8];
   for(const [radius,was,active] of [[.119,false,false],[.121,false,false],[.5,false,false],[.899,false,false],[.901,false,true],[.85,true,true],[.799,true,false],[1,false,true]]){
     const s=at(deg,radius,was);
     assert.equal(s.moving,radius>.12);
     assert.equal(s.active,active);
-    assert.equal(t.movement(s),(radius>.12?direction:0)|(active?t.TURBO:0));
-    assert.deepEqual(t.sampleSticks(s,idle,9),[(radius>.12?direction:0)|(active?t.TURBO:0),0,0,9,0,0]);
-    assert.deepEqual(t.sampleSticks(idle,s,9),[active?t.FIRE:0,radius>.12?Math.round(s.x*1000):0,radius>.12?Math.round(s.y*1000):0,9,0,0]);
+    const x=radius>.12?Math.round(s.x*1000):0,y=radius>.12?Math.round(s.y*1000):0;
+    assert.deepEqual(t.sampleSticks(s,idle,9),[active?t.TURBO:0,0,0,9,x,y]);
+    assert.deepEqual(t.sampleSticks(idle,s,9),[active?t.FIRE:0,x,y,9,0,0]);
   }
 }
-for(const a of directions.keys()){
-  for(const b of directions.keys()){
+for(let a=0;a<8;a++){
+  for(let b=0;b<8;b++){
     const left=at(a*45,1),right=at(b*45,1);
-    assert.deepEqual(t.sampleSticks(left,right),[directions[a]|t.TURBO|t.FIRE,Math.round(right.x*1000),Math.round(right.y*1000),0,0,0]);
+    assert.deepEqual(t.sampleSticks(left,right),[t.TURBO|t.FIRE,Math.round(right.x*1000),Math.round(right.y*1000),0,Math.round(left.x*1000),Math.round(left.y*1000)]);
   }
 }
 assert.deepEqual(t.sampleSticks(idle,idle),[0,0,0,0,0,0]);
@@ -76,7 +74,7 @@ for(const origin of [{x:2,y:3},{x:350,y:180},{x:799,y:355}]){
       const expected=t.radial(x,y,was);
       near(f.x,expected.x);near(f.y,expected.y);
       assert.equal(f.moving,expected.moving);assert.equal(f.active,expected.active);
-      assert.equal(t.movement(f),t.movement(expected));
+      assert.deepEqual(t.sampleSticks(f,idle),t.sampleSticks(expected,idle));
     }
   }
 }

@@ -24,15 +24,11 @@
   function floatingRadial(origin,x,y,radius,wasActive) {
     return radius>0?radial((x-origin.x)/radius,(y-origin.y)/radius,wasActive):radial(0,0,false);
   }
-  function movement(stick) {
-    if(!stick.moving) return 0;
-    const limit=Math.hypot(stick.x,stick.y)*Math.sin(Math.PI/8);
-    return (stick.y < -limit?FWD:stick.y > limit?BACK:0) |
-      (stick.x < -limit?LEFT:stick.x > limit?RIGHT:0) | (stick.active?TURBO:0);
-  }
   function sampleSticks(left,right,action=0) {
-    const component=key=>right.moving?Math.round(right[key]*1000):0;
-    return [movement(left)|(right.active?FIRE:0),component('x'),component('y'),action,0,0];
+    const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
+    // The engine resolves the left heading against the actual hull direction
+    // each tick, rather than treating the screen axes as ship-local keys.
+    return [(left.active?TURBO:0)|(right.active?FIRE:0),component(right,'x'),component(right,'y'),action,component(left,'x'),component(left,'y')];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -53,7 +49,7 @@
   }
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
-  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,movement,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
+  const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   if(!root||!root.document) return;
   const doc=root.document;
