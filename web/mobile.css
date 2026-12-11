@@ -46,8 +46,8 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px; }
 #ff-touch .ff-dialog-actions button { padding:0 8px; font-size:14px; min-height:44px; }
 #ff-touch .ff-dialog-actions button:disabled { opacity:.5; }
-#ff-touch button.ff-danger { background:#a52d2d; border-color:#e66a63; color:#fff; }
-#ff-touch button.ff-danger:active { background:#7f2020; }
+#ff-touch button.ff-danger { background:var(--ui-bg); border-color:#e66a63; color:#ff8980; }
+#ff-touch button.ff-danger:active { background:#762d2d55; }
 /* Only the size dialog contains these non-interactive preview sticks. Their
    circles are the true travel diameter, not a separately scaled illustration. */
 .ff-size-preview { position:absolute; inset:0; overflow:hidden; pointer-events:none; }

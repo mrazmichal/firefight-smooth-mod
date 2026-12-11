@@ -17,8 +17,11 @@ EM_JS(int, ff_mobile_sample, (int *out), {
   for(let i=0;i<6;++i) HEAP32[(out>>2)+i]=v[i];
   return 1;
 });
-EM_JS(void, ff_mobile_scene, (int active,int pause_available,int objective_available), {
-  const ui=Module['ffTouch']; if(ui&&ui.enabled) ui.scene(!!active,!!pause_available,!!objective_available);
+EM_JS(void, ff_mobile_scene, (int active,int pause_available,int objective_available,int mission_active), {
+  const ui=Module['ffTouch']; if(ui&&(ui.enabled||!mission_active)) ui.scene(!!active,!!pause_available,!!objective_available,!!mission_active);
+});
+EM_JS(void, ff_mobile_pause_tick, (int before,int after,int local,int pulse,int allowed), {
+  const ui=Module['ffTouch']; if(ui&&ui.pauseTick) ui.pauseTick(before,after,local,!!pulse,!!allowed);
 });
 EM_JS(void, ff_mobile_hud, (int w,int h,int wx,int wy,int ww,int wh,int step,
                             int ix,int iy,int iw,int ih), {
@@ -35,7 +38,7 @@ static void mobile_scene_update(bool active)
   const bool pause_available=!Menu::in_use() && !NetMsg::in_use() &&
                              KbdStat::is_demo()!=KbdStat::PLAY_DEMO &&
                              (active || Game::get_paused());
-  ff_mobile_scene(active,pause_available,active&&!NoNet::is_network_mode());
+  ff_mobile_scene(active,pause_available,active&&!NoNet::is_network_mode(),1);
 }
 // The engine's angles increase clockwise, with zero pointing up.
 // Round the relative heading to the nearest 45-degree motor combination.
@@ -138,7 +141,7 @@ struct MobileMissionScope {
     mobile_scene_update(mobile_gameplay());
   }
   ~MobileMissionScope() {
-    if(enabled) {Vkey::browser_touch_complete=nullptr;ff_mobile_scene(0,0,0);}
+    if(enabled) {Vkey::browser_touch_complete=nullptr;ff_mobile_scene(0,0,0,0);}
   }
 };
 #endif
@@ -876,6 +879,9 @@ void Game::set_demo_properties(int type,char *filename,int numb)
 
 void Game::run_service(void)
 {
+#ifdef FF_BROWSER
+  const int pause_before=paused;
+#endif
   Game::work_mode=RUNNING;
   if (!paused&&(!Menu::in_use()||NoNet::is_network_mode()))
   {
@@ -980,6 +986,16 @@ void Game::run_service(void)
       }
     }
   }
+#ifdef FF_BROWSER
+  // Acknowledge the real Pause action after the original single/network pause
+  // logic, including any rejection during menus/fades or another player's pause.
+  if(Vkey::browser_touch_complete) {
+    const int local=NoNet::get_this_id();
+    const bool allowed=(!Menu::in_use()&&!NetMsg::in_use()&&!Fade::in_use()) ||
+      (NoNet::is_network_mode()&&paused==local);
+    ff_mobile_pause_tick(pause_before,paused,local,KbdStat::pause(),allowed);
+  }
+#endif
   if (screenshot_complete)
   {
     screenshot_complete=false;

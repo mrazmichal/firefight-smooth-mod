@@ -130,9 +130,43 @@ const script=require('node:fs').readFileSync(require('node:path').join(__dirname
 assert.ok(script.includes("element('div','ff-size-preview',sizeDialog)"));
 assert.ok(script.includes("stickVisual(sizePreview,'left','✥',true)"));
 assert.ok(script.includes("stickVisual(sizePreview,'right','⊕',true)"));
-assert.ok(script.includes('function closeSizeDialog(){sizeDialogOpen=false;sizeDialog.hidden=true;}'));
+assert.ok(script.includes('function closeSizeDialog(){sizeDialogOpen=false;sizePause.setOpen(false);sizeDialog.hidden=true;}'));
 assert.ok(css.includes('.ff-stick { position:absolute; width:var(--stick); height:var(--stick);'));
 assert.ok(css.includes('.ff-stick-preview-ring { position:absolute; inset:0;'));
 assert.ok(css.includes('border:2px dashed'));
-assert.ok(css.includes('#ff-touch button.ff-danger { background:#a52d2d;'));
-console.log('mobile controls math, joystick sizing, preview and contextual button visibility: OK');
+assert.ok(css.includes('#ff-touch button.ff-danger { background:var(--ui-bg); border-color:#e66a63; color:#ff8980; }'));
+// The modal emits ordinary Pause pulses, with an engine acknowledgement.
+function pauseFixture(){const p=t.sizePauseController();p.tick(0,0,1,false,true);return p;}
+{
+  const p=pauseFixture();p.setOpen(true);
+  assert.equal(p.scan(),69);assert.equal(p.scan(),0);
+  p.tick(0,1,1,true,true);assert.equal(p.scan(),0);
+  p.setOpen(false);assert.equal(p.scan(),69);assert.equal(p.scan(),0);
+  p.tick(1,0,1,true,true);assert.equal(p.scan(),0);
+}
+{
+  // Close before the first pulse is consumed, including network latency.
+  const p=pauseFixture();p.setOpen(true);assert.equal(p.scan(),69);
+  p.setOpen(false);assert.equal(p.scan(),0);
+  p.tick(0,0,1,false,true);assert.equal(p.scan(),0);
+  p.tick(0,1,1,true,true);assert.equal(p.scan(),69);
+  p.tick(1,0,1,true,true);assert.equal(p.scan(),0);
+}
+{
+  // Existing or competing remote pause never belongs to the modal.
+  const p=pauseFixture();p.tick(0,2,1,false,true);
+  p.setOpen(true);assert.equal(p.scan(),0);p.setOpen(false);assert.equal(p.scan(),0);
+  p.tick(2,0,1,false,true);p.setOpen(true);assert.equal(p.scan(),69);
+  p.tick(0,2,1,true,true);p.setOpen(false);assert.equal(p.scan(),0);
+}
+{
+  // Fade rejects the key. Retry only after it becomes legal.
+  const p=pauseFixture();p.setOpen(true);assert.equal(p.scan(),69);
+  p.tick(0,0,1,true,false);assert.equal(p.scan(),0);
+  p.tick(0,0,1,false,true);assert.equal(p.scan(),69);
+  p.tick(0,1,1,true,true);p.setOpen(false);assert.equal(p.scan(),69);
+  p.tick(1,1,1,true,false);assert.equal(p.scan(),0);
+  p.tick(1,1,1,false,true);assert.equal(p.scan(),69);
+  p.clear();assert.equal(p.scan(),0);
+}
+console.log('mobile controls math, joystick sizing, preview, pause ownership and contextual button visibility: OK');
