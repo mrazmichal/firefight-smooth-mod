@@ -60,7 +60,7 @@
     const n=Number(value);
     return Number.isFinite(n)?Math.max(50,Math.min(150,Math.round(n/5)*5)):100;
   }
-  function stickScale(value) {return .9*stickSizePercent(value)/100;}
+  function stickScale(value) {return stickSizePercent(value)/100;}
   function initialMode(choice) {return choice==='touch'||choice==='desktop'?choice:'auto';}
   function autoTouch(points,coarse,hover) {return points>0&&coarse&&!hover;}
   const api={pictureWidthFor,pictureHeight,radial,floatingRadial,fitPicture,sampleSticks,inventoryHitAreas,menuGesture,initialMode,autoTouch,canResetProgress,systemVisibility,stickSizePercent,stickScale,FWD,BACK,LEFT,RIGHT,TURBO,FIRE};

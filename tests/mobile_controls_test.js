@@ -84,29 +84,33 @@ for(let mask=0;mask<32;mask++){
   const flags=Array.from({length:5},(_,i)=>!!(mask&(1<<i)));
   assert.equal(t.canResetProgress(...flags),mask===7);
 }
-// The default travel diameter remains exactly 90% of the previous control size.
+// Fixed CSS-pixel dimensions reproduce the previous 800 x 360 viewport sizes.
 // The visual knob and origin marker do not depend on the user-selected travel scale.
 const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/mobile.css'),'utf8');
 const knobRule=css.match(/\.ff-stick \.knob\s*\{([^}]+)\}/)[1];
 const centerRule=css.match(/\.ff-stick-center\s*\{([^}]+)\}/)[1];
 assert.ok(!/var\(--stick(?:-scale)?\)/.test(knobRule));
-assert.ok(knobRule.includes('width:calc(var(--stick-base) * .20475 + .351px)'));
-assert.ok(knobRule.includes('height:calc(var(--stick-base) * .20475 + .351px)'));
+const fixedDiameter=Number(css.match(/--stick-base:([\d.]+)px;/)[1]);
+const fixedKnob=Number(knobRule.match(/width:([\d.]+)px;/)[1]);
+assert.ok(knobRule.includes('height:'+fixedKnob+'px;'));
+assert.ok(css.includes('--stick-scale:1; --stick-base:249.50268px;'));
+const previousBase=Math.max(159.6,Math.min(.77007*360,.756*800,336));
+near(fixedDiameter,previousBase*.9);
+near(fixedKnob,previousBase*.20475+.351);
 assert.ok(knobRule.includes('font-size:16.2px'));
 assert.ok(centerRule.includes('width:10px; height:10px'));
 for(const value of [null,undefined,'','bad',NaN,Infinity]) assert.equal(t.stickSizePercent(value),100);
 for(const [value,expected] of [[0,50],[49,50],[52,50],[53,55],['125',125],[151,150]]) assert.equal(t.stickSizePercent(value),expected);
 for(let percent=50;percent<=150;percent+=5){
-  const scale=t.stickScale(percent);near(scale,.9*percent/100);
-  for(const oldDiameter of [159.6,277.2252,336]){
-    const radius=oldDiameter*scale/2;
-    const origin={x:100,y:100};
-    assert.equal(t.floatingRadial(origin,100+.049*radius,100,radius,false).moving,false);
-    assert.equal(t.floatingRadial(origin,100+.051*radius,100,radius,false).moving,true);
-    assert.equal(t.floatingRadial(origin,100+.901*radius,100,radius,false).active,true);
-    // At 100%, keep exactly the previous visual diameter on every viewport.
-    near(oldDiameter*.20475+.351,(oldDiameter*.2275+.39)*.9);
-  }
+  const scale=t.stickScale(percent);near(scale,percent/100);
+  const radius=fixedDiameter*scale/2;
+  near(radius,previousBase*.9*percent/200);
+  const origin={x:100,y:100};
+  assert.equal(t.floatingRadial(origin,100+.049*radius,100,radius,false).moving,false);
+  assert.equal(t.floatingRadial(origin,100+.051*radius,100,radius,false).moving,true);
+  assert.equal(t.floatingRadial(origin,100+.901*radius,100,radius,false).active,true);
+  assert.equal(t.floatingRadial(origin,100+.79*radius,100,radius,true).active,false);
+  assert.equal(t.floatingRadial(origin,100+.81*radius,100,radius,true).active,true);
 }
 // Pause remains reachable when steering is disabled by a paused mission.
 assert.deepEqual(t.systemVisibility(false,false,false,true,false),{pause:true,objective:false,size:false});
