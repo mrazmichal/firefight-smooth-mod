@@ -211,9 +211,9 @@
     // Visible only at single-player mission selection; does not displace OK / Back.
     const resetButton=iconButton(sl,'Reset campaign progress',openResetDialog,'M10 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M2 21V18Q2 12 10 13 M15 14L21 20 M21 14L15 20','ff-reset-progress');
     resetButton.setAttribute('aria-haspopup','dialog');
-    const objectiveButton=iconButton(sl,'Mission objective',()=>menu(60),'M4 3V20H21 M8 16V12 M13 16V8 M18 16V4');
-    const sizeButton=iconButton(sl,'Joystick size',openSizeDialog,'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6','ff-size-button');
+    const sizeButton=iconButton(sl,'Joystick size',openSizeDialog,'M9.8 5.9 A6.5 6.5 0 0 1 14.2 5.9 M18.1 9.8 A6.5 6.5 0 0 1 18.1 14.2 M14.2 18.1 A6.5 6.5 0 0 1 9.8 18.1 M5.9 14.2 A6.5 6.5 0 0 1 5.9 9.8 M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7 M16.5 7.5L21 3 M17.5 3H21V6.5 M7.5 16.5L3 21 M3 17.5V21H6.5','ff-size-button');
     sizeButton.setAttribute('aria-haspopup','dialog');
+    const objectiveButton=iconButton(sl,'Mission objective',()=>menu(60),'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6');
     // Fullscreen never moves: it is always the first, top-right system button.
     iconButton(sr,'Full screen',fullscreen,'M9 4H4V9 M15 4H20V9 M20 15V20H15 M9 20H4V15');
     const pauseButton=iconButton(sr,'Pause / resume',()=>menu(69),'M9 5V19 M15 5V19');
