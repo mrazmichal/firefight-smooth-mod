@@ -34,9 +34,11 @@ function ffInstallAudioWorklet(channels) {
     let node = null;
     let detached = false;
     let stopped = false;
+    let stats = null;
     function stop(restore) {
       if (stopped) return;
       stopped = true;
+      if (stats) stats.active = false;
       if (node) {
         node.port.onmessage = null;
         node.onprocessorerror = null;
@@ -55,8 +57,18 @@ function ffInstallAudioWorklet(channels) {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [channels],
         processorOptions: {channels, frames}
       });
+      // Diagnostic state for distinguishing mixer starvation from device issues.
+      stats = Module['ffAudioStats'] = {
+        sampleRate: context.sampleRate, blockFrames: frames, target: 3, underruns: 0, active: true
+      };
       node.port.onmessage = (event) => {
-        if (stopped || !current() || event.data !== 'pull') return;
+        if (stopped || !current()) return;
+        if (event.data && event.data.type === 'buffer-stats') {
+          stats.target = event.data.target;
+          stats.underruns = event.data.underruns;
+          return;
+        }
+        if (event.data !== 'pull') return;
         try {
           // SDL2's playback callback only reads e.outputBuffer. It also clears
           // its own autoplay timer when playback begins, so retain that callback.
