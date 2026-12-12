@@ -1486,7 +1486,7 @@ void Game::pause_CD(void)
   {
     if (played_track!=-1)
     {
-      CD::stop();
+      CD::set_game_paused(true);
     }
   }
 #else
@@ -1502,7 +1502,7 @@ void Game::unpause_CD(void)
   {
     if (played_track!=-1)
     {
-      CD::play(played_track);
+      CD::set_game_paused(false);
     }
   }
 #else

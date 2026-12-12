@@ -21,6 +21,7 @@ static char music_dir[_MAX_PATH+1]="music";
 static Mix_Music* music=NULL;
 static int pending_track=0;   // the track to play when it arrives, and its repeat flag
 static int pending_repeat=0;
+static bool game_paused=false;
 
 // Finds the track's file: its size, or -1 when there is none.
 static long track_file(char* path,int track)
@@ -98,6 +99,7 @@ void CD::stop(void)
 {
   if(!Sounds::active) return;
   pending_track=0;
+  game_paused=false;
   if(music!=NULL) {
     Mix_HaltMusic();
     Mix_FreeMusic(music);
@@ -113,14 +115,23 @@ void CD::pause(void)
 
 void CD::resume(void)
 {
+  if(game_paused||!Sounds::app_active) return;
   if(music!=NULL) Mix_ResumeMusic();
+  else if(pending_track!=0) CD::play(pending_track,pending_repeat);
+}
+
+void CD::set_game_paused(bool paused)
+{
+  game_paused=paused;
+  if(paused) pause();
+  else resume();
 }
 
 #ifdef FF_BROWSER
 // The page calls this when a track has downloaded.
 extern "C" EMSCRIPTEN_KEEPALIVE void ff_music_arrived(void)
 {
-  if(pending_track!=0)
+  if(pending_track!=0&&!game_paused)
     CD::play(pending_track,pending_repeat);
 }
 #endif
