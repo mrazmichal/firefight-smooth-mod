@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "mobile_mouse_aim.h"
 
 //KLASA DISPINFO
 DispInfo::DispInfo(User *_myuser,int _id):
@@ -1058,12 +1059,13 @@ void Myship::steering_service(void)
   // mouse-style travel remains independent of the right stick's aim.
   const bool travel=mouse_travel||(touch&&!aiming&&move>=1&&move<=Mp::TURNQUALITY);
   const int travel_angle=mouse_travel?move-2*Mp::TURNQUALITY-1:move-1;
-  if (touch&&!analog)
+  if (touch)
   {
-    // Right stick takes over hull rotation in combat. Otherwise follow
-    // the left stick just as the original mouse movement does.
-    if (aiming) turn_angle(aim-1);
-    else if (travel) turn_angle(travel_angle);
+    // New mouse aim belongs only to the weapon. Hull turning follows
+    // the left stick, as in PC mouse travel. Legacy demos keep their
+    // original hull-aim priority.
+    const int target=FFMobile::hull_target(move,aim,Mp::TURNQUALITY);
+    if (target>=0) turn_angle(target);
   }
   if ((!touch||analog)&&(!KbdStat::left(id)||!KbdStat::right(id)))
   {

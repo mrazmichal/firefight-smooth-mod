@@ -211,7 +211,8 @@ void Vkey::complete (void)
                            &Eem::get_new()->user_flags,directions);
     // In steering mode 3, the existing signed mouse fields carry two
     // independent heading codes. 0 = idle; 1..256 = legacy heading + 1.
-    // Move codes 257..512 select analog motor mixing in new recordings.
+    // Move codes 257..512 select analog motor mixing; 513..768 select mouse travel.
+    // Aim codes 257..512 select independent weapon aim; 513 is mouse aim idle.
     if ((Eem::get_new()->user_flags & 3)==3) {
       stm->x=(short)directions[0];
       stm->y=(short)directions[1];

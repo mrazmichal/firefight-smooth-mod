@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "mobile_mouse_aim.h"
 #include "1sp_viewport.h"
 #include "1sp_gl.h"
 
@@ -92,6 +93,11 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   const bool mouse=(bits&64)&&!NoNet::is_network_mode();
   // Preserve the newer callback signature for old mode-3 demo playback.
   directions[0]=directions[1]=0;
+  // Even at rest the mouse mode must preserve the last weapon heading.
+  if(mouse) {
+    *flags=(*flags&~3)|3;
+    directions[1]=FFMobile::encode_mouse_aim(-1,Mp::TURNQUALITY);
+  }
   // Only live joystick packets carry the desired screen movement vector.
   // Keep the old low-nibble actions as a fallback for older cached JS.
   if(input[4]||input[5]) {
@@ -118,7 +124,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     const int target=Turn::get_dangle(input[1],input[2]);
     if(mouse) {
       *flags=(*flags&~3)|3;
-      directions[1]=target+1;
+      directions[1]=FFMobile::encode_mouse_aim(target,Mp::TURNQUALITY);
     } else {
       const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
       // Keep the original rotation rate, with the old small error tolerance.

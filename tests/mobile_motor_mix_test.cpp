@@ -1,4 +1,5 @@
 #include "mobile_motor_mix.h"
+#include "mobile_mouse_aim.h"
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -28,5 +29,28 @@ int main() {
     }
   }
   check(scaled(-100,one/2)==-50);
+  // Mouse emulation: aim can never alter the hull target, even when
+  // both sticks point in opposite directions or only the right is held.
+  constexpr int q=256;
+  const int idle=encode_mouse_aim(-1,q);
+  check(is_mouse_aim(idle,q)&&!has_aim(idle,q)&&mouse_aim_angle(idle,q)==-1);
+  check(hull_target(0,idle,q)==-1);
+  for(int aim=0;aim<q;++aim) {
+    const int code=encode_mouse_aim(aim,q);
+    check(is_mouse_aim(code,q)&&has_aim(code,q)&&mouse_aim_angle(code,q)==aim);
+    check(hull_target(0,code,q)==-1);
+    for(int travel=0;travel<q;++travel) {
+      check(hull_target(2*q+1+travel,code,q)==travel);
+      check(hull_target(2*q+1+travel,idle,q)==travel);
+      // Old recordings retain their combat turn priority.
+      check(hull_target(2*q+1+travel,aim+1,q)==aim);
+      check(hull_target(travel+1,aim+1,q)==aim);
+      check(hull_target(q+1+travel,0,q)==-1);
+    }
+    check(!is_mouse_aim(aim+1,q));
+    check(hull_target(aim+1,0,q)==aim);
+    check(hull_target(0,aim+1,q)==aim);
+  }
+  check(!is_mouse_aim(0,q)&&!is_mouse_aim(2*q+2,q));
   std::cout<<"mobile motor mix: OK\n";
 }

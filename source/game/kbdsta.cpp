@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "mobile_mouse_aim.h"
 
 int KbdStat::initialized=0;
 int KbdStat::demo_started=0;
@@ -259,12 +260,14 @@ void KbdStat::fill_keys(int id)
     {
       // Recorded screen-relative move and aim headings, independent of
       // the ship's current rotation. The second heading range denotes analog thrust.
-      // Third heading range denotes independent mouse-style travel.
+      // Third movement range denotes independent mouse-style travel.
+      // The second aim range and its idle code identify mouse emulation.
       // Validate before using the LUT.
       int move=0,aim=0;
       Mouse::get_xy(&move,&aim);
       pack[id].MOUSE_X=(move>=1&&move<=3*Mp::TURNQUALITY)?move:0;
-      pack[id].MOUSE_Y=(aim>=1&&aim<=Mp::TURNQUALITY)?aim:0;
+      pack[id].MOUSE_Y=(FFMobile::has_aim(aim,Mp::TURNQUALITY)||
+                        FFMobile::is_mouse_aim(aim,Mp::TURNQUALITY))?aim:0;
       pack[id].MOUSE_GOTO=pack[id].MOUSE_X!=0;
       pack[id].MOUSE_READ=1;
     }
@@ -296,7 +299,8 @@ void KbdStat::fill_keys(int id)
                     pack[id].STRAFE_RIGHT||
                     pack[id].FIRE||
                    (pack[id].STEERING_MODE==1&&pack[id].MOUSE_GOTO)||
-                   (pack[id].STEERING_MODE==3&&(pack[id].MOUSE_X||pack[id].MOUSE_Y)));
+                   (pack[id].STEERING_MODE==3&&(pack[id].MOUSE_X||
+                      FFMobile::has_aim(pack[id].MOUSE_Y,Mp::TURNQUALITY))));
     pack[id].ABORT_BEAMING=(pack[id].FORWARD||
                             pack[id].BACKWARD||
                             pack[id].STRAFE_LEFT||

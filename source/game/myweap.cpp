@@ -1,4 +1,5 @@
 #include "headers.h"
+#include "mobile_mouse_aim.h"
 
 //SWARMER
 Swarmer::Swarmer(int _x,int _y,int _angle,int _id,int _number,int _straight_angle):
@@ -1187,9 +1188,17 @@ int Weapon::preffered_angle(void)
       _angle=last_angle;
     }
   }
+  else if (KbdStat::steering_mode(id)==3&&
+           FFMobile::is_mouse_aim(KbdStat::mouse_y(id),Mp::TURNQUALITY))
+  {
+    // Like a PC mouse, the right stick controls the weapon directly,
+    // without keyboard aim assist or changing the ship's direction.
+    const int target=FFMobile::mouse_aim_angle(KbdStat::mouse_y(id),Mp::TURNQUALITY);
+    _angle=target>=0?target:last_angle;
+  }
   else
   {
-    // Keyboard and touch both aim from the actual hull heading.
+    // Keyboard and legacy touch packets aim from the actual hull heading.
     _angle=ship_angle;
     int alienship_angle=-1;
     int destroy_angle=-1;
