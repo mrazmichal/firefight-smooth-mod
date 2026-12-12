@@ -1053,15 +1053,17 @@ void Myship::steering_service(void)
   const int aim=touch?KbdStat::mouse_y(id):0;
   const bool analog=touch&&move>Mp::TURNQUALITY&&move<=2*Mp::TURNQUALITY;
   const bool aiming=aim>=1&&aim<=Mp::TURNQUALITY;
-  // A travel heading is only sent when the right stick is not held.
-  // With no heading, the original digital movement below still works.
-  const bool travel=touch&&!aiming&&move>=1&&move<=Mp::TURNQUALITY;
+  const bool mouse_travel=touch&&move>2*Mp::TURNQUALITY&&move<=3*Mp::TURNQUALITY;
+  // Old mode-3 recordings retain their original travel semantics. New
+  // mouse-style travel remains independent of the right stick's aim.
+  const bool travel=mouse_travel||(touch&&!aiming&&move>=1&&move<=Mp::TURNQUALITY);
+  const int travel_angle=mouse_travel?move-2*Mp::TURNQUALITY-1:move-1;
   if (touch&&!analog)
   {
     // Right stick takes over hull rotation in combat. Otherwise follow
     // the left stick just as the original mouse movement does.
     if (aiming) turn_angle(aim-1);
-    else if (travel) turn_angle(move-1);
+    else if (travel) turn_angle(travel_angle);
   }
   if ((!touch||analog)&&(!KbdStat::left(id)||!KbdStat::right(id)))
   {
@@ -1107,8 +1109,8 @@ void Myship::steering_service(void)
     if (travel)
     {
       accelerating=1;
-      Move::faster(move-1);
-      if (mode==TURBO) Move::faster(move-1);
+      Move::faster(travel_angle);
+      if (mode==TURBO) Move::faster(travel_angle);
     }
     else if (KbdStat::forward(id))
     {

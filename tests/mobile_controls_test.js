@@ -170,3 +170,11 @@ function pauseFixture(){const p=t.sizePauseController();p.tick(0,0,1,false,true)
   p.clear();assert.equal(p.scan(),0);
 }
 console.log('mobile controls math, joystick sizing, preview, pause ownership and contextual button visibility: OK');
+
+// Mouse mode fires on any non-neutral aim and retains the left-stick turbo threshold.
+assert.equal(t.controlMode(null),'keyboard');
+assert.equal(t.controlMode('unknown'),'keyboard');
+assert.equal(t.controlMode('mouse'),'mouse');
+assert.deepEqual(t.sampleSticks(t.radial(.5,0,false),t.radial(0,-.2,false),0,'mouse'),[t.MOUSE_MODE|t.FIRE,0,-200,0,500,0]);
+assert.deepEqual(t.sampleSticks(t.radial(1,0,false),t.radial(0,0,false),0,'mouse'),[t.MOUSE_MODE|t.TURBO,0,0,0,1000,0]);
+assert.deepEqual(t.sampleSticks(t.radial(0,0,false),t.radial(.01,0,false),0,'mouse'),[t.MOUSE_MODE,0,0,0,0,0]);

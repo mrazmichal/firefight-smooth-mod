@@ -84,6 +84,9 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   int bits=input[0];
+  // Bit 64 selects mouse-style travel/aim. Retain the old keyboard packet
+  // in network games so unmodified desktop peers stay in sync.
+  const bool mouse=(bits&64)&&!NoNet::is_network_mode();
   // Preserve the newer callback signature for old mode-3 demo playback.
   directions[0]=directions[1]=0;
   // Only live joystick packets carry the desired screen movement vector.
@@ -94,7 +97,7 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
       // Mode 3 codes 1..256 retain their old travel semantics.
       // Codes 257..512 identify the new independent analog motor mix.
       *flags=(*flags&~3)|3;
-      directions[0]=Mp::TURNQUALITY+1+target;
+      directions[0]=(mouse?2:1)*Mp::TURNQUALITY+1+target;
       bits&=~15;
     } else {
       // Older multiplayer peers must still simulate ordinary digital keys.
@@ -110,10 +113,15 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
   if(bits&32) hold(RegData::ctl_Fire1);
   if(input[1]||input[2]) {
     const int target=Turn::get_dangle(input[1],input[2]);
-    const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
-    // Keep the original rotation rate, with the old small error tolerance.
-    if(delta>4) hold(RegData::ctl_MoveRight);
-    else if(delta<-4) hold(RegData::ctl_MoveLeft);
+    if(mouse) {
+      *flags=(*flags&~3)|3;
+      directions[1]=target+1;
+    } else {
+      const int delta=Turn::sub_angle(NoNet::get_ship()->get_angle(),target);
+      // Keep the original rotation rate, with the old small error tolerance.
+      if(delta>4) hold(RegData::ctl_MoveRight);
+      else if(delta<-4) hold(RegData::ctl_MoveLeft);
+    }
   }
   switch(input[3]) {
     case 1: pulse(RegData::ctl_Weapon1); break;
@@ -1648,7 +1656,7 @@ void Game::pause_CD(void)
   {
     if (played_track!=-1)
     {
-      CD::stop();
+      CD::set_game_paused(true);
     }
   }
 #else
@@ -1664,7 +1672,7 @@ void Game::unpause_CD(void)
   {
     if (played_track!=-1)
     {
-      CD::play(played_track);
+      CD::set_game_paused(false);
     }
   }
 #else

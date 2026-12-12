@@ -114,6 +114,7 @@ public:
   static void init(void);
   static void play(int track,int repeat=1);
   static void stop(void);
+  static void set_game_paused(bool paused);
   static void set_directory(const char* dir);  // port: before Cwe::init
 private:
   static void pause(void);   // port: while the application is inactive

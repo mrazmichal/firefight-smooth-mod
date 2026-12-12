@@ -259,10 +259,11 @@ void KbdStat::fill_keys(int id)
     {
       // Recorded screen-relative move and aim headings, independent of
       // the ship's current rotation. The second heading range denotes analog thrust.
+      // Third heading range denotes independent mouse-style travel.
       // Validate before using the LUT.
       int move=0,aim=0;
       Mouse::get_xy(&move,&aim);
-      pack[id].MOUSE_X=(move>=1&&move<=2*Mp::TURNQUALITY)?move:0;
+      pack[id].MOUSE_X=(move>=1&&move<=3*Mp::TURNQUALITY)?move:0;
       pack[id].MOUSE_Y=(aim>=1&&aim<=Mp::TURNQUALITY)?aim:0;
       pack[id].MOUSE_GOTO=pack[id].MOUSE_X!=0;
       pack[id].MOUSE_READ=1;
