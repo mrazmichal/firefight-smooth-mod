@@ -179,7 +179,7 @@ assert.deepEqual(t.sampleSticks(t.radial(.5,0,false),t.radial(0,-.2,false),0,'mo
 assert.deepEqual(t.sampleSticks(t.radial(1,0,false),t.radial(0,0,false),0,'mouse'),[t.MOUSE_MODE|t.TURBO,0,0,0,1000,0]);
 assert.deepEqual(t.sampleSticks(t.radial(0,0,false),t.radial(.01,0,false),0,'mouse'),[t.MOUSE_MODE,0,0,0,0,0]);
 
-// Boost lock is carried separately from the momentary Shift action.
+// Boost lock suppresses the momentary Shift action at every stick position.
 assert.equal(t.boostLock('1'),true);
 assert.equal(t.boostLock('0'),false);
 assert.equal(t.boostLock(null),false);
@@ -187,6 +187,19 @@ for(const mode of ['keyboard','mouse']){
   const modeBit=mode==='mouse'?t.MOUSE_MODE:0;
   const idle=t.radial(0,0,false), edge=t.radial(1,0,false);
   assert.equal(t.sampleSticks(idle,idle,0,mode,true)[0],modeBit|t.BOOST_LOCK);
-  assert.equal(t.sampleSticks(edge,idle,0,mode,true)[0],modeBit|t.BOOST_LOCK|t.TURBO);
+  assert.equal(t.sampleSticks(edge,idle,0,mode,true)[0],modeBit|t.BOOST_LOCK);
   assert.equal(t.sampleSticks(edge,idle,0,mode,false)[0],modeBit|t.TURBO);
+  for(let deg=0;deg<360;deg+=5){
+    for(const [radius,was] of [[0,false],[.5,false],[.899,false],[.901,false],[.85,true],[.799,true],[1,false],[2,true]]){
+      const left=at(deg,radius,was);
+      for(const right of [idle,t.radial(.5,0,false),edge]){
+        const unlocked=t.sampleSticks(left,right,9,mode,false);
+        assert.equal(unlocked[0]&t.TURBO,left.active?t.TURBO:0);
+        for(const lock of [true,'1']){
+          const expected=[(unlocked[0]&~t.TURBO)|t.BOOST_LOCK,...unlocked.slice(1)];
+          assert.deepEqual(t.sampleSticks(left,right,9,mode,lock),expected);
+        }
+      }
+    }
+  }
 }

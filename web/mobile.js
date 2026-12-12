@@ -33,8 +33,9 @@
     const component=(stick,key)=>stick.moving?Math.round(stick[key]*1000):0;
     // The engine resolves the left heading against the actual hull direction
     // each tick, rather than treating the screen axes as ship-local keys.
-    const mouse=controlMode(mode)==='mouse';
-    return [(left.active?TURBO:0)|((mouse?right.moving:right.active)?FIRE:0)|(mouse?MOUSE_MODE:0)|(boostLock(locked)?BOOST_LOCK:0),component(right,'x'),component(right,'y'),action,component(left,'x'),component(left,'y')];
+    const mouse=controlMode(mode)==='mouse', lock=boostLock(locked);
+    // A locked boost must not be inverted by the left stick's edge.
+    return [(left.active&&!lock?TURBO:0)|((mouse?right.moving:right.active)?FIRE:0)|(mouse?MOUSE_MODE:0)|(lock?BOOST_LOCK:0),component(right,'x'),component(right,'y'),action,component(left,'x'),component(left,'y')];
   }
   // Three non-overlapping touch areas on the original inventory panel.
   function inventoryHitAreas(x,y,w,h) {
@@ -186,7 +187,7 @@
       let id=null,origin=null,radius=0,state=radial(0,0,false);
       function paint() {
         knob.style.transform='translate(-50%,-50%) translate('+(state.x*radius)+'px,'+(state.y*radius)+'px)';
-        e.classList.toggle('active',side==='left'?state.moving&&(state.active!==lockedBoost):selectedMode==='mouse'?state.moving:state.active);
+        e.classList.toggle('active',side==='left'?state.moving&&(lockedBoost||state.active):selectedMode==='mouse'?state.moving:state.active);
       }
       function update(event) {
         state=floatingRadial(origin,event.clientX,event.clientY,radius,state.active);paint();
