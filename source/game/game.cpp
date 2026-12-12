@@ -84,6 +84,9 @@ static void mobile_complete(unsigned char *state,unsigned char *struck,
     if(code>0 && code<VKEY_REF_SIZE) Bit::set(struck,code);
   };
   int bits=input[0];
+  // Use the original recorded TURBO_LOCKED user flag (Caps Lock), so
+  // the momentary turbo action retains the engine's XOR semantics.
+  if(bits&128) *flags|=4;
   // Bit 64 selects mouse-style travel/aim. Retain the old keyboard packet
   // in network games so unmodified desktop peers stay in sync.
   const bool mouse=(bits&64)&&!NoNet::is_network_mode();

@@ -67,3 +67,6 @@ body.ff-touch #canvas { position:fixed; top:50%; left:50%; transform:translate(-
 .ff-control-options { display:grid; gap:8px; }
 #ff-touch .ff-control-options button { width:100%; padding:0 10px; font-size:15px; }
 #ff-touch .ff-control-options button[aria-pressed="true"] { border-color:var(--ui-accent); color:var(--ui-accent); background:var(--ui-active); }
+
+/* Lit lightning icon indicates the latched (Caps Lock) turbo mode. */
+#ff-touch button.ff-boost-locked { color:var(--ui-accent); border-color:var(--ui-accent); }
