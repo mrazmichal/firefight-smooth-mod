@@ -16,13 +16,15 @@ inline MotorMix motor_mix(int longitudinal,int lateral,int forward,int side) {
   if(!f) return {0,one};
   // Maximize thrust along the requested direction without exceeding either
   // motor's original full impulse or the stronger motor's full magnitude.
-  long long strength=forward>side?forward:side;
-  const long long f_limit=static_cast<long long>(forward)*one/f;
-  const long long s_limit=static_cast<long long>(side)*one/s;
+  // Keep the limiting impulse in Q16 too; rounding it to a whole
+  // impulse here unnecessarily reduces thrust before duty calculation.
+  long long strength=static_cast<long long>(forward>side?forward:side)*one;
+  const long long f_limit=static_cast<long long>(forward)*one*one/f;
+  const long long s_limit=static_cast<long long>(side)*one*one/s;
   if(f_limit<strength) strength=f_limit;
   if(s_limit<strength) strength=s_limit;
-  const int fd=static_cast<int>(strength*f/forward);
-  const int sd=static_cast<int>(strength*s/side);
+  const int fd=static_cast<int>(strength*f/(static_cast<long long>(forward)*one));
+  const int sd=static_cast<int>(strength*s/(static_cast<long long>(side)*one));
   return {fd>one?one:fd,sd>one?one:sd};
 }
 }
