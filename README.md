@@ -23,6 +23,7 @@ Smooth scrolling is enabled by default. Choose **Play full screen** to play in f
 - **Widescreen support.** Extended field of view that adapts to modern screen aspect ratios.
 - **GPU-accelerated rendering.** Optimized RGB renderer with efficient sprite batching, texture caching and reduced CPU and GPU workload. Indexed rendering and CPU fallback remain available.
 - **Sharp pixel art.** Sharp bilinear scaling keeps the original graphics crisp at different screen resolutions.
+- **Touch controls.** Two floating sticks and tappable menus for phones and tablets in the browser.
 - **Improved browser experience.** AudioWorklet-based audio and more responsive mission loading.
 - **Full-screen startup and skippable intro.** Full-screen desktop startup with the option to skip the introduction.
 - **Performance diagnostics.** Built-in FPS counter and CPU/GPU profiling tools.
@@ -66,9 +67,7 @@ The browser build uses the Emscripten SDK: `cmake --workflow --preset web-emscri
 
 With mouse steering, the right button flies towards the pointer and the left button fires. With a game controller, the d-pad or the left stick steers, A fires and B is turbo.
 
-## Touch controls
-
-On touch devices the web page starts in touch mode (Auto by default; `?touch=touch` forces it, `?touch=desktop` turns it off). The picture is 400 pixels high with side bars on wider displays. Touch anywhere on the left half to spawn the movement stick, on the right half for the aiming stick. Both emulate the keyboard: the left stick steers and boosts at its edge, the right stick turns the ship and fires at its edge. A button on the left opens the joystick size slider, and the top-right buttons toggle full screen, pause and the mission objective. Tap a weapon slot to select it, the sides of the inventory panel to cycle items and its center to use one. Menus can be tapped directly, and the mission list scrolls by swiping. Run `node tests/mobile_controls_test.js` for the touch math test.
+**Touch (browser).** On touch devices the page starts in touch mode (`?touch=touch` forces it, `?touch=desktop` turns it off). The touch controls emulate the keyboard. The left stick steers and boosts at its edge, and the right stick turns the ship and fires at its edge. A button on the left sets the stick size, and the top-right buttons toggle full screen, pause and the mission objective. Tap a weapon slot to select it, the sides of the inventory panel to cycle items and its center to use one. Menus can be tapped directly.
 
 ## Network play
 
