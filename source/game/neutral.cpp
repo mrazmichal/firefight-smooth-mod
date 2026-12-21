@@ -2799,7 +2799,28 @@ void Fade::_draw(Screen& screen,int id)
     int sx=world->get_sx();
     int sy=world->get_sy();
     int bsx=sx;
-    int bsy=(int)((sy*fade_time[id])/(Op::FADEFADETIME+(Op::FADEFADETIME/2)));
+    // Predict only the visual bar height at display cadence. The
+    // authoritative fade state stays tick-based.
+    const double fraction=Smooth::weather_fraction();
+    int bsy;
+    if (fraction>0.0 && Op::FADEFADETIME>0)
+    {
+      double visual_time=fade_time[id];
+      const double advance=fraction*KbdStat::time();
+      if (mode[id]==FADEIN)
+      {
+        visual_time+=advance;
+        if (visual_time>Op::FADEFADETIME) visual_time=Op::FADEFADETIME;
+      }
+      else if (mode[id]==FADEOUT)
+      {
+        visual_time-=advance;
+        if (visual_time<0.0) visual_time=0.0;
+      }
+      bsy=(int)(sy*visual_time/(Op::FADEFADETIME+(Op::FADEFADETIME/2)));
+    }
+    else
+      bsy=(int)((sy*fade_time[id])/(Op::FADEFADETIME+(Op::FADEFADETIME/2)));
     int e=Video::wide_extra;  // mods: widescreen, the bars cover the side strips too
     screen.rectangle(Color::black,-e,0,bsx+2*e,bsy);      // was 0,0,bsx
     screen.rectangle(Color::black,-e,sy-bsy,bsx+2*e,bsy); // was 0,sy-bsy,bsx
